@@ -10,9 +10,7 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(
         home: GlobalHeaderClockShell(
-          child: Scaffold(
-            body: Center(child: Text('dummy page')),
-          ),
+          child: Scaffold(body: Center(child: Text('dummy page'))),
         ),
       ),
     );
@@ -29,9 +27,7 @@ void main() {
       const MaterialApp(
         home: GlobalHeaderClockShell(
           showClockBar: false,
-          child: Scaffold(
-            body: Center(child: Text('public landing page')),
-          ),
+          child: Scaffold(body: Center(child: Text('public landing page'))),
         ),
       ),
     );
@@ -145,4 +141,13 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  test('isPublicReadingRoute hides chrome only on public blog routes', () {
+    expect(isPublicReadingRoute('/blog'), isTrue);
+    expect(isPublicReadingRoute('/blog/'), isTrue);
+    expect(isPublicReadingRoute('/blog/post?id=abc'), isTrue);
+    expect(isPublicReadingRoute('/blog/compose'), isFalse);
+    expect(isPublicReadingRoute('/blog-management'), isFalse);
+    expect(isPublicReadingRoute(null), isFalse);
+  });
 }
