@@ -11,6 +11,11 @@ import {
   type MemoReactionAction,
 } from "./memo_reactions.ts";
 import {
+  type BlogEngageAction,
+  createSupabaseBlogEngageStore,
+  handleBlogEngageAction,
+} from "./blog_engagement.ts";
+import {
   notifySlackWithDiscordFailover,
   sendDiscordWebhook,
 } from "./notification_channels.ts";
@@ -1201,6 +1206,23 @@ export async function handleCoreHubRequest(
           );
         }
         return publicText(renderBlogHtml(row), "text/html; charset=utf-8");
+      }
+
+      // ---- Public blog engagement (anonymous / IP は HMAC で匿名化) ----
+      // いいねのトグル・状態取得と、閲覧/シェア/CTA クリックの計測。
+      // テーブルは RLS ポリシーなしで、ここ（service role）からのみ書き込む。
+      case "blog.engage.state":
+      case "blog.engage.like":
+      case "blog.engage.track": {
+        const result = await handleBlogEngageAction({
+          action: action as BlogEngageAction,
+          body,
+          headers: req.headers,
+          store: createSupabaseBlogEngageStore(admin),
+          hashSecret: serviceRoleKey,
+          selfHost: "my-web-app-b67f4.web.app",
+        });
+        return json(result.payload, result.status);
       }
 
       case "blog.public.list": {
@@ -2633,9 +2655,9 @@ export async function handleCoreHubRequest(
           overdue_wbs_tasks: overdueTasks.length,
           stale_wbs_tasks: staleTasks.length,
           user_tasks: userTasks.length,
-          linked_issue_tasks: tasks.filter((task) =>
-            Number(task.github_issue_number ?? 0) > 0
-          ).length,
+          linked_issue_tasks:
+            tasks.filter((task) => Number(task.github_issue_number ?? 0) > 0)
+              .length,
           latest_action_errors: latestErrors.length,
           recorded_action_runs: runs.length,
           hub_data_rows: hubRes.count ?? null,

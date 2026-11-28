@@ -109,3 +109,13 @@ List<BlogSection> splitBlogSections(String markdown) {
   flush();
   return sections;
 }
+
+/// 本文の書き出しが要約と同じかどうか（記号・空白・改行を無視して先頭20文字で比較）。
+bool blogBodyStartsWith(String body, String excerpt) {
+  String plain(String s) =>
+      stripBlogFrontmatter(s).replaceAll(RegExp(r'[#*_>`\-\s…]'), '');
+  final head = plain(excerpt);
+  if (head.isEmpty) return false;
+  final probe = head.length > 20 ? head.substring(0, 20) : head;
+  return plain(body).startsWith(probe);
+}
