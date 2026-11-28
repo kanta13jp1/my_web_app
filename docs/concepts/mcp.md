@@ -6,21 +6,21 @@
 
 ## 統計
 
-- 総出現 source 数: **286**
-- レイヤー別: competitor: 67, cs-notes: 10, daily-report: 203, memory: 6
+- 総出現 source 数: **287**
+- レイヤー別: competitor: 67, cs-notes: 10, daily-report: 204, memory: 6
 
 ## 出典 (= raw layer 言及あり / 直近 30 日)
 
-- [memory/project_20260420_ps4_s21.md](../../memory/project_20260420_ps4_s21.md)
-- [memory/project_20260417_win_web_disabled.md](../../memory/project_20260417_win_web_disabled.md)
-- [memory/project_20260420_ps4_s24.md](../../memory/project_20260420_ps4_s24.md)
-- [memory/project_20260420_ps4_s22.md](../../memory/project_20260420_ps4_s22.md)
 - [memory/project_20260420_ps4_s17.md](../../memory/project_20260420_ps4_s17.md)
+- [memory/project_20260417_win_web_disabled.md](../../memory/project_20260417_win_web_disabled.md)
+- [memory/project_20260420_ps4_s21.md](../../memory/project_20260420_ps4_s21.md)
+- [memory/project_20260420_ps4_s22.md](../../memory/project_20260420_ps4_s22.md)
+- [memory/project_20260420_ps4_s24.md](../../memory/project_20260420_ps4_s24.md)
 - [memory/project_20260420_ps4_s20.md](../../memory/project_20260420_ps4_s20.md)
-- [docs/competitor-reports/2026-04-13.md](../competitor-reports/2026-04-13.md)
-- [docs/competitor-reports/2026-05-09.md](../competitor-reports/2026-05-09.md)
-- [docs/competitor-reports/2026-04-19.md](../competitor-reports/2026-04-19.md)
-- [docs/competitor-reports/2026-07-29.md](../competitor-reports/2026-07-29.md)
+- [docs/competitor-reports/2026-05-03.md](../competitor-reports/2026-05-03.md)
+- [docs/competitor-reports/2026-05-01.md](../competitor-reports/2026-05-01.md)
+- [docs/competitor-reports/2026-06-23.md](../competitor-reports/2026-06-23.md)
+- [docs/competitor-reports/2026-07-30.md](../competitor-reports/2026-07-30.md)
 
 ## 関連
 

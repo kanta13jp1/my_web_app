@@ -6,21 +6,21 @@
 
 ## 統計
 
-- 総出現 source 数: **666**
-- レイヤー別: competitor: 5, cs-notes: 655, daily-report: 5, memory: 1
+- 総出現 source 数: **667**
+- レイヤー別: competitor: 5, cs-notes: 655, daily-report: 5, memory: 2
 
 ## 出典 (= raw layer 言及あり / 直近 30 日)
 
 - [memory/project_20260503_win132_part115.md](../../memory/project_20260503_win132_part115.md)
-- [docs/competitor-reports/2026-07-16.md](../competitor-reports/2026-07-16.md)
-- [docs/competitor-reports/2026-07-14.md](../competitor-reports/2026-07-14.md)
-- [docs/competitor-reports/2026-07-12.md](../competitor-reports/2026-07-12.md)
-- [docs/competitor-reports/2026-07-15.md](../competitor-reports/2026-07-15.md)
+- [memory/project_20261007_web_omocha_kanban.md](../../memory/project_20261007_web_omocha_kanban.md)
 - [docs/competitor-reports/2026-07-13.md](../competitor-reports/2026-07-13.md)
-- [docs/cs-notes/2026-05-01-10.md](../cs-notes/2026-05-01-10.md)
-- [docs/cs-notes/2026-05-18-21.md](../cs-notes/2026-05-18-21.md)
-- [docs/cs-notes/2026-07-24-12.md](../cs-notes/2026-07-24-12.md)
-- [docs/cs-notes/2026-05-12-07.md](../cs-notes/2026-05-12-07.md)
+- [docs/competitor-reports/2026-07-15.md](../competitor-reports/2026-07-15.md)
+- [docs/competitor-reports/2026-07-14.md](../competitor-reports/2026-07-14.md)
+- [docs/competitor-reports/2026-07-16.md](../competitor-reports/2026-07-16.md)
+- [docs/competitor-reports/2026-07-12.md](../competitor-reports/2026-07-12.md)
+- [docs/cs-notes/2026-07-21-18.md](../cs-notes/2026-07-21-18.md)
+- [docs/cs-notes/2026-07-12-09.md](../cs-notes/2026-07-12-09.md)
+- [docs/cs-notes/2026-05-15-19.md](../cs-notes/2026-05-15-19.md)
 
 ## 関連
 
