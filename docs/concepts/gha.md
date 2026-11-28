@@ -11,16 +11,16 @@
 
 ## 出典 (= raw layer 言及あり / 直近 30 日)
 
+- [memory/project_20260505_win132_part137.md](../../memory/project_20260505_win132_part137.md)
 - [memory/project_20260420_ps4_s30.md](../../memory/project_20260420_ps4_s30.md)
 - [memory/project_20260503_win132_part116.md](../../memory/project_20260503_win132_part116.md)
-- [memory/project_20260505_win132_part135.md](../../memory/project_20260505_win132_part135.md)
-- [memory/project_20260505_win132_part137.md](../../memory/project_20260505_win132_part137.md)
 - [memory/project_20260505_win132_part136.md](../../memory/project_20260505_win132_part136.md)
-- [docs/competitor-reports/2026-06-12.md](../competitor-reports/2026-06-12.md)
-- [docs/competitor-reports/2026-05-09.md](../competitor-reports/2026-05-09.md)
-- [docs/competitor-reports/2026-07-29.md](../competitor-reports/2026-07-29.md)
-- [docs/competitor-reports/2026-07-03.md](../competitor-reports/2026-07-03.md)
-- [docs/competitor-reports/2026-05-29.md](../competitor-reports/2026-05-29.md)
+- [memory/project_20260505_win132_part135.md](../../memory/project_20260505_win132_part135.md)
+- [docs/competitor-reports/2026-05-03.md](../competitor-reports/2026-05-03.md)
+- [docs/competitor-reports/2026-05-01.md](../competitor-reports/2026-05-01.md)
+- [docs/competitor-reports/2026-07-30.md](../competitor-reports/2026-07-30.md)
+- [docs/competitor-reports/2026-05-20.md](../competitor-reports/2026-05-20.md)
+- [docs/competitor-reports/2026-04-24.md](../competitor-reports/2026-04-24.md)
 
 ## 関連
 
