@@ -146,6 +146,21 @@ void main() {
     expect(find.text('5'), findsWidgets);
   });
 
+  testWidgets('top and bottom action bars share one like state',
+      (tester) async {
+    final api = FakeEngagementApi();
+    await tester.pumpWidget(_app(api));
+    await tester.pumpAndSettle();
+
+    final likeButtons = find.byKey(const Key('blog_like_button'));
+    expect(likeButtons, findsNWidgets(2));
+    await tester.tap(likeButtons.first);
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('いいねを取り消す'), findsNWidgets(2));
+    expect(find.text('5 いいね'), findsOneWidget);
+  });
+
   testWidgets('anonymous readers are asked to log in to bookmark or comment',
       (tester) async {
     final api = FakeEngagementApi();

@@ -158,6 +158,7 @@ class _PostBodyState extends State<_PostBody> {
   late List<GlobalKey> _sectionKeys;
   final GlobalKey _commentsKey = GlobalKey();
   int _commentCount = 0;
+  BlogPostReaction? _reaction;
   List<Map<String, dynamic>> _related = const [];
 
   String get _postId => widget.post['id']?.toString() ?? '';
@@ -178,8 +179,17 @@ class _PostBodyState extends State<_PostBody> {
     }
   }
 
+  @override
+  void dispose() {
+    _reaction?.dispose();
+    super.dispose();
+  }
+
   void _onPostShown() {
+    _reaction?.dispose();
+    _reaction = null;
     if (_postId.isEmpty || widget.post['status'] != 'posted') return;
+    _reaction = BlogPostReaction(postId: _postId, api: widget.api)..load();
     unawaitedTrack(
       widget.api,
       _postId,
@@ -333,6 +343,7 @@ class _PostBodyState extends State<_PostBody> {
                     postId: postId,
                     title: title,
                     api: widget.api,
+                    reaction: _reaction,
                     commentCount: _commentCount,
                     onCommentsTap: _scrollToComments,
                   ),
@@ -406,6 +417,7 @@ class _PostBodyState extends State<_PostBody> {
                     postId: postId,
                     title: title,
                     api: widget.api,
+                    reaction: _reaction,
                     showLabels: !compact,
                   ),
                 ],
