@@ -62,6 +62,7 @@ jobs:
           set -euo pipefail
           python3 scripts/blog_growth_apply.py plan \
             --output .scorecard/plan.json --summary "$GITHUB_STEP_SUMMARY" > /dev/null
+          python3 scripts/blog_growth_apply.py snapshot             --output .scorecard/snapshot.json --summary "$GITHUB_STEP_SUMMARY" > /dev/null
 
       - name: Upload scorecard
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -70,4 +71,5 @@ jobs:
           path: |
             .scorecard/scorecard.json
             .scorecard/plan.json
+            .scorecard/snapshot.json
           retention-days: 14

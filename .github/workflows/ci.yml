@@ -219,6 +219,7 @@ jobs:
           python -m unittest discover -s test/scripts -p test_check_commit_message.py
           python -m unittest discover -s test/scripts -p 'test_publish_app_blog_post.py'
           python -m unittest discover -s test/scripts -p 'test_blog_growth_*.py'
+          python -m unittest discover -s test/scripts -p 'test_blog_metrics_mcp.py'
           python -m unittest discover -s test/scripts -p 'test_devto_publish_guard.py'
           python -m unittest discover -s test/scripts -p 'test_batch_publish.py'
           python -m unittest discover -s test/scripts -p 'test_blog_mark_published_status.py'

@@ -507,6 +507,37 @@
         "status": "managed",
         "expiresAt": null
       }
+    },
+    {
+      "id": "blog-metrics",
+      "displayName": "Blog Metrics (my_web_app 公式ブログ指標)",
+      "aliases": [
+        "blog-metrics",
+        "mcp__blog-metrics"
+      ],
+      "purpose": "公式ブログの5指標・記事別指標・成長ループの施策履歴を読み取り専用で参照する（tools/blog-metrics-mcp/server.py）。",
+      "permissions": [
+        "read",
+        "workflow_dispatch_read_only_scorecard"
+      ],
+      "dataClassification": [
+        "aggregate_analytics",
+        "public_article_metadata"
+      ],
+      "approver": "kanta13jp1",
+      "humanApprovalRequiredFor": [
+        "write",
+        "delete",
+        "merge",
+        "external_share"
+      ],
+      "auditLog": "GitHub Actions blog-growth-scorecard.yml の実行履歴と成果物。",
+      "allowedReason": "2026-11-29 利用者承認。gh の既存ログインで集計成果物を読むだけで、Supabase の鍵を端末に置かず記事・DBを変更しない。",
+      "auth": {
+        "required": true,
+        "status": "managed",
+        "expiresAt": null
+      }
     }
   ],
   "deniedMcpServers": [
