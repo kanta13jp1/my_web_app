@@ -7,7 +7,11 @@
 export type BlogEngageAction =
   | "blog.engage.state"
   | "blog.engage.like"
-  | "blog.engage.track";
+  | "blog.engage.track"
+  | "blog.engage.impressions";
+
+/** 一覧の1回の表示で記録できる記事数の上限。 */
+export const BLOG_IMPRESSION_BATCH_LIMIT = 60;
 
 export const BLOG_TRACK_EVENTS = ["view", "share", "cta_click"] as const;
 export type BlogTrackEvent = typeof BLOG_TRACK_EVENTS[number];
@@ -26,6 +30,7 @@ export interface BlogEngageBody {
   event?: unknown;
   channel?: unknown;
   referrer?: unknown;
+  post_ids?: unknown;
 }
 
 export interface BlogEngageStore {
@@ -41,6 +46,10 @@ export interface BlogEngageStore {
     ipHash: string;
     referrerHost: string;
   }): Promise<void>;
+  /** 渡した ID のうち公開中の記事だけを返す。 */
+  filterPublishedPosts(postIds: string[]): Promise<string[]>;
+  /** 一覧での表示を記録する。同じ人・同じ日の重複は1件に丸める。 */
+  insertImpressions(postIds: string[], ipHash: string): Promise<void>;
 }
 
 export interface BlogEngageResult {
@@ -106,6 +115,31 @@ export async function handleBlogEngageAction(input: {
   selfHost?: string;
 }): Promise<BlogEngageResult> {
   const { action, body, headers, store } = input;
+
+  if (action === "blog.engage.impressions") {
+    const raw = Array.isArray(body.post_ids) ? body.post_ids : [];
+    const ids = [
+      ...new Set(
+        raw.map(normalizeBlogPostId).filter((id): id is string => id !== null),
+      ),
+    ].slice(0, BLOG_IMPRESSION_BATCH_LIMIT);
+    if (ids.length === 0) {
+      return { payload: { error: "post_ids required" }, status: 400 };
+    }
+    const published = await store.filterPublishedPosts(ids);
+    if (published.length > 0) {
+      const ipHash = await hashBlogVisitor(
+        blogIpFromHeaders(headers),
+        input.hashSecret,
+      );
+      await store.insertImpressions(published, ipHash);
+    }
+    return {
+      payload: { success: true, recorded: published.length },
+      status: 200,
+    };
+  }
+
   const postId = normalizeBlogPostId(body.post_id);
   if (!postId) return { payload: { error: "post_id required" }, status: 400 };
   if (!(await store.isPublishedPost(postId))) {
@@ -225,6 +259,29 @@ export function createSupabaseBlogEngageStore(
         referrer_host: referrerHost,
       });
       // 同じ日の同じ操作は1件に丸める（一意制約違反は成功扱い）。
+      throwIf(error, ["23505"]);
+    },
+    async filterPublishedPosts(postIds) {
+      const { data, error } = await client
+        .from("blog_posts")
+        .select("id")
+        .in("id", postIds)
+        .eq("status", "posted");
+      throwIf(error);
+      return ((data ?? []) as { id: string }[]).map((row) => row.id);
+    },
+    async insertImpressions(postIds, ipHash) {
+      const rows = postIds.map((postId) => ({
+        post_id: postId,
+        event: "impression",
+        channel: "",
+        ip_hash: ipHash,
+        referrer_host: "",
+      }));
+      const { error } = await client.from("blog_post_events").upsert(rows, {
+        onConflict: "post_id,event,channel,ip_hash,day_jst",
+        ignoreDuplicates: true,
+      });
       throwIf(error, ["23505"]);
     },
   };

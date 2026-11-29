@@ -1213,7 +1213,8 @@ export async function handleCoreHubRequest(
       // テーブルは RLS ポリシーなしで、ここ（service role）からのみ書き込む。
       case "blog.engage.state":
       case "blog.engage.like":
-      case "blog.engage.track": {
+      case "blog.engage.track":
+      case "blog.engage.impressions": {
         const result = await handleBlogEngageAction({
           action: action as BlogEngageAction,
           body,

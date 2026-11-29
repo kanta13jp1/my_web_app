@@ -13,9 +13,12 @@ import {
 } from "./blog_engagement.ts";
 
 const POST = "11111111-2222-3333-4444-555555555555";
+const POST2 = "11111111-2222-3333-4444-666666666666";
+const HIDDEN = "11111111-2222-3333-4444-777777777777";
 
 function memoryStore(published = true) {
   const likes = new Set<string>();
+  const impressions = new Set<string>();
   const events = new Map<
     string,
     { event: BlogTrackEvent; channel: string; referrerHost: string }
@@ -33,13 +36,19 @@ function memoryStore(published = true) {
     },
     countLikes: (p) =>
       Promise.resolve([...likes].filter((k) => k.startsWith(p)).length),
+    filterPublishedPosts: (ids) =>
+      Promise.resolve(published ? ids.filter((id) => id !== HIDDEN) : []),
+    insertImpressions: (ids, ip) => {
+      for (const id of ids) impressions.add(`${id}|${ip}`);
+      return Promise.resolve();
+    },
     insertEvent: (e) => {
       // 本番の一意索引と同じく (post, event, channel, ip) で丸める
       events.set(`${e.postId}|${e.event}|${e.channel}|${e.ipHash}`, e);
       return Promise.resolve();
     },
   };
-  return { store, likes, events };
+  return { store, likes, events, impressions };
 }
 
 function headers(ip: string) {
@@ -157,4 +166,24 @@ Deno.test("rejects missing, malformed and unpublished posts", async () => {
     hashSecret: "secret",
   });
   assertEquals(hidden.status, 404);
+});
+
+Deno.test("impressions record only published posts once per visitor and day", async () => {
+  const { store, impressions } = memoryStore();
+  const run = (ids: unknown, ip = "203.0.113.5") =>
+    handleBlogEngageAction({
+      action: "blog.engage.impressions",
+      body: { post_ids: ids },
+      headers: headers(ip),
+      store,
+      hashSecret: "secret",
+    });
+  const first = await run([POST, POST2, HIDDEN, "bad", POST]);
+  assertEquals(first.payload, { success: true, recorded: 2 });
+  await run([POST]);
+  assertEquals(impressions.size, 2);
+  await run([POST], "198.51.100.7");
+  assertEquals(impressions.size, 3);
+  assertEquals((await run([])).status, 400);
+  assertEquals((await run("not-an-array")).status, 400);
 });
