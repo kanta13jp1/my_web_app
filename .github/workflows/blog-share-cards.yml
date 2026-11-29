@@ -16,7 +16,7 @@ jobs:
           persist-credentials: false
       - name: Test the share card container
         run: |
-          docker build -t blog-share-cards services/blog-share-cards
+          bash services/blog-share-cards/build-image.sh blog-share-cards
           docker run --rm --network none \
             -v "$PWD/services/blog-share-cards/test_server.py:/app/test_server.py:ro" \
             blog-share-cards python -B -m unittest -v test_server.py

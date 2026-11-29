@@ -6,4 +6,4 @@ Cloud Runサービス blog-share-cards（asia-northeast1）をFirebase Hosting�
 
 ## 検証
 
-サービスのイメージで python -B -m unittest test_server.py を実行します。公開後は2記事の生のHTMLから og:image と twitter:image を読み、画像の内容が異なることを照合します。アプリの起動、欠番の404、公開記事API障害時のFlutterシェル応答も検証します。
+bash services/blog-share-cards/build-image.sh blog-share-cards で作ったイメージで python -B -m unittest test_server.py を実行します。公開後は2記事の生のHTMLから og:image と twitter:image を読み、画像の内容が異なることを照合します。アプリの起動、欠番の404、公開記事API障害時のFlutterシェル応答も検証します。
