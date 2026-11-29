@@ -6,21 +6,21 @@
 
 ## 統計
 
-- 総出現 source 数: **325**
-- レイヤー別: competitor: 157, daily-report: 168
+- 総出現 source 数: **326**
+- レイヤー別: competitor: 158, daily-report: 168
 
 ## 出典 (= raw layer 言及あり / 直近 30 日)
 
-- [docs/competitor-reports/2026-11-14.md](../competitor-reports/2026-11-14.md)
-- [docs/competitor-reports/2026-09-12.md](../competitor-reports/2026-09-12.md)
-- [docs/competitor-reports/2026-05-11.md](../competitor-reports/2026-05-11.md)
-- [docs/competitor-reports/2026-10-07.md](../competitor-reports/2026-10-07.md)
-- [docs/competitor-reports/2026-08-09.md](../competitor-reports/2026-08-09.md)
-- [docs/competitor-reports/2026-10-22.md](../competitor-reports/2026-10-22.md)
-- [docs/competitor-reports/2026-09-29.md](../competitor-reports/2026-09-29.md)
-- [docs/competitor-reports/2026-08-07.md](../competitor-reports/2026-08-07.md)
-- [docs/competitor-reports/2026-10-28.md](../competitor-reports/2026-10-28.md)
-- [docs/competitor-reports/2026-04-20.md](../competitor-reports/2026-04-20.md)
+- [docs/competitor-reports/2026-09-14.md](../competitor-reports/2026-09-14.md)
+- [docs/competitor-reports/2026-05-03.md](../competitor-reports/2026-05-03.md)
+- [docs/competitor-reports/2026-10-11.md](../competitor-reports/2026-10-11.md)
+- [docs/competitor-reports/2026-09-25.md](../competitor-reports/2026-09-25.md)
+- [docs/competitor-reports/2026-09-30.md](../competitor-reports/2026-09-30.md)
+- [docs/competitor-reports/2026-10-25.md](../competitor-reports/2026-10-25.md)
+- [docs/competitor-reports/2026-08-21.md](../competitor-reports/2026-08-21.md)
+- [docs/competitor-reports/2026-07-30.md](../competitor-reports/2026-07-30.md)
+- [docs/competitor-reports/2026-05-15.md](../competitor-reports/2026-05-15.md)
+- [docs/competitor-reports/2026-05-21.md](../competitor-reports/2026-05-21.md)
 
 ## 関連
 

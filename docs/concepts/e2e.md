@@ -6,21 +6,21 @@
 
 ## 統計
 
-- 総出現 source 数: **202**
-- レイヤー別: competitor: 3, cs-notes: 6, daily-report: 193
+- 総出現 source 数: **203**
+- レイヤー別: competitor: 3, cs-notes: 6, daily-report: 194
 
 ## 出典 (= raw layer 言及あり / 直近 30 日)
 
-- [docs/competitor-reports/2026-05-09.md](../competitor-reports/2026-05-09.md)
 - [docs/competitor-reports/2026-06-02.md](../competitor-reports/2026-06-02.md)
 - [docs/competitor-reports/2026-05-29.md](../competitor-reports/2026-05-29.md)
+- [docs/competitor-reports/2026-05-09.md](../competitor-reports/2026-05-09.md)
 - [docs/cs-notes/2026-06-09-12.md](../cs-notes/2026-06-09-12.md)
-- [docs/cs-notes/2026-07-28-00.md](../cs-notes/2026-07-28-00.md)
-- [docs/cs-notes/2026-07-10-18.md](../cs-notes/2026-07-10-18.md)
-- [docs/cs-notes/2026-05-16-12.md](../cs-notes/2026-05-16-12.md)
 - [docs/cs-notes/2026-05-04-12.md](../cs-notes/2026-05-04-12.md)
 - [docs/cs-notes/2026-05-16-14.md](../cs-notes/2026-05-16-14.md)
-- [docs/daily-reports/2026-11-14.md](../daily-reports/2026-11-14.md)
+- [docs/cs-notes/2026-07-28-00.md](../cs-notes/2026-07-28-00.md)
+- [docs/cs-notes/2026-05-16-12.md](../cs-notes/2026-05-16-12.md)
+- [docs/cs-notes/2026-07-10-18.md](../cs-notes/2026-07-10-18.md)
+- [docs/daily-reports/2026-09-14.md](../daily-reports/2026-09-14.md)
 
 ## 関連
 

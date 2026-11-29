@@ -6,21 +6,21 @@
 
 ## 統計
 
-- 総出現 source 数: **197**
-- レイヤー別: competitor: 3, daily-report: 194
+- 総出現 source 数: **198**
+- レイヤー別: competitor: 3, daily-report: 195
 
 ## 出典 (= raw layer 言及あり / 直近 30 日)
 
+- [docs/competitor-reports/2026-05-10.md](../competitor-reports/2026-05-10.md)
 - [docs/competitor-reports/2026-05-09.md](../competitor-reports/2026-05-09.md)
 - [docs/competitor-reports/2026-05-17.md](../competitor-reports/2026-05-17.md)
-- [docs/competitor-reports/2026-05-10.md](../competitor-reports/2026-05-10.md)
-- [docs/daily-reports/2026-11-14.md](../daily-reports/2026-11-14.md)
-- [docs/daily-reports/2026-09-12.md](../daily-reports/2026-09-12.md)
-- [docs/daily-reports/2026-06-12.md](../daily-reports/2026-06-12.md)
-- [docs/daily-reports/2026-05-11.md](../daily-reports/2026-05-11.md)
-- [docs/daily-reports/2026-06-11.md](../daily-reports/2026-06-11.md)
-- [docs/daily-reports/2026-10-07.md](../daily-reports/2026-10-07.md)
-- [docs/daily-reports/2026-08-09.md](../daily-reports/2026-08-09.md)
+- [docs/daily-reports/2026-09-14.md](../daily-reports/2026-09-14.md)
+- [docs/daily-reports/2026-10-11.md](../daily-reports/2026-10-11.md)
+- [docs/daily-reports/2026-09-25.md](../daily-reports/2026-09-25.md)
+- [docs/daily-reports/2026-09-30.md](../daily-reports/2026-09-30.md)
+- [docs/daily-reports/2026-10-25.md](../daily-reports/2026-10-25.md)
+- [docs/daily-reports/2026-08-21.md](../daily-reports/2026-08-21.md)
+- [docs/daily-reports/2026-07-30.md](../daily-reports/2026-07-30.md)
 
 ## 関連
 

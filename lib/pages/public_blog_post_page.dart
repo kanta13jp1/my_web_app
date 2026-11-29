@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../services/blog_publish_service.dart';
 import '../utils/blog_content_utils.dart';
+import '../widgets/blog_reading_theme.dart';
 import '../widgets/markdown_preview.dart';
 
 class PublicBlogPostPage extends StatefulWidget {
@@ -46,41 +47,23 @@ class _PublicBlogPostPageState extends State<PublicBlogPostPage> {
   @override
   Widget build(BuildContext context) {
     if (_postId == null) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Blog')),
-        body: const Center(child: Text('記事が見つかりません')),
+      return const Scaffold(
+        backgroundColor: BlogReadingTheme.background,
+        appBar: BlogTopBar(showBack: true),
+        body: Center(child: Text('記事が見つかりません')),
       );
     }
 
-    final isWide = MediaQuery.of(context).size.width >= 700;
-    final hPad = isWide ? (MediaQuery.of(context).size.width - 680) / 2 : 16.0;
-
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        title: const Text('Blog'),
-        backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF172033),
-        elevation: 0,
-        scrolledUnderElevation: 1,
-        surfaceTintColor: Colors.transparent,
-        actions: [
-          TextButton.icon(
-            onPressed: () => Navigator.pushNamed(context, '/blog'),
-            style: TextButton.styleFrom(
-              minimumSize: const Size(48, 48),
-            ),
-            icon: const Icon(Icons.list, size: 18),
-            label: const Text('一覧'),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
+      backgroundColor: BlogReadingTheme.background,
+      appBar: const BlogTopBar(showBack: true),
       body: FutureBuilder<Map<String, dynamic>?>(
         future: _future,
         builder: (context, snap) {
           if (snap.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(
+              child: CircularProgressIndicator(color: BlogReadingTheme.accent),
+            );
           }
           if (snap.hasError) {
             return Center(
@@ -97,7 +80,7 @@ class _PublicBlogPostPageState extends State<PublicBlogPostPage> {
                     const SizedBox(height: 12),
                     Text(
                       '記事の読み込みに失敗しました: ${snap.error}',
-                      style: const TextStyle(color: Colors.red),
+                      style: const TextStyle(color: Color(0xFFB91C1C)),
                     ),
                   ],
                 ),
@@ -109,13 +92,12 @@ class _PublicBlogPostPageState extends State<PublicBlogPostPage> {
             return const Center(
               child: Text(
                 '記事が見つかりません',
-                style: TextStyle(color: Color(0xFF4B5563)),
+                style: TextStyle(color: BlogReadingTheme.sub),
               ),
             );
           }
           return _PostBody(
             post: post,
-            hPad: hPad,
             currentUserIdProvider: widget.currentUserIdProvider,
           );
         },
@@ -124,203 +106,433 @@ class _PublicBlogPostPageState extends State<PublicBlogPostPage> {
   }
 }
 
-class _PostBody extends StatelessWidget {
+class _PostBody extends StatefulWidget {
   final Map<String, dynamic> post;
-  final double hPad;
   final String? Function()? currentUserIdProvider;
 
-  const _PostBody({
-    required this.post,
-    required this.hPad,
-    this.currentUserIdProvider,
-  });
+  const _PostBody({required this.post, this.currentUserIdProvider});
+
+  @override
+  State<_PostBody> createState() => _PostBodyState();
+}
+
+class _PostBodyState extends State<_PostBody> {
+  /// 目次を表示する H2 の最小数。短い記事では目次を出さない。
+  static const int _minTocEntries = 3;
+
+  late List<BlogSection> _sections;
+  late List<GlobalKey> _sectionKeys;
+
+  @override
+  void initState() {
+    super.initState();
+    _prepareSections();
+  }
+
+  @override
+  void didUpdateWidget(covariant _PostBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.post != widget.post) _prepareSections();
+  }
+
+  void _prepareSections() {
+    final content = stripBlogFrontmatter(widget.post['content']?.toString());
+    _sections = splitBlogSections(content);
+    _sectionKeys = List.generate(_sections.length, (_) => GlobalKey());
+  }
+
+  void _jumpTo(int index) {
+    final target = _sectionKeys[index].currentContext;
+    if (target == null) return;
+    Scrollable.ensureVisible(
+      target,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOutCubic,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final post = widget.post;
+    final width = MediaQuery.sizeOf(context).width;
+    final compact = width < 600;
+    final gutter = BlogReadingTheme.gutter(width);
     final title = post['title']?.toString() ?? '';
     final content = stripBlogFrontmatter(post['content']?.toString());
-    final postedAt = DateTime.tryParse(post['posted_at']?.toString() ?? '');
-    final dateLabel = postedAt != null
-        ? DateFormat('yyyy年MM月dd日', 'ja').format(postedAt)
-        : '';
+    final postedAt = parseBlogDateJst(post['posted_at']);
+    final dateLabel =
+        postedAt == null ? '' : DateFormat('yyyy年M月d日', 'ja').format(postedAt);
+    final minutes = estimateBlogReadingMinutes(content);
+    final rawPlatforms = post['target_platforms'];
+    final platforms = (rawPlatforms is List)
+        ? rawPlatforms.map((p) => p.toString().toLowerCase()).toList()
+        : <String>[];
+    final rawTags = post['tags'];
+    final tags = (rawTags is List)
+        ? rawTags.map((t) => t.toString()).toList()
+        : <String>[];
+    final kicker = [
+      if (platforms.isNotEmpty) formatBlogPlatformLabel(platforms.first),
+      if (tags.isNotEmpty && !compact) tags.first,
+    ].join('  ·  ');
+    final excerpt = (post['excerpt'] ?? post['content_preview'])?.toString();
     final externalUrl = post['url']?.toString();
     final postId = post['id']?.toString() ?? '';
+    final tocEntries = <int>[
+      for (var i = 0; i < _sections.length; i++)
+        if (_sections[i].heading != null) i,
+    ];
+    final markdownStyle = BlogReadingTheme.articleMarkdown(
+      context,
+      compact: compact,
+    );
 
     return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(hPad, 32, hPad, 64),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 26,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFF111827),
-              height: 1.35,
-            ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: BlogReadingTheme.articleMaxWidth + gutter * 2,
           ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 12,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.calendar_today_outlined,
-                    size: 13,
-                    color: Color(0xFF4B5563),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(gutter, compact ? 28 : 48, gutter, 64),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (kicker.isNotEmpty)
+                  Text(
+                    kicker,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: BlogReadingTheme.accent,
+                      letterSpacing: 0.6,
+                    ),
                   ),
-                  const SizedBox(width: 4),
-                  Flexible(
+                const SizedBox(height: 10),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: compact ? 26 : 36,
+                      fontWeight: FontWeight.w800,
+                      color: BlogReadingTheme.ink,
+                      height: 1.35,
+                      letterSpacing: -0.3,
+                    ),
+                  ),
+                ),
+                if (excerpt != null &&
+                    excerpt.trim().isNotEmpty &&
+                    !compact) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    stripBlogFrontmatter(excerpt).trim(),
+                    style: const TextStyle(
+                      fontSize: 17,
+                      color: BlogReadingTheme.sub,
+                      height: 1.8,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 20),
+                _Byline(
+                  dateLabel: dateLabel,
+                  minutes: minutes,
+                  isDraft: post['status'] == 'draft',
+                ),
+                _EditButton(
+                  postId: postId,
+                  createdBy: post['created_by']?.toString(),
+                  currentUserIdProvider: widget.currentUserIdProvider,
+                ),
+                if (tocEntries.length >= _minTocEntries)
+                  _TableOfContents(
+                    entries: [
+                      for (final i in tocEntries)
+                        (index: i, label: _sections[i].heading!),
+                    ],
+                    onTap: _jumpTo,
+                  )
+                else
+                  const SizedBox(height: 28),
+                if (content.trim().isNotEmpty)
+                  SelectionArea(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (var i = 0; i < _sections.length; i++)
+                          KeyedSubtree(
+                            key: _sectionKeys[i],
+                            child: MarkdownPreview(
+                              data: _sections[i].markdown,
+                              selectable: false,
+                              styleOverride: markdownStyle,
+                            ),
+                          ),
+                      ],
+                    ),
+                  )
+                else
+                  const Text(
+                    'コンテンツがありません',
+                    style: TextStyle(color: BlogReadingTheme.sub, height: 1.5),
+                  ),
+                if (externalUrl != null && externalUrl.isNotEmpty) ...[
+                  const SizedBox(height: 32),
+                  const Divider(color: BlogReadingTheme.line),
+                  const SizedBox(height: 12),
+                  const Text(
+                    '外部記事リンク',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: BlogReadingTheme.sub,
+                      height: 1.5,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  InkWell(
+                    onTap: () async {
+                      final uri = Uri.tryParse(externalUrl);
+                      if (uri != null) await launchUrl(uri);
+                    },
                     child: Text(
-                      dateLabel,
+                      externalUrl,
                       style: const TextStyle(
                         fontSize: 13,
-                        color: Color(0xFF4B5563),
+                        color: Color(0xFF1D4ED8),
+                        decoration: TextDecoration.underline,
                         height: 1.5,
                       ),
                     ),
                   ),
                 ],
-              ),
-              if (post['status'] == 'draft')
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
+                const SizedBox(height: 44),
+                const _TrialCta(),
+                const SizedBox(height: 24),
+                TextButton.icon(
+                  onPressed: () => Navigator.pushNamedAndRemoveUntil(
+                    context,
+                    '/blog',
+                    (route) => false,
                   ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFEF3C7),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: const Text(
-                    '下書き',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFFD97706),
-                      fontWeight: FontWeight.w600,
-                      height: 1.5,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          // Edit button (own draft)
-          _EditButton(
-            postId: postId,
-            createdBy: post['created_by']?.toString(),
-            currentUserIdProvider: currentUserIdProvider,
-          ),
-          const Divider(height: 32, color: Color(0xFFE5E7EB)),
-          // Content
-          if (content.trim().isNotEmpty)
-            SelectionArea(
-              child: MarkdownPreview(data: content, selectable: false),
-            )
-          else
-            const Text(
-              'コンテンツがありません',
-              style: TextStyle(color: Color(0xFF4B5563), height: 1.5),
-            ),
-          // External links
-          if (externalUrl != null && externalUrl.isNotEmpty) ...[
-            const SizedBox(height: 32),
-            const Divider(color: Color(0xFFE5E7EB)),
-            const SizedBox(height: 16),
-            const Text(
-              '外部記事リンク',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF374151),
-                height: 1.5,
-              ),
-            ),
-            const SizedBox(height: 8),
-            InkWell(
-              onTap: () async {
-                final uri = Uri.tryParse(externalUrl);
-                if (uri != null) await launchUrl(uri);
-              },
-              child: Text(
-                externalUrl,
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: Color(0xFF1F7AE0),
-                  decoration: TextDecoration.underline,
-                  height: 1.5,
-                ),
-              ),
-            ),
-          ],
-          const SizedBox(height: 32),
-          // Free AI Trial CTA
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: const Color(0xFFEEF2FF),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFC7D2FE)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'まずは無料で1件、AI体験を試してみませんか？',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF1E1B4B),
-                    height: 1.4,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  '登録不要で1件試して、そのまま結果を保存できます。',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: Color(0xFF374151),
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                FilledButton.icon(
-                  onPressed: () => Navigator.pushNamed(context, '/'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF4338CA),
-                    foregroundColor: Colors.white,
+                  style: TextButton.styleFrom(
+                    foregroundColor: BlogReadingTheme.sub,
                     minimumSize: const Size(48, 48),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 12,
-                    ),
                   ),
-                  icon: const Icon(Icons.auto_awesome, size: 18),
-                  label: const Text('無料で1件AI体験を試す'),
+                  icon: const Icon(Icons.arrow_back, size: 16),
+                  label: const Text('記事一覧へ'),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 24),
-          // Back
-          OutlinedButton.icon(
-            onPressed: () => Navigator.pushNamedAndRemoveUntil(
-              context,
-              '/blog',
-              (route) => false,
+        ),
+      ),
+    );
+  }
+}
+
+class _Byline extends StatelessWidget {
+  final String dateLabel;
+  final int minutes;
+  final bool isDraft;
+
+  const _Byline({
+    required this.dateLabel,
+    required this.minutes,
+    required this.isDraft,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    const metaStyle = TextStyle(
+      fontSize: 13,
+      color: BlogReadingTheme.mute,
+      height: 1.5,
+    );
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      decoration: const BoxDecoration(
+        border: Border.symmetric(
+          horizontal: BorderSide(color: BlogReadingTheme.line),
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(
+              color: BlogReadingTheme.ink,
+              shape: BoxShape.circle,
             ),
-            style: OutlinedButton.styleFrom(
+            child: const Text(
+              '自',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '自分株式会社',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: BlogReadingTheme.ink,
+                    height: 1.5,
+                  ),
+                ),
+                Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (dateLabel.isNotEmpty) Text(dateLabel, style: metaStyle),
+                    Text('·  $minutes分で読める', style: metaStyle),
+                    if (isDraft)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEF3C7),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: const Text(
+                          '下書き',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Color(0xFF92400E),
+                            fontWeight: FontWeight.w600,
+                            height: 1.5,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TableOfContents extends StatelessWidget {
+  final List<({int index, String label})> entries;
+  final ValueChanged<int> onTap;
+
+  const _TableOfContents({required this.entries, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.symmetric(vertical: 28),
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
+      decoration: BoxDecoration(
+        color: BlogReadingTheme.soft,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            '目次',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: BlogReadingTheme.mute,
+              letterSpacing: 1.2,
+            ),
+          ),
+          const SizedBox(height: 4),
+          for (final entry in entries)
+            InkWell(
+              onTap: () => onTap(entry.index),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 44),
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  entry.label,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: BlogReadingTheme.ink,
+                    height: 1.6,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TrialCta extends StatelessWidget {
+  const _TrialCta();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFFFF7ED), Colors.white],
+        ),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: BlogReadingTheme.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'まずは無料で1件、AI体験を試してみませんか？',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: BlogReadingTheme.ink,
+              height: 1.5,
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            '登録不要で1件試して、そのまま結果を保存できます。',
+            style: TextStyle(
+              fontSize: 14,
+              color: BlogReadingTheme.sub,
+              height: 1.7,
+            ),
+          ),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: () => Navigator.pushNamed(context, '/'),
+            style: FilledButton.styleFrom(
+              backgroundColor: BlogReadingTheme.accent,
+              foregroundColor: Colors.white,
               minimumSize: const Size(48, 48),
+              shape: const StadiumBorder(),
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+              textStyle: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
             ),
-            icon: const Icon(Icons.arrow_back, size: 16),
-            label: const Text('記事一覧へ'),
+            icon: const Icon(Icons.auto_awesome, size: 18),
+            label: const Text('無料で1件AI体験を試す'),
           ),
         ],
       ),
@@ -347,14 +559,17 @@ class _EditButton extends StatelessWidget {
     if (createdBy == null || userId != createdBy) {
       return const SizedBox.shrink();
     }
-    return TextButton.icon(
-      onPressed: () => Navigator.pushNamed(
-        context,
-        '/blog/compose',
-        arguments: {'id': postId},
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: TextButton.icon(
+        onPressed: () => Navigator.pushNamed(
+          context,
+          '/blog/compose',
+          arguments: {'id': postId},
+        ),
+        icon: const Icon(Icons.edit, size: 15),
+        label: const Text('編集', style: TextStyle(fontSize: 12)),
       ),
-      icon: const Icon(Icons.edit, size: 15),
-      label: const Text('編集', style: TextStyle(fontSize: 12)),
     );
   }
 }
