@@ -426,6 +426,8 @@ class _PostBodyState extends State<_PostBody> {
                   onTap: () {
                     if (isPublished) {
                       unawaitedTrack(widget.api, postId, 'cta_click');
+                      // 登録後にこの記事の成果として数えるため、端末に残す。
+                      BlogAttributionStore.save(postId).catchError((_) {});
                     }
                   },
                 ),

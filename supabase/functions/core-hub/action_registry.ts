@@ -20,6 +20,7 @@ export const CORE_HUB_ACTION_REGISTRY = {
   "blog.engage.state": { auth: "anonymous" },
   "blog.engage.like": { auth: "anonymous" },
   "blog.engage.track": { auth: "anonymous" },
+  "blog.engage.impressions": { auth: "anonymous" },
   "ogp.fetch": { auth: "user" },
   "note.comment.list": { auth: "user" },
   "note.comment.add": { auth: "user" },

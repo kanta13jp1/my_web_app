@@ -1,3 +1,4 @@
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// 記事ごとの公開集計（いいね・コメント・閲覧）。
@@ -325,6 +326,32 @@ class BlogEngagementService implements BlogEngagementApi {
     ];
   }
 
+  /// 一覧に表示した記事を、インプレッションとして記録する（1人1日1回）。
+  Future<void> trackImpressions(List<String> postIds) async {
+    final ids = postIds.where((id) => id.isNotEmpty).toSet().take(60).toList();
+    if (ids.isEmpty) return;
+    await _coreHub({'action': 'blog.engage.impressions', 'post_ids': ids});
+  }
+
+  /// ログイン後、ブログの CTA から来た新規登録を記事に紐付ける。
+  ///
+  /// 紐付けの条件（CTA を押した後の新規登録・30日以内）は DB 側で判定する。
+  /// 判定が終わったら、成功・不成立にかかわらず端末の記録を消す。
+  Future<void> claimPendingAttribution({SharedPreferences? preferences}) async {
+    if (currentUserId == null) return;
+    final prefs = preferences ?? await SharedPreferences.getInstance();
+    final pending = BlogAttributionStore.read(prefs);
+    if (pending == null) return;
+    await _client.rpc(
+      'blog_claim_attribution',
+      params: {
+        'p_post_id': pending.postId,
+        'p_clicked_at': pending.clickedAt.toUtc().toIso8601String(),
+      },
+    );
+    await BlogAttributionStore.clear(prefs);
+  }
+
   Future<bool> fetchIsAdmin() async {
     final userId = currentUserId;
     if (userId == null) return false;
@@ -335,4 +362,34 @@ class BlogEngagementService implements BlogEngagementApi {
         .maybeSingle();
     return row?['is_admin'] == true;
   }
+}
+
+/// ブログの CTA を押した記事を端末に一時保存する（ログイン後の紐付け用）。
+class BlogAttributionStore {
+  BlogAttributionStore._();
+
+  static const String key = 'blog_attribution_pending_v1';
+
+  static Future<void> save(
+    String postId, {
+    DateTime? now,
+    SharedPreferences? preferences,
+  }) async {
+    if (postId.isEmpty) return;
+    final prefs = preferences ?? await SharedPreferences.getInstance();
+    final at = (now ?? DateTime.now()).toUtc().toIso8601String();
+    await prefs.setString(key, '$postId|$at');
+  }
+
+  static ({String postId, DateTime clickedAt})? read(SharedPreferences prefs) {
+    final raw = prefs.getString(key);
+    if (raw == null) return null;
+    final parts = raw.split('|');
+    if (parts.length != 2 || parts[0].isEmpty) return null;
+    final at = DateTime.tryParse(parts[1]);
+    if (at == null) return null;
+    return (postId: parts[0], clickedAt: at);
+  }
+
+  static Future<void> clear(SharedPreferences prefs) => prefs.remove(key);
 }

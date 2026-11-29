@@ -53,6 +53,7 @@ class _BlogPageState extends State<BlogPage> {
       for (final p in posts)
         if (p['id'] != null) p['id'].toString(),
     ];
+    _engagementService.trackImpressions(ids).catchError((_) {});
     try {
       final stats = await _engagementService.fetchPublicStats(ids);
       if (mounted) setState(() => _stats = stats);
