@@ -166,6 +166,29 @@ class _PublicMemoDetailPageState extends State<PublicMemoDetailPage> {
     _showMessage('Public memo link copied.');
   }
 
+  Future<void> _copyMemoBody(String body) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: body));
+    } on PlatformException {
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('本文を選択してコピー'),
+          content: SingleChildScrollView(child: SelectableText(body)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('閉じる'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    if (mounted) _showMessage('全文をコピーしました');
+  }
+
   Future<void> _cloneMemo(PublicMemo memo, String userId) async {
     if (_isCloning) return;
     setState(() => _isCloning = true);
@@ -282,6 +305,8 @@ class _PublicMemoDetailPageState extends State<PublicMemoDetailPage> {
   @override
   Widget build(BuildContext context) {
     final memo = _memo;
+    final body = memo?.content ?? '';
+    final previewBody = body.trim();
     final String? currentUserId = _resolveCurrentUserId();
     return Scaffold(
       appBar: AppBar(
@@ -354,6 +379,12 @@ class _PublicMemoDetailPageState extends State<PublicMemoDetailPage> {
                           icon: const Icon(Icons.link),
                           label: const Text('Copy link'),
                         ),
+                        if (previewBody.isNotEmpty)
+                          FilledButton.tonalIcon(
+                            onPressed: () => _copyMemoBody(body),
+                            icon: const Icon(Icons.copy),
+                            label: const Text('全文をコピー'),
+                          ),
                         if (currentUserId != null)
                           FilledButton.icon(
                             key: PublicMemoDetailPage.cloneButtonKey,
@@ -408,8 +439,8 @@ class _PublicMemoDetailPageState extends State<PublicMemoDetailPage> {
                       ),
                     ],
                     const SizedBox(height: 20),
-                    if (memo.content?.trim().isNotEmpty == true)
-                      MarkdownPreview(data: memo.content!.trim())
+                    if (previewBody.isNotEmpty)
+                      MarkdownPreview(data: previewBody)
                     else
                       const SelectableText(
                         'This memo does not have body text yet.',
