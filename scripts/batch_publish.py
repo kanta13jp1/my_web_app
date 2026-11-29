@@ -134,13 +134,14 @@ def main() -> int:
     success = 0
     failed = []
 
-    for draft_path in drafts:
+    for position, draft_path in enumerate(drafts, start=1):
         if count >= MAX_POSTS:
             print(f"ℹ️ MAX_POSTS ({MAX_POSTS}) reached — stopping")
             break
 
         print(f"\n{'='*60}")
-        print(f"[{count + 1}/{len(drafts)}] {draft_path}")
+        # 一覧上の位置を表示する (count はスキップ分を含まない投稿試行数で、MAX_POSTS 判定用)
+        print(f"[{position}/{len(drafts)}] {draft_path}")
 
         if not draft_path.exists():
             print(f"  ⚠️ File not found — skipping")
