@@ -111,7 +111,8 @@ void main() {
           expect(find.text('本文を選択してコピー'), findsOneWidget);
           expect(
             find.byWidgetPredicate(
-                (widget) => widget is SelectableText && widget.data == body),
+              (widget) => widget is SelectableText && widget.data == body,
+            ),
             findsOneWidget,
           );
           expect(find.text('全文をコピーしました'), findsNothing);
@@ -123,6 +124,25 @@ void main() {
       },
     );
   }
+
+  testWidgets('PublicMemoDetailPage hides copy for a blank body', (
+    tester,
+  ) async {
+    final memoRow = _sampleMemoRow()..['content'] = ' \n ';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PublicMemoDetailPage(
+          memoId: 15,
+          publicMemoService: _mockMemoService(memoRow: memoRow),
+          currentUserIdOverride: '',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('全文をコピー'), findsNothing);
+    expect(find.text('This memo does not have body text yet.'), findsOneWidget);
+  });
 
   testWidgets(
     'PublicMemoDetailPage renders MarkdownPreview and signup CTA when logged out',
