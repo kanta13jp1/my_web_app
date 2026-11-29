@@ -103,15 +103,15 @@ class PlanTest(unittest.TestCase):
 
 class StartDayTest(unittest.TestCase):
     def test_no_action_before_loop_start(self):
-        early = datetime(2026, 11, 30, 14, 0, tzinfo=timezone.utc)  # JST 11/30 23:00
+        early = datetime(2026, 11, 29, 14, 0, tzinfo=timezone.utc)  # JST 11/29 23:00
         def fetch(name, params):
             return [daily()] if name == "blog_growth_daily" else []
         plan = mod.build_plan(fetch, FakeStore(), now=early)
-        self.assertEqual(plan["waiting_until"], "2026-12-01")
+        self.assertEqual(plan["waiting_until"], "2026-11-30")
         self.assertIsNone(plan["next_action"])
         out = mod.apply_action(fetch, FakeStore(), action="code_pr", now=early,
                                pr_url="https://github.com/kanta13jp1/my_web_app/pull/1", reason="r")
-        self.assertEqual(out["skipped"], "loop_starts:2026-12-01")
+        self.assertEqual(out["skipped"], "loop_starts:2026-11-30")
 
 
 class ApplyTest(unittest.TestCase):
