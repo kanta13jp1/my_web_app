@@ -259,18 +259,18 @@ class _BlogActionBarState extends State<BlogActionBar> {
   }
 
   Future<void> _showShareLink(String url) => showDialog<void>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: const Text('リンクを選択してコピー'),
-      content: SingleChildScrollView(child: SelectableText(url)),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(),
-          child: const Text('閉じる'),
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('リンクを選択してコピー'),
+          content: SingleChildScrollView(child: SelectableText(url)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('閉じる'),
+            ),
+          ],
         ),
-      ],
-    ),
-  );
+      );
 
   @override
   Widget build(BuildContext context) {
