@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib
+import io
 import sys
 import tempfile
 import unittest
@@ -100,6 +102,23 @@ class BatchMainTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(calls, ["New"])
         self.assertEqual(recorded, [new.as_posix()])
+
+    def test_progress_shows_list_position_even_after_skips(self) -> None:
+        # 2026-11-29 の dry run では、スキップが続くと [1/4] が繰り返し表示されていた
+        ja1 = write(self.dir / "ja1.md", "false", "Ja1")
+        ja2 = write(self.dir / "ja2.md", "false", "Ja2")
+        new = write(self.dir / "new-en.md", "false", "New")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.run_main(
+                [ja1, ja2, new],
+                {"New": {"results": {"devto": {"ok": True, "url": "https://dev.to/x/new"}}}},
+            )
+        text = out.getvalue()
+        for marker in ("[1/3]", "[2/3]", "[3/3]"):
+            self.assertIn(marker, text)
+        self.assertEqual(text.count("[1/3]"), 1)
+        self.assertIn("Complete: 1/1 published", text)
 
 
 if __name__ == "__main__":
