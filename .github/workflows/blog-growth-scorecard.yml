@@ -54,9 +54,20 @@ jobs:
           fi
           python3 scripts/blog_growth_scorecard.py "${args[@]}" > /dev/null
 
+      - name: Plan next action
+        env:
+          SUPABASE_URL: https://smmkxxavexumewbfaqpy.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -euo pipefail
+          python3 scripts/blog_growth_apply.py plan \
+            --output .scorecard/plan.json --summary "$GITHUB_STEP_SUMMARY" > /dev/null
+
       - name: Upload scorecard
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: blog-growth-scorecard
-          path: .scorecard/scorecard.json
+          path: |
+            .scorecard/scorecard.json
+            .scorecard/plan.json
           retention-days: 14
