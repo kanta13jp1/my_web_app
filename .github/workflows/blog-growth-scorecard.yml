@@ -1,0 +1,62 @@
+name: Blog Growth Scorecard (3時間ごと)
+
+# 公式ブログの5指標（インプレッション・ページビュー・スキ・コメント・ブログ経由の売上）を
+# 前日と比べ、重み付き合計スコアと次の一手を出す。読み取り専用で、DB や記事は変更しない。
+# 結果はジョブサマリーと成果物 blog-growth-scorecard（scorecard.json）に残し、
+# 成長ループ（記事の自動公開・修正、改善 PR の作成）がこれを読んで施策を決める。
+
+on:
+  schedule:
+    # 3時間ごと（JST 0,3,6,9,12,15,18,21 時の 5 分）
+    - cron: '5 */3 * * *'
+  workflow_dispatch:
+    inputs:
+      day:
+        description: '対象日（JST, YYYY-MM-DD）。空なら今日'
+        required: false
+        default: ''
+
+concurrency:
+  group: blog-growth-scorecard
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  scorecard:
+    environment:
+      name: content-automation-production
+      deployment: false
+    permissions:
+      contents: read
+    name: Compute blog growth scorecard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Compute scorecard
+        env:
+          SUPABASE_URL: https://smmkxxavexumewbfaqpy.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          TARGET_DAY: ${{ inputs.day }}
+        run: |
+          set -euo pipefail
+          mkdir -p .scorecard
+          args=(--output .scorecard/scorecard.json --summary "$GITHUB_STEP_SUMMARY")
+          if [[ -n "${TARGET_DAY:-}" ]]; then
+            [[ "$TARGET_DAY" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "::error::day must be YYYY-MM-DD"; exit 1; }
+            args+=(--day "$TARGET_DAY")
+          fi
+          python3 scripts/blog_growth_scorecard.py "${args[@]}" > /dev/null
+
+      - name: Upload scorecard
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: blog-growth-scorecard
+          path: .scorecard/scorecard.json
+          retention-days: 14

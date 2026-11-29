@@ -6,6 +6,7 @@ import {
 
 const EXPECTED_ACTIONS: Record<CoreHubAuthPolicy, string[]> = {
   anonymous: [
+    "blog.engage.impressions",
     "blog.engage.like",
     "blog.engage.state",
     "blog.engage.track",
@@ -75,7 +76,7 @@ const EXPECTED_ACTIONS: Record<CoreHubAuthPolicy, string[]> = {
 };
 
 Deno.test(
-  "all 61 dispatcher actions have one explicit auth policy",
+  "all 62 dispatcher actions have one explicit auth policy",
   async () => {
     const actual: Record<CoreHubAuthPolicy, string[]> = {
       anonymous: [],
@@ -92,7 +93,7 @@ Deno.test(
     for (const actions of Object.values(actual)) actions.sort();
 
     assertEquals(actual, EXPECTED_ACTIONS);
-    assertEquals(Object.keys(CORE_HUB_ACTION_REGISTRY).length, 61);
+    assertEquals(Object.keys(CORE_HUB_ACTION_REGISTRY).length, 62);
 
     const indexSource = await Deno.readTextFile(
       new URL("./index.ts", import.meta.url),
