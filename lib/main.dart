@@ -91,6 +91,7 @@ import 'package:my_web_app/pages/feature_requests_page.dart';
 import 'package:my_web_app/pages/profile_settings_page.dart';
 import 'package:my_web_app/pages/account_deletion_page.dart';
 import 'package:my_web_app/pages/public_profile_page.dart';
+import 'package:my_web_app/pages/blog_analytics_page.dart';
 import 'package:my_web_app/pages/blog_page.dart';
 import 'package:my_web_app/pages/blog_compose_page.dart';
 import 'package:my_web_app/pages/public_blog_post_page.dart';
@@ -829,6 +830,11 @@ Route<dynamic> generateAppRoute(
     case '/blog/compose':
       return MaterialPageRoute(
         builder: (_) => const BlogComposePage(),
+        settings: settings,
+      );
+    case '/blog/analytics':
+      return MaterialPageRoute(
+        builder: (_) => const BlogAnalyticsPage(),
         settings: settings,
       );
     case '/blog/post':
