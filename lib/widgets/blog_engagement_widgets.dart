@@ -47,6 +47,94 @@ void _showLoginPrompt(BuildContext context, String action) {
     );
 }
 
+/// 1つの記事のいいね・保存の状態。
+///
+/// 記事の上と末尾の操作バーで同じインスタンスを共有し、片方で押した結果が
+/// もう片方にもすぐ反映されるようにする。
+class BlogPostReaction extends ChangeNotifier {
+  BlogPostReaction({required this.postId, required this.api});
+
+  final String postId;
+  final BlogEngagementApi api;
+
+  bool liked = false;
+  int likes = 0;
+  bool bookmarked = false;
+  bool _likeBusy = false;
+  bool _bookmarkBusy = false;
+  bool _disposed = false;
+
+  bool get isLoggedIn => api.currentUserId != null;
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  Future<void> load() async {
+    try {
+      final like = await api.fetchLikeState(postId);
+      liked = like.liked;
+      likes = like.likes;
+      _notify();
+    } catch (_) {
+      // 集計の取得に失敗しても本文の閲覧は妨げない。
+    }
+    if (!isLoggedIn) return;
+    try {
+      final ids = await api.fetchBookmarkedIds();
+      bookmarked = ids.contains(postId);
+      _notify();
+    } catch (_) {}
+  }
+
+  /// 失敗時は元に戻して false を返す。
+  Future<bool> toggleLike() async {
+    if (_likeBusy) return true;
+    final before = (liked, likes);
+    _likeBusy = true;
+    liked = !liked;
+    likes = (likes + (liked ? 1 : -1)).clamp(0, 1 << 30);
+    _notify();
+    try {
+      final state = await api.toggleLike(postId);
+      liked = state.liked;
+      likes = state.likes;
+      return true;
+    } catch (_) {
+      liked = before.$1;
+      likes = before.$2;
+      return false;
+    } finally {
+      _likeBusy = false;
+      _notify();
+    }
+  }
+
+  /// 失敗時は元に戻して false を返す。
+  Future<bool> setBookmarked(bool next) async {
+    if (_bookmarkBusy) return true;
+    _bookmarkBusy = true;
+    bookmarked = next;
+    _notify();
+    try {
+      await api.setBookmarked(postId, next);
+      return true;
+    } catch (_) {
+      bookmarked = !next;
+      return false;
+    } finally {
+      _bookmarkBusy = false;
+      _notify();
+    }
+  }
+}
+
 /// いいね・コメント数・保存・シェアを並べた記事の操作バー。
 class BlogActionBar extends StatefulWidget {
   final String postId;
@@ -56,6 +144,9 @@ class BlogActionBar extends StatefulWidget {
   final VoidCallback? onCommentsTap;
   final bool showLabels;
 
+  /// 複数のバーで状態を共有するときに渡す。省略時はバー単独で状態を持つ。
+  final BlogPostReaction? reaction;
+
   const BlogActionBar({
     super.key,
     required this.postId,
@@ -64,6 +155,7 @@ class BlogActionBar extends StatefulWidget {
     this.commentCount = 0,
     this.onCommentsTap,
     this.showLabels = false,
+    this.reaction,
   });
 
   @override
@@ -71,97 +163,51 @@ class BlogActionBar extends StatefulWidget {
 }
 
 class _BlogActionBarState extends State<BlogActionBar> {
-  bool _liked = false;
-  int _likes = 0;
-  bool _likeBusy = false;
-  bool _bookmarked = false;
-  bool _bookmarkBusy = false;
+  BlogPostReaction? _ownReaction;
+
+  BlogPostReaction get _reaction => widget.reaction ?? _ownReaction!;
 
   @override
   void initState() {
     super.initState();
-    _loadState();
+    if (widget.reaction == null) {
+      _ownReaction = BlogPostReaction(postId: widget.postId, api: widget.api)
+        ..load();
+    }
   }
 
-  Future<void> _loadState() async {
-    try {
-      final like = await widget.api.fetchLikeState(widget.postId);
-      if (!mounted) return;
-      setState(() {
-        _liked = like.liked;
-        _likes = like.likes;
-      });
-    } catch (_) {
-      // 集計の取得に失敗しても本文の閲覧は妨げない。
-    }
-    if (widget.api.currentUserId == null) return;
-    try {
-      final ids = await widget.api.fetchBookmarkedIds();
-      if (mounted) setState(() => _bookmarked = ids.contains(widget.postId));
-    } catch (_) {}
+  @override
+  void dispose() {
+    _ownReaction?.dispose();
+    super.dispose();
   }
 
   Future<void> _toggleLike() async {
-    if (_likeBusy) return;
-    final before = (_liked, _likes);
-    setState(() {
-      _likeBusy = true;
-      _liked = !_liked;
-      _likes = (_likes + (_liked ? 1 : -1)).clamp(0, 1 << 30);
-    });
-    try {
-      final state = await widget.api.toggleLike(widget.postId);
-      if (mounted) {
-        setState(() {
-          _liked = state.liked;
-          _likes = state.likes;
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _liked = before.$1;
-          _likes = before.$2;
-        });
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('いいねを保存できませんでした')));
-      }
-    } finally {
-      if (mounted) setState(() => _likeBusy = false);
+    final ok = await _reaction.toggleLike();
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('いいねを保存できませんでした')));
     }
   }
 
   Future<void> _toggleBookmark() async {
-    if (widget.api.currentUserId == null) {
+    if (!_reaction.isLoggedIn) {
       _showLoginPrompt(context, '保存');
       return;
     }
-    if (_bookmarkBusy) return;
-    final next = !_bookmarked;
-    setState(() {
-      _bookmarkBusy = true;
-      _bookmarked = next;
-    });
-    try {
-      await widget.api.setBookmarked(widget.postId, next);
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(content: Text(next ? '保存しました' : '保存を解除しました')),
-          );
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() => _bookmarked = !next);
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('保存を更新できませんでした')));
-      }
-    } finally {
-      if (mounted) setState(() => _bookmarkBusy = false);
-    }
+    final next = !_reaction.bookmarked;
+    final ok = await _reaction.setBookmarked(next);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            !ok ? '保存を更新できませんでした' : (next ? '保存しました' : '保存を解除しました'),
+          ),
+        ),
+      );
   }
 
   Future<void> _share(String channel) async {
@@ -189,7 +235,17 @@ class _BlogActionBarState extends State<BlogActionBar> {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: _reaction,
+      builder: (context, _) => _buildBar(context),
+    );
+  }
+
+  Widget _buildBar(BuildContext context) {
     final labels = widget.showLabels;
+    final liked = _reaction.liked;
+    final likes = _reaction.likes;
+    final bookmarked = _reaction.bookmarked;
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 4),
       decoration: const BoxDecoration(
@@ -201,10 +257,10 @@ class _BlogActionBarState extends State<BlogActionBar> {
         children: [
           _BarButton(
             key: const Key('blog_like_button'),
-            tooltip: _liked ? 'いいねを取り消す' : 'いいね',
-            icon: _liked ? Icons.favorite : Icons.favorite_border,
-            color: _liked ? _likeColor : BlogReadingTheme.sub,
-            label: labels ? '$_likes いいね' : '$_likes',
+            tooltip: liked ? 'いいねを取り消す' : 'いいね',
+            icon: liked ? Icons.favorite : Icons.favorite_border,
+            color: liked ? _likeColor : BlogReadingTheme.sub,
+            label: labels ? '$likes いいね' : '$likes',
             onTap: _toggleLike,
           ),
           if (widget.onCommentsTap != null)
@@ -218,10 +274,10 @@ class _BlogActionBarState extends State<BlogActionBar> {
           const Spacer(),
           _BarButton(
             key: const Key('blog_bookmark_button'),
-            tooltip: _bookmarked ? '保存を解除' : '保存',
-            icon: _bookmarked ? Icons.bookmark : Icons.bookmark_border,
-            color: _bookmarked ? BlogReadingTheme.ink : BlogReadingTheme.sub,
-            label: labels ? (_bookmarked ? '保存済み' : '保存') : null,
+            tooltip: bookmarked ? '保存を解除' : '保存',
+            icon: bookmarked ? Icons.bookmark : Icons.bookmark_border,
+            color: bookmarked ? BlogReadingTheme.ink : BlogReadingTheme.sub,
+            label: labels ? (bookmarked ? '保存済み' : '保存') : null,
             onTap: _toggleBookmark,
           ),
           PopupMenuButton<String>(
