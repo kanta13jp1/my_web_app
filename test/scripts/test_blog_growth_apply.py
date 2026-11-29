@@ -193,5 +193,17 @@ class ApplyTest(unittest.TestCase):
         self.assertEqual(out["skipped"], "reason_required")
 
 
+class SnapshotTest(unittest.TestCase):
+    def test_snapshot_has_post_windows_and_trims_saved_body(self):
+        store = FakeStore()
+        store.action_log_since = lambda since: [
+            {"kind": "rewrite_body", "detail": {"before": {"content": "あ" * 1000}}}]
+        snap = mod.build_snapshot(lambda name, params: [{"post_id": str(params["p_days"])}],
+                                  store, now=NOW)
+        self.assertEqual(sorted(snap["posts"]), ["1", "30", "7"])
+        self.assertEqual(snap["posts"]["30"][0]["post_id"], "30")
+        self.assertEqual(len(snap["actions"][0]["detail"]["before"]["content"]), 401)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -76,6 +76,15 @@ class Store:
             f"&created_at=gte.{q}&order=created_at.desc&limit=500",
         ) or []
 
+    def action_log_since(self, since: datetime) -> list[dict[str, Any]]:
+        """施策の履歴（理由・修正前後の要約・PR URL を含む）。本文全文は含まれない。"""
+        q = urllib.parse.quote(since.astimezone(timezone.utc).isoformat(), safe="")
+        return self.client._request_json(
+            "GET",
+            "/rest/v1/blog_growth_actions?select=id,day_jst,kind,post_id,metric,score,detail,created_at"
+            f"&created_at=gte.{q}&order=created_at.desc&limit=500",
+        ) or []
+
     def get_post(self, post_id: str) -> dict[str, Any] | None:
         pid = urllib.parse.quote(post_id, safe="")
         rows = self.client._request_json(
@@ -146,6 +155,26 @@ def build_plan(fetch: Any, store: Store, *, now: datetime) -> dict[str, Any]:
         "limits": DAILY_LIMITS,
         "cooling_post_ids": cooling,
         "candidates": candidates,
+    }
+
+
+SNAPSHOT_WINDOWS = (1, 7, 30)
+
+
+def build_snapshot(fetch: Any, store: Store, *, now: datetime) -> dict[str, Any]:
+    """MCP・解析用の読み取り専用スナップショット（記事別指標と施策履歴）。"""
+    posts = {str(d): fetch("blog_analytics_posts", {"p_days": d}) or [] for d in SNAPSHOT_WINDOWS}
+    actions = store.action_log_since(now - timedelta(days=30))
+    for row in actions:
+        before = (row.get("detail") or {}).get("before")
+        if isinstance(before, dict) and "content" in before:
+            text = str(before.get("content") or "")
+            before["content"] = text[:400] + ("…" if len(text) > 400 else "")
+    return {
+        "generated_at": now.astimezone(timezone.utc).isoformat(),
+        "day": scorecard.jst_today(now).isoformat(),
+        "posts": posts,
+        "actions": actions,
     }
 
 
@@ -288,7 +317,8 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="mode", required=True)
     p_plan = sub.add_parser("plan")
     p_apply = sub.add_parser("apply")
-    for p in (p_plan, p_apply):
+    p_snap = sub.add_parser("snapshot")
+    for p in (p_plan, p_apply, p_snap):
         p.add_argument("--output", type=Path)
         p.add_argument("--summary", type=Path)
     p_apply.add_argument("--action", required=True, choices=sorted(DAILY_LIMITS))
@@ -307,6 +337,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.mode == "plan":
         result = build_plan(fetch, store, now=now)
         summary = plan_markdown(result)
+    elif args.mode == "snapshot":
+        result = build_snapshot(fetch, store, now=now)
+        summary = (f"- スナップショット: 記事 {len(result['posts']['7'])} 件（7日）・"
+                   f"施策履歴 {len(result['actions'])} 件（30日）\n")
     else:
         try:
             result = apply_action(
