@@ -57,9 +57,9 @@ MIN_BODY_KEEP_RATIO = 0.8
 TITLE_RANGE = (8, 80)
 PR_URL_RE = re.compile(r"^https://github\.com/kanta13jp1/my_web_app/pull/\d+$")
 LOOP_NOTE = "blog-growth-loop"
-# 72時間仮説窓 BLOG-H-20261127-01（判定 2026-11-30 21:56 JST）を守るため、施策は 12/1 から。
-# 12/1 は 11/30 の全日分と比べる最初の日でもある。
-LOOP_START_DAY = "2026-12-01"
+# 当初は 72時間仮説窓 BLOG-H-20261127-01 の保護のため 12/1 開始としていたが、
+# 2026-11-30 利用者の指示「すぐに対応して欲しい」により 11/30 から開始する。
+LOOP_START_DAY = "2026-11-30"
 
 
 class Store:
@@ -300,7 +300,7 @@ def plan_markdown(plan: dict[str, Any]) -> str:
              f"- 合計スコア {plan['score']:+.3f} → "
              + ("前日超え（本日は施策なし）" if plan["achieved"] else "未達")]
     if plan["waiting_until"]:
-        lines.append(f"- 施策は {plan['waiting_until']} から（72時間仮説窓の保護）")
+        lines.append(f"- 施策は {plan['waiting_until']} から")
     if plan["next_action"]:
         lines.append(f"- 次の一手: `{plan['next_action']}`（{plan['hint']}）"
                      + ("・承認制" if plan["requires_approval"] else "・自動"))
