@@ -3,8 +3,11 @@ import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../services/blog_engagement_service.dart';
 import '../services/blog_publish_service.dart';
 import '../utils/blog_content_utils.dart';
+import '../utils/blog_referrer.dart';
+import '../widgets/blog_engagement_widgets.dart';
 import '../widgets/blog_reading_theme.dart';
 import '../widgets/markdown_preview.dart';
 
@@ -13,11 +16,19 @@ class PublicBlogPostPage extends StatefulWidget {
   final Future<Map<String, dynamic>?> Function(String id)? postLoader;
   final String? Function()? currentUserIdProvider;
 
+  /// いいね・保存・コメント・計測の操作先（テストで差し替え可能）。
+  final BlogEngagementApi? engagementApi;
+
+  /// 関連記事の候補（公開済みの新しい記事）を返す。
+  final Future<List<Map<String, dynamic>>> Function()? relatedLoader;
+
   const PublicBlogPostPage({
     super.key,
     this.postId,
     this.postLoader,
     this.currentUserIdProvider,
+    this.engagementApi,
+    this.relatedLoader,
   });
 
   @override
@@ -27,6 +38,8 @@ class PublicBlogPostPage extends StatefulWidget {
 class _PublicBlogPostPageState extends State<PublicBlogPostPage> {
   late Future<Map<String, dynamic>?> _future;
   String? _postId;
+  late final BlogEngagementApi _api =
+      widget.engagementApi ?? BlogEngagementService();
 
   @override
   void didChangeDependencies() {
@@ -99,6 +112,8 @@ class _PublicBlogPostPageState extends State<PublicBlogPostPage> {
           return _PostBody(
             post: post,
             currentUserIdProvider: widget.currentUserIdProvider,
+            api: _api,
+            relatedLoader: widget.relatedLoader ?? _loadRecentPosts,
           );
         },
       ),
@@ -106,11 +121,30 @@ class _PublicBlogPostPageState extends State<PublicBlogPostPage> {
   }
 }
 
+Future<List<Map<String, dynamic>>> _loadRecentPosts() async {
+  final rows = await Supabase.instance.client
+      .from('blog_posts')
+      .select('id, title, tags, posted_at')
+      .eq('status', 'posted')
+      .order('posted_at', ascending: false)
+      .limit(40);
+  return [
+    for (final row in rows as List) Map<String, dynamic>.from(row as Map),
+  ];
+}
+
 class _PostBody extends StatefulWidget {
   final Map<String, dynamic> post;
   final String? Function()? currentUserIdProvider;
+  final BlogEngagementApi api;
+  final Future<List<Map<String, dynamic>>> Function() relatedLoader;
 
-  const _PostBody({required this.post, this.currentUserIdProvider});
+  const _PostBody({
+    required this.post,
+    required this.api,
+    required this.relatedLoader,
+    this.currentUserIdProvider,
+  });
 
   @override
   State<_PostBody> createState() => _PostBodyState();
@@ -122,17 +156,57 @@ class _PostBodyState extends State<_PostBody> {
 
   late List<BlogSection> _sections;
   late List<GlobalKey> _sectionKeys;
+  final GlobalKey _commentsKey = GlobalKey();
+  int _commentCount = 0;
+  List<Map<String, dynamic>> _related = const [];
+
+  String get _postId => widget.post['id']?.toString() ?? '';
 
   @override
   void initState() {
     super.initState();
     _prepareSections();
+    _onPostShown();
   }
 
   @override
   void didUpdateWidget(covariant _PostBody oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.post != widget.post) _prepareSections();
+    if (oldWidget.post != widget.post) {
+      _prepareSections();
+      _onPostShown();
+    }
+  }
+
+  void _onPostShown() {
+    if (_postId.isEmpty || widget.post['status'] != 'posted') return;
+    unawaitedTrack(
+      widget.api,
+      _postId,
+      'view',
+      referrer: currentDocumentReferrer(),
+    );
+    _loadRelated();
+  }
+
+  Future<void> _loadRelated() async {
+    try {
+      final candidates = await widget.relatedLoader();
+      if (!mounted) return;
+      setState(() => _related = pickRelatedBlogPosts(widget.post, candidates));
+    } catch (_) {
+      // 関連記事は補助情報のため、取得失敗時は表示しない。
+    }
+  }
+
+  void _scrollToComments() {
+    final target = _commentsKey.currentContext;
+    if (target == null) return;
+    Scrollable.ensureVisible(
+      target,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   void _prepareSections() {
@@ -175,9 +249,15 @@ class _PostBodyState extends State<_PostBody> {
       if (platforms.isNotEmpty) formatBlogPlatformLabel(platforms.first),
       if (tags.isNotEmpty && !compact) tags.first,
     ].join('  ·  ');
-    final excerpt = (post['excerpt'] ?? post['content_preview'])?.toString();
+    final rawExcerpt = (post['excerpt'] ?? post['content_preview'])?.toString();
+    // 要約が本文の書き出しと同じ場合は、同じ文を2回見せないよう表示しない。
+    final excerpt =
+        rawExcerpt == null || blogBodyStartsWith(content, rawExcerpt)
+            ? null
+            : rawExcerpt;
     final externalUrl = post['url']?.toString();
     final postId = post['id']?.toString() ?? '';
+    final isPublished = postId.isNotEmpty && post['status'] == 'posted';
     final tocEntries = <int>[
       for (var i = 0; i < _sections.length; i++)
         if (_sections[i].heading != null) i,
@@ -246,6 +326,17 @@ class _PostBodyState extends State<_PostBody> {
                   createdBy: post['created_by']?.toString(),
                   currentUserIdProvider: widget.currentUserIdProvider,
                 ),
+                if (isPublished) ...[
+                  const SizedBox(height: 8),
+                  BlogActionBar(
+                    key: const Key('blog_action_bar_top'),
+                    postId: postId,
+                    title: title,
+                    api: widget.api,
+                    commentCount: _commentCount,
+                    onCommentsTap: _scrollToComments,
+                  ),
+                ],
                 if (tocEntries.length >= _minTocEntries)
                   _TableOfContents(
                     entries: [
@@ -308,8 +399,41 @@ class _PostBodyState extends State<_PostBody> {
                     ),
                   ),
                 ],
-                const SizedBox(height: 44),
-                const _TrialCta(),
+                if (isPublished) ...[
+                  const SizedBox(height: 36),
+                  BlogActionBar(
+                    key: const Key('blog_action_bar_bottom'),
+                    postId: postId,
+                    title: title,
+                    api: widget.api,
+                    showLabels: !compact,
+                  ),
+                ],
+                const SizedBox(height: 36),
+                _TrialCta(
+                  onTap: () {
+                    if (isPublished) {
+                      unawaitedTrack(widget.api, postId, 'cta_click');
+                    }
+                  },
+                ),
+                if (isPublished) ...[
+                  const SizedBox(height: 40),
+                  KeyedSubtree(
+                    key: _commentsKey,
+                    child: BlogCommentsSection(
+                      postId: postId,
+                      api: widget.api,
+                      onCountChanged: (count) {
+                        if (mounted) setState(() => _commentCount = count);
+                      },
+                    ),
+                  ),
+                ],
+                if (_related.isNotEmpty) ...[
+                  const SizedBox(height: 40),
+                  BlogRelatedPosts(posts: _related),
+                ],
                 const SizedBox(height: 24),
                 TextButton.icon(
                   onPressed: () => Navigator.pushNamedAndRemoveUntil(
@@ -480,7 +604,8 @@ class _TableOfContents extends StatelessWidget {
 }
 
 class _TrialCta extends StatelessWidget {
-  const _TrialCta();
+  final VoidCallback? onTap;
+  const _TrialCta({this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -519,7 +644,10 @@ class _TrialCta extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           FilledButton.icon(
-            onPressed: () => Navigator.pushNamed(context, '/'),
+            onPressed: () {
+              onTap?.call();
+              Navigator.pushNamed(context, '/');
+            },
             style: FilledButton.styleFrom(
               backgroundColor: BlogReadingTheme.accent,
               foregroundColor: Colors.white,

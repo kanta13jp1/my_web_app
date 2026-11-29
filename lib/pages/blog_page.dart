@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:intl/intl.dart';
 
+import '../services/blog_engagement_service.dart';
 import '../utils/blog_content_utils.dart';
 import '../widgets/blog_reading_theme.dart';
 
@@ -13,8 +14,9 @@ class BlogPage extends StatefulWidget {
       'target_platforms, tags, notes';
 
   final SupabaseClient? supabaseClient;
+  final BlogEngagementService? engagementService;
 
-  const BlogPage({super.key, this.supabaseClient});
+  const BlogPage({super.key, this.supabaseClient, this.engagementService});
 
   @override
   State<BlogPage> createState() => _BlogPageState();
@@ -29,10 +31,40 @@ class _BlogPageState extends State<BlogPage> {
   String? _error;
   String _platformFilter = 'all';
 
+  /// 'latest' 新着 / 'popular' 人気 / 'saved' 保存した記事
+  String _view = 'latest';
+  Map<String, BlogPostStats> _stats = const {};
+  Set<String> _bookmarked = const {};
+  bool _isAdmin = false;
+
+  late final BlogEngagementService _engagementService =
+      widget.engagementService ??
+          BlogEngagementService(client: widget.supabaseClient);
+
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  /// いいね・コメント・閲覧数や保存状態は補助情報なので、失敗しても一覧は出す。
+  Future<void> _loadEngagement(List<Map<String, dynamic>> posts) async {
+    final ids = [
+      for (final p in posts)
+        if (p['id'] != null) p['id'].toString(),
+    ];
+    try {
+      final stats = await _engagementService.fetchPublicStats(ids);
+      if (mounted) setState(() => _stats = stats);
+    } catch (_) {}
+    try {
+      final saved = await _engagementService.fetchBookmarkedIds();
+      if (mounted) setState(() => _bookmarked = saved);
+    } catch (_) {}
+    try {
+      final admin = await _engagementService.fetchIsAdmin();
+      if (mounted) setState(() => _isAdmin = admin);
+    } catch (_) {}
   }
 
   Future<void> _load() async {
@@ -70,6 +102,7 @@ class _BlogPageState extends State<BlogPage> {
           _engagement = engagement;
           _loading = false;
         });
+        _loadEngagement(posts);
       }
     } catch (e) {
       if (mounted) {
@@ -82,15 +115,35 @@ class _BlogPageState extends State<BlogPage> {
   }
 
   List<Map<String, dynamic>> get _filtered {
-    if (_platformFilter == 'all') return _posts;
-    return _posts.where((p) {
-      final raw = p['target_platforms'];
-      final platforms = (raw is List)
-          ? raw.map((x) => x.toString().toLowerCase()).toList()
-          : <String>[];
-      return platforms.contains(_platformFilter);
-    }).toList();
+    var list = _platformFilter == 'all'
+        ? List<Map<String, dynamic>>.of(_posts)
+        : _posts.where((p) {
+            final raw = p['target_platforms'];
+            final platforms = (raw is List)
+                ? raw.map((x) => x.toString().toLowerCase()).toList()
+                : <String>[];
+            return platforms.contains(_platformFilter);
+          }).toList();
+    if (_view == 'saved') {
+      list =
+          list.where((p) => _bookmarked.contains(p['id']?.toString())).toList();
+    } else if (_view == 'popular') {
+      final scores = {for (final p in list) p: _popularity(p)};
+      list.sort((a, b) => scores[b]!.compareTo(scores[a]!));
+    }
+    return list;
   }
+
+  BlogPostStats _combinedStats(Map<String, dynamic> post) {
+    final own = _stats[post['id']?.toString()] ?? BlogPostStats.empty;
+    return BlogPostStats(
+      likes: own.likes + _postMetric(post, 'likes_count'),
+      comments: own.comments + _postMetric(post, 'comments_count'),
+      views: own.views + _postMetric(post, 'views_count'),
+    );
+  }
+
+  int _popularity(Map<String, dynamic> post) => _combinedStats(post).popularity;
 
   List<String> get _allPlatforms {
     final set = <String>{};
@@ -114,6 +167,14 @@ class _BlogPageState extends State<BlogPage> {
       backgroundColor: BlogReadingTheme.background,
       appBar: BlogTopBar(
         actions: [
+          if (_isAdmin)
+            IconButton(
+              key: const Key('blog_analytics_button'),
+              icon: const Icon(Icons.insights_outlined, size: 20),
+              color: BlogReadingTheme.sub,
+              tooltip: 'ブログ解析',
+              onPressed: () => Navigator.pushNamed(context, '/blog/analytics'),
+            ),
           if (!compact)
             TextButton.icon(
               onPressed: () => Navigator.pushNamed(context, '/blog/compose'),
@@ -201,7 +262,10 @@ class _BlogPageState extends State<BlogPage> {
   }
 
   Widget _buildFilterBar() {
+    const views = {'latest': '新着', 'popular': '人気', 'saved': '保存した記事'};
     final platforms = ['all', ..._allPlatforms];
+    String platformLabel(String p) =>
+        p == 'all' ? 'すべて' : formatBlogPlatformLabel(p);
     return Container(
       decoration: const BoxDecoration(
         border: Border(bottom: BorderSide(color: BlogReadingTheme.line)),
@@ -212,16 +276,16 @@ class _BlogPageState extends State<BlogPage> {
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
-                children: platforms.map((p) {
-                  final selected = _platformFilter == p;
-                  final label = p == 'all' ? 'すべて' : formatBlogPlatformLabel(p);
+                children: views.entries.map((e) {
+                  final selected = _view == e.key;
                   return Padding(
                     padding: const EdgeInsets.only(right: 20),
                     child: Semantics(
                       selected: selected,
                       button: true,
                       child: InkWell(
-                        onTap: () => setState(() => _platformFilter = p),
+                        key: Key('blog_view_${e.key}'),
+                        onTap: () => setState(() => _view = e.key),
                         child: Container(
                           constraints: const BoxConstraints(minHeight: 44),
                           alignment: Alignment.center,
@@ -236,7 +300,7 @@ class _BlogPageState extends State<BlogPage> {
                             ),
                           ),
                           child: Text(
-                            label,
+                            e.value,
                             style: TextStyle(
                               fontSize: 14,
                               color: selected
@@ -254,17 +318,38 @@ class _BlogPageState extends State<BlogPage> {
               ),
             ),
           ),
-          if (!_loading && _error == null)
-            Padding(
-              padding: const EdgeInsets.only(left: 12),
-              child: Text(
-                '${_filtered.length} 記事',
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: BlogReadingTheme.mute,
-                ),
+          PopupMenuButton<String>(
+            key: const Key('blog_platform_filter'),
+            tooltip: '媒体で絞り込む',
+            initialValue: _platformFilter,
+            position: PopupMenuPosition.under,
+            onSelected: (p) => setState(() => _platformFilter = p),
+            itemBuilder: (_) => [
+              for (final p in platforms)
+                PopupMenuItem(value: p, child: Text(platformLabel(p))),
+            ],
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44, minWidth: 48),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _loading || _error != null
+                        ? platformLabel(_platformFilter)
+                        : '${platformLabel(_platformFilter)} · ${_filtered.length}件',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: BlogReadingTheme.sub,
+                    ),
+                  ),
+                  const Icon(
+                    Icons.arrow_drop_down,
+                    color: BlogReadingTheme.sub,
+                  ),
+                ],
               ),
             ),
+          ),
         ],
       ),
     );
@@ -304,15 +389,24 @@ class _BlogPageState extends State<BlogPage> {
     }
     final posts = _filtered;
     if (posts.isEmpty) {
+      final emptyText = _view == 'saved'
+          ? (_engagementService.currentUserId == null
+              ? 'ログインすると、保存した記事をここで読み返せます'
+              : '保存した記事はまだありません。記事の「保存」から追加できます')
+          : '記事がまだありません';
       return [
         _centeredSliver(
           gutter,
-          const Padding(
-            padding: EdgeInsets.only(top: 64),
+          Padding(
+            padding: const EdgeInsets.only(top: 64),
             child: Center(
               child: Text(
-                '記事がまだありません',
-                style: TextStyle(color: BlogReadingTheme.mute, fontSize: 14),
+                emptyText,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: BlogReadingTheme.mute,
+                  fontSize: 14,
+                ),
               ),
             ),
           ),
@@ -324,12 +418,17 @@ class _BlogPageState extends State<BlogPage> {
         itemCount: posts.length,
         itemBuilder: (ctx, i) => _centered(
           gutter,
-          _BlogListItem(
-            post: posts[i],
-            compact: compact,
-            likes: _postMetric(posts[i], 'likes_count'),
-            views: _postMetric(posts[i], 'views_count'),
-            comments: _postMetric(posts[i], 'comments_count'),
+          Builder(
+            builder: (_) {
+              final stats = _combinedStats(posts[i]);
+              return _BlogListItem(
+                post: posts[i],
+                compact: compact,
+                likes: stats.likes,
+                views: stats.views,
+                comments: stats.comments,
+              );
+            },
           ),
         ),
       ),

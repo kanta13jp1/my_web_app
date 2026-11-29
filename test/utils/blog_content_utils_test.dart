@@ -95,4 +95,13 @@ void main() {
       expect(sections[2].markdown, contains('本文2'));
     });
   });
+
+  group('blogBodyStartsWith', () {
+    test('detects an excerpt that repeats the opening paragraph', () {
+      const body = '会議のメモが長いほど、次の日に「誰が何をするか」を探す時間が増えます。\n\n## 決定';
+      expect(blogBodyStartsWith(body, '会議のメモが長いほど、次の日に「誰が何をするか」を探す…'), isTrue);
+      expect(blogBodyStartsWith(body, '決定・担当・確認日の3行で翌日の作業に変える手順です。'), isFalse);
+      expect(blogBodyStartsWith(body, ''), isFalse);
+    });
+  });
 }
