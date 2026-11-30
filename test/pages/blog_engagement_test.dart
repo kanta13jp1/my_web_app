@@ -237,7 +237,16 @@ void main() {
     )!;
     expect(uri.host, 'x.com');
     expect(uri.queryParameters['text'], '通知 & 集中');
-    expect(uri.queryParameters['url'], contains(_postId));
+    final sharedArticle = Uri.parse(uri.queryParameters['url']!);
+    expect(sharedArticle.path, '/blog/post');
+    expect(sharedArticle.queryParameters, {'id': _postId, 'card': '1'});
+
+    final facebook = blogShareIntentUri(
+      'facebook',
+      url: blogPostPublicUrl(_postId),
+      title: '通知 & 集中',
+    )!;
+    expect(facebook.queryParameters['u'], blogPostPublicUrl(_postId));
     expect(blogShareIntentUri('copy', url: 'u', title: 't'), isNull);
   });
 
