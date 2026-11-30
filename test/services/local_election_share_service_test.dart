@@ -2,6 +2,7 @@
 
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_web_app/data/dpj_official_endorsements.dart';
 import 'package:my_web_app/data/kokumin_representative_announcement.dart';
@@ -13,6 +14,7 @@ import 'package:my_web_app/services/local_election_share_service.dart';
 import 'package:my_web_app/ui/features/election_victory/widgets/kokumin_representative_announcement_card.dart';
 import 'package:my_web_app/ui/features/election_victory/widgets/official_endorsement_scope_note.dart';
 import 'package:my_web_app/ui/features/election_victory/widgets/official_endorsement_summary_card.dart';
+import 'package:my_web_app/widgets/election_x_post_composer_dialog.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
@@ -396,6 +398,126 @@ void main() {
     expect(shareText, contains('🔴議員不在'));
     expect(shareText, contains('🟡要強化'));
     expect(shareText, contains('https://example.com/public-memo?id=10'));
+  });
+
+  test(
+    'tally X thread places the election link before the prefecture roster',
+    () {
+      final snapshot = buildSnapshot();
+      final posts = service.buildTallyXThread(snapshot: snapshot);
+
+      expect(posts, hasLength(3));
+      expect(posts.first, contains('国民民主党 地方議員集計'));
+      expect(posts.first, contains('公式地方議員数: 333人'));
+      expect(posts.first, isNot(contains('https://')));
+      expect(
+        posts[1],
+        'この集計の元データは、無料アプリ「自分株式会社」で公開しています。'
+        '議員名・自治体名で検索でき、他党との人数比較や公認予定候補の最新状況も確認できます。'
+        '投稿の集計よりアプリのほうが更新が早いです。\n'
+        '▶ https://my-web-app-b67f4.web.app/local-election-700',
+      );
+      expect(
+        LocalElectionShareService.xWeightedLength(posts[1]),
+        lessThanOrEqualTo(280),
+      );
+      for (final member in snapshot.members) {
+        expect(posts[2], contains('${member.prefecture} 現職地方議員'));
+        expect(posts[2], contains(member.name));
+      }
+      expect(posts[2], isNot(contains('https://')));
+    },
+  );
+
+  test('tally X thread splits a long roster without omitting members', () {
+    final snapshot = LocalElectionRealitySnapshot.fromJson({
+      ...buildSnapshot().toJson(),
+      'members': List.generate(
+        420,
+        (index) => {
+          'prefecture': index < 210 ? '東京都' : '香川県',
+          'name': '議員${index.toString().padLeft(3, '0')}さん',
+          'municipality': 'サンプル市',
+          'assemblyLabel': '市議会',
+          'electionCountLabel': '2期',
+        },
+      ),
+    });
+    final posts = service.buildTallyXThread(snapshot: snapshot);
+    final roster = posts.skip(2);
+
+    expect(roster.length, greaterThan(1));
+    for (final post in roster) {
+      expect(post, startsWith('◽️ 国民民主党'));
+      expect(
+        LocalElectionShareService.xWeightedLength(post),
+        lessThanOrEqualTo(4000),
+      );
+    }
+    final rosterText = roster.join('\n');
+    for (final member in snapshot.members) {
+      expect(member.name.allMatches(rosterText), hasLength(1));
+    }
+    expect(rosterText, contains('サンプル市 / 市議会'));
+  });
+
+  test(
+    'tally X thread has no empty roster reply when no members are loaded',
+    () {
+      final snapshot = LocalElectionRealitySnapshot.fromJson({
+        ...buildSnapshot().toJson(),
+        'members': <Map<String, Object?>>[],
+      });
+
+      final posts = service.buildTallyXThread(snapshot: snapshot);
+
+      expect(posts, hasLength(2));
+      expect(posts.first, isNot(contains('名簿')));
+    },
+  );
+
+  testWidgets('tally composer copies the first reply on a phone', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final messenger = tester.binding.defaultBinaryMessenger;
+    String? clipboard;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        clipboard = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+
+    final snapshot = buildSnapshot();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ElectionXPostComposerDialog(
+            snapshot: snapshot,
+            shareService: service,
+            isTally: true,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('集計本文'), findsOneWidget);
+    expect(find.text('最初の返信・アプリ案内'), findsOneWidget);
+    expect(find.byTooltip('Xで投稿'), findsNothing);
+    final copyReply = find.byTooltip('コピー').at(1);
+    await tester.ensureVisible(copyReply);
+    await tester.tap(copyReply);
+    await tester.pumpAndSettle();
+
+    expect(clipboard, service.buildTallyXThread(snapshot: snapshot)[1]);
+    expect(tester.takeException(), isNull);
   });
 
   test('buildXPostLongText carries the full post-A tally within the cap', () {
