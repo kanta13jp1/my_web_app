@@ -183,7 +183,7 @@ jobs:
               "",
               "## Reviewer Checklist",
               "- [ ] Confirm human or designated reviewer approval before merge.",
-              "- [ ] Verify whether high-risk ultrareview or E2E coverage is required for the proposed fixture diff.",
+              "- [ ] Verify whether high-risk review evidence or E2E coverage is required for the proposed fixture diff.",
           ]) + "\n"
           body_path = Path("/tmp/pr_body.md")
           body_path.write_text(body, encoding="utf-8")
