@@ -5,11 +5,16 @@ on:
       - 'services/blog-share-cards/**'
       - 'firebase.json'
       - '.github/workflows/blog-share-cards.yml'
-permissions:
-  contents: read
+concurrency:
+  group: blog-share-cards-${{ github.ref }}
+  cancel-in-progress: true
+permissions: {}
 jobs:
   test:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
