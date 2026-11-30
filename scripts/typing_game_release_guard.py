@@ -23,7 +23,7 @@ SUPPORT = frozenset({
 })
 REQUIRED = frozenset({'AI Review Gate', 'Lint, Format, and Test',
                       'Security Check', 'PR minimal E2E declaration',
-                      'High-risk ultrareview gate'})
+                      'High-risk review evidence'})
 
 
 def command(*args):
