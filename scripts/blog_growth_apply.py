@@ -105,7 +105,7 @@ class Store:
 
 def action_order(card: dict[str, Any]) -> list[str]:
     """足を引っ張る指標の順に、打つべき施策を重複なく並べる。"""
-    metrics = sorted(card["metrics"], key=lambda m: (m["contribution"], -m["weight"]))
+    metrics = scorecard.pending_metrics(card["metrics"])
     order: list[str] = []
     for m in metrics:
         action = scorecard.PLAYBOOK[m["key"]]["action"]
@@ -137,7 +137,7 @@ def build_plan(fetch: Any, store: Store, *, now: datetime) -> dict[str, Any]:
         posts = [p for p in posts if str(p.get("post_id")) not in cooling]
         candidates = scorecard.pick_candidates(posts, next_action, limit=3)
     metric = next(
-        (m["key"] for m in sorted(card["metrics"], key=lambda m: (m["contribution"], -m["weight"]))
+        (m["key"] for m in scorecard.pending_metrics(card["metrics"])
          if scorecard.PLAYBOOK[m["key"]]["action"] == next_action),
         None,
     )
@@ -298,7 +298,7 @@ def _env_client() -> tuple[Any, Any]:
 def plan_markdown(plan: dict[str, Any]) -> str:
     lines = [f"## ブログ成長ループ {plan['day']}", "",
              f"- 合計スコア {plan['score']:+.3f} → "
-             + ("前日超え（本日は施策なし）" if plan["achieved"] else "未達")]
+             + ("5指標が前日超え（本日は施策なし）" if plan["achieved"] else "5指標のうち未達あり")]
     if plan["waiting_until"]:
         lines.append(f"- 施策は {plan['waiting_until']} から")
     if plan["next_action"]:
