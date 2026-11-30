@@ -48,13 +48,28 @@ class _PublicBlogPostPageState extends State<PublicBlogPostPage> {
     // アプリ内ナビの arguments を優先しつつ、URL クエリ (/blog/post?id=X) からも
     // id を解決する。クローラー / 直リンク / SNS 共有からの直接アクセスを可能にし、
     // 公開ブログをインデックス可能にする (SEO 監査 H7)。
-    final id = widget.postId ??
+    final id =
+        widget.postId ??
         (args is Map ? args['id']?.toString() : null) ??
         Uri.base.queryParameters['id'];
     if (id != null && id != _postId) {
       _postId = id;
       _future = (widget.postLoader ?? BlogPublishService.getPostById)(id);
     }
+  }
+
+  /// 上部バーの体験ボタンも、本文下の導線と同じく記事の成果として数える。
+  void _onTopTrialTap() {
+    final postId = _postId;
+    if (postId == null || postId.isEmpty) return;
+    _future
+        .then((post) {
+          if (post == null || post['status'] != 'posted') return;
+          unawaitedTrack(_api, postId, 'cta_click');
+          // 登録後にこの記事の成果として数えるため、端末に残す。
+          BlogAttributionStore.save(postId).catchError((_) {});
+        })
+        .catchError((_) {});
   }
 
   @override
@@ -69,7 +84,7 @@ class _PublicBlogPostPageState extends State<PublicBlogPostPage> {
 
     return Scaffold(
       backgroundColor: BlogReadingTheme.background,
-      appBar: const BlogTopBar(showBack: true),
+      appBar: BlogTopBar(showBack: true, onTrialTap: _onTopTrialTap),
       body: FutureBuilder<Map<String, dynamic>?>(
         future: _future,
         builder: (context, snap) {
@@ -244,8 +259,9 @@ class _PostBodyState extends State<_PostBody> {
     final title = post['title']?.toString() ?? '';
     final content = stripBlogFrontmatter(post['content']?.toString());
     final postedAt = parseBlogDateJst(post['posted_at']);
-    final dateLabel =
-        postedAt == null ? '' : DateFormat('yyyy年M月d日', 'ja').format(postedAt);
+    final dateLabel = postedAt == null
+        ? ''
+        : DateFormat('yyyy年M月d日', 'ja').format(postedAt);
     final minutes = estimateBlogReadingMinutes(content);
     final rawPlatforms = post['target_platforms'];
     final platforms = (rawPlatforms is List)
@@ -263,8 +279,8 @@ class _PostBodyState extends State<_PostBody> {
     // 要約が本文の書き出しと同じ場合は、同じ文を2回見せないよう表示しない。
     final excerpt =
         rawExcerpt == null || blogBodyStartsWith(content, rawExcerpt)
-            ? null
-            : rawExcerpt;
+        ? null
+        : rawExcerpt;
     final externalUrl = post['url']?.toString();
     final postId = post['id']?.toString() ?? '';
     final isPublished = postId.isNotEmpty && post['status'] == 'posted';
