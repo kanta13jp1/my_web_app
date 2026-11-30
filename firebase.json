@@ -219,6 +219,14 @@
     ],
     "rewrites": [
       {
+        "source": "/blog/post",
+        "run": {"serviceId": "blog-share-cards", "region": "asia-northeast1", "pinTag": true}
+      },
+      {
+        "source": "/blog/share-image.png",
+        "run": {"serviceId": "blog-share-cards", "region": "asia-northeast1", "pinTag": true}
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }
