@@ -10,7 +10,7 @@ Actions app (15368) の `AI Review Gate` 必須checkを技術レビューの条�
 ## 証拠と拒否条件
 
 既存 `claude-agent-review.yml` の通常レビューを置換する。
-既存のredactor、high-risk契約、任意ultrareview、レビュー指摘のroutingを再利用する。
+既存のredactor、高リスクPRの検証記録、レビュー指摘のroutingを利用する。
 Claude/Codexの有料停止設定は変更しない。Gemini
 APIの構造化応答を独立して検証する。 `AI_REVIEW_MODEL`（初期値
 `gemini-3.8-flash`）は実行時ListModelsで

@@ -20,10 +20,19 @@ Uri? blogShareIntentUri(
   required String url,
   required String title,
 }) {
+  if (channel == 'x') {
+    final article = Uri.parse(url);
+    // X can retain the old homepage card for previously shared article URLs.
+    final cardUrl = article.replace(
+      queryParameters: {...article.queryParametersAll, 'card': '1'},
+    );
+    return Uri.https('x.com', '/intent/post', {
+      'text': title,
+      'url': cardUrl.toString(),
+    });
+  }
   final u = Uri.encodeComponent(url);
-  final t = Uri.encodeComponent(title);
   return switch (channel) {
-    'x' => Uri.parse('https://x.com/intent/post?text=$t&url=$u'),
     'bluesky' => Uri.parse(
         'https://bsky.app/intent/compose?text=${Uri.encodeComponent('$title $url')}',
       ),
