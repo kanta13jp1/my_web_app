@@ -57,6 +57,18 @@ class _PublicBlogPostPageState extends State<PublicBlogPostPage> {
     }
   }
 
+  /// 上部バーの体験ボタンも、本文下の導線と同じく記事の成果として数える。
+  void _onTopTrialTap() {
+    final postId = _postId;
+    if (postId == null || postId.isEmpty) return;
+    _future.then((post) {
+      if (post == null || post['status'] != 'posted') return;
+      unawaitedTrack(_api, postId, 'cta_click');
+      // 登録後にこの記事の成果として数えるため、端末に残す。
+      BlogAttributionStore.save(postId).catchError((_) {});
+    }).catchError((_) {});
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_postId == null) {
@@ -69,7 +81,7 @@ class _PublicBlogPostPageState extends State<PublicBlogPostPage> {
 
     return Scaffold(
       backgroundColor: BlogReadingTheme.background,
-      appBar: const BlogTopBar(showBack: true),
+      appBar: BlogTopBar(showBack: true, onTrialTap: _onTopTrialTap),
       body: FutureBuilder<Map<String, dynamic>?>(
         future: _future,
         builder: (context, snap) {
