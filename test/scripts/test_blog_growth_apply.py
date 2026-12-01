@@ -79,7 +79,7 @@ POSTS = [
 
 class PlanTest(unittest.TestCase):
     def test_achieved_day_has_no_next_action(self):
-        plan = mod.build_plan(fetcher(daily(likes=2), daily()), FakeStore(), now=NOW)
+        plan = mod.build_plan(fetcher(daily(impressions=1, page_views=1, likes=1, comments=1, sales_jpy=1), daily()), FakeStore(), now=NOW)
         self.assertTrue(plan["achieved"])
         self.assertIsNone(plan["next_action"])
 
@@ -120,7 +120,7 @@ class ApplyTest(unittest.TestCase):
 
     def test_refuses_on_achieved_day(self):
         store = FakeStore()
-        out = mod.apply_action(fetcher(daily(likes=1), daily()), store,
+        out = mod.apply_action(fetcher(daily(impressions=1, page_views=1, likes=1, comments=1, sales_jpy=1), daily()), store,
                                action="new_post", now=NOW, content_b64=b64(BODY), reason="r")
         self.assertEqual(out["skipped"], "already_achieved")
         self.assertEqual(store.client.inserted, [])
