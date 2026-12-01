@@ -111,7 +111,15 @@ def render_shell(shell, post):
     )
 
 
-def render_election_shell(shell):
+def render_election_shell(shell, *, legacy_path=False):
+    if legacy_path:
+        # Keep the share response at 200 and let Flutter start at its known route.
+        route = json.dumps(ELECTION_PATH)
+        normalize_url = (
+            f"<script>history.replaceState(history.state, '', {route} + "
+            "location.search + location.hash);</script>"
+        )
+        shell = HEAD.sub(lambda match: match[0] + normalize_url, shell, count=1)
     return render_page_metadata(
         shell, ELECTION_TITLE, ELECTION_DESCRIPTION, f"{SITE}{ELECTION_PATH}",
         f"{SITE}{ELECTION_IMAGE_PATH}", "website", generated_image=True,
@@ -226,7 +234,8 @@ def response_for(path, query, load_post=fetch_post, load_shell=fetch_shell):
     if path == ELECTION_IMAGE_PATH:
         return 200, "image/png", render_election_card()
     if path in ELECTION_PATHS:
-        return 200, html_type, render_election_shell(load_shell()).encode()
+        shell = render_election_shell(load_shell(), legacy_path=path != ELECTION_PATH)
+        return 200, html_type, shell.encode()
     if path not in (POST_PATH, IMAGE_PATH):
         return 404, text_type, b"Not found"
     post_id = article_id(query)

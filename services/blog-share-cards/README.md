@@ -6,7 +6,7 @@ Cloud Runサービス blog-share-cards（asia-northeast1）をFirebase Hosting�
 
 ## 地方議員データベースの共有
 
-Firebase Hosting の `/local-election-700` と `/local-election` は、同じ選挙ページ専用メタデータを返します。正規URLは `/local-election-700` です。カード画像は `/election/share-image.png` でPillowが生成する1200×630のPNGです。本文は従来どおりFlutterが描画します。
+Firebase Hosting の `/local-election-700` と `/local-election` は、同じ選挙ページ専用メタデータを返します。正規URLは `/local-election-700` です。別名へのアクセスもHTTP 200で応答し、ブラウザーではFlutterの起動前にURLを正規パスにそろえます。クエリとフラグメントは引き継ぎます。カード画像は `/election/share-image.png` でPillowが生成する1200×630のPNGです。本文は従来どおりFlutterが描画します。
 
 Cloud Runを先にデプロイし、Firebase Hostingを更新します。選挙ページの2パスと画像パスは、Hostingのデプロイ時に最新のCloud Runリビジョンへ固定されます。
 

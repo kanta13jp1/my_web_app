@@ -114,7 +114,14 @@ class ElectionShareCardTest(unittest.TestCase):
                 self.assertEqual(page.count('property="og:image"'), 1)
                 self.assertNotIn("home.png", page)
                 self.assertNotIn("noindex", page)
-                self.assertIn('<script src="flutter_bootstrap.js"></script>', page)
+                bootstrap = '<script src="flutter_bootstrap.js"></script>'
+                self.assertIn(bootstrap, page)
+                normalize = 'history.replaceState(history.state, \'\', "/local-election-700" + location.search + location.hash);'
+                if path == "/local-election":
+                    self.assertIn(normalize, page)
+                    self.assertLess(page.index(normalize), page.index(bootstrap))
+                else:
+                    self.assertNotIn(normalize, page)
         article_loader.assert_not_called()
 
     def test_election_image_is_a_distinct_png_and_needs_no_upstream(self):
