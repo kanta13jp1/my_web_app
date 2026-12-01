@@ -1,7 +1,7 @@
 ---
 title: "Split a receipt without losing a cent: allocate in integer minor units"
 tags: programming,testing
-published: false
+published: true
 ---
 
 ## Separate arithmetic from allocation policy
