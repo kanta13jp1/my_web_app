@@ -5,6 +5,7 @@ param(
   [string]$Version = '1.0.0.0',
   [string]$Publisher = 'CN=Jibun Windows Companion',
   [string]$PublisherDisplayName = 'Jibun Inc.',
+  [string]$ExecutableName = '',
   [string]$CertificateBase64,
   [string]$CertificatePassword
 )
@@ -107,8 +108,18 @@ function New-MsixCertificate {
 }
 
 $releaseDirResolved = (Resolve-Path -LiteralPath $ReleaseDir).Path
-if (-not (Test-Path -LiteralPath (Join-Path $releaseDirResolved 'my_web_app.exe'))) {
-  throw "my_web_app.exe was not found in release directory: $releaseDirResolved"
+$resolvedExeName = $ExecutableName.Trim()
+if (-not $resolvedExeName) {
+  $candidateExe = @('JibunSpreadsheet.exe', 'my_web_app.exe') |
+    Where-Object { Test-Path -LiteralPath (Join-Path $releaseDirResolved $_) -PathType Leaf } |
+    Select-Object -First 1
+  if (-not $candidateExe) {
+    $foundExes = (Get-ChildItem -LiteralPath $releaseDirResolved -Filter '*.exe' -File -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name) -join ', '
+    throw "Windows executable (JibunSpreadsheet.exe or my_web_app.exe) was not found in release directory: $releaseDirResolved (found: $foundExes)"
+  }
+  $resolvedExeName = $candidateExe
+} elseif (-not (Test-Path -LiteralPath (Join-Path $releaseDirResolved $resolvedExeName) -PathType Leaf)) {
+  throw "$resolvedExeName was not found in release directory: $releaseDirResolved"
 }
 
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
@@ -160,7 +171,7 @@ $manifest = @"
     <Resource Language="en-us" />
   </Resources>
   <Applications>
-    <Application Id="JibunWindowsCompanion" Executable="my_web_app.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="JibunWindowsCompanion" Executable="$(Escape-XmlText $resolvedExeName)" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
         DisplayName="Jibun Windows Companion"
         Description="Local smart cleanup companion for Jibun App"
@@ -207,4 +218,7 @@ if ($LASTEXITCODE -ne 0) {
 Remove-Item -LiteralPath $pfxPath -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $packageRoot -Recurse -Force -ErrorAction SilentlyContinue
 
-Get-Item -LiteralPath $msixPath, $cerPath | Select-Object FullName, Length, LastWriteTime
+Get-Item -LiteralPath $msixPath, $cerPath | Select-Object FullName, Length, LastWriteTime, @{
+  Name = 'Sha256'
+  Expression = { (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
+}
