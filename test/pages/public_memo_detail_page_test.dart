@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -63,6 +64,86 @@ Map<String, dynamic> _sampleMemoRow() => <String, dynamic>{
     };
 
 void main() {
+  for (final clipboardDenied in [false, true]) {
+    testWidgets(
+      'PublicMemoDetailPage copies the entire body or offers manual copy '
+      'when clipboardDenied=$clipboardDenied',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final memoRow = _sampleMemoRow();
+        final body = '\n${memoRow['content']}\n\n'
+            '${List.filled(60, '- リスト項目').join('\n')}\n\n最終行\n';
+        memoRow['content'] = body;
+        String? copiedText;
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(SystemChannels.platform,
+            (call) async {
+          if (call.method == 'Clipboard.setData') {
+            if (clipboardDenied) throw PlatformException(code: 'copy_fail');
+            copiedText = (call.arguments as Map)['text'] as String;
+          }
+          return null;
+        });
+        addTearDown(
+          () =>
+              messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: PublicMemoDetailPage(
+              memoId: 15,
+              publicMemoService: _mockMemoService(memoRow: memoRow),
+              currentUserIdOverride: '',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('全文をコピー'));
+        await tester.pumpAndSettle();
+
+        if (clipboardDenied) {
+          expect(find.text('本文を選択してコピー'), findsOneWidget);
+          expect(
+            find.byWidgetPredicate(
+              (widget) => widget is SelectableText && widget.data == body,
+            ),
+            findsOneWidget,
+          );
+          expect(find.text('全文をコピーしました'), findsNothing);
+        } else {
+          expect(copiedText, body);
+          expect(find.text('全文をコピーしました'), findsOneWidget);
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('PublicMemoDetailPage hides copy for a blank body', (
+    tester,
+  ) async {
+    final memoRow = _sampleMemoRow()..['content'] = ' \n ';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PublicMemoDetailPage(
+          memoId: 15,
+          publicMemoService: _mockMemoService(memoRow: memoRow),
+          currentUserIdOverride: '',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('全文をコピー'), findsNothing);
+    expect(find.text('This memo does not have body text yet.'), findsOneWidget);
+  });
+
   testWidgets(
     'PublicMemoDetailPage renders MarkdownPreview and signup CTA when logged out',
     (tester) async {
