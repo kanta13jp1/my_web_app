@@ -57,6 +57,18 @@ class _PublicBlogPostPageState extends State<PublicBlogPostPage> {
     }
   }
 
+  /// 上部バーの体験ボタンも、本文下の導線と同じく記事の成果として数える。
+  void _onTopTrialTap() {
+    final postId = _postId;
+    if (postId == null || postId.isEmpty) return;
+    _future.then((post) {
+      if (post == null || post['status'] != 'posted') return;
+      unawaitedTrack(_api, postId, 'cta_click');
+      // 登録後にこの記事の成果として数えるため、端末に残す。
+      BlogAttributionStore.save(postId).catchError((_) {});
+    }).catchError((_) {});
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_postId == null) {
@@ -69,7 +81,7 @@ class _PublicBlogPostPageState extends State<PublicBlogPostPage> {
 
     return Scaffold(
       backgroundColor: BlogReadingTheme.background,
-      appBar: const BlogTopBar(showBack: true),
+      appBar: BlogTopBar(showBack: true, onTrialTap: _onTopTrialTap),
       body: FutureBuilder<Map<String, dynamic>?>(
         future: _future,
         builder: (context, snap) {
@@ -380,6 +392,17 @@ class _PostBodyState extends State<_PostBody> {
                     'コンテンツがありません',
                     style: TextStyle(color: BlogReadingTheme.sub, height: 1.5),
                   ),
+                // 読了直後に体験導線を見せる（スキ・共有バーより前に置く）。
+                const SizedBox(height: 36),
+                _TrialCta(
+                  onTap: () {
+                    if (isPublished) {
+                      unawaitedTrack(widget.api, postId, 'cta_click');
+                      // 登録後にこの記事の成果として数えるため、端末に残す。
+                      BlogAttributionStore.save(postId).catchError((_) {});
+                    }
+                  },
+                ),
                 if (externalUrl != null && externalUrl.isNotEmpty) ...[
                   const SizedBox(height: 32),
                   const Divider(color: BlogReadingTheme.line),
@@ -421,16 +444,6 @@ class _PostBodyState extends State<_PostBody> {
                     showLabels: !compact,
                   ),
                 ],
-                const SizedBox(height: 36),
-                _TrialCta(
-                  onTap: () {
-                    if (isPublished) {
-                      unawaitedTrack(widget.api, postId, 'cta_click');
-                      // 登録後にこの記事の成果として数えるため、端末に残す。
-                      BlogAttributionStore.save(postId).catchError((_) {});
-                    }
-                  },
-                ),
                 if (isPublished) ...[
                   const SizedBox(height: 40),
                   KeyedSubtree(
