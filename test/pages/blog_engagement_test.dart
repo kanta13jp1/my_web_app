@@ -249,6 +249,18 @@ void main() {
     expect(find.text('トップ体験画面'), findsOneWidget);
   });
 
+  testWidgets('trial CTA sits right after the article, above the bottom bar',
+      (tester) async {
+    final api = FakeEngagementApi();
+    await tester.pumpWidget(_app(api));
+    await tester.pumpAndSettle();
+
+    final ctaTop = tester.getTopLeft(find.text('無料で1件AI体験を試す')).dy;
+    final barTop =
+        tester.getTopLeft(find.byKey(const Key('blog_action_bar_bottom'))).dy;
+    expect(ctaTop, lessThan(barTop));
+  });
+
   test('share intents encode title and url for each channel', () {
     final uri = blogShareIntentUri(
       'x',
