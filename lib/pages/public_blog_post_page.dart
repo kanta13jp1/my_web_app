@@ -380,6 +380,17 @@ class _PostBodyState extends State<_PostBody> {
                     'コンテンツがありません',
                     style: TextStyle(color: BlogReadingTheme.sub, height: 1.5),
                   ),
+                // 読了直後に体験導線を見せる（スキ・共有バーより前に置く）。
+                const SizedBox(height: 36),
+                _TrialCta(
+                  onTap: () {
+                    if (isPublished) {
+                      unawaitedTrack(widget.api, postId, 'cta_click');
+                      // 登録後にこの記事の成果として数えるため、端末に残す。
+                      BlogAttributionStore.save(postId).catchError((_) {});
+                    }
+                  },
+                ),
                 if (externalUrl != null && externalUrl.isNotEmpty) ...[
                   const SizedBox(height: 32),
                   const Divider(color: BlogReadingTheme.line),
@@ -421,16 +432,6 @@ class _PostBodyState extends State<_PostBody> {
                     showLabels: !compact,
                   ),
                 ],
-                const SizedBox(height: 36),
-                _TrialCta(
-                  onTap: () {
-                    if (isPublished) {
-                      unawaitedTrack(widget.api, postId, 'cta_click');
-                      // 登録後にこの記事の成果として数えるため、端末に残す。
-                      BlogAttributionStore.save(postId).catchError((_) {});
-                    }
-                  },
-                ),
                 if (isPublished) ...[
                   const SizedBox(height: 40),
                   KeyedSubtree(
