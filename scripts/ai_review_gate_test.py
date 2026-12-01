@@ -784,6 +784,108 @@ class PublicPngTests(unittest.TestCase):
         self.assertEqual([base64.b64decode(i['data']) for i in inline], samples)
 
 
+    def test_receipt_6511_selection_count_bounds_and_guidance(self):
+        with tempfile.TemporaryDirectory() as temp:
+            specific_6511 = Path(temp) / '6511.json'
+            base = {
+                'schema_version': 1,
+                'provider': 'google-gemini',
+                'endpoint': self.png.ENDPOINT,
+                'method': 'generateContent',
+            }
+            specific_6511.write_text(json.dumps(dict(base, pull_request=6511, assets=[{}, {}])), encoding='utf-8')
+            with patch.object(self.png, 'RECEIPT_6511', specific_6511):
+                self.assertEqual(self.png.load_receipt(6511)['pull_request'], 6511)
+                for bad_assets in ([{}], [{}, {}, {}]):
+                    specific_6511.write_text(json.dumps(dict(base, pull_request=6511, assets=bad_assets)), encoding='utf-8')
+                    with self.subTest(count=len(bad_assets)), self.assertRaises(ValueError):
+                        self.png.load_receipt(6511)
+
+        checked = self.png.load_receipt(6511)
+        self.assertEqual(checked['repository'], 'kanta13jp1/my_web_app')
+        self.assertEqual(checked['pull_request'], 6511)
+        expected_paths = [
+            'test/e2e/visual_regression.spec.ts-snapshots/privacy-chromium-linux.png',
+            'test/e2e/visual_regression.spec.ts-snapshots/privacy-mobile-chrome-linux.png',
+        ]
+        self.assertEqual(sorted(checked['related_paths']), expected_paths)
+        self.assertEqual(sorted(a['path'] for a in checked['assets']), expected_paths)
+        total_bytes = 0
+        total_decoded = 0
+        for asset in checked['assets']:
+            self.assertTrue(self.png.is_visual_baseline_png(asset['path']))
+            self.assertRegex(asset['base_blob'], self.png.BLOB_RE)
+            self.assertRegex(asset['head_blob'], self.png.BLOB_RE)
+            self.assertNotEqual(asset['base_blob'], asset['head_blob'])
+            total_bytes += asset['bytes']
+            total_decoded += self.png.decoded_size(asset['width'], asset['height'], asset['color_type'])
+        self.assertLessEqual(total_bytes, self.png.MAX_BYTES)
+        self.assertLessEqual(total_decoded, self.png.MAX_DECODED)
+
+        import base64
+        import hashlib
+        import struct
+        import zlib
+        signature = b'\x89PNG\r\n\x1a\n'
+        header = self.chunk(b'IHDR', struct.pack('>IIBBBBB', 1, 1, 8, 2, 0, 0, 0))
+        end = self.chunk(b'IEND', b'')
+        samples = [
+            signature + header + self.chunk(b'IDAT', zlib.compress(bytes([0, 40 + i, 50 + i, 60 + i]))) + end
+            for i in range(2)
+        ]
+        def make_asset(path, raw, idx):
+            return {
+                'path': path,
+                'base_blob': str(idx + 1) * 40,
+                'head_blob': hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest(),
+                'sha256': hashlib.sha256(raw).hexdigest(),
+                'bytes': len(raw), 'width': 1, 'height': 1, 'bit_depth': 8,
+                'color_type': 2, 'mime_type': 'image/png', 'source_commit': '9'*40,
+            }
+        assets_list = [make_asset(p, raw, idx) for idx, (p, raw) in enumerate(zip(expected_paths, samples))]
+        mock_receipt = {
+            'schema_version': 1, 'repository': 'owner/repo', 'pull_request': 6511,
+            'provider': 'google-gemini', 'endpoint': self.png.ENDPOINT, 'method': 'generateContent',
+            'related_paths': expected_paths,
+            'assets': assets_list,
+        }
+        state = {'repository': 'owner/repo', 'pr': 6511, 'head': 'a'*40, 'base': 'b'*40,
+                 'files': expected_paths}
+        blobs = {a['head_blob']: raw for a, raw in zip(assets_list, samples)}
+        head_entries = {a['path']: f"100644 blob {a['head_blob']}\t{a['path']}\0" for a in assets_list}
+        base_entries = {a['path']: f"100644 blob {a['base_blob']}\t{a['path']}\0" for a in assets_list}
+        def git_fn(*args):
+            if args[0] == 'ls-tree':
+                table = head_entries if args[2] == state['head'] else base_entries
+                return table.get(args[4], '').encode()
+            if args[1] == '-s':
+                return str(len(blobs[args[2]])).encode()
+            return blobs[args[2]]
+        diff = ''
+        for idx, a in enumerate(assets_list):
+            p = a['path']
+            diff += f'diff --git a/{p} b/{p}\nindex {idx}111111..{idx}222222 100644\nBinary files a/{p} and b/{p} differ\n'
+        calls = []
+        def provider(url, headers, data=None, method=None):
+            calls.append((url, data))
+            if data is None:
+                return {'models': [{'name': 'models/gemini-test', 'supportedGenerationMethods': ['generateContent']}]}
+            raise RuntimeError('API HTTP 400')
+        with tempfile.TemporaryDirectory() as temp, patch.object(self.png, 'load_receipt', return_value=mock_receipt):
+            directory = Path(temp)
+            assets = self.png.prepare_assets(state, state['files'], git_fn, directory)
+            full_state = dict(state, assets=assets, input_sha256=self.png.input_digest(diff, assets))
+            gate.write(directory/'state.json', full_state)
+            (directory/'input.txt').write_bytes(diff.encode())
+            with patch.dict(os.environ, {'GEMINI_API_KEY': 'test', 'AI_REVIEW_MODEL': 'gemini-test'}), patch.object(gate, 'request', side_effect=provider):
+                with self.assertRaises(RuntimeError):
+                    gate.review(directory)
+        sys_rules = calls[1][1]['systemInstruction']['parts'][0]['text']
+        self.assertIn('/privacy Playwright visual regression baselines', sys_rules)
+        self.assertIn('AI data handling map table', sys_rules)
+        inline = [p['inlineData'] for p in calls[1][1]['contents'][0]['parts'] if 'inlineData' in p]
+        self.assertEqual([base64.b64decode(i['data']) for i in inline], samples)
+
 
 class PlatformContextTests(unittest.TestCase):
     def setUp(self):

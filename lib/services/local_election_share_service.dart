@@ -403,6 +403,67 @@ class LocalElectionShareService {
     return buildXShareText(snapshot: snapshot, publicUrl: '');
   }
 
+  List<String> buildTallyXThread({
+    required LocalElectionRealitySnapshot snapshot,
+  }) {
+    final members = _sortedMembers(snapshot.members);
+    final posts = <String>[
+      [
+        '国民民主党 地方議員集計 '
+            '${_dateOnlyFormat.format(snapshot.fetchedAt.toLocal())}',
+        '公式地方議員数: ${snapshot.officialCurrentLocalMembers}人',
+        '700まで残り: ${snapshot.actualNetIncreaseRequired}人',
+        if (members.isNotEmpty) '現職地方議員名簿: ${members.length}人',
+      ].join('\n'),
+      'この集計の元データは、無料アプリ「自分株式会社」で公開しています。'
+          '議員名・自治体名で検索でき、他党との人数比較や公認予定候補の最新状況も確認できます。'
+          '投稿の集計よりアプリのほうが更新が早いです。\n'
+          '▶ https://my-web-app-b67f4.web.app/local-election-700',
+    ];
+
+    // Keep the list readable in a few long posts and split between members.
+    const rosterPostBudget = 4000;
+    var roster = StringBuffer();
+    var weight = 0;
+    String? previousPrefecture;
+    for (final member in members) {
+      final prefecture =
+          member.prefecture.isEmpty ? '都道府県未設定' : member.prefecture;
+      final heading = '◽️ 国民民主党 $prefecture 現職地方議員\n';
+      final description = _describeMember(member);
+      final municipality = member.municipality.trim();
+      final line =
+          municipality.isNotEmpty && !description.contains(municipality)
+              ? '$municipality / $description\n'
+              : '$description\n';
+      final lineWeight = xWeightedLength(line);
+      final headingWeight = xWeightedLength(heading);
+      final startsPrefecture = prefecture != previousPrefecture;
+      if (weight > 0 &&
+          weight + lineWeight + (startsPrefecture ? headingWeight + 1 : 0) >
+              rosterPostBudget) {
+        posts.add(roster.toString().trimRight());
+        roster = StringBuffer();
+        weight = 0;
+      }
+      if (startsPrefecture || weight == 0) {
+        if (weight > 0) {
+          roster.writeln();
+          weight++;
+        }
+        roster.write(heading);
+        weight += headingWeight;
+      }
+      roster.write(line);
+      weight += lineWeight;
+      previousPrefecture = prefecture;
+    }
+    if (roster.isNotEmpty) {
+      posts.add(roster.toString().trimRight());
+    }
+    return posts;
+  }
+
   /// X の投稿長制限(25,000)は twitter-text の加重文字数で数えられる:
   /// CJK/全角=2、半角(Latin 等)=1、URL=一律23。日本語主体の集計本文を Dart の
   /// code unit 数で測ると実重みのほぼ半分にしか見えず、上限超過を素通しする

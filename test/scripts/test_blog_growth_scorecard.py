@@ -24,8 +24,14 @@ class ScoreTest(unittest.TestCase):
         self.assertTrue(all(sales > w for k, w in mod.WEIGHTS.items()
                             if k not in ("sales_jpy", "paid_conversions")))
 
-    def test_zero_yesterday_counts_any_result_as_growth(self):
-        card = mod.score(row(comments=1), row())
+    def test_positive_total_does_not_hide_flat_indicators(self):
+        card = mod.score(row(page_views=7), row(page_views=3))
+        self.assertGreater(card["score"], 0)
+        self.assertFalse(card["achieved"])
+        self.assertEqual(card["weakest"], "sales_jpy")
+
+    def test_required_metrics_increase_while_paid_conversions_stay_flat(self):
+        card = mod.score(row(**dict.fromkeys(mod.REQUIRED_GROWTH_METRICS, 1)), row())
         self.assertTrue(card["achieved"])
         self.assertIsNone(card["next_action"])
 
@@ -83,6 +89,10 @@ class BuildTest(unittest.TestCase):
         md = mod.to_markdown(card)
         self.assertIn("未達", md)
         self.assertIn("ページビュー", md)
+
+    def test_missing_daily_row_does_not_schedule_an_action(self):
+        with self.assertRaisesRegex(ValueError, "Incomplete blog growth metrics"):
+            mod.build_scorecard(lambda *_: [], date(2026, 11, 30))
 
     def test_jst_today_rolls_over_at_15_utc(self):
         self.assertEqual(mod.jst_today(datetime(2026, 11, 29, 15, 0, tzinfo=timezone.utc)),

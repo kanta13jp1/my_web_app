@@ -1194,7 +1194,7 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
     }
   }
 
-  Future<void> _openElectionXPostComposer() async {
+  Future<void> _openElectionXPostComposer({bool isTally = false}) async {
     final snapshot = _realitySnapshot;
     if (snapshot == null || !snapshot.hasData) {
       if (!mounted) {
@@ -1212,7 +1212,8 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
       shareService: _shareService,
       publishedMemo: _publishedSnapshotMemo,
       initialWindowIndex: _filterToWindowIndex(_selectedScheduleFilter),
-      canApiPost: _canPostToXApi,
+      canApiPost: !isTally && _canPostToXApi,
+      isTally: isTally,
     );
   }
 
@@ -1676,6 +1677,8 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
     final snapshot = _realitySnapshot;
     final realitySnapshot = snapshot?.hasData == true ? snapshot : null;
     final hasSnapshot = realitySnapshot != null;
+    final canShareTally =
+        (realitySnapshot?.officialCurrentLocalMembers ?? 0) > 0;
     final activePrefectures = hasSnapshot
         ? realitySnapshot.prefectures
             .where((item) => item.currentMembers > 0)
@@ -1730,6 +1733,13 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
                       onPressed: _copyPublicDashboardLink,
                       icon: const Icon(Icons.link),
                       label: const Text('公開URLコピー'),
+                    ),
+                    FilledButton.tonalIcon(
+                      onPressed: _isRealityLoading || !canShareTally
+                          ? null
+                          : () => _openElectionXPostComposer(isTally: true),
+                      icon: const Icon(Icons.forum_outlined),
+                      label: const Text('集計をXスレッドに'),
                     ),
                     // ノート化・ポスト作成はログイン必須のため、未ログイン
                     // 公開ビューでは押しても失敗する導線を出さない。

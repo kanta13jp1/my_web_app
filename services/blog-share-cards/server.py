@@ -1,4 +1,4 @@
-"""Serve the Flutter article shell with server-rendered social metadata."""
+"""Serve Flutter pages with server-rendered social metadata."""
 import html
 import io
 import json
@@ -17,6 +17,14 @@ SITE = "https://my-web-app-b67f4.web.app"
 CORE_HUB = "https://smmkxxavexumewbfaqpy.supabase.co/functions/v1/core-hub"
 POST_PATH = "/blog/post"
 IMAGE_PATH = "/blog/share-image.png"
+ELECTION_PATH = "/local-election-700"
+ELECTION_PATHS = (ELECTION_PATH, "/local-election")
+ELECTION_IMAGE_PATH = "/election/share-image.png"
+ELECTION_TITLE = "地方議員データベース"
+ELECTION_DESCRIPTION = (
+    "議員名・自治体名で検索できる、全国の地方議員データ。他党との人数比較や"
+    "公認予定候補の最新状況も確認できます。投稿の集計よりアプリのほうが更新が早いです。"
+)
 SIZE = (1200, 630)
 ID_PATTERN = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 IMAGE_PATTERN = re.compile(r"!\[[^\]\n]*\]\((https://[^\s)]+)\)")
@@ -98,22 +106,43 @@ def fetch_shell_window(_window):
 
 def render_shell(shell, post):
     """Replace only canonical/title/card metadata, preserving the app shell."""
+    return render_page_metadata(
+        shell, post.title, post.excerpt, post.url, post.image_url, "article", generated_image=not post.image
+    )
+
+
+def render_election_shell(shell, *, legacy_path=False):
+    if legacy_path:
+        # Keep the share response at 200 and let Flutter start at its known route.
+        route = json.dumps(ELECTION_PATH)
+        normalize_url = (
+            f"<script>history.replaceState(history.state, '', {route} + "
+            "location.search + location.hash);</script>"
+        )
+        shell = HEAD.sub(lambda match: match[0] + normalize_url, shell, count=1)
+    return render_page_metadata(
+        shell, ELECTION_TITLE, ELECTION_DESCRIPTION, f"{SITE}{ELECTION_PATH}",
+        f"{SITE}{ELECTION_IMAGE_PATH}", "website", generated_image=True,
+    )
+
+
+def render_page_metadata(shell, title, description, url, image_url, og_type, *, generated_image):
     metadata = {
-        "description": post.excerpt,
-        "og:type": "article",
-        "og:url": post.url,
-        "og:title": post.title,
-        "og:description": post.excerpt,
-        "og:image": post.image_url,
-        "og:image:alt": post.title,
+        "description": description,
+        "og:type": og_type,
+        "og:url": url,
+        "og:title": title,
+        "og:description": description,
+        "og:image": image_url,
+        "og:image:alt": title,
         "twitter:card": "summary_large_image",
-        "twitter:url": post.url,
-        "twitter:title": post.title,
-        "twitter:description": post.excerpt,
-        "twitter:image": post.image_url,
-        "twitter:image:alt": post.title,
+        "twitter:url": url,
+        "twitter:title": title,
+        "twitter:description": description,
+        "twitter:image": image_url,
+        "twitter:image:alt": title,
     }
-    if not post.image:
+    if generated_image:
         metadata.update({"og:image:type": "image/png", "og:image:width": "1200", "og:image:height": "630"})
     old_image_properties = {"og:image:type", "og:image:width", "og:image:height", "og:image:secure_url"}
     shell = META.sub(
@@ -121,8 +150,8 @@ def render_shell(shell, post):
         shell,
     )
     shell = TITLE.sub("", CANONICAL.sub("", shell), count=1)
-    tags = [f"<title>{html.escape(post.title)} | 自分株式会社</title>"]
-    tags += [f'<link rel="canonical" href="{html.escape(post.url, quote=True)}">']
+    tags = [f"<title>{html.escape(title)} | 自分株式会社</title>"]
+    tags += [f'<link rel="canonical" href="{html.escape(url, quote=True)}">']
     for key, value in metadata.items():
         attribute = "property" if key.startswith("og:") else "name"
         tags.append(f'<meta {attribute}="{key}" content="{html.escape(value, quote=True)}">')
@@ -170,9 +199,43 @@ def render_card(post):
     return out.getvalue()
 
 
+@lru_cache(maxsize=1)
+def render_election_card():
+    from PIL import Image, ImageDraw
+
+    navy = "#152943"
+    accent = "#176C72"
+    image = Image.new("RGB", SIZE, navy)
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((0, 0, SIZE[0], 17), fill="#55C0BC")
+    draw.rounded_rectangle((66, 64, 1134, 566), radius=28, fill="#FFFFFF")
+
+    draw.text((115, 108), f"自分株式会社 / {ELECTION_TITLE}", font=title_font(29), fill=accent)
+    draw.text((115, 203), ELECTION_TITLE, font=title_font(64), fill=navy)
+    draw.text((115, 315), "議員名・自治体名で検索できる、", font=title_font(36), fill=navy)
+    draw.text((115, 367), "全国の地方議員データ", font=title_font(36), fill=navy)
+    draw.line((115, 457, 1085, 457), fill="#D5E5E7", width=2)
+    draw.text((115, 485), "目標700人への到達度も毎日更新", font=title_font(29), fill=accent)
+
+    # A location pin sets the election card apart from the article cards.
+    draw.ellipse((887, 207, 1065, 385), fill="#E7F3F3")
+    draw.polygon(((938, 296), (1014, 296), (976, 354)), fill=accent)
+    draw.ellipse((935, 244, 1017, 326), fill=accent)
+    draw.ellipse((961, 270, 991, 300), fill="#FFFFFF")
+
+    out = io.BytesIO()
+    image.save(out, format="PNG", optimize=True)
+    return out.getvalue()
+
+
 def response_for(path, query, load_post=fetch_post, load_shell=fetch_shell):
     html_type = "text/html; charset=utf-8"
     text_type = "text/plain; charset=utf-8"
+    if path == ELECTION_IMAGE_PATH:
+        return 200, "image/png", render_election_card()
+    if path in ELECTION_PATHS:
+        shell = render_election_shell(load_shell(), legacy_path=path != ELECTION_PATH)
+        return 200, html_type, shell.encode()
     if path not in (POST_PATH, IMAGE_PATH):
         return 404, text_type, b"Not found"
     post_id = article_id(query)
