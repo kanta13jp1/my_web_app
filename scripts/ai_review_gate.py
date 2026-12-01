@@ -293,6 +293,12 @@ def review(directory):
                 'for visual consistency, 80% safe-zone circular maskable clearance, small-size legibility, '
                 'absence of unintended text or gradient seams, and alignment with web/index.html. '
             )
+        elif state['pr'] == 6511:
+            image_guidance = (
+                'Actually inspect both updated /privacy Playwright visual regression baselines (desktop 1440x1000 and mobile 393x727) '
+                'for the AI data handling map table rendered from assets/legal/ai_data_handling_map.md after PR #6497, '
+                'missing glyphs or tofu, clipped or overlapping cells, header/AppBar contrast, and overall layout integrity. '
+            )
         else:
             image_guidance = 'Actually inspect all three character cells, transparency, visual content and code integration. '
         rules += (
