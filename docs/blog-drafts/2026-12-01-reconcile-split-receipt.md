@@ -1,7 +1,7 @@
 ---
 title: "割り勘の端数で合計がずれないように整数の最小単位で配分する"
 tags: programming,testing
-published: false
+published: true
 ---
 
 ## 余りが出ることを前提に計算する
