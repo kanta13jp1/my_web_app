@@ -81,6 +81,7 @@ const List<String> kAllAppRoutes = <String>[
   '/billing',
   '/blog',
   '/blog-management',
+  '/blog/analytics',
   '/blog/compose',
   '/blog/post',
   '/bookmark-folders',
