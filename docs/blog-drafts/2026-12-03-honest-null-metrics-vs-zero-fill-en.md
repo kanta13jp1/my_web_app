@@ -1,7 +1,7 @@
 ---
 title: "Why Honest Telemetry Pipelines Preserve Null Instead of Zero-Filling Missing Metrics"
 tags: telemetry,analytics,python,devops
-published: false
+published: true
 ---
 
 ## How silent zero-filling corrupts day-over-day decisions
