@@ -1566,7 +1566,6 @@ void main() {
       expect(find.text('集計本文'), findsOneWidget);
       expect(find.text('最初の返信・アプリ案内'), findsOneWidget);
       expect(find.text('前回からの差分'), findsOneWidget);
-      expect(find.text('名簿 1'), findsOneWidget);
 
       final copyDiff = find.byTooltip('コピー').at(2);
       await tester.ensureVisible(copyDiff);
@@ -1580,6 +1579,10 @@ void main() {
           previousMemo: prevMemo,
         )[2],
       );
+
+      await tester.drag(find.byType(ListView), const Offset(0, -400));
+      await tester.pumpAndSettle();
+      expect(find.text('名簿 1'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
