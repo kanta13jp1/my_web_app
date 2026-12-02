@@ -168,6 +168,7 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
   bool _isRealityLoading = false;
   bool _isPublishingSnapshotMemo = false;
   bool _isPostingSnapshotToX = false;
+  bool _isOpeningElectionXComposer = false;
   bool _canPostToXApi = false;
   bool _isPublishingKpiMemo = false;
   bool _isGeminiLoading = false;
@@ -1195,6 +1196,9 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
   }
 
   Future<void> _openElectionXPostComposer({bool isTally = false}) async {
+    if (_isOpeningElectionXComposer) {
+      return;
+    }
     final snapshot = _realitySnapshot;
     if (snapshot == null || !snapshot.hasData) {
       if (!mounted) {
@@ -1206,15 +1210,31 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
       return;
     }
 
-    await ElectionXPostComposerDialog.show(
-      context,
-      snapshot: snapshot,
-      shareService: _shareService,
-      publishedMemo: _publishedSnapshotMemo,
-      initialWindowIndex: _filterToWindowIndex(_selectedScheduleFilter),
-      canApiPost: !isTally && _canPostToXApi,
-      isTally: isTally,
-    );
+    _isOpeningElectionXComposer = true;
+    try {
+      PublicMemo? previousMemo;
+      if (isTally) {
+        previousMemo =
+            _shareService.cachedPreviousPublishedSnapshot(snapshot) ??
+            await _shareService.loadPreviousPublishedSnapshot(snapshot);
+        if (!mounted) {
+          return;
+        }
+      }
+
+      await ElectionXPostComposerDialog.show(
+        context,
+        snapshot: snapshot,
+        shareService: _shareService,
+        publishedMemo: _publishedSnapshotMemo,
+        previousMemo: previousMemo,
+        initialWindowIndex: _filterToWindowIndex(_selectedScheduleFilter),
+        canApiPost: !isTally && _canPostToXApi,
+        isTally: isTally,
+      );
+    } finally {
+      _isOpeningElectionXComposer = false;
+    }
   }
 
   @override

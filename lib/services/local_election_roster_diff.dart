@@ -677,6 +677,25 @@ LocalElectionRosterDiff? computeLocalElectionRosterDiff({
   );
 }
 
+String formatLocalElectionRosterDiffSummaryLine(LocalElectionRosterDiff diff) {
+  final previousLabel = diff.previousDateLabel.trim();
+  final prefix = previousLabel.isEmpty ? '前回比: ' : '前回（$previousLabel）比: ';
+  if (!diff.hasAnyChange) {
+    return '$prefix${diff.previousMemberCount} → ${diff.currentMemberCount}'
+        '（±0 / 変更なし）';
+  }
+  final deltaLabel = diff.netDelta > 0
+      ? '+${diff.netDelta}'
+      : (diff.netDelta < 0 ? '${diff.netDelta}' : '±0');
+  final hasCountDelta = diff.added.isNotEmpty || diff.removed.isNotEmpty;
+  if (hasCountDelta) {
+    return '$prefix${diff.previousMemberCount} → ${diff.currentMemberCount}'
+        '（$deltaLabel / 追加${diff.added.length}人・名簿掲載なし${diff.removed.length}人）';
+  }
+  return '$prefix${diff.previousMemberCount} → ${diff.currentMemberCount}'
+      '（±0 / 表記変更のみ）';
+}
+
 String formatLocalElectionRosterDiffSection(LocalElectionRosterDiff diff) {
   final d = diff.currentDate;
   final headingTitle = diff.netDelta >= 0 ? '最新の増加履歴' : '最新の増減履歴';

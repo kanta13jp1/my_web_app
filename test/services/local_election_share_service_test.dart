@@ -1329,6 +1329,258 @@ void main() {
       );
       expect(xPost, contains('最新の増加履歴（2026年3月28日）'));
       expect(xPost, contains('・香川サンプル（香川県・高松市・市議会・1期）'));
+
+      final cachedTallyPosts =
+          authShareService.buildTallyXThread(snapshot: snapshot);
+      expect(cachedTallyPosts, hasLength(4));
+      expect(
+        cachedTallyPosts.first,
+        contains('前回（2026/03/21）比: 1 → 2（+1 / 追加1人・名簿掲載なし0人）'),
+      );
+      expect(cachedTallyPosts[2], contains('最新の増加履歴（2026年3月28日）'));
+    },
+  );
+
+  test(
+    'buildTallyXThread includes previous-snapshot diff summary in post 0 and full diff before roster',
+    () {
+      final snapshot = buildSnapshot();
+      final prevMemo = PublicMemo(
+        id: 51,
+        noteId: 501,
+        userId: 'user-a',
+        title: '国民民主党 地方議員集計 2026/03/21',
+        content: '',
+        category: LocalElectionShareService.publicCategory,
+        metadata: const <String, dynamic>{
+          'type': LocalElectionShareService.metadataType,
+          'source_key': 'local-election:90000020260321',
+          'snapshotDate': '2026/03/21',
+          'rosterSnapshot': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'prefecture': '東京都',
+              'detailUrl': 'https://example.com/member/a',
+              'assemblyLabel': '区議会',
+              'constituency': '千代田区',
+              'municipality': '千代田区',
+              'name': '東京サンプル',
+              'kana': 'とうきょうさんぷる',
+              'electionCountLabel': '2期',
+            },
+          ],
+        },
+        likeCount: 0,
+        viewCount: 0,
+        isPublic: true,
+        publishedAt: DateTime.utc(2026, 3, 21),
+        createdAt: DateTime.utc(2026, 3, 21),
+        updatedAt: DateTime.utc(2026, 3, 21),
+      );
+
+      final posts = service.buildTallyXThread(
+        snapshot: snapshot,
+        previousMemo: prevMemo,
+      );
+
+      expect(posts, hasLength(4));
+      expect(
+        posts.first,
+        contains('前回（2026/03/21）比: 1 → 2（+1 / 追加1人・名簿掲載なし0人）'),
+      );
+      expect(
+        LocalElectionShareService.xWeightedLength(posts.first),
+        lessThanOrEqualTo(280),
+      );
+      expect(
+        posts[1],
+        'この集計の元データは、無料アプリ「自分株式会社」で公開しています。'
+        '議員名・自治体名で検索でき、他党との人数比較や公認予定候補の最新状況も確認できます。'
+        '投稿の集計よりアプリのほうが更新が早いです。\n'
+        '▶ https://my-web-app-b67f4.web.app/local-election-700',
+      );
+      expect(posts[2], contains('最新の増加履歴（2026年3月28日）'));
+      expect(posts[2], contains('1 → 2：+1（追加1人・名簿掲載なし0人）'));
+      expect(posts[2], contains('・香川サンプル（香川県・高松市・市議会・1期）'));
+      expect(posts[2], contains('※保存名簿の比較による増減です。'));
+      expect(posts[3], startsWith('◽️ 国民民主党'));
+      expect(posts[3], contains('東京サンプル'));
+      expect(posts[3], contains('香川サンプル'));
+
+      final emptyMembersSnapshot = LocalElectionRealitySnapshot.fromJson({
+        ...snapshot.toJson(),
+        'members': <Map<String, Object?>>[],
+      });
+      final emptyPosts = service.buildTallyXThread(
+        snapshot: emptyMembersSnapshot,
+        previousMemo: prevMemo,
+      );
+      expect(emptyPosts, hasLength(2));
+      expect(emptyPosts.first, isNot(contains('前回')));
+    },
+  );
+
+  test(
+    'buildTallyXThread splits a large previous-snapshot diff into bounded chunks without losing members',
+    () {
+      final base = buildSnapshot();
+      final addedMembers = List.generate(
+        80,
+        (index) => <String, dynamic>{
+          'prefecture': '東京都',
+          'sourceUrl': 'https://example.com/tokyo',
+          'detailUrl': 'https://example.com/member/new-$index',
+          'name': '追加議員${index.toString().padLeft(3, '0')}',
+          'kana': 'ついかぎいん',
+          'constituency': 'サンプル市',
+          'municipality': 'サンプル市',
+          'assemblyLabel': 'サンプル市議会議員',
+          'assemblyCategory': 'municipal',
+          'electionCountLabel': '当選1回',
+        },
+      );
+      final snapshot = LocalElectionRealitySnapshot.fromJson({
+        ...base.toJson(),
+        'members': [
+          base.members.first.toJson(),
+          ...addedMembers,
+        ],
+      });
+      final prevMemo = PublicMemo(
+        id: 52,
+        noteId: 502,
+        userId: 'user-a',
+        title: '国民民主党 地方議員集計 2026/03/21',
+        content: '',
+        category: LocalElectionShareService.publicCategory,
+        metadata: const <String, dynamic>{
+          'type': LocalElectionShareService.metadataType,
+          'source_key': 'local-election:90000020260321',
+          'snapshotDate': '2026/03/21',
+          'rosterSnapshot': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'prefecture': '東京都',
+              'detailUrl': 'https://example.com/member/a',
+              'assemblyLabel': '区議会',
+              'constituency': '千代田区',
+              'municipality': '千代田区',
+              'name': '東京サンプル',
+              'kana': 'とうきょうさんぷる',
+              'electionCountLabel': '2期',
+            },
+          ],
+        },
+        likeCount: 0,
+        viewCount: 0,
+        isPublic: true,
+        publishedAt: DateTime.utc(2026, 3, 21),
+        createdAt: DateTime.utc(2026, 3, 21),
+        updatedAt: DateTime.utc(2026, 3, 21),
+      );
+
+      final posts = service.buildTallyXThread(
+        snapshot: snapshot,
+        previousMemo: prevMemo,
+      );
+      final diffPosts =
+          posts.skip(2).takeWhile((post) => !post.startsWith('◽️ ')).toList();
+
+      expect(diffPosts.length, greaterThan(1));
+      for (final post in diffPosts) {
+        expect(
+          LocalElectionShareService.xWeightedLength(post),
+          lessThanOrEqualTo(4000),
+        );
+      }
+      final joinedDiff = diffPosts.join('\n');
+      for (var i = 0; i < 80; i++) {
+        expect(joinedDiff, contains('追加議員${i.toString().padLeft(3, '0')}'));
+      }
+    },
+  );
+
+  testWidgets(
+    'tally composer shows and copies previous-snapshot diff before roster',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(600, 1400);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final messenger = tester.binding.defaultBinaryMessenger;
+      String? clipboard;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          clipboard = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+      });
+
+      final snapshot = buildSnapshot();
+      final prevMemo = PublicMemo(
+        id: 51,
+        noteId: 501,
+        userId: 'user-a',
+        title: '国民民主党 地方議員集計 2026/03/21',
+        content: '',
+        category: LocalElectionShareService.publicCategory,
+        metadata: const <String, dynamic>{
+          'type': LocalElectionShareService.metadataType,
+          'source_key': 'local-election:90000020260321',
+          'snapshotDate': '2026/03/21',
+          'rosterSnapshot': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'prefecture': '東京都',
+              'detailUrl': 'https://example.com/member/a',
+              'assemblyLabel': '区議会',
+              'constituency': '千代田区',
+              'municipality': '千代田区',
+              'name': '東京サンプル',
+              'kana': 'とうきょうさんぷる',
+              'electionCountLabel': '2期',
+            },
+          ],
+        },
+        likeCount: 0,
+        viewCount: 0,
+        isPublic: true,
+        publishedAt: DateTime.utc(2026, 3, 21),
+        createdAt: DateTime.utc(2026, 3, 21),
+        updatedAt: DateTime.utc(2026, 3, 21),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ElectionXPostComposerDialog(
+              snapshot: snapshot,
+              shareService: service,
+              previousMemo: prevMemo,
+              isTally: true,
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('集計本文'), findsOneWidget);
+      expect(find.text('最初の返信・アプリ案内'), findsOneWidget);
+      expect(find.text('前回からの差分'), findsOneWidget);
+      expect(find.text('名簿 1'), findsOneWidget);
+
+      final copyDiff = find.byTooltip('コピー').at(2);
+      await tester.ensureVisible(copyDiff);
+      await tester.tap(copyDiff);
+      await tester.pumpAndSettle();
+
+      expect(
+        clipboard,
+        service.buildTallyXThread(
+          snapshot: snapshot,
+          previousMemo: prevMemo,
+        )[2],
+      );
+      expect(tester.takeException(), isNull);
     },
   );
 }

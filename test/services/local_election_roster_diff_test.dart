@@ -463,4 +463,121 @@ void main() {
       expect(selected?.id, 66);
     },
   );
+
+  test(
+    'formatLocalElectionRosterDiffSummaryLine formats deltas, no-change, notation-only, and empty date',
+    () {
+      const entryA = LocalElectionRosterEntry(
+        prefecture: '東京都',
+        assemblyLabel: '区議会',
+        constituency: '港区',
+        name: '東京 太郎',
+        electionCountLabel: '1期',
+      );
+      const entryB = LocalElectionRosterEntry(
+        prefecture: '東京都',
+        assemblyLabel: '区議会',
+        constituency: '新宿区',
+        name: '東京 太郎',
+        electionCountLabel: '1期',
+      );
+
+      final positiveDiff = LocalElectionRosterDiff(
+        previousDateLabel: '2026/11/30',
+        currentDate: DateTime(2026, 12, 2),
+        previousMemberCount: 420,
+        currentMemberCount: 422,
+        netDelta: 2,
+        previousActivePrefectureCount: 47,
+        currentActivePrefectureCount: 47,
+        newlyCoveredPrefectures: const <String>[],
+        newlyMissingPrefectures: const <String>[],
+        currentMissingPrefectureCount: 0,
+        added: const <LocalElectionRosterEntry>[entryA, entryA, entryA],
+        removed: const <LocalElectionRosterEntry>[entryB],
+        nameChanges: const <LocalElectionRosterChange>[],
+        locationChanges: const <LocalElectionRosterChange>[],
+        attributeChanges: const <LocalElectionRosterChange>[],
+      );
+      expect(
+        formatLocalElectionRosterDiffSummaryLine(positiveDiff),
+        '前回（2026/11/30）比: 420 → 422（+2 / 追加3人・名簿掲載なし1人）',
+      );
+
+      final negativeDiff = LocalElectionRosterDiff(
+        previousDateLabel: '2026/11/17',
+        currentDate: DateTime(2026, 11, 24),
+        previousMemberCount: 2,
+        currentMemberCount: 1,
+        netDelta: -1,
+        previousActivePrefectureCount: 2,
+        currentActivePrefectureCount: 1,
+        newlyCoveredPrefectures: const <String>[],
+        newlyMissingPrefectures: const <String>['愛知県'],
+        currentMissingPrefectureCount: 46,
+        added: const <LocalElectionRosterEntry>[],
+        removed: const <LocalElectionRosterEntry>[entryB],
+        nameChanges: const <LocalElectionRosterChange>[],
+        locationChanges: const <LocalElectionRosterChange>[],
+        attributeChanges: const <LocalElectionRosterChange>[],
+      );
+      expect(
+        formatLocalElectionRosterDiffSummaryLine(negativeDiff),
+        '前回（2026/11/17）比: 2 → 1（-1 / 追加0人・名簿掲載なし1人）',
+      );
+
+      final noChangeDiff = LocalElectionRosterDiff(
+        previousDateLabel: '2026/11/17',
+        currentDate: DateTime(2026, 11, 24),
+        previousMemberCount: 10,
+        currentMemberCount: 10,
+        netDelta: 0,
+        previousActivePrefectureCount: 5,
+        currentActivePrefectureCount: 5,
+        newlyCoveredPrefectures: const <String>[],
+        newlyMissingPrefectures: const <String>[],
+        currentMissingPrefectureCount: 42,
+        added: const <LocalElectionRosterEntry>[],
+        removed: const <LocalElectionRosterEntry>[],
+        nameChanges: const <LocalElectionRosterChange>[],
+        locationChanges: const <LocalElectionRosterChange>[],
+        attributeChanges: const <LocalElectionRosterChange>[],
+      );
+      expect(
+        formatLocalElectionRosterDiffSummaryLine(noChangeDiff),
+        '前回（2026/11/17）比: 10 → 10（±0 / 変更なし）',
+      );
+
+      final notationOnlyDiff = LocalElectionRosterDiff(
+        previousDateLabel: '',
+        currentDate: DateTime(2026, 11, 24),
+        previousMemberCount: 10,
+        currentMemberCount: 10,
+        netDelta: 0,
+        previousActivePrefectureCount: 5,
+        currentActivePrefectureCount: 5,
+        newlyCoveredPrefectures: const <String>[],
+        newlyMissingPrefectures: const <String>[],
+        currentMissingPrefectureCount: 42,
+        added: const <LocalElectionRosterEntry>[],
+        removed: const <LocalElectionRosterEntry>[],
+        nameChanges: const <LocalElectionRosterChange>[],
+        locationChanges: const <LocalElectionRosterChange>[
+          LocalElectionRosterChange(
+            before: entryA,
+            after: entryB,
+            nameChanged: false,
+            locationChanged: true,
+            assemblyChanged: false,
+            electionCountChanged: false,
+          ),
+        ],
+        attributeChanges: const <LocalElectionRosterChange>[],
+      );
+      expect(
+        formatLocalElectionRosterDiffSummaryLine(notationOnlyDiff),
+        '前回比: 10 → 10（±0 / 表記変更のみ）',
+      );
+    },
+  );
 }
