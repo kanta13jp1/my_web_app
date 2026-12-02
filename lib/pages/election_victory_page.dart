@@ -1214,8 +1214,8 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
     try {
       PublicMemo? previousMemo;
       if (isTally) {
-        previousMemo =
-            _shareService.cachedPreviousPublishedSnapshot(snapshot) ??
+        previousMemo = _shareService.cachedPreviousPublishedSnapshot(snapshot);
+        previousMemo ??=
             await _shareService.loadPreviousPublishedSnapshot(snapshot);
         if (!mounted) {
           return;

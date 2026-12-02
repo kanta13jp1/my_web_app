@@ -157,14 +157,7 @@ class _ElectionXPostComposerDialogState
             if (widget.isTally)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: Text(
-                  _tallyDiffPostCount > 0
-                      ? '本文をXで投稿し、案内をコピーして最初の返信に貼り付けます。'
-                          '前回からの差分と名簿は案内から順番に返信でつなげます。'
-                          '長い投稿にはXの長文投稿が必要です。'
-                      : '本文をXで投稿し、案内をコピーして最初の返信に貼り付けます。'
-                          '名簿は案内から順番に返信でつなげます。長い名簿にはXの長文投稿が必要です。',
-                ),
+                child: Text(_tallyGuideText()),
               )
             else
               _buildWeekendSelector(),
@@ -397,14 +390,23 @@ class _ElectionXPostComposerDialogState
     );
   }
 
+  String _tallyGuideText() {
+    if (_tallyDiffPostCount > 0) {
+      return '本文をXで投稿し、案内をコピーして最初の返信に貼り付けます。'
+          '前回からの差分と名簿は案内から順番に返信でつなげます。'
+          '長い投稿にはXの長文投稿が必要です。';
+    }
+    return '本文をXで投稿し、案内をコピーして最初の返信に貼り付けます。'
+        '名簿は案内から順番に返信でつなげます。長い名簿にはXの長文投稿が必要です。';
+  }
+
   String _postLabel(int index) {
     if (!widget.isTally) return 'ツイート ${index + 1}';
     if (index == 0) return '集計本文';
     if (index == 1) return '最初の返信・アプリ案内';
     if (index < 2 + _tallyDiffPostCount) {
-      return _tallyDiffPostCount == 1
-          ? '前回からの差分'
-          : '前回からの差分 ${index - 1}';
+      if (_tallyDiffPostCount == 1) return '前回からの差分';
+      return '前回からの差分 ${index - 1}';
     }
     return '名簿 ${index - 1 - _tallyDiffPostCount}';
   }
