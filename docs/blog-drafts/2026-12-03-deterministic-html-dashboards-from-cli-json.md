@@ -1,7 +1,7 @@
 ---
 title: "CLIのJSON出力から単一HTMLダッシュボードを決定論的に再生成する構成術"
 tags: python,architecture,dashboard,cli
-published: false
+published: true
 ---
 
 ## 手書きHTMLダッシュボードが数時間で腐る理由

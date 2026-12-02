@@ -1,7 +1,7 @@
 ---
 title: "Generating Self-Contained HTML Dashboards Deterministically From Read-Only CLI JSON"
 tags: python,architecture,dashboard,cli
-published: false
+published: true
 ---
 
 ## Why hand-edited visual dashboards drift immediately
