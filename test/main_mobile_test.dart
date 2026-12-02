@@ -86,8 +86,7 @@ void main() {
     final WidgetTester tester,
   ) async {
     SharedPreferences.setMockInitialValues(<String, Object>{
-      'jibun_mobile_tasks_v1':
-          '[{"id":"t1","title":"削除確認タスク","done":false}]',
+      'jibun_mobile_tasks_v1': '[{"id":"t1","title":"削除確認タスク","done":false}]',
     });
     await tester.pumpWidget(const JibunMobileApp());
     await tester.pumpAndSettle();
