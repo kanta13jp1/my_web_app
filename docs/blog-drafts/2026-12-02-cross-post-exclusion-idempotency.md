@@ -1,7 +1,7 @@
 ---
 title: "1本のレポートを3媒体へ連動公開するときに日次ノルマが二重計上されない排他除外設計"
 tags: architecture,testing,automation,programming
-published: false
+published: true
 ---
 
 ## 連動公開が増やすほど日次集計が歪む問題

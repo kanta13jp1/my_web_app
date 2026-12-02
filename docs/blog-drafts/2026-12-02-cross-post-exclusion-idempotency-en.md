@@ -1,7 +1,7 @@
 ---
 title: "Preventing Double Counting When One Cross-Posted Report Touches Three Platforms"
 tags: architecture,testing,automation,programming
-published: false
+published: true
 ---
 
 ## Why cross-posting corrupts daily quota metrics
