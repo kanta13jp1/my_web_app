@@ -1,7 +1,7 @@
 ---
 title: "Why GitHub Actions Concurrency Drops Your Third Queued Run (And How to Dispatch Serially)"
 tags: githubactions,devops,automation,programming
-published: false
+published: true
 ---
 
 ## One running slot and one pending slot
