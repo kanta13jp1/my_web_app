@@ -1,7 +1,7 @@
 ---
 title: "GitHub Actions の concurrency 設定で3件目の待機ジョブが消える理由と直列ディスパッチ設計"
 tags: githubactions,devops,automation,programming
-published: false
+published: true
 ---
 
 ## 待機列は1件しか残らない仕様
