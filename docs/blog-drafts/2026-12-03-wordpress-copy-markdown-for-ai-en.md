@@ -1,7 +1,7 @@
 ---
 title: "Shipping a 17.9 KB WordPress Plugin That Lets AI Tools Copy Clean Markdown"
 tags: wordpress,markdown,ai,opensource
-published: false
+published: true
 ---
 
 When readers paste a technical article from WordPress into an AI assistant, they rarely want theme sidebars, navigation menus, or Cookie banners. They want the heading structure, fenced code blocks, and links cleanly preserved as Markdown.
