@@ -171,32 +171,49 @@ class LocalElectionShareService {
     );
   }
 
+  PublicMemo? cachedPreviousPublishedSnapshot(
+    LocalElectionRealitySnapshot snapshot,
+  ) {
+    return _previousMemoCache[buildSyntheticNoteId(snapshot)];
+  }
+
   Future<PublicMemo?> loadPreviousPublishedSnapshot(
     LocalElectionRealitySnapshot snapshot,
   ) async {
     final userId = _supabase.auth.currentUser?.id;
-    if (userId == null) {
-      return null;
-    }
     final noteId = buildSyntheticNoteId(snapshot);
     final currentSnapshotDate =
         _dateOnlyFormat.format(snapshot.fetchedAt.toLocal());
     try {
       final loadPrevious = _loadPreviousMemo;
-      final memo = loadPrevious != null
-          ? await loadPrevious(
-              userId: userId,
-              currentNoteId: noteId,
-              currentSnapshotDate: currentSnapshotDate,
-            )
-          : await PublicMemoService(_supabase)
-              .getLatestPreviousGeneratedPublicMemo(
-              userId: userId,
-              metadataType: metadataType,
-              excludeSourceKey: generatedMemoSourceKey(noteId),
-              beforeSnapshotDate: currentSnapshotDate,
-              category: publicCategory,
-            );
+      PublicMemo? memo;
+      if (loadPrevious != null) {
+        if (userId == null) {
+          return null;
+        }
+        memo = await loadPrevious(
+          userId: userId,
+          currentNoteId: noteId,
+          currentSnapshotDate: currentSnapshotDate,
+        );
+      } else {
+        final memoService = PublicMemoService(_supabase);
+        if (userId != null) {
+          memo = await memoService.getLatestPreviousGeneratedPublicMemo(
+            userId: userId,
+            metadataType: metadataType,
+            excludeSourceKey: generatedMemoSourceKey(noteId),
+            beforeSnapshotDate: currentSnapshotDate,
+            category: publicCategory,
+          );
+        }
+        memo ??= await memoService.getLatestPreviousGeneratedPublicMemo(
+          metadataType: metadataType,
+          excludeSourceKey: generatedMemoSourceKey(noteId),
+          beforeSnapshotDate: currentSnapshotDate,
+          category: publicCategory,
+        );
+      }
       _previousMemoCache[noteId] = memo;
       return memo;
     } catch (_) {
@@ -207,11 +224,11 @@ class LocalElectionShareService {
   Future<PublicMemo?> loadPublishedSnapshot(
     LocalElectionRealitySnapshot snapshot,
   ) async {
+    await loadPreviousPublishedSnapshot(snapshot);
     final userId = _supabase.auth.currentUser?.id;
     if (userId == null) {
       return null;
     }
-    await loadPreviousPublishedSnapshot(snapshot);
     final loadMemo = _loadMemo;
     if (loadMemo == null) {
       return null;
@@ -403,10 +420,64 @@ class LocalElectionShareService {
     return buildXShareText(snapshot: snapshot, publicUrl: '');
   }
 
+  static const int _tallyThreadLongPostBudget = 4000;
+
+  static List<String> _splitTextByWeightedBudget(
+    String text, {
+    int budget = _tallyThreadLongPostBudget,
+  }) {
+    final trimmed = text.trimRight();
+    if (trimmed.isEmpty) {
+      return const <String>[];
+    }
+    if (xWeightedLength(trimmed) <= budget) {
+      return <String>[trimmed];
+    }
+    final chunks = <String>[];
+    final buffer = StringBuffer();
+    var weight = 0;
+    for (final line in trimmed.split('\n')) {
+      final lineWeight = xWeightedLength(line);
+      if (weight > 0 && weight + 1 + lineWeight > budget) {
+        final chunk = buffer.toString().trim();
+        if (chunk.isNotEmpty) {
+          chunks.add(chunk);
+        }
+        buffer.clear();
+        weight = 0;
+      }
+      if (weight == 0 && line.trim().isEmpty) {
+        continue;
+      }
+      if (weight > 0) {
+        buffer.write('\n');
+        weight += 1;
+      }
+      buffer.write(line);
+      weight += lineWeight;
+    }
+    final remaining = buffer.toString().trim();
+    if (remaining.isNotEmpty) {
+      chunks.add(remaining);
+    }
+    return chunks;
+  }
+
   List<String> buildTallyXThread({
     required LocalElectionRealitySnapshot snapshot,
+    PublicMemo? previousMemo,
   }) {
     final members = _sortedMembers(snapshot.members);
+    final resolvedPreviousMemo =
+        previousMemo ?? _previousMemoCache[buildSyntheticNoteId(snapshot)];
+    final rosterDiff = resolvedPreviousMemo == null || members.isEmpty
+        ? null
+        : computeLocalElectionRosterDiff(
+            previousMemo: resolvedPreviousMemo,
+            currentSnapshot: snapshot,
+            currentMembers: members,
+            currentPrefectures: _prefecturesForDisplay(snapshot),
+          );
     final posts = <String>[
       [
         '国民民主党 地方議員集計 '
@@ -414,6 +485,8 @@ class LocalElectionShareService {
         '公式地方議員数: ${snapshot.officialCurrentLocalMembers}人',
         '700まで残り: ${snapshot.actualNetIncreaseRequired}人',
         if (members.isNotEmpty) '現職地方議員名簿: ${members.length}人',
+        if (rosterDiff != null)
+          formatLocalElectionRosterDiffSummaryLine(rosterDiff),
       ].join('\n'),
       'この集計の元データは、無料アプリ「自分株式会社」で公開しています。'
           '議員名・自治体名で検索でき、他党との人数比較や公認予定候補の最新状況も確認できます。'
@@ -421,8 +494,17 @@ class LocalElectionShareService {
           '▶ https://my-web-app-b67f4.web.app/local-election-700',
     ];
 
+    if (rosterDiff != null) {
+      posts.addAll(
+        _splitTextByWeightedBudget(
+          formatLocalElectionRosterDiffSection(rosterDiff),
+          budget: _tallyThreadLongPostBudget,
+        ),
+      );
+    }
+
     // Keep the list readable in a few long posts and split between members.
-    const rosterPostBudget = 4000;
+    const rosterPostBudget = _tallyThreadLongPostBudget;
     var roster = StringBuffer();
     var weight = 0;
     String? previousPrefecture;

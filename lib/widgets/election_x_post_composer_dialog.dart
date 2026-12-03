@@ -17,6 +17,7 @@ import '../services/public_memo_service.dart';
 class ElectionXPostComposerDialog extends StatefulWidget {
   final LocalElectionRealitySnapshot snapshot;
   final PublicMemo? publishedMemo;
+  final PublicMemo? previousMemo;
   final LocalElectionShareService shareService;
   final bool canApiPost;
   final bool isTally;
@@ -32,6 +33,7 @@ class ElectionXPostComposerDialog extends StatefulWidget {
     this.canApiPost = false,
     this.isTally = false,
     this.publishedMemo,
+    this.previousMemo,
     this.initialWindowIndex,
   });
 
@@ -40,6 +42,7 @@ class ElectionXPostComposerDialog extends StatefulWidget {
     required LocalElectionRealitySnapshot snapshot,
     required LocalElectionShareService shareService,
     PublicMemo? publishedMemo,
+    PublicMemo? previousMemo,
     int? initialWindowIndex,
     bool canApiPost = false,
     bool isTally = false,
@@ -52,6 +55,7 @@ class ElectionXPostComposerDialog extends StatefulWidget {
         canApiPost: canApiPost,
         isTally: isTally,
         publishedMemo: publishedMemo,
+        previousMemo: previousMemo,
         initialWindowIndex: initialWindowIndex,
       ),
     );
@@ -69,6 +73,7 @@ class _ElectionXPostComposerDialogState
 
   List<TextEditingController> _controllers = [];
   int _selectedIndex = 0;
+  int _tallyDiffPostCount = 0;
   final ScrollController _weekendScrollController = ScrollController();
 
   // Cached election counts per window
@@ -78,10 +83,14 @@ class _ElectionXPostComposerDialogState
   void initState() {
     super.initState();
     if (widget.isTally) {
-      _controllers = widget.shareService
-          .buildTallyXThread(snapshot: widget.snapshot)
-          .map((text) => TextEditingController(text: text))
-          .toList();
+      final posts = widget.shareService.buildTallyXThread(
+        snapshot: widget.snapshot,
+        previousMemo: widget.previousMemo,
+      );
+      _tallyDiffPostCount =
+          posts.skip(2).takeWhile((post) => !post.startsWith('◽️ ')).length;
+      _controllers =
+          posts.map((text) => TextEditingController(text: text)).toList();
       return;
     }
     final windows = LocalElectionShareService.availableWindows;
@@ -146,12 +155,9 @@ class _ElectionXPostComposerDialogState
           children: [
             _buildHeader(),
             if (widget.isTally)
-              const Padding(
-                padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: Text(
-                  '本文をXで投稿し、案内をコピーして最初の返信に貼り付けます。'
-                  '名簿は案内から順番に返信でつなげます。長い名簿にはXの長文投稿が必要です。',
-                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: Text(_tallyGuideText()),
               )
             else
               _buildWeekendSelector(),
@@ -384,13 +390,25 @@ class _ElectionXPostComposerDialogState
     );
   }
 
+  String _tallyGuideText() {
+    if (_tallyDiffPostCount > 0) {
+      return '本文をXで投稿し、案内をコピーして最初の返信に貼り付けます。'
+          '前回からの差分と名簿は案内から順番に返信でつなげます。'
+          '長い投稿にはXの長文投稿が必要です。';
+    }
+    return '本文をXで投稿し、案内をコピーして最初の返信に貼り付けます。'
+        '名簿は案内から順番に返信でつなげます。長い名簿にはXの長文投稿が必要です。';
+  }
+
   String _postLabel(int index) {
     if (!widget.isTally) return 'ツイート ${index + 1}';
-    return switch (index) {
-      0 => '集計本文',
-      1 => '最初の返信・アプリ案内',
-      _ => '名簿 ${index - 1}',
-    };
+    if (index == 0) return '集計本文';
+    if (index == 1) return '最初の返信・アプリ案内';
+    if (index < 2 + _tallyDiffPostCount) {
+      if (_tallyDiffPostCount == 1) return '前回からの差分';
+      return '前回からの差分 ${index - 1}';
+    }
+    return '名簿 ${index - 1 - _tallyDiffPostCount}';
   }
 
   bool _apiPosting = false;

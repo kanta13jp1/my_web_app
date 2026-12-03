@@ -374,18 +374,19 @@ class PublicMemoService implements MemoReactionService {
   }
 
   Future<PublicMemo?> getLatestPreviousGeneratedPublicMemo({
-    required String userId,
+    String? userId,
     required String metadataType,
     required String excludeSourceKey,
     required String beforeSnapshotDate,
     String? category,
   }) async {
     try {
-      var builder = _supabase
-          .from('public_memos')
-          .select()
-          .eq('user_id', userId)
-          .eq('is_public', true);
+      var builder =
+          _supabase.from('public_memos').select().eq('is_public', true);
+      final normalizedUserId = userId?.trim();
+      if (normalizedUserId != null && normalizedUserId.isNotEmpty) {
+        builder = builder.eq('user_id', normalizedUserId);
+      }
       final normalizedCategory = category?.trim();
       if (normalizedCategory != null && normalizedCategory.isNotEmpty) {
         builder = builder.eq('category', normalizedCategory);
