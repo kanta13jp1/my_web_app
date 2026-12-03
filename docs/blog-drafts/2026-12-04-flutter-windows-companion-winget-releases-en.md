@@ -1,7 +1,7 @@
 ---
 title: "Shipping a Flutter Windows Companion via GitHub Releases (ZIP + MSIX) and WinGet Schema 1.28.0"
 tags: flutter,windows,winget,github
-published: false
+published: true
 ---
 
 When building a cross-platform Flutter utility (`Jibun Windows Companion`), the fastest way to stall Windows adoption is asking everyday users to run `flutter build windows` or install SDK toolchains locally. They expect a predictable installer archive, clear integrity hashes, and standard package manager metadata.
