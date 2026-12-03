@@ -1226,6 +1226,7 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
         context,
         snapshot: snapshot,
         shareService: _shareService,
+        plan: _plan,
         publishedMemo: _publishedSnapshotMemo,
         previousMemo: previousMemo,
         initialWindowIndex: _filterToWindowIndex(_selectedScheduleFilter),
