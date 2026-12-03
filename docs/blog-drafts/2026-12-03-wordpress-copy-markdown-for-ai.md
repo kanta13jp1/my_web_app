@@ -1,7 +1,7 @@
 ---
 title: "ブログ記事をAIにそのまま渡せるWordPressプラグインを軽量17.9KBで作った話"
 tags: WordPress,Markdown,AI,opensource
-published: false
+published: true
 ---
 
 ブログ記事や技術メモを読んでいて「この手順をまるごとAIに読み込ませて整理したい」と思ったとき、ブラウザ上で本文だけを選択コピーすると、サイドバーや目次、日付バッジまで混ざって整形の手間が増えがちです。
