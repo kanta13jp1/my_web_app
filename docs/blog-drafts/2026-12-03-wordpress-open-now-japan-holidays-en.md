@@ -1,7 +1,7 @@
 ---
 title: "Calculating Japanese National Holidays Without External APIs in a 27.7 KB WordPress Plugin"
 tags: wordpress,php,seo,opensource
-published: false
+published: true
 ---
 
 Showing an accurate **"Open Now" / "Closed"** badge for Japanese shops, clinics, and restaurants is trickier than standard weekday schedules look. You need to handle national holidays, substitute holidays (*furikae kyūjitsu*), citizen's holidays (*kokumin no kyūjitsu*), Nth-weekday closures (e.g., closed 2nd and 4th Wednesdays), split lunch/dinner shifts, last-order cutoffs, and cached pages.
