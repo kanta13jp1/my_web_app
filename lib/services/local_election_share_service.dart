@@ -61,6 +61,16 @@ class LocalElectionShareWindowRange {
   const LocalElectionShareWindowRange({required this.start, required this.end});
 }
 
+class LocalElectionTallyXThreadPost {
+  final String label;
+  final String text;
+
+  const LocalElectionTallyXThreadPost({
+    required this.label,
+    required this.text,
+  });
+}
+
 class LocalElectionShareService {
   static const String publicCategory = '選挙ダッシュボード';
   static const String metadataType = 'local_election_snapshot';
@@ -463,11 +473,16 @@ class LocalElectionShareService {
     return chunks;
   }
 
-  List<String> buildTallyXThread({
+  List<LocalElectionTallyXThreadPost> buildTallyXThreadPosts({
     required LocalElectionRealitySnapshot snapshot,
+    LocalElectionPlanDashboard? plan,
     PublicMemo? previousMemo,
   }) {
     final members = _sortedMembers(snapshot.members);
+    final prefectures = snapshot.prefectures.isEmpty
+        ? const <LocalElectionPrefectureReality>[]
+        : _prefecturesForDisplay(snapshot);
+    final endorsementTotals = _officialEndorsements(snapshot);
     final resolvedPreviousMemo =
         previousMemo ?? _previousMemoCache[buildSyntheticNoteId(snapshot)];
     final rosterDiff = resolvedPreviousMemo == null || members.isEmpty
@@ -478,33 +493,77 @@ class LocalElectionShareService {
             currentMembers: members,
             currentPrefectures: _prefecturesForDisplay(snapshot),
           );
-    final posts = <String>[
-      [
-        '国民民主党 地方議員集計 '
-            '${_dateOnlyFormat.format(snapshot.fetchedAt.toLocal())}',
-        '公式地方議員数: ${snapshot.officialCurrentLocalMembers}人',
-        '700まで残り: ${snapshot.actualNetIncreaseRequired}人',
-        if (members.isNotEmpty) '現職地方議員名簿: ${members.length}人',
-        if (rosterDiff != null)
-          formatLocalElectionRosterDiffSummaryLine(rosterDiff),
-      ].join('\n'),
-      'この集計の元データは、無料アプリ「自分株式会社」で公開しています。'
-          '議員名・自治体名で検索でき、他党との人数比較や公認予定候補の最新状況も確認できます。'
-          '投稿の集計よりアプリのほうが更新が早いです。\n'
-          '▶ https://my-web-app-b67f4.web.app/local-election-700',
+    final posts = <LocalElectionTallyXThreadPost>[
+      LocalElectionTallyXThreadPost(
+        label: '集計本文',
+        text: [
+          '国民民主党 地方議員集計 '
+              '${_dateOnlyFormat.format(snapshot.fetchedAt.toLocal())}',
+          '公式地方議員数: ${snapshot.officialCurrentLocalMembers}人',
+          '700まで残り: ${snapshot.actualNetIncreaseRequired}人',
+          buildNextUnifiedLocalElectionCountdownLine(
+            now: snapshot.fetchedAt.toLocal(),
+          ),
+          if (endorsementTotals.totalCount > 0)
+            '公認予定候補: ${endorsementTotals.totalCount}件'
+                '(現職${endorsementTotals.incumbentCount}/'
+                '新人${endorsementTotals.newcomerCount}/'
+                '元職${endorsementTotals.formerCount})',
+          if (members.isNotEmpty) '現職地方議員名簿: ${members.length}人',
+          if (rosterDiff != null)
+            formatLocalElectionRosterDiffSummaryLine(rosterDiff),
+        ].join('\n'),
+      ),
+      const LocalElectionTallyXThreadPost(
+        label: '最初の返信・アプリ案内',
+        text: 'この集計の元データは、無料アプリ「自分株式会社」で公開しています。'
+            '議員名・自治体名で検索でき、他党との人数比較や公認予定候補の最新状況も確認できます。'
+            '投稿の集計よりアプリのほうが更新が早いです。\n'
+            '▶ https://my-web-app-b67f4.web.app/local-election-700',
+      ),
     ];
 
     if (rosterDiff != null) {
-      posts.addAll(
-        _splitTextByWeightedBudget(
-          formatLocalElectionRosterDiffSection(rosterDiff),
-          budget: _tallyThreadLongPostBudget,
-        ),
+      final diffChunks = _splitTextByWeightedBudget(
+        formatLocalElectionRosterDiffSection(rosterDiff),
+        budget: _tallyThreadLongPostBudget,
       );
+      for (var i = 0; i < diffChunks.length; i++) {
+        final label = diffChunks.length == 1 ? '前回からの差分' : '前回からの差分 ${i + 1}';
+        posts.add(
+          LocalElectionTallyXThreadPost(
+            label: label,
+            text: diffChunks[i],
+          ),
+        );
+      }
+    }
+
+    if (prefectures.isNotEmpty) {
+      final breakdownChunks = _splitTextByWeightedBudget(
+        _buildTallyPrefectureBreakdownSection(
+          snapshot: snapshot,
+          prefectures: prefectures,
+          endorsementTotals: endorsementTotals,
+          plan: plan,
+        ),
+        budget: _tallyThreadLongPostBudget,
+      );
+      for (var i = 0; i < breakdownChunks.length; i++) {
+        final label =
+            breakdownChunks.length == 1 ? '県連別地方議員数' : '県連別地方議員数 ${i + 1}';
+        posts.add(
+          LocalElectionTallyXThreadPost(
+            label: label,
+            text: breakdownChunks[i],
+          ),
+        );
+      }
     }
 
     // Keep the list readable in a few long posts and split between members.
     const rosterPostBudget = _tallyThreadLongPostBudget;
+    final rosterChunks = <String>[];
     var roster = StringBuffer();
     var weight = 0;
     String? previousPrefecture;
@@ -524,7 +583,7 @@ class LocalElectionShareService {
       if (weight > 0 &&
           weight + lineWeight + (startsPrefecture ? headingWeight + 1 : 0) >
               rosterPostBudget) {
-        posts.add(roster.toString().trimRight());
+        rosterChunks.add(roster.toString().trimRight());
         roster = StringBuffer();
         weight = 0;
       }
@@ -541,9 +600,116 @@ class LocalElectionShareService {
       previousPrefecture = prefecture;
     }
     if (roster.isNotEmpty) {
-      posts.add(roster.toString().trimRight());
+      rosterChunks.add(roster.toString().trimRight());
+    }
+    for (var i = 0; i < rosterChunks.length; i++) {
+      posts.add(
+        LocalElectionTallyXThreadPost(
+          label: '名簿 ${i + 1}',
+          text: rosterChunks[i],
+        ),
+      );
     }
     return posts;
+  }
+
+  List<String> buildTallyXThread({
+    required LocalElectionRealitySnapshot snapshot,
+    LocalElectionPlanDashboard? plan,
+    PublicMemo? previousMemo,
+  }) {
+    final posts = buildTallyXThreadPosts(
+      snapshot: snapshot,
+      plan: plan,
+      previousMemo: previousMemo,
+    );
+    return posts.map((post) => post.text).toList(growable: false);
+  }
+
+  String _buildTallyPrefectureBreakdownSection({
+    required LocalElectionRealitySnapshot snapshot,
+    required List<LocalElectionPrefectureReality> prefectures,
+    required OfficialEndorsementSnapshot endorsementTotals,
+    LocalElectionPlanDashboard? plan,
+  }) {
+    final dateLabel = _dateOnlyFormat.format(snapshot.fetchedAt.toLocal());
+    final cdpByPrefecture = _cdpByPrefecture(plan);
+    final hasCdpReference = cdpByPrefecture.isNotEmpty ||
+        prefectures.any((item) => item.cdpLocalMembers > 0);
+    final activeCount =
+        prefectures.where((item) => item.currentMembers > 0).length;
+    final missing =
+        prefectures.where((item) => item.currentMembers == 0).toList();
+    final low = prefectures
+        .where(
+          (item) =>
+              item.currentMembers > 0 &&
+              item.currentMembers <= lowPresenceThreshold,
+        )
+        .toList();
+
+    final buffer = StringBuffer()
+      ..writeln('県連別地方議員数・集計詳細（$dateLabel）')
+      ..writeln(
+        '基準340との差分: ${snapshot.deltaFromBaseline}人 / '
+        '2023年統一地方選実績: ${snapshot.official2023FirstHalfWins} + '
+        '${snapshot.official2023SecondHalfWins} = '
+        '${snapshot.official2023TotalWins}',
+      )
+      ..writeln('議員在籍県数: $activeCount県');
+
+    if (endorsementTotals.totalCount > 0) {
+      buffer
+        ..writeln(
+          '公認予定候補: ${endorsementTotals.totalCount}件'
+          '(現職${endorsementTotals.incumbentCount} / '
+          '新人${endorsementTotals.newcomerCount} / '
+          '元職${endorsementTotals.formerCount}) '
+          '※${endorsementTotals.prefectureCount}/47都道府県に掲載、'
+          '${endorsementTotals.sourceAsOf}現在'
+          '（推薦${endorsementTotals.recommendationCount}件を除く）',
+        )
+        ..writeln(_officialSourceVerificationLabel(endorsementTotals));
+    }
+
+    final ldpTotal = plan?.totalLdpLocalMembers ?? 0;
+    if (ldpTotal > 0) {
+      buffer.writeln('自民地方議員参考合計: $ldpTotal人(総務省 所属党派別人員調)');
+    }
+
+    if (missing.isEmpty) {
+      buffer.writeln('🔴議員不在県なし');
+    } else {
+      buffer.writeln(
+        '🔴議員不在 ${missing.length}県: '
+        '${missing.map((item) => item.prefecture).join('、')}',
+      );
+    }
+    if (low.isEmpty) {
+      buffer.writeln('🟡要強化県なし');
+    } else {
+      buffer.writeln(
+        '🟡要強化($lowPresenceThreshold人以下) ${low.length}県: '
+        '${low.map((item) => item.prefecture).join('、')}',
+      );
+    }
+
+    buffer
+      ..writeln()
+      ..writeln('全都道府県内訳');
+    for (final prefecture in prefectures) {
+      final cdpSegment = hasCdpReference
+          ? ' 立憲参考 ${_resolveCdpLocalMembers(prefecture, cdpByPrefecture)}人'
+          : '';
+      buffer.writeln(
+        '${_prefectureMarker(prefecture)}${prefecture.prefecture} '
+        '地方議員 ${prefecture.currentMembers}人$cdpSegment '
+        '都道府県議 ${prefecture.prefecturalAssemblyMembers} / '
+        '市区町村議 ${prefecture.municipalAssemblyMembers}',
+      );
+    }
+
+    return buffer.toString().trimRight();
   }
 
   /// X の投稿長制限(25,000)は twitter-text の加重文字数で数えられる:

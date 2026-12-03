@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../models/local_election_plan.dart';
 import '../models/local_election_reality.dart';
 import '../models/public_memo.dart';
 import '../services/local_election_share_service.dart';
@@ -16,6 +17,7 @@ import '../services/public_memo_service.dart';
 /// badges. Selecting a tab regenerates the thread preview.
 class ElectionXPostComposerDialog extends StatefulWidget {
   final LocalElectionRealitySnapshot snapshot;
+  final LocalElectionPlanDashboard? plan;
   final PublicMemo? publishedMemo;
   final PublicMemo? previousMemo;
   final LocalElectionShareService shareService;
@@ -30,6 +32,7 @@ class ElectionXPostComposerDialog extends StatefulWidget {
     super.key,
     required this.snapshot,
     required this.shareService,
+    this.plan,
     this.canApiPost = false,
     this.isTally = false,
     this.publishedMemo,
@@ -41,6 +44,7 @@ class ElectionXPostComposerDialog extends StatefulWidget {
     BuildContext context, {
     required LocalElectionRealitySnapshot snapshot,
     required LocalElectionShareService shareService,
+    LocalElectionPlanDashboard? plan,
     PublicMemo? publishedMemo,
     PublicMemo? previousMemo,
     int? initialWindowIndex,
@@ -52,6 +56,7 @@ class ElectionXPostComposerDialog extends StatefulWidget {
       builder: (_) => ElectionXPostComposerDialog(
         snapshot: snapshot,
         shareService: shareService,
+        plan: plan,
         canApiPost: canApiPost,
         isTally: isTally,
         publishedMemo: publishedMemo,
@@ -73,7 +78,7 @@ class _ElectionXPostComposerDialogState
 
   List<TextEditingController> _controllers = [];
   int _selectedIndex = 0;
-  int _tallyDiffPostCount = 0;
+  List<String> _tallyPostLabels = const [];
   final ScrollController _weekendScrollController = ScrollController();
 
   // Cached election counts per window
@@ -83,14 +88,14 @@ class _ElectionXPostComposerDialogState
   void initState() {
     super.initState();
     if (widget.isTally) {
-      final posts = widget.shareService.buildTallyXThread(
+      final posts = widget.shareService.buildTallyXThreadPosts(
         snapshot: widget.snapshot,
+        plan: widget.plan,
         previousMemo: widget.previousMemo,
       );
-      _tallyDiffPostCount =
-          posts.skip(2).takeWhile((post) => !post.startsWith('◽️ ')).length;
+      _tallyPostLabels = posts.map((post) => post.label).toList();
       _controllers =
-          posts.map((text) => TextEditingController(text: text)).toList();
+          posts.map((post) => TextEditingController(text: post.text)).toList();
       return;
     }
     final windows = LocalElectionShareService.availableWindows;
@@ -391,24 +396,25 @@ class _ElectionXPostComposerDialogState
   }
 
   String _tallyGuideText() {
-    if (_tallyDiffPostCount > 0) {
-      return '本文をXで投稿し、案内をコピーして最初の返信に貼り付けます。'
-          '前回からの差分と名簿は案内から順番に返信でつなげます。'
-          '長い投稿にはXの長文投稿が必要です。';
+    final extras = <String>[
+      if (_tallyPostLabels.any((label) => label.startsWith('前回からの差分')))
+        '前回からの差分',
+      if (_tallyPostLabels.any((label) => label.startsWith('県連別地方議員数')))
+        '県連別地方議員数',
+      if (_tallyPostLabels.any((label) => label.startsWith('名簿'))) '名簿',
+    ];
+    if (extras.isEmpty) {
+      return '本文をXで投稿し、案内をコピーして最初の返信に貼り付けます。';
     }
     return '本文をXで投稿し、案内をコピーして最初の返信に貼り付けます。'
-        '名簿は案内から順番に返信でつなげます。長い名簿にはXの長文投稿が必要です。';
+        '${extras.join('・')}は案内から順番に返信でつなげます。'
+        '長い投稿にはXの長文投稿が必要です。';
   }
 
   String _postLabel(int index) {
     if (!widget.isTally) return 'ツイート ${index + 1}';
-    if (index == 0) return '集計本文';
-    if (index == 1) return '最初の返信・アプリ案内';
-    if (index < 2 + _tallyDiffPostCount) {
-      if (_tallyDiffPostCount == 1) return '前回からの差分';
-      return '前回からの差分 ${index - 1}';
-    }
-    return '名簿 ${index - 1 - _tallyDiffPostCount}';
+    if (index < _tallyPostLabels.length) return _tallyPostLabels[index];
+    return '名簿 ${index - 1}';
   }
 
   bool _apiPosting = false;
