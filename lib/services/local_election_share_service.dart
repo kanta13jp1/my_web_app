@@ -529,8 +529,7 @@ class LocalElectionShareService {
         budget: _tallyThreadLongPostBudget,
       );
       for (var i = 0; i < diffChunks.length; i++) {
-        final label =
-            diffChunks.length == 1 ? '前回からの差分' : '前回からの差分 ${i + 1}';
+        final label = diffChunks.length == 1 ? '前回からの差分' : '前回からの差分 ${i + 1}';
         posts.add(
           LocalElectionTallyXThreadPost(
             label: label,
@@ -620,11 +619,12 @@ class LocalElectionShareService {
     LocalElectionPlanDashboard? plan,
     PublicMemo? previousMemo,
   }) {
-    return buildTallyXThreadPosts(
+    final posts = buildTallyXThreadPosts(
       snapshot: snapshot,
       plan: plan,
       previousMemo: previousMemo,
-    ).map((post) => post.text).toList(growable: false);
+    );
+    return posts.map((post) => post.text).toList(growable: false);
   }
 
   String _buildTallyPrefectureBreakdownSection({

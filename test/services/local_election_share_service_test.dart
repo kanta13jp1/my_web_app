@@ -457,8 +457,7 @@ void main() {
       ),
     });
     final posts = service.buildTallyXThread(snapshot: snapshot);
-    final roster =
-        posts.where((post) => post.startsWith('◽️ 国民民主党')).toList();
+    final roster = posts.where((post) => post.startsWith('◽️ 国民民主党')).toList();
 
     expect(roster.length, greaterThan(1));
     for (final post in roster) {
@@ -1465,8 +1464,7 @@ void main() {
         lessThanOrEqualTo(280),
       );
 
-      final breakdown =
-          posts.where((p) => p.label.startsWith('県連別地方議員数')).toList();
+      final breakdown = posts.where((p) => p.label == '県連別地方議員数').toList();
       expect(breakdown, hasLength(1));
       expect(
         LocalElectionShareService.xWeightedLength(breakdown.first.text),
