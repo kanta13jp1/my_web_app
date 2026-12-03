@@ -550,9 +550,8 @@ class LocalElectionShareService {
         budget: _tallyThreadLongPostBudget,
       );
       for (var i = 0; i < breakdownChunks.length; i++) {
-        final label = breakdownChunks.length == 1
-            ? '県連別地方議員数'
-            : '県連別地方議員数 ${i + 1}';
+        final label =
+            breakdownChunks.length == 1 ? '県連別地方議員数' : '県連別地方議員数 ${i + 1}';
         posts.add(
           LocalElectionTallyXThreadPost(
             label: label,
