@@ -1,7 +1,7 @@
 ---
 title: "Flutter製Windowsアプリ「Jibun Companion v1.0.6.1」のGitHub Releases配布とWinGet Schema 1.28.0設計"
 tags: Flutter,Windows,WinGet,個人開発
-published: false
+published: true
 ---
 
 Flutter で作成した Windows 向けアプリを一般ユーザーへ届けるとき、「ビルド手順を案内する」だけではほとんど使われません。ハッシュ値が確定した配布物（ZIP・MSIX）と、導入手順が明確なガイドページが揃って初めてインストールへ進みます。
