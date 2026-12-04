@@ -619,4 +619,192 @@ void main() {
       );
     },
   );
+
+  test(
+    'extractRosterEntriesFromPublicMemo parses v1 bullet roster including 8-part rows',
+    () {
+      const v1Content = '''
+国民民主党 地方議員集計 2026/03/28
+
+現職地方議員名簿
+- 注記: これは名簿行ではない
+- 北海道 / 札幌市 / 札幌市議会議員 / 北海道 太郎 / 2回
+- 三重県 / 津市 / 三重県議会議員 / 川口 円 / 2回 / https://example.com/profile / bio / extra
+- 東京都 / 千代田区 / 千代田区議会議員 / 東京 次郎 / 1期
+公式ソース
+''';
+      final memo = buildLegacyMemo(
+        id: 1,
+        noteId: 101,
+        snapshotDate: '2026/03/28',
+        content: v1Content,
+      );
+
+      final entries = extractRosterEntriesFromPublicMemo(memo);
+      expect(entries, hasLength(3));
+      expect(entries[0].prefecture, '北海道');
+      expect(entries[0].constituency, '札幌市');
+      expect(entries[0].assemblyLabel, '札幌市議会議員');
+      expect(entries[0].name, '北海道 太郎');
+      expect(entries[0].electionCountLabel, '2回');
+      expect(entries[1].prefecture, '三重県');
+      expect(entries[1].name, '川口 円');
+      expect(entries[1].electionCountLabel, '2回');
+      expect(entries[2].prefecture, '東京都');
+      expect(entries[2].name, '東京 次郎');
+    },
+  );
+
+  test(
+    'selectPreviousSnapshotMemoHistory returns ascending date-deduplicated memos',
+    () {
+      final m0330 = buildLegacyMemo(
+        id: 2,
+        noteId: 102,
+        snapshotDate: '2026/03/30',
+        content: '',
+        publishedAt: DateTime.utc(2026, 3, 30, 10),
+      );
+      final m0328Old = buildLegacyMemo(
+        id: 1,
+        noteId: 101,
+        snapshotDate: '2026/03/28',
+        content: 'old',
+        publishedAt: DateTime.utc(2026, 3, 28, 9),
+      );
+      final m0328New = buildLegacyMemo(
+        id: 3,
+        noteId: 103,
+        snapshotDate: '2026/03/28',
+        content: 'new',
+        publishedAt: DateTime.utc(2026, 3, 28, 12),
+      );
+      final mCurrentExcluded = buildLegacyMemo(
+        id: 4,
+        noteId: 104,
+        snapshotDate: '2026/03/31',
+        content: '',
+      );
+
+      final selected = selectPreviousSnapshotMemoHistory(
+        candidates: <PublicMemo>[m0330, m0328Old, mCurrentExcluded, m0328New],
+        metadataType: 'local_election_snapshot',
+        excludeSourceKey: 'local-election:90000020260331',
+        beforeSnapshotDate: '2026/03/31',
+      );
+
+      expect(selected, hasLength(2));
+      expect(selected[0].id, 3);
+      expect(selected[1].id, 2);
+    },
+  );
+
+  test(
+    'computeLocalElectionRosterHistory spans v1->v2->v3, omits notation-only steps, and formats newest first',
+    () {
+      final m1 = buildLegacyMemo(
+        id: 1,
+        noteId: 101,
+        snapshotDate: '2026/03/28',
+        content: '''
+現職地方議員名簿
+- 北海道 / 札幌市 / 札幌市議会議員 / 北海道 太郎 / 1回
+- 東京都 / 千代田区 / 千代田区議会議員 / 東京 花子 / 2回
+''',
+      );
+      final m2 = buildLegacyMemo(
+        id: 2,
+        noteId: 102,
+        snapshotDate: '2026/03/31',
+        content: '''
+現職地方議員名簿
+- 北海道 / 札幌市 / 札幌市議会議員 / 北海道 太郎 / 1回
+- 東京都 / 千代田区 / 千代田区議会議員 / 東京 花子 / 2回
+- 愛知県 / 名古屋市 / 名古屋市議会議員 / 愛知 新人 / 1回
+''',
+      );
+      // v1 -> v2 format migration with identical people (location notation changed only)
+      final m3 = buildLegacyMemo(
+        id: 3,
+        noteId: 103,
+        snapshotDate: '2026/06/19',
+        content: '''
+現職地方議員名簿
+
+◽️ 国民民主党北海道現職地方議員
+札幌市議会議員 / 北海道札幌市 / 北海道 太郎 / 当選1回
+
+◽️ 国民民主党東京都現職地方議員
+千代田区議会議員 / 東京都千代田区 / 東京 花子 / 当選2回
+
+◽️ 国民民主党愛知県現職地方議員
+名古屋市議会議員 / 東京都ではなく名古屋市 / 愛知 新人 / 当選1回
+''',
+      );
+      final m4 = buildLegacyMemo(
+        id: 4,
+        noteId: 104,
+        snapshotDate: '2026/11/30',
+        content: '',
+        extraMetadata: <String, dynamic>{
+          'rosterSnapshot': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'prefecture': '北海道',
+              'assemblyLabel': '札幌市議会議員',
+              'constituency': '北海道札幌市',
+              'name': '北海道 太郎',
+              'electionCountLabel': '当選1回',
+            },
+            <String, dynamic>{
+              'prefecture': '愛知県',
+              'assemblyLabel': '名古屋市議会議員',
+              'constituency': '名古屋市',
+              'name': '愛知 新人',
+              'electionCountLabel': '当選1回',
+            },
+            <String, dynamic>{
+              'prefecture': '沖縄県',
+              'assemblyLabel': '那覇市議会議員',
+              'constituency': '那覇市',
+              'name': '沖縄 追加',
+              'electionCountLabel': '当選1回',
+            },
+          ],
+        },
+      );
+
+      final steps = computeLocalElectionRosterHistory(
+        previousMemos: <PublicMemo>[m4, m2, m1, m3],
+        currentDateLabel: '2026/12/03',
+      );
+
+      // Only 2 transitions had actual member count changes:
+      // 03/28 (2) -> 03/31 (3) and 06/19 (3) -> 11/30 (3 with +1/-1).
+      // 03/31 -> 06/19 had no added/removed members and must be omitted.
+      expect(steps, hasLength(2));
+      expect(steps[0].previousDateLabel, '2026/03/28');
+      expect(steps[0].currentDateLabel, '2026/03/31');
+      expect(steps[0].previousMemberCount, 2);
+      expect(steps[0].currentMemberCount, 3);
+      expect(steps[0].netDelta, 1);
+
+      expect(steps[1].previousDateLabel, '2026/06/19');
+      expect(steps[1].currentDateLabel, '2026/11/30');
+      expect(steps[1].added.map((e) => e.name), <String>['沖縄 追加']);
+      expect(steps[1].removed.map((e) => e.name), <String>['東京 花子']);
+
+      final section = formatLocalElectionRosterHistorySection(steps);
+      expect(section, startsWith('過去の増減履歴（2026/03/28 2人〜・変化あり2回）'));
+      expect(section, contains('・2026/11/30（前回 2026/06/19）：3 → 3（±0）'));
+      expect(section, contains('　追加(1): 沖縄 追加（沖縄県）'));
+      expect(section, contains('　掲載なし(1): 東京 花子（東京都）'));
+      expect(section, contains('・2026/03/31（前回 2026/03/28）：2 → 3（+1）'));
+      expect(section, contains('　追加(1): 愛知 新人（愛知県）'));
+      expect(
+        section.indexOf('2026/11/30'),
+        lessThan(section.indexOf('2026/03/31')),
+      );
+      expect(section, isNot(contains('2026/06/19）：')));
+    },
+  );
 }
