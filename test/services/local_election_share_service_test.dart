@@ -2025,12 +2025,21 @@ void main() {
         ),
         findsOneWidget,
       );
-      await tester.scrollUntilVisible(
-        find.text('過去の増減履歴'),
-        250,
-        scrollable: find.byType(Scrollable),
+      final listScrollable = tester.state<ScrollableState>(
+        find.byType(Scrollable).first,
       );
-      await tester.pumpAndSettle();
+      for (var offset = 250.0;
+          find.text('過去の増減履歴').evaluate().isEmpty &&
+              offset <= listScrollable.position.maxScrollExtent + 250.0;
+          offset += 250.0) {
+        final target =
+            offset.clamp(0.0, listScrollable.position.maxScrollExtent);
+        listScrollable.position.jumpTo(target);
+        await tester.pumpAndSettle();
+        if (target >= listScrollable.position.maxScrollExtent) {
+          break;
+        }
+      }
       expect(find.text('過去の増減履歴'), findsOneWidget);
     },
   );

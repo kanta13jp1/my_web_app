@@ -804,7 +804,7 @@ void main() {
         section.indexOf('2026/11/30'),
         lessThan(section.indexOf('2026/03/31')),
       );
-      expect(section, isNot(contains('2026/06/19）：')));
+      expect(section, isNot(contains('・2026/06/19（')));
     },
   );
 }
