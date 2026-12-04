@@ -1805,6 +1805,244 @@ void main() {
       );
     },
   );
+
+  test(
+    'buildDraft and buildTallyXThreadPosts include full roster history from v1 snapshots and split large history chunks',
+    () {
+      final base = buildSnapshot();
+      final snapshot = LocalElectionRealitySnapshot.fromJson({
+        ...base.toJson(),
+        'fetchedAt': '2026-12-03T09:00:00.000Z',
+        'officialCurrentLocalMembers': 4,
+        'actualNetIncreaseRequired': 696,
+        'members': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'prefecture': '北海道',
+            'name': '北海道 太郎',
+            'municipality': '札幌市',
+            'assemblyLabel': '市議会',
+            'electionCountLabel': '1期',
+          },
+          <String, dynamic>{
+            'prefecture': '東京都',
+            'name': '東京 サンプル',
+            'municipality': '千代田区',
+            'assemblyLabel': '区議会',
+            'electionCountLabel': '2期',
+          },
+          <String, dynamic>{
+            'prefecture': '愛知県',
+            'name': '愛知 二郎',
+            'municipality': '名古屋市',
+            'assemblyLabel': '市議会',
+            'electionCountLabel': '1期',
+          },
+          <String, dynamic>{
+            'prefecture': '沖縄県',
+            'name': '沖縄 三郎',
+            'municipality': '那覇市',
+            'assemblyLabel': '市議会',
+            'electionCountLabel': '1期',
+          },
+        ],
+      });
+
+      PublicMemo memoWithV1(String date, List<String> lines) {
+        return PublicMemo(
+          id: int.parse(date.replaceAll('/', '')),
+          noteId: 900000 + int.parse(date.replaceAll('/', '')),
+          userId: 'user-a',
+          title: '国民民主党 地方議員集計 $date',
+          content: '現職地方議員名簿\n${lines.join('\n')}',
+          category: LocalElectionShareService.publicCategory,
+          metadata: <String, dynamic>{
+            'type': LocalElectionShareService.metadataType,
+            'source_key': 'local-election:900000${date.replaceAll('/', '')}',
+            'snapshotDate': date,
+          },
+          likeCount: 0,
+          viewCount: 0,
+          isPublic: true,
+          publishedAt: DateTime.utc(2026, 3, 28),
+          createdAt: DateTime.utc(2026, 3, 28),
+          updatedAt: DateTime.utc(2026, 3, 28),
+        );
+      }
+
+      // Generate enough historical transitions to exceed 4,000 weighted chars
+      // so X thread splitting for '過去の増減履歴 1..N' is exercised.
+      final previousMemos = <PublicMemo>[];
+      final currentLines = <String>[
+        '- 北海道 / 札幌市 / 札幌市議会議員 / 北海道 太郎 / 1回',
+        '- 東京都 / 千代田区 / 千代田区議会議員 / 東京 サンプル / 2回',
+      ];
+      for (var day = 1; day <= 60; day++) {
+        final date =
+            '2026/${day <= 30 ? '04' : '05'}/${(day <= 30 ? day : day - 30).toString().padLeft(2, '0')}';
+        if (day > 1) {
+          currentLines.add(
+            '- 愛知県 / 名古屋市 / 名古屋市議会議員 / 増減テスト議員$day / 1回',
+          );
+        }
+        previousMemos.add(memoWithV1(date, List<String>.from(currentLines)));
+      }
+      final prevLatest = memoWithV1('2026/12/02', <String>[
+        '- 北海道 / 札幌市 / 札幌市議会議員 / 北海道 太郎 / 1回',
+        '- 東京都 / 千代田区 / 千代田区議会議員 / 東京 サンプル / 2回',
+        '- 愛知県 / 名古屋市 / 名古屋市議会議員 / 愛知 二郎 / 1回',
+      ]);
+      previousMemos.add(prevLatest);
+
+      final draft = service.buildDraft(
+        snapshot: snapshot,
+        members: snapshot.members,
+        previousMemo: prevLatest,
+        previousMemos: previousMemos,
+      );
+      expect(draft.content, contains('最新の増加履歴（2026年12月3日）'));
+      expect(draft.content, contains('過去の増減履歴（2026/04/01 2人〜・変化あり60回）'));
+      expect(draft.content, contains('・2026/04/02（前回 2026/04/01）：2 → 3（+1）'));
+      expect(
+        draft.content.indexOf('最新の増加履歴'),
+        lessThan(draft.content.indexOf('過去の増減履歴')),
+      );
+
+      final posts = service.buildTallyXThreadPosts(
+        snapshot: snapshot,
+        previousMemo: prevLatest,
+        previousMemos: previousMemos,
+      );
+      final labels = posts.map((p) => p.label).toList();
+      final diffIdx = labels.indexWhere((l) => l.startsWith('前回からの差分'));
+      final historyIndices = <int>[
+        for (var i = 0; i < labels.length; i++)
+          if (labels[i].startsWith('過去の増減履歴')) i,
+      ];
+      final breakdownIdx = labels.indexWhere((l) => l.startsWith('県連別地方議員数'));
+      expect(historyIndices.length, greaterThanOrEqualTo(2));
+      expect(labels[historyIndices.first], '過去の増減履歴 1');
+      expect(labels[historyIndices.last], '過去の増減履歴 ${historyIndices.length}');
+      expect(historyIndices.first, greaterThan(diffIdx));
+      expect(historyIndices.last, lessThan(breakdownIdx));
+      for (final idx in historyIndices) {
+        expect(
+          LocalElectionShareService.xWeightedLength(posts[idx].text),
+          lessThanOrEqualTo(4000),
+        );
+      }
+    },
+  );
+
+  testWidgets(
+    'loadPublishedSnapshot warms history cache and ElectionXPostComposerDialog shows 過去の増減履歴 post & guide',
+    (WidgetTester tester) async {
+      final snapshot = LocalElectionRealitySnapshot.fromJson({
+        ...buildSnapshot().toJson(),
+        'fetchedAt': '2026-12-03T09:00:00.000Z',
+      });
+      final m1 = PublicMemo(
+        id: 1,
+        noteId: 90000020260328,
+        userId: 'user-a',
+        title: '国民民主党 地方議員集計 2026/03/28',
+        content: '現職地方議員名簿\n- 北海道 / 札幌市 / 市議 / 北海道 一郎 / 1回',
+        category: LocalElectionShareService.publicCategory,
+        metadata: const <String, dynamic>{
+          'type': LocalElectionShareService.metadataType,
+          'source_key': 'local-election:90000020260328',
+          'snapshotDate': '2026/03/28',
+        },
+        likeCount: 0,
+        viewCount: 0,
+        isPublic: true,
+        publishedAt: DateTime.utc(2026, 3, 28),
+        createdAt: DateTime.utc(2026, 3, 28),
+        updatedAt: DateTime.utc(2026, 3, 28),
+      );
+      final m2 = PublicMemo(
+        id: 2,
+        noteId: 90000020260331,
+        userId: 'user-a',
+        title: '国民民主党 地方議員集計 2026/03/31',
+        content: '現職地方議員名簿\n'
+            '- 北海道 / 札幌市 / 市議 / 北海道 一郎 / 1回\n'
+            '- 東京都 / 千代田区 / 区議 / 東京サンプル / 2期',
+        category: LocalElectionShareService.publicCategory,
+        metadata: const <String, dynamic>{
+          'type': LocalElectionShareService.metadataType,
+          'source_key': 'local-election:90000020260331',
+          'snapshotDate': '2026/03/31',
+        },
+        likeCount: 0,
+        viewCount: 0,
+        isPublic: true,
+        publishedAt: DateTime.utc(2026, 3, 31),
+        createdAt: DateTime.utc(2026, 3, 31),
+        updatedAt: DateTime.utc(2026, 3, 31),
+      );
+
+      final cachedService = LocalElectionShareService(
+        _FakeSupabaseClient(),
+        loadPreviousMemoHistory: ({
+          required String userId,
+          required int currentNoteId,
+          required String currentSnapshotDate,
+        }) async {
+          return <PublicMemo>[m1, m2];
+        },
+        loadMemo: ({required int noteId, required String userId}) async => null,
+      );
+
+      await cachedService.loadPublishedSnapshot(snapshot);
+      expect(
+        cachedService.cachedPreviousPublishedSnapshot(snapshot)?.id,
+        2,
+      );
+      expect(
+        cachedService.cachedPreviousPublishedSnapshotHistory(snapshot),
+        hasLength(2),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ElectionXPostComposerDialog(
+              snapshot: snapshot,
+              shareService: cachedService,
+              isTally: true,
+              previousMemo: m2,
+              previousMemos: <PublicMemo>[m1, m2],
+            ),
+          ),
+        ),
+      );
+
+      expect(
+        find.text(
+          '本文をXで投稿し、案内をコピーして最初の返信に貼り付けます。'
+          '前回からの差分・過去の増減履歴・県連別地方議員数・名簿は案内から順番に返信でつなげます。'
+          '長い投稿にはXの長文投稿が必要です。',
+        ),
+        findsOneWidget,
+      );
+      final listScrollable = tester.state<ScrollableState>(
+        find.byType(Scrollable).first,
+      );
+      for (var offset = 250.0;
+          find.text('過去の増減履歴').evaluate().isEmpty &&
+              offset <= listScrollable.position.maxScrollExtent + 250.0;
+          offset += 250.0) {
+        final target =
+            offset.clamp(0.0, listScrollable.position.maxScrollExtent);
+        listScrollable.position.jumpTo(target);
+        await tester.pumpAndSettle();
+        if (target >= listScrollable.position.maxScrollExtent) {
+          break;
+        }
+      }
+      expect(find.text('過去の増減履歴'), findsOneWidget);
+    },
+  );
 }
 
 class _FakeUser extends Fake implements User {

@@ -1169,8 +1169,18 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
     _isOpeningElectionXComposer = true;
     try {
       PublicMemo? previousMemo;
+      List<PublicMemo>? previousMemos;
       if (isTally) {
-        previousMemo = _shareService.cachedPreviousPublishedSnapshot(snapshot);
+        previousMemos =
+            _shareService.cachedPreviousPublishedSnapshotHistory(snapshot);
+        previousMemos ??=
+            await _shareService.loadPreviousPublishedSnapshotHistory(snapshot);
+        if (!mounted) {
+          return;
+        }
+        previousMemo = previousMemos.isNotEmpty
+            ? previousMemos.last
+            : _shareService.cachedPreviousPublishedSnapshot(snapshot);
         previousMemo ??=
             await _shareService.loadPreviousPublishedSnapshot(snapshot);
         if (!mounted) {
@@ -1185,6 +1195,7 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
         plan: _plan,
         publishedMemo: _publishedSnapshotMemo,
         previousMemo: previousMemo,
+        previousMemos: previousMemos,
         initialWindowIndex: _filterToWindowIndex(_selectedScheduleFilter),
         canApiPost: !isTally && _canPostToXApi,
         isTally: isTally,
