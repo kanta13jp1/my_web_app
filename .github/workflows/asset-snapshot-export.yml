@@ -33,10 +33,10 @@ jobs:
       ASSET_SNAPSHOT_USER_ID: ${{ vars.ASSET_SNAPSHOT_USER_ID }}
     steps:
       - name: Checkout my_web_app
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
@@ -53,7 +53,7 @@ jobs:
 
       - name: Checkout company vault (snapshot destination)
         if: ${{ !inputs.dry_run }}
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           repository: kanta13jp1/company
           token: ${{ secrets.ASSET_SNAPSHOT_PUSH_TOKEN }}
@@ -70,7 +70,7 @@ jobs:
 
       - name: Upload dry-run snapshot
         if: ${{ inputs.dry_run }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: asset-snapshot-dry-run
           path: snapshot-out
