@@ -1,0 +1,83 @@
+name: Inochinoto Member Tracker Queue
+
+# Fetches official Inochinoto member page (inochinoto.jp/member/) daily and
+# creates HITL review candidates when counts or members change. Never calls x.post.
+# Replaces the Reiwa tracker queue: reiwa-shinsengumi.com's TLS certificate
+# expired on 2026-11-30 and the source became unreachable.
+on:
+  schedule:
+    # Daily 23:35 UTC (= 08:35 JST).
+    - cron: "35 23 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Fetch snapshot only without persisting or queueing"
+        type: boolean
+        default: true
+
+concurrency:
+  group: inochinoto-member-tracker-queue
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  queue:
+    environment:
+      name: content-automation-production
+      deployment: false
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_URL: https://smmkxxavexumewbfaqpy.supabase.co
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      DRY_RUN_INPUT: ${{ github.event.inputs.dry_run }}
+
+    steps:
+      - name: Validate service-role secret
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${SUPABASE_SERVICE_ROLE_KEY:-}" || {
+            echo "::error::SUPABASE_SERVICE_ROLE_KEY is required."
+            exit 1
+          }
+
+      - name: Fetch and optionally queue Inochinoto member snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          dry_run="${DRY_RUN_INPUT:-false}"
+          action="inochinotoSnapshotAndQueue"
+          if [ "${dry_run}" = "true" ]; then
+            action="inochinotoSnapshot"
+          fi
+          response_file="${RUNNER_TEMP}/inochinoto-snapshot.json"
+          if ! curl --fail-with-body --silent --show-error \
+            --max-time 60 \
+            --retry 2 \
+            --retry-delay 5 \
+            --retry-all-errors \
+            --request POST \
+            --header "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
+            --header "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            --header "Content-Type: application/json" \
+            --data "{\"action\":\"${action}\"}" \
+            --output "${response_file}" \
+            "${SUPABASE_URL}/functions/v1/local-election-intelligence"; then
+            if jq -e . "${response_file}" >/dev/null 2>&1; then
+              jq '{success, error}' "${response_file}"
+            fi
+            exit 1
+          fi
+          jq -e '.success == true and (.snapshot.localMembers | type == "number")' \
+            "${response_file}" >/dev/null
+          jq '{
+            success,
+            localMembers: .snapshot.localMembers,
+            scheduledCandidates: .snapshot.scheduledCandidates,
+            activePrefectureCount: .snapshot.activePrefectureCount,
+            persistence: (.persistence // null)
+          }' "${response_file}"
