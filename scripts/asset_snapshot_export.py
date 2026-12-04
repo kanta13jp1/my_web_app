@@ -547,10 +547,9 @@ def main() -> int:
     for old in history_files[:-40]:
         os.remove(os.path.join(history_dir, old))
 
-    totals = snapshot["totals"]
-    print(f"snapshot written: assets={totals['total_assets']} "
-          f"liabilities={totals['total_liabilities']} net={totals['net_worth']} "
-          f"accounts={len(accounts)} debts={len(debts)} overdue={len(overdue)}")
+    # 公開リポジトリの Actions ログに残るため、金額は出力せず件数のみ出す。
+    print(f"snapshot written: accounts={len(accounts)} debts={len(debts)} "
+          f"overdue={len(overdue)} upcoming={len(upcoming)}")
     return 0
 
 
