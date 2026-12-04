@@ -1043,16 +1043,8 @@ class LocalElectionShareService {
           '国民民主党は全選挙に候補者を擁立しています！';
     }
 
-    const prefOrder = _allPrefectures;
     final sortedPrefs = byPref.keys.toList()
-      ..sort((a, b) {
-        final ai = prefOrder.indexOf(a);
-        final bi = prefOrder.indexOf(b);
-        if (ai == -1 && bi == -1) return a.compareTo(b);
-        if (ai == -1) return 1;
-        if (bi == -1) return -1;
-        return ai.compareTo(bi);
-      });
+      ..sort(compareLocalElectionPrefectures);
 
     // Build tweet 1 — include ALL prefecture blocks (no 280-char truncation).
     // The dialog's char counter alerts the user if manual splitting is needed.
@@ -1540,13 +1532,9 @@ class LocalElectionShareService {
           );
     }).toList();
 
-    completed.sort((a, b) {
-      final countCompare = b.currentMembers.compareTo(a.currentMembers);
-      if (countCompare != 0) {
-        return countCompare;
-      }
-      return a.prefecture.compareTo(b.prefecture);
-    });
+    completed.sort(
+      (a, b) => compareLocalElectionPrefectures(a.prefecture, b.prefecture),
+    );
 
     return completed;
   }
@@ -1568,7 +1556,10 @@ class LocalElectionShareService {
     }
 
     sorted.sort((left, right) {
-      final prefectureCompare = left.prefecture.compareTo(right.prefecture);
+      final prefectureCompare = compareLocalElectionPrefectures(
+        left.prefecture,
+        right.prefecture,
+      );
       if (prefectureCompare != 0) {
         return prefectureCompare;
       }

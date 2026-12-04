@@ -1655,6 +1655,156 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  test(
+    'buildTallyXThreadPosts and buildDraft order prefectures and roster north-to-south by prefecture ID',
+    () {
+      final base = buildSnapshot();
+      final snapshot = LocalElectionRealitySnapshot.fromJson({
+        ...base.toJson(),
+        'prefectures': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'prefecture': '沖縄県',
+            'sourceUrl': 'https://example.com/okinawa',
+            'currentMembers': 2,
+            'prefecturalAssemblyMembers': 0,
+            'municipalAssemblyMembers': 2,
+          },
+          <String, dynamic>{
+            'prefecture': '東京都',
+            'sourceUrl': 'https://example.com/tokyo',
+            'currentMembers': 49,
+            'prefecturalAssemblyMembers': 9,
+            'municipalAssemblyMembers': 40,
+          },
+          <String, dynamic>{
+            'prefecture': '三重県',
+            'sourceUrl': 'https://example.com/mie',
+            'currentMembers': 8,
+            'prefecturalAssemblyMembers': 2,
+            'municipalAssemblyMembers': 6,
+          },
+          <String, dynamic>{
+            'prefecture': '北海道',
+            'sourceUrl': 'https://example.com/hokkaido',
+            'currentMembers': 5,
+            'prefecturalAssemblyMembers': 1,
+            'municipalAssemblyMembers': 4,
+          },
+        ],
+        'members': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'prefecture': '沖縄県',
+            'name': '沖縄サンプル',
+            'municipality': '那覇市',
+            'assemblyLabel': '市議会',
+            'electionCountLabel': '1期',
+          },
+          <String, dynamic>{
+            'prefecture': '三重県',
+            'name': '三重サンプル',
+            'municipality': '津市',
+            'assemblyLabel': '市議会',
+            'electionCountLabel': '1期',
+          },
+          <String, dynamic>{
+            'prefecture': '東京都',
+            'name': '東京サンプル',
+            'municipality': '千代田区',
+            'assemblyLabel': '区議会',
+            'electionCountLabel': '2期',
+          },
+          <String, dynamic>{
+            'prefecture': '北海道',
+            'name': '北海道サンプル',
+            'municipality': '札幌市',
+            'assemblyLabel': '市議会',
+            'electionCountLabel': '1期',
+          },
+        ],
+      });
+
+      final posts = service.buildTallyXThreadPosts(snapshot: snapshot);
+      final breakdownText =
+          posts.firstWhere((p) => p.label.startsWith('県連別地方議員数')).text;
+      final breakdownSection = breakdownText.substring(
+        breakdownText.indexOf('全都道府県内訳'),
+      );
+      expect(
+        breakdownSection.indexOf('北海道 地方議員'),
+        lessThan(breakdownSection.indexOf('青森県 地方議員')),
+      );
+      expect(
+        breakdownSection.indexOf('青森県 地方議員'),
+        lessThan(breakdownSection.indexOf('東京都 地方議員')),
+      );
+      expect(
+        breakdownSection.indexOf('東京都 地方議員'),
+        lessThan(breakdownSection.indexOf('三重県 地方議員')),
+      );
+      expect(
+        breakdownSection.indexOf('三重県 地方議員'),
+        lessThan(breakdownSection.indexOf('香川県 地方議員')),
+      );
+      expect(
+        breakdownSection.indexOf('香川県 地方議員'),
+        lessThan(breakdownSection.indexOf('沖縄県 地方議員')),
+      );
+
+      final rosterText = posts
+          .where((p) => p.label.startsWith('名簿'))
+          .map((p) => p.text)
+          .join('\n');
+      expect(
+        rosterText.indexOf('国民民主党 北海道 現職地方議員'),
+        lessThan(rosterText.indexOf('国民民主党 東京都 現職地方議員')),
+      );
+      expect(
+        rosterText.indexOf('国民民主党 東京都 現職地方議員'),
+        lessThan(rosterText.indexOf('国民民主党 三重県 現職地方議員')),
+      );
+      expect(
+        rosterText.indexOf('国民民主党 三重県 現職地方議員'),
+        lessThan(rosterText.indexOf('国民民主党 沖縄県 現職地方議員')),
+      );
+
+      final draft = service.buildDraft(
+        snapshot: snapshot,
+        members: snapshot.members,
+      );
+      final draftPrefsSection = draft.content.substring(
+        draft.content.indexOf('全都道府県内訳'),
+        draft.content.indexOf('現職地方議員名簿'),
+      );
+      expect(
+        draftPrefsSection.indexOf('北海道 地方議員'),
+        lessThan(draftPrefsSection.indexOf('東京都 地方議員')),
+      );
+      expect(
+        draftPrefsSection.indexOf('東京都 地方議員'),
+        lessThan(draftPrefsSection.indexOf('三重県 地方議員')),
+      );
+      expect(
+        draftPrefsSection.indexOf('三重県 地方議員'),
+        lessThan(draftPrefsSection.indexOf('沖縄県 地方議員')),
+      );
+      final draftRosterSection = draft.content.substring(
+        draft.content.indexOf('現職地方議員名簿'),
+      );
+      expect(
+        draftRosterSection.indexOf('国民民主党北海道現職地方議員'),
+        lessThan(draftRosterSection.indexOf('国民民主党東京都現職地方議員')),
+      );
+      expect(
+        draftRosterSection.indexOf('国民民主党東京都現職地方議員'),
+        lessThan(draftRosterSection.indexOf('国民民主党三重県現職地方議員')),
+      );
+      expect(
+        draftRosterSection.indexOf('国民民主党三重県現職地方議員'),
+        lessThan(draftRosterSection.indexOf('国民民主党沖縄県現職地方議員')),
+      );
+    },
+  );
 }
 
 class _FakeUser extends Fake implements User {

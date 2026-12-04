@@ -580,4 +580,43 @@ void main() {
       );
     },
   );
+
+  test(
+    'localElectionPrefectureIds assigns 1..47 north-to-south and compareLocalElectionPrefectures sorts ascending',
+    () {
+      expect(localElectionPrefectureIds, hasLength(47));
+      expect(localElectionPrefectureIds['北海道'], 1);
+      expect(localElectionPrefectureIds['東京都'], 13);
+      expect(localElectionPrefectureIds['三重県'], 24);
+      expect(localElectionPrefectureIds['香川県'], 37);
+      expect(localElectionPrefectureIds['沖縄県'], 47);
+
+      for (var i = 0; i < localElectionAllPrefectures.length; i++) {
+        final pref = localElectionAllPrefectures[i];
+        expect(localElectionPrefectureId(pref), i + 1);
+      }
+
+      expect(localElectionPrefectureId('東京'), 13);
+      expect(localElectionPrefectureId('大阪'), 27);
+      expect(localElectionPrefectureId('北海道'), 1);
+      expect(localElectionPrefectureId(''), localElectionUnknownPrefectureId);
+      expect(
+        localElectionPrefectureId('未設定'),
+        localElectionUnknownPrefectureId,
+      );
+
+      final sorted = <String>[
+        '沖縄県',
+        '三重県',
+        '未設定',
+        '北海道',
+        '香川県',
+        '東京都',
+      ]..sort(compareLocalElectionPrefectures);
+      expect(
+        sorted,
+        <String>['北海道', '東京都', '三重県', '香川県', '沖縄県', '未設定'],
+      );
+    },
+  );
 }
