@@ -2025,7 +2025,11 @@ void main() {
         ),
         findsOneWidget,
       );
-      await tester.drag(find.byType(ListView), const Offset(0, -400));
+      await tester.scrollUntilVisible(
+        find.text('過去の増減履歴'),
+        250,
+        scrollable: find.byType(Scrollable),
+      );
       await tester.pumpAndSettle();
       expect(find.text('過去の増減履歴'), findsOneWidget);
     },
