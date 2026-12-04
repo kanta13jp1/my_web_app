@@ -53,6 +53,92 @@ const List<String> localElectionAllPrefectures = <String>[
   '沖縄県',
 ];
 
+/// JIS X 0401 に準拠した都道府県ID（1: 北海道 〜 47: 沖縄県）。
+/// 北から南へ地図上の一巡で並べるための単一正本。
+const Map<String, int> localElectionPrefectureIds = <String, int>{
+  '北海道': 1,
+  '青森県': 2,
+  '岩手県': 3,
+  '宮城県': 4,
+  '秋田県': 5,
+  '山形県': 6,
+  '福島県': 7,
+  '茨城県': 8,
+  '栃木県': 9,
+  '群馬県': 10,
+  '埼玉県': 11,
+  '千葉県': 12,
+  '東京都': 13,
+  '神奈川県': 14,
+  '新潟県': 15,
+  '富山県': 16,
+  '石川県': 17,
+  '福井県': 18,
+  '山梨県': 19,
+  '長野県': 20,
+  '岐阜県': 21,
+  '静岡県': 22,
+  '愛知県': 23,
+  '三重県': 24,
+  '滋賀県': 25,
+  '京都府': 26,
+  '大阪府': 27,
+  '兵庫県': 28,
+  '奈良県': 29,
+  '和歌山県': 30,
+  '鳥取県': 31,
+  '島根県': 32,
+  '岡山県': 33,
+  '広島県': 34,
+  '山口県': 35,
+  '徳島県': 36,
+  '香川県': 37,
+  '愛媛県': 38,
+  '高知県': 39,
+  '福岡県': 40,
+  '佐賀県': 41,
+  '長崎県': 42,
+  '熊本県': 43,
+  '大分県': 44,
+  '宮崎県': 45,
+  '鹿児島県': 46,
+  '沖縄県': 47,
+};
+
+const int localElectionUnknownPrefectureId = 999;
+
+/// 都道府県名（末尾の「都・府・県」省略表記も含む）から 1..47 の都道府県IDを返す。
+/// 未知・空文字の場合は [localElectionUnknownPrefectureId] (999) を返す。
+int localElectionPrefectureId(String prefecture) {
+  final trimmed = prefecture.trim();
+  if (trimmed.isEmpty) {
+    return localElectionUnknownPrefectureId;
+  }
+  final direct = localElectionPrefectureIds[trimmed];
+  if (direct != null) {
+    return direct;
+  }
+  for (final entry in localElectionPrefectureIds.entries) {
+    final key = entry.key;
+    if (key.length > 1 &&
+        (key.endsWith('都') || key.endsWith('府') || key.endsWith('県')) &&
+        key.substring(0, key.length - 1) == trimmed) {
+      return entry.value;
+    }
+  }
+  return localElectionUnknownPrefectureId;
+}
+
+/// 都道府県ID（1: 北海道 〜 47: 沖縄県）の昇順で比較する。
+int compareLocalElectionPrefectures(String left, String right) {
+  final leftId = localElectionPrefectureId(left);
+  final rightId = localElectionPrefectureId(right);
+  if (leftId != rightId) {
+    return leftId.compareTo(rightId);
+  }
+  return left.compareTo(right);
+}
+
 class LocalElectionRosterEntry {
   final String prefecture;
   final String detailUrl;
@@ -955,12 +1041,10 @@ int _compareEntries(
   LocalElectionRosterEntry left,
   LocalElectionRosterEntry right,
 ) {
-  final prefIdxLeft = localElectionAllPrefectures.indexOf(left.prefecture);
-  final prefIdxRight = localElectionAllPrefectures.indexOf(right.prefecture);
-  if (prefIdxLeft != -1 && prefIdxRight != -1 && prefIdxLeft != prefIdxRight) {
-    return prefIdxLeft.compareTo(prefIdxRight);
-  }
-  final prefCompare = left.prefecture.compareTo(right.prefecture);
+  final prefCompare = compareLocalElectionPrefectures(
+    left.prefecture,
+    right.prefecture,
+  );
   if (prefCompare != 0) {
     return prefCompare;
   }
