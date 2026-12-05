@@ -30,6 +30,13 @@ typedef LocalElectionPreviousMemoLoader = Future<PublicMemo?> Function({
   required String currentSnapshotDate,
 });
 
+typedef LocalElectionPreviousMemoHistoryLoader = Future<List<PublicMemo>>
+    Function({
+  required String userId,
+  required int currentNoteId,
+  required String currentSnapshotDate,
+});
+
 class LocalElectionShareDraft {
   final int noteId;
   final String title;
@@ -59,6 +66,16 @@ class LocalElectionShareWindowRange {
   final DateTime end;
 
   const LocalElectionShareWindowRange({required this.start, required this.end});
+}
+
+class LocalElectionTallyXThreadPost {
+  final String label;
+  final String text;
+
+  const LocalElectionTallyXThreadPost({
+    required this.label,
+    required this.text,
+  });
 }
 
 class LocalElectionShareService {
@@ -105,9 +122,12 @@ class LocalElectionShareService {
   final LocalElectionMemoPublisher? _publishMemo;
   final LocalElectionMemoLoader? _loadMemo;
   final LocalElectionPreviousMemoLoader? _loadPreviousMemo;
+  final LocalElectionPreviousMemoHistoryLoader? _loadPreviousMemoHistory;
   final OfficialEndorsementRepository _officialEndorsementRepository;
   final DateFormat _dateOnlyFormat = DateFormat('yyyy/MM/dd', 'ja_JP');
   final Map<int, PublicMemo?> _previousMemoCache = <int, PublicMemo?>{};
+  final Map<int, List<PublicMemo>> _previousMemoHistoryCache =
+      <int, List<PublicMemo>>{};
 
   OfficialEndorsementSnapshot _officialEndorsements(
     LocalElectionRealitySnapshot? snapshot,
@@ -128,11 +148,13 @@ class LocalElectionShareService {
     LocalElectionMemoPublisher? publishMemo,
     LocalElectionMemoLoader? loadMemo,
     LocalElectionPreviousMemoLoader? loadPreviousMemo,
+    LocalElectionPreviousMemoHistoryLoader? loadPreviousMemoHistory,
     OfficialEndorsementRepository officialEndorsementRepository =
         const OfficialEndorsementRepository(),
   })  : _publishMemo = publishMemo,
         _loadMemo = loadMemo,
         _loadPreviousMemo = loadPreviousMemo,
+        _loadPreviousMemoHistory = loadPreviousMemoHistory,
         _officialEndorsementRepository = officialEndorsementRepository;
 
   Future<PublicMemo?> publishSnapshot({
@@ -140,6 +162,7 @@ class LocalElectionShareService {
     required List<LocalElectionLegislatorProfile> members,
     LocalElectionPlanDashboard? plan,
     PublicMemo? previousMemo,
+    List<PublicMemo>? previousMemos,
   }) async {
     final userId = _supabase.auth.currentUser?.id;
     if (userId == null) {
@@ -147,6 +170,16 @@ class LocalElectionShareService {
     }
 
     final noteId = buildSyntheticNoteId(snapshot);
+    List<PublicMemo>? resolvedPreviousMemos = previousMemos ??
+        (_previousMemoHistoryCache.containsKey(noteId)
+            ? _previousMemoHistoryCache[noteId]
+            : null);
+    if (resolvedPreviousMemos == null &&
+        (_loadPreviousMemoHistory != null ||
+            (_loadPreviousMemo == null && previousMemo == null))) {
+      resolvedPreviousMemos =
+          await loadPreviousPublishedSnapshotHistory(snapshot);
+    }
     final resolvedPreviousMemo = previousMemo ??
         (_previousMemoCache.containsKey(noteId)
             ? _previousMemoCache[noteId]
@@ -156,6 +189,7 @@ class LocalElectionShareService {
       members: members,
       plan: plan,
       previousMemo: resolvedPreviousMemo,
+      previousMemos: resolvedPreviousMemos,
     );
     final publishMemo = _publishMemo;
     if (publishMemo == null) {
@@ -175,6 +209,61 @@ class LocalElectionShareService {
     LocalElectionRealitySnapshot snapshot,
   ) {
     return _previousMemoCache[buildSyntheticNoteId(snapshot)];
+  }
+
+  List<PublicMemo>? cachedPreviousPublishedSnapshotHistory(
+    LocalElectionRealitySnapshot snapshot,
+  ) {
+    return _previousMemoHistoryCache[buildSyntheticNoteId(snapshot)];
+  }
+
+  Future<List<PublicMemo>> loadPreviousPublishedSnapshotHistory(
+    LocalElectionRealitySnapshot snapshot,
+  ) async {
+    final userId = _supabase.auth.currentUser?.id;
+    final noteId = buildSyntheticNoteId(snapshot);
+    final currentSnapshotDate =
+        _dateOnlyFormat.format(snapshot.fetchedAt.toLocal());
+    try {
+      final loadHistory = _loadPreviousMemoHistory;
+      List<PublicMemo> history;
+      if (loadHistory != null) {
+        if (userId == null) {
+          return const <PublicMemo>[];
+        }
+        history = await loadHistory(
+          userId: userId,
+          currentNoteId: noteId,
+          currentSnapshotDate: currentSnapshotDate,
+        );
+      } else {
+        final memoService = PublicMemoService(_supabase);
+        history = userId != null
+            ? await memoService.listPreviousGeneratedPublicMemos(
+                userId: userId,
+                metadataType: metadataType,
+                excludeSourceKey: generatedMemoSourceKey(noteId),
+                beforeSnapshotDate: currentSnapshotDate,
+                category: publicCategory,
+              )
+            : const <PublicMemo>[];
+        if (history.isEmpty) {
+          history = await memoService.listPreviousGeneratedPublicMemos(
+            metadataType: metadataType,
+            excludeSourceKey: generatedMemoSourceKey(noteId),
+            beforeSnapshotDate: currentSnapshotDate,
+            category: publicCategory,
+          );
+        }
+      }
+      _previousMemoHistoryCache[noteId] = history;
+      if (_previousMemoCache[noteId] == null && history.isNotEmpty) {
+        _previousMemoCache[noteId] = history.last;
+      }
+      return history;
+    } catch (_) {
+      return const <PublicMemo>[];
+    }
   }
 
   Future<PublicMemo?> loadPreviousPublishedSnapshot(
@@ -224,7 +313,12 @@ class LocalElectionShareService {
   Future<PublicMemo?> loadPublishedSnapshot(
     LocalElectionRealitySnapshot snapshot,
   ) async {
-    await loadPreviousPublishedSnapshot(snapshot);
+    if (_loadPreviousMemoHistory != null || _loadPreviousMemo == null) {
+      await loadPreviousPublishedSnapshotHistory(snapshot);
+    }
+    if (cachedPreviousPublishedSnapshot(snapshot) == null) {
+      await loadPreviousPublishedSnapshot(snapshot);
+    }
     final userId = _supabase.auth.currentUser?.id;
     if (userId == null) {
       return null;
@@ -277,16 +371,48 @@ class LocalElectionShareService {
     return loadMemo(noteId: _planDashboardNoteId, userId: userId);
   }
 
+  List<PublicMemo> _resolveHistorySource({
+    required LocalElectionRealitySnapshot snapshot,
+    PublicMemo? resolvedPreviousMemo,
+    List<PublicMemo>? previousMemos,
+  }) {
+    final baseList = previousMemos ??
+        _previousMemoHistoryCache[buildSyntheticNoteId(snapshot)];
+    if (baseList == null || baseList.isEmpty) {
+      return resolvedPreviousMemo == null
+          ? const <PublicMemo>[]
+          : <PublicMemo>[resolvedPreviousMemo];
+    }
+    if (resolvedPreviousMemo == null) {
+      return baseList;
+    }
+    final prevDate = resolvePublicMemoSnapshotDate(resolvedPreviousMemo);
+    final alreadyIncluded = baseList.any(
+      (item) => resolvePublicMemoSnapshotDate(item) == prevDate,
+    );
+    if (alreadyIncluded) {
+      return baseList;
+    }
+    return <PublicMemo>[...baseList, resolvedPreviousMemo];
+  }
+
   LocalElectionShareDraft buildDraft({
     required LocalElectionRealitySnapshot snapshot,
     required List<LocalElectionLegislatorProfile> members,
     LocalElectionPlanDashboard? plan,
     PublicMemo? previousMemo,
+    List<PublicMemo>? previousMemos,
   }) {
     final resolvedMembers = _sortedMembers(members);
     final prefectures = _prefecturesForDisplay(snapshot);
-    final title =
-        '国民民主党 地方議員集計 ${_dateOnlyFormat.format(snapshot.fetchedAt.toLocal())}';
+    final currentDateLabel =
+        _dateOnlyFormat.format(snapshot.fetchedAt.toLocal());
+    final title = '国民民主党 地方議員集計 $currentDateLabel';
+    final historySource = _resolveHistorySource(
+      snapshot: snapshot,
+      resolvedPreviousMemo: previousMemo,
+      previousMemos: previousMemos,
+    );
     final rosterDiff = previousMemo == null
         ? null
         : computeLocalElectionRosterDiff(
@@ -295,6 +421,10 @@ class LocalElectionShareService {
             currentMembers: resolvedMembers,
             currentPrefectures: prefectures,
           );
+    final rosterHistory = computeLocalElectionRosterHistory(
+      previousMemos: historySource,
+      currentDateLabel: currentDateLabel,
+    );
 
     return LocalElectionShareDraft(
       noteId: buildSyntheticNoteId(snapshot),
@@ -306,6 +436,7 @@ class LocalElectionShareService {
         members: resolvedMembers,
         plan: plan,
         rosterDiff: rosterDiff,
+        rosterHistory: rosterHistory,
       ),
       metadata: _buildMetadata(
         snapshot: snapshot,
@@ -463,13 +594,25 @@ class LocalElectionShareService {
     return chunks;
   }
 
-  List<String> buildTallyXThread({
+  List<LocalElectionTallyXThreadPost> buildTallyXThreadPosts({
     required LocalElectionRealitySnapshot snapshot,
+    LocalElectionPlanDashboard? plan,
     PublicMemo? previousMemo,
+    List<PublicMemo>? previousMemos,
   }) {
     final members = _sortedMembers(snapshot.members);
-    final resolvedPreviousMemo =
-        previousMemo ?? _previousMemoCache[buildSyntheticNoteId(snapshot)];
+    final prefectures = snapshot.prefectures.isEmpty
+        ? const <LocalElectionPrefectureReality>[]
+        : _prefecturesForDisplay(snapshot);
+    final endorsementTotals = _officialEndorsements(snapshot);
+    final noteId = buildSyntheticNoteId(snapshot);
+    final resolvedPreviousMemos =
+        previousMemos ?? _previousMemoHistoryCache[noteId];
+    final resolvedPreviousMemo = previousMemo ??
+        _previousMemoCache[noteId] ??
+        (resolvedPreviousMemos != null && resolvedPreviousMemos.isNotEmpty
+            ? resolvedPreviousMemos.last
+            : null);
     final rosterDiff = resolvedPreviousMemo == null || members.isEmpty
         ? null
         : computeLocalElectionRosterDiff(
@@ -478,33 +621,106 @@ class LocalElectionShareService {
             currentMembers: members,
             currentPrefectures: _prefecturesForDisplay(snapshot),
           );
-    final posts = <String>[
-      [
-        '国民民主党 地方議員集計 '
-            '${_dateOnlyFormat.format(snapshot.fetchedAt.toLocal())}',
-        '公式地方議員数: ${snapshot.officialCurrentLocalMembers}人',
-        '700まで残り: ${snapshot.actualNetIncreaseRequired}人',
-        if (members.isNotEmpty) '現職地方議員名簿: ${members.length}人',
-        if (rosterDiff != null)
-          formatLocalElectionRosterDiffSummaryLine(rosterDiff),
-      ].join('\n'),
-      'この集計の元データは、無料アプリ「自分株式会社」で公開しています。'
-          '議員名・自治体名で検索でき、他党との人数比較や公認予定候補の最新状況も確認できます。'
-          '投稿の集計よりアプリのほうが更新が早いです。\n'
-          '▶ https://my-web-app-b67f4.web.app/local-election-700',
+    final historySource = _resolveHistorySource(
+      snapshot: snapshot,
+      resolvedPreviousMemo: resolvedPreviousMemo,
+      previousMemos: resolvedPreviousMemos,
+    );
+    final rosterHistory = computeLocalElectionRosterHistory(
+      previousMemos: historySource,
+      currentDateLabel: _dateOnlyFormat.format(snapshot.fetchedAt.toLocal()),
+    );
+    final rosterHistoryText = formatLocalElectionRosterHistorySection(
+      rosterHistory,
+    );
+    final posts = <LocalElectionTallyXThreadPost>[
+      LocalElectionTallyXThreadPost(
+        label: '集計本文',
+        text: [
+          '国民民主党 地方議員集計 '
+              '${_dateOnlyFormat.format(snapshot.fetchedAt.toLocal())}',
+          '公式地方議員数: ${snapshot.officialCurrentLocalMembers}人',
+          '700まで残り: ${snapshot.actualNetIncreaseRequired}人',
+          buildNextUnifiedLocalElectionCountdownLine(
+            now: snapshot.fetchedAt.toLocal(),
+          ),
+          if (endorsementTotals.totalCount > 0)
+            '公認予定候補: ${endorsementTotals.totalCount}件'
+                '(現職${endorsementTotals.incumbentCount}/'
+                '新人${endorsementTotals.newcomerCount}/'
+                '元職${endorsementTotals.formerCount})',
+          if (members.isNotEmpty) '現職地方議員名簿: ${members.length}人',
+          if (rosterDiff != null)
+            formatLocalElectionRosterDiffSummaryLine(rosterDiff),
+        ].join('\n'),
+      ),
+      const LocalElectionTallyXThreadPost(
+        label: '最初の返信・アプリ案内',
+        text: 'この集計の元データは、無料アプリ「自分株式会社」で公開しています。'
+            '議員名・自治体名で検索でき、他党との人数比較や公認予定候補の最新状況も確認できます。'
+            '投稿の集計よりアプリのほうが更新が早いです。\n'
+            '▶ https://my-web-app-b67f4.web.app/local-election-700',
+      ),
     ];
 
     if (rosterDiff != null) {
-      posts.addAll(
-        _splitTextByWeightedBudget(
-          formatLocalElectionRosterDiffSection(rosterDiff),
-          budget: _tallyThreadLongPostBudget,
-        ),
+      final diffChunks = _splitTextByWeightedBudget(
+        formatLocalElectionRosterDiffSection(rosterDiff),
+        budget: _tallyThreadLongPostBudget,
       );
+      for (var i = 0; i < diffChunks.length; i++) {
+        final label = diffChunks.length == 1 ? '前回からの差分' : '前回からの差分 ${i + 1}';
+        posts.add(
+          LocalElectionTallyXThreadPost(
+            label: label,
+            text: diffChunks[i],
+          ),
+        );
+      }
+    }
+
+    if (rosterHistoryText.isNotEmpty) {
+      final historyChunks = _splitTextByWeightedBudget(
+        rosterHistoryText,
+        budget: _tallyThreadLongPostBudget,
+      );
+      for (var i = 0; i < historyChunks.length; i++) {
+        final label =
+            historyChunks.length == 1 ? '過去の増減履歴' : '過去の増減履歴 ${i + 1}';
+        posts.add(
+          LocalElectionTallyXThreadPost(
+            label: label,
+            text: historyChunks[i],
+          ),
+        );
+      }
+    }
+
+    if (prefectures.isNotEmpty) {
+      final breakdownChunks = _splitTextByWeightedBudget(
+        _buildTallyPrefectureBreakdownSection(
+          snapshot: snapshot,
+          prefectures: prefectures,
+          endorsementTotals: endorsementTotals,
+          plan: plan,
+        ),
+        budget: _tallyThreadLongPostBudget,
+      );
+      for (var i = 0; i < breakdownChunks.length; i++) {
+        final label =
+            breakdownChunks.length == 1 ? '県連別地方議員数' : '県連別地方議員数 ${i + 1}';
+        posts.add(
+          LocalElectionTallyXThreadPost(
+            label: label,
+            text: breakdownChunks[i],
+          ),
+        );
+      }
     }
 
     // Keep the list readable in a few long posts and split between members.
     const rosterPostBudget = _tallyThreadLongPostBudget;
+    final rosterChunks = <String>[];
     var roster = StringBuffer();
     var weight = 0;
     String? previousPrefecture;
@@ -524,7 +740,7 @@ class LocalElectionShareService {
       if (weight > 0 &&
           weight + lineWeight + (startsPrefecture ? headingWeight + 1 : 0) >
               rosterPostBudget) {
-        posts.add(roster.toString().trimRight());
+        rosterChunks.add(roster.toString().trimRight());
         roster = StringBuffer();
         weight = 0;
       }
@@ -541,9 +757,118 @@ class LocalElectionShareService {
       previousPrefecture = prefecture;
     }
     if (roster.isNotEmpty) {
-      posts.add(roster.toString().trimRight());
+      rosterChunks.add(roster.toString().trimRight());
+    }
+    for (var i = 0; i < rosterChunks.length; i++) {
+      posts.add(
+        LocalElectionTallyXThreadPost(
+          label: '名簿 ${i + 1}',
+          text: rosterChunks[i],
+        ),
+      );
     }
     return posts;
+  }
+
+  List<String> buildTallyXThread({
+    required LocalElectionRealitySnapshot snapshot,
+    LocalElectionPlanDashboard? plan,
+    PublicMemo? previousMemo,
+    List<PublicMemo>? previousMemos,
+  }) {
+    final posts = buildTallyXThreadPosts(
+      snapshot: snapshot,
+      plan: plan,
+      previousMemo: previousMemo,
+      previousMemos: previousMemos,
+    );
+    return posts.map((post) => post.text).toList(growable: false);
+  }
+
+  String _buildTallyPrefectureBreakdownSection({
+    required LocalElectionRealitySnapshot snapshot,
+    required List<LocalElectionPrefectureReality> prefectures,
+    required OfficialEndorsementSnapshot endorsementTotals,
+    LocalElectionPlanDashboard? plan,
+  }) {
+    final dateLabel = _dateOnlyFormat.format(snapshot.fetchedAt.toLocal());
+    final cdpByPrefecture = _cdpByPrefecture(plan);
+    final hasCdpReference = cdpByPrefecture.isNotEmpty ||
+        prefectures.any((item) => item.cdpLocalMembers > 0);
+    final activeCount =
+        prefectures.where((item) => item.currentMembers > 0).length;
+    final missing =
+        prefectures.where((item) => item.currentMembers == 0).toList();
+    final low = prefectures
+        .where(
+          (item) =>
+              item.currentMembers > 0 &&
+              item.currentMembers <= lowPresenceThreshold,
+        )
+        .toList();
+
+    final buffer = StringBuffer()
+      ..writeln('県連別地方議員数・集計詳細（$dateLabel）')
+      ..writeln(
+        '基準340との差分: ${snapshot.deltaFromBaseline}人 / '
+        '2023年統一地方選実績: ${snapshot.official2023FirstHalfWins} + '
+        '${snapshot.official2023SecondHalfWins} = '
+        '${snapshot.official2023TotalWins}',
+      )
+      ..writeln('議員在籍県数: $activeCount県');
+
+    if (endorsementTotals.totalCount > 0) {
+      buffer
+        ..writeln(
+          '公認予定候補: ${endorsementTotals.totalCount}件'
+          '(現職${endorsementTotals.incumbentCount} / '
+          '新人${endorsementTotals.newcomerCount} / '
+          '元職${endorsementTotals.formerCount}) '
+          '※${endorsementTotals.prefectureCount}/47都道府県に掲載、'
+          '${endorsementTotals.sourceAsOf}現在'
+          '（推薦${endorsementTotals.recommendationCount}件を除く）',
+        )
+        ..writeln(_officialSourceVerificationLabel(endorsementTotals));
+    }
+
+    final ldpTotal = plan?.totalLdpLocalMembers ?? 0;
+    if (ldpTotal > 0) {
+      buffer.writeln('自民地方議員参考合計: $ldpTotal人(総務省 所属党派別人員調)');
+    }
+
+    if (missing.isEmpty) {
+      buffer.writeln('🔴議員不在県なし');
+    } else {
+      buffer.writeln(
+        '🔴議員不在 ${missing.length}県: '
+        '${missing.map((item) => item.prefecture).join('、')}',
+      );
+    }
+    if (low.isEmpty) {
+      buffer.writeln('🟡要強化県なし');
+    } else {
+      buffer.writeln(
+        '🟡要強化($lowPresenceThreshold人以下) ${low.length}県: '
+        '${low.map((item) => item.prefecture).join('、')}',
+      );
+    }
+
+    buffer
+      ..writeln()
+      ..writeln('全都道府県内訳');
+    for (final prefecture in prefectures) {
+      final cdpSegment = hasCdpReference
+          ? ' 立憲参考 ${_resolveCdpLocalMembers(prefecture, cdpByPrefecture)}人'
+          : '';
+      buffer.writeln(
+        '${_prefectureMarker(prefecture)}${prefecture.prefecture} '
+        '地方議員 ${prefecture.currentMembers}人$cdpSegment '
+        '都道府県議 ${prefecture.prefecturalAssemblyMembers} / '
+        '市区町村議 ${prefecture.municipalAssemblyMembers}',
+      );
+    }
+
+    return buffer.toString().trimRight();
   }
 
   /// X の投稿長制限(25,000)は twitter-text の加重文字数で数えられる:
@@ -570,16 +895,24 @@ class LocalElectionShareService {
     required List<LocalElectionLegislatorProfile> members,
     LocalElectionPlanDashboard? plan,
     PublicMemo? previousMemo,
+    List<PublicMemo>? previousMemos,
     String publicUrl = '',
     int maxWeightedChars = 24000,
   }) {
-    final resolvedPreviousMemo =
-        previousMemo ?? _previousMemoCache[buildSyntheticNoteId(snapshot)];
+    final noteId = buildSyntheticNoteId(snapshot);
+    final resolvedPreviousMemos =
+        previousMemos ?? _previousMemoHistoryCache[noteId];
+    final resolvedPreviousMemo = previousMemo ??
+        _previousMemoCache[noteId] ??
+        (resolvedPreviousMemos != null && resolvedPreviousMemos.isNotEmpty
+            ? resolvedPreviousMemos.last
+            : null);
     final draft = buildDraft(
       snapshot: snapshot,
       members: members,
       plan: plan,
       previousMemo: resolvedPreviousMemo,
+      previousMemos: resolvedPreviousMemos,
     );
     final suffix =
         publicUrl.isEmpty ? '' : '\n\n全都道府県の内訳と現職名簿の公開ノート:\n$publicUrl';
@@ -877,16 +1210,8 @@ class LocalElectionShareService {
           '国民民主党は全選挙に候補者を擁立しています！';
     }
 
-    const prefOrder = _allPrefectures;
     final sortedPrefs = byPref.keys.toList()
-      ..sort((a, b) {
-        final ai = prefOrder.indexOf(a);
-        final bi = prefOrder.indexOf(b);
-        if (ai == -1 && bi == -1) return a.compareTo(b);
-        if (ai == -1) return 1;
-        if (bi == -1) return -1;
-        return ai.compareTo(bi);
-      });
+      ..sort(compareLocalElectionPrefectures);
 
     // Build tweet 1 — include ALL prefecture blocks (no 280-char truncation).
     // The dialog's char counter alerts the user if manual splitting is needed.
@@ -958,6 +1283,8 @@ class LocalElectionShareService {
     required List<LocalElectionLegislatorProfile> members,
     LocalElectionPlanDashboard? plan,
     LocalElectionRosterDiff? rosterDiff,
+    List<LocalElectionRosterHistoryStep> rosterHistory =
+        const <LocalElectionRosterHistoryStep>[],
   }) {
     final endorsementTotals = _officialEndorsements(snapshot);
     final dpjOfficialEndorsementTotal = endorsementTotals.totalCount;
@@ -1021,6 +1348,13 @@ class LocalElectionShareService {
       buffer
         ..writeln()
         ..writeln(formatLocalElectionRosterDiffSection(rosterDiff));
+    }
+    final rosterHistoryText =
+        formatLocalElectionRosterHistorySection(rosterHistory);
+    if (rosterHistoryText.isNotEmpty) {
+      buffer
+        ..writeln()
+        ..writeln(rosterHistoryText);
     }
 
     if (snapshot.aiSummary.trim().isNotEmpty) {
@@ -1374,13 +1708,9 @@ class LocalElectionShareService {
           );
     }).toList();
 
-    completed.sort((a, b) {
-      final countCompare = b.currentMembers.compareTo(a.currentMembers);
-      if (countCompare != 0) {
-        return countCompare;
-      }
-      return a.prefecture.compareTo(b.prefecture);
-    });
+    completed.sort(
+      (a, b) => compareLocalElectionPrefectures(a.prefecture, b.prefecture),
+    );
 
     return completed;
   }
@@ -1402,7 +1732,10 @@ class LocalElectionShareService {
     }
 
     sorted.sort((left, right) {
-      final prefectureCompare = left.prefecture.compareTo(right.prefecture);
+      final prefectureCompare = compareLocalElectionPrefectures(
+        left.prefecture,
+        right.prefecture,
+      );
       if (prefectureCompare != 0) {
         return prefectureCompare;
       }

@@ -22123,6 +22123,52 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
               },
             ),
             const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                IconButton(
+                  key: const Key('asset_calendar_prev_month_bottom'),
+                  tooltip: '前のサイクル',
+                  icon: const Icon(Icons.chevron_left),
+                  onPressed: () => _shiftCalendarCycle(-1),
+                ),
+                Flexible(
+                  child: Text(
+                    '${DateFormat('yyyy/M/d').format(calendar.rangeStart)}'
+                    '〜${DateFormat('M/d').format(cycleLastDay)}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  key: const Key('asset_calendar_next_month_bottom'),
+                  tooltip: '次のサイクル',
+                  icon: const Icon(Icons.chevron_right),
+                  onPressed: () => _shiftCalendarCycle(1),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            AssetCalendarRefreshControl(
+              buttonKey: const Key('asset_calendar_refresh_bottom'),
+              onRefresh: () async {
+                await Future.wait<void>(<Future<void>>[
+                  _fetchRecentFlows(
+                    runSalaryReconciliation: false,
+                    reportErrors: true,
+                  ),
+                  _ensureCalendarDebtGuardViolationsLoaded(
+                    cycleStart,
+                    cycleEndExclusive,
+                    force: true,
+                  ),
+                ]);
+                if (mounted) setState(() => _calendarReflectionRevision++);
+              },
+            ),
+            const SizedBox(height: 8),
             Wrap(
               spacing: 12,
               runSpacing: 4,

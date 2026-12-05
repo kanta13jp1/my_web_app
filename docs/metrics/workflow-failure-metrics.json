@@ -1,10 +1,10 @@
 {
-  "generated_at": "2026-12-02T17:44:55.879416+00:00",
+  "generated_at": "2026-12-05T03:45:20.624733+00:00",
   "tracked_count": 200,
-  "open_count": 3,
-  "closed_count": 197,
-  "recovered_count": 197,
-  "avg_recovery_hours": 11.53,
+  "open_count": 2,
+  "closed_count": 198,
+  "recovered_count": 198,
+  "avg_recovery_hours": 11.59,
   "categories": {
     "deno-lint": 153,
     "generic-ci": 9,
