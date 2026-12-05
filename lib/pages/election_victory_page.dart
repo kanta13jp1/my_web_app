@@ -18,6 +18,7 @@ import '../services/local_election_ldp_benchmark.dart';
 import '../services/local_election_plan_service.dart';
 import '../utils/web_image_downloader.dart';
 import '../services/local_election_reality_service.dart';
+import '../services/local_election_roster_diff.dart';
 import '../services/prefecture_election_news_service.dart';
 import '../services/growth_acquisition_service.dart';
 import '../services/local_election_share_service.dart';
@@ -52,55 +53,7 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
   static const int _pastElectionOutcomeAccordionThreshold = 4;
   static const int _pastElectionBreakdownAccordionThreshold = 6;
   static const int _pastElectionCandidateAccordionThreshold = 4;
-  static const List<String> _allPrefectures = <String>[
-    '北海道',
-    '青森県',
-    '岩手県',
-    '宮城県',
-    '秋田県',
-    '山形県',
-    '福島県',
-    '茨城県',
-    '栃木県',
-    '群馬県',
-    '埼玉県',
-    '千葉県',
-    '東京都',
-    '神奈川県',
-    '新潟県',
-    '富山県',
-    '石川県',
-    '福井県',
-    '山梨県',
-    '長野県',
-    '岐阜県',
-    '静岡県',
-    '愛知県',
-    '三重県',
-    '滋賀県',
-    '京都府',
-    '大阪府',
-    '兵庫県',
-    '奈良県',
-    '和歌山県',
-    '鳥取県',
-    '島根県',
-    '岡山県',
-    '広島県',
-    '山口県',
-    '徳島県',
-    '香川県',
-    '愛媛県',
-    '高知県',
-    '福岡県',
-    '佐賀県',
-    '長崎県',
-    '熊本県',
-    '大分県',
-    '宮崎県',
-    '鹿児島県',
-    '沖縄県',
-  ];
+  static const List<String> _allPrefectures = localElectionAllPrefectures;
 
   final LocalElectionPlanService _service = const LocalElectionPlanService();
   final LocalElectionRealityService _realityService =
@@ -479,7 +432,7 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
         .where((item) => item.trim().isNotEmpty)
         .toSet()
         .toList()
-      ..sort();
+      ..sort(compareLocalElectionPrefectures);
     return <String>[_allLabel, ...labels];
   }
 
@@ -526,7 +479,10 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
 
     final sorted = List<LocalElectionLegislatorProfile>.from(members);
     sorted.sort((left, right) {
-      final prefectureCompare = left.prefecture.compareTo(right.prefecture);
+      final prefectureCompare = compareLocalElectionPrefectures(
+        left.prefecture,
+        right.prefecture,
+      );
       if (prefectureCompare != 0) {
         return prefectureCompare;
       }
@@ -1213,8 +1169,18 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
     _isOpeningElectionXComposer = true;
     try {
       PublicMemo? previousMemo;
+      List<PublicMemo>? previousMemos;
       if (isTally) {
-        previousMemo = _shareService.cachedPreviousPublishedSnapshot(snapshot);
+        previousMemos =
+            _shareService.cachedPreviousPublishedSnapshotHistory(snapshot);
+        previousMemos ??=
+            await _shareService.loadPreviousPublishedSnapshotHistory(snapshot);
+        if (!mounted) {
+          return;
+        }
+        previousMemo = previousMemos.isNotEmpty
+            ? previousMemos.last
+            : _shareService.cachedPreviousPublishedSnapshot(snapshot);
         previousMemo ??=
             await _shareService.loadPreviousPublishedSnapshot(snapshot);
         if (!mounted) {
@@ -1229,6 +1195,7 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
         plan: _plan,
         publishedMemo: _publishedSnapshotMemo,
         previousMemo: previousMemo,
+        previousMemos: previousMemos,
         initialWindowIndex: _filterToWindowIndex(_selectedScheduleFilter),
         canApiPost: !isTally && _canPostToXApi,
         isTally: isTally,
@@ -2696,13 +2663,9 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
           );
     }).toList();
 
-    completed.sort((a, b) {
-      final countCompare = b.currentMembers.compareTo(a.currentMembers);
-      if (countCompare != 0) {
-        return countCompare;
-      }
-      return a.prefecture.compareTo(b.prefecture);
-    });
+    completed.sort(
+      (a, b) => compareLocalElectionPrefectures(a.prefecture, b.prefecture),
+    );
 
     return completed;
   }

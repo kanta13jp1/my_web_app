@@ -1266,6 +1266,10 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   final TextEditingController _flowMemoController = TextEditingController();
   final TextEditingController _flowAmountController = TextEditingController();
   List<Map<String, dynamic>> _recentFlows = []; // 収支履歴
+  // 直近ウィンドウ（24か月）より古い月を履歴表示したときに、その月分だけを
+  // サーバーから追加取得して保持するキャッシュ（キー: 'yyyy-MM'）。
+  final Map<String, List<Map<String, dynamic>>> _historyMonthFlowsCache = {};
+  final Set<String> _historyMonthFlowsLoading = {};
   String? _recentFlowsOwnerId;
 
   // --- サブスク（固定費）用変数 ---
@@ -2217,7 +2221,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
 
   List<Map<String, dynamic>> _flowsForMonth(DateTime month) {
     final target = _monthStart(month);
-    return _recentFlows.where((flow) {
+    final flows = _recentFlows.where((flow) {
       final occurredAtRaw = flow['occurred_at']?.toString();
       if (occurredAtRaw == null || occurredAtRaw.isEmpty) {
         return false;
@@ -2228,6 +2232,79 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       }
       return occurredAt.year == target.year && occurredAt.month == target.month;
     }).toList();
+    final cached = _historyMonthFlowsCache[_flowMonthKey(target)];
+    if (cached != null && cached.isNotEmpty) {
+      final seenIds = flows.map((flow) => flow['id']?.toString()).toSet();
+      flows.addAll(
+        cached.where((flow) => !seenIds.contains(flow['id']?.toString())),
+      );
+      flows.sort((a, b) {
+        final aAt = DateTime.tryParse(a['occurred_at']?.toString() ?? '');
+        final bAt = DateTime.tryParse(b['occurred_at']?.toString() ?? '');
+        if (aAt == null || bAt == null) return 0;
+        return bAt.compareTo(aAt);
+      });
+    }
+    return flows;
+  }
+
+  String _flowMonthKey(DateTime month) {
+    final target = _monthStart(month);
+    return '${target.year.toString().padLeft(4, '0')}-'
+        '${target.month.toString().padLeft(2, '0')}';
+  }
+
+  /// 直近ウィンドウより古い月の履歴を表示するとき、その月分のフローを
+  /// サーバーから追加で取得する。直近ウィンドウ内は [_fetchRecentFlows]
+  /// が既に取得済みなので何もしない。
+  Future<void> _ensureFlowHistoryMonthLoaded(
+    DateTime month, {
+    bool force = false,
+  }) async {
+    final userId = _supabase.auth.currentUser?.id;
+    if (userId == null) return;
+    final target = _monthStart(month);
+    final cutoff = _incomeFlowCutoff;
+    if (!force && cutoff != null) {
+      final cutoffMonth = _monthStart(cutoff.toLocal());
+      if (!target.isBefore(cutoffMonth)) return;
+    }
+    final key = _flowMonthKey(target);
+    if (!force &&
+        (_historyMonthFlowsCache.containsKey(key) ||
+            _historyMonthFlowsLoading.contains(key))) {
+      return;
+    }
+    _historyMonthFlowsLoading.add(key);
+    try {
+      final start = target.toUtc();
+      final end = DateTime(target.year, target.month + 1).toUtc();
+      final rows = await AssetManagementEgressPolicy.fetchBoundedPages(
+        maxRows: 1000,
+        fetchPage: (from, to) async {
+          final dynamic response = await AssetFlowRequest.table(_supabase)
+              .select('id,action_type,amount,description,occurred_at')
+              .eq('user_id', userId)
+              .gte('occurred_at', start.toIso8601String())
+              .lt('occurred_at', end.toIso8601String())
+              .order('occurred_at', ascending: false)
+              .order('id', ascending: false)
+              .range(from, to);
+          return (response as List)
+              .whereType<Map>()
+              .map((row) => Map<String, dynamic>.from(row))
+              .toList(growable: false);
+        },
+      );
+      if (!mounted || _supabase.auth.currentUser?.id != userId) return;
+      setState(() {
+        _historyMonthFlowsCache[key] = rows;
+      });
+    } catch (e) {
+      debugPrint('Error fetching flow history month: $e');
+    } finally {
+      _historyMonthFlowsLoading.remove(key);
+    }
   }
 
   /// [reference] が属する給料日サイクル `[salaryCycleStart, salaryCycleEndExclusive)`
@@ -2358,6 +2435,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     setState(() {
       _selectedFlowHistoryMonth = _monthStart(picked);
     });
+    unawaited(_ensureFlowHistoryMonthLoaded(_selectedFlowHistoryMonth));
   }
 
   void _shiftFlowHistoryMonth(int delta) {
@@ -2373,6 +2451,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     setState(() {
       _selectedFlowHistoryMonth = _monthStart(next);
     });
+    unawaited(_ensureFlowHistoryMonthLoaded(_selectedFlowHistoryMonth));
   }
 
   List<Map<String, dynamic>> _subscriptionsForMonth(DateTime month) {
@@ -11804,6 +11883,14 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       }
       await _fetchRecentFlows();
       if (!canApplyResult()) return;
+      // 直近ウィンドウ外の日付で記録した場合は、その月分を追加取得する。
+      final savedMonth = _monthStart(_selectedFlowDate);
+      final savedCutoff = _incomeFlowCutoff;
+      if (savedCutoff == null ||
+          savedMonth.isBefore(_monthStart(savedCutoff.toLocal()))) {
+        await _ensureFlowHistoryMonthLoaded(savedMonth, force: true);
+        if (!canApplyResult()) return;
+      }
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -12126,6 +12213,19 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
 
       await _fetchRecentFlows();
       if (!mounted || !canApplyResult()) return;
+      // 編集で日付が変わった月のキャッシュは古くなるので破棄する。
+      if (mounted) {
+        setState(() {
+          _historyMonthFlowsCache.clear();
+        });
+      }
+      final editedMonth = _monthStart(selectedDate);
+      final editedCutoff = _incomeFlowCutoff;
+      if (editedCutoff == null ||
+          editedMonth.isBefore(_monthStart(editedCutoff.toLocal()))) {
+        await _ensureFlowHistoryMonthLoaded(editedMonth, force: true);
+        if (!mounted || !canApplyResult()) return;
+      }
       await _fetchTodayClosing();
 
       if (!mounted || !canApplyResult()) return;
@@ -12220,6 +12320,13 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
 
       await _fetchRecentFlows();
       if (!mounted || !canApplyResult()) return;
+      if (mounted) {
+        setState(() {
+          for (final flows in _historyMonthFlowsCache.values) {
+            flows.removeWhere((flow) => flow['id']?.toString() == flowId);
+          }
+        });
+      }
       await _fetchTodayClosing();
 
       if (!mounted || !canApplyResult()) return;
@@ -22120,6 +22227,51 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                     ],
                   ),
                 );
+              },
+            ),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                IconButton(
+                  key: const Key('asset_calendar_prev_month_bottom'),
+                  tooltip: '前のサイクル',
+                  icon: const Icon(Icons.chevron_left),
+                  onPressed: () => _shiftCalendarCycle(-1),
+                ),
+                Flexible(
+                  child: Text(
+                    '${DateFormat('yyyy/M/d').format(calendar.rangeStart)}'
+                    '〜${DateFormat('M/d').format(cycleLastDay)}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  key: const Key('asset_calendar_next_month_bottom'),
+                  tooltip: '次のサイクル',
+                  icon: const Icon(Icons.chevron_right),
+                  onPressed: () => _shiftCalendarCycle(1),
+                ),
+              ],
+            ),
+            AssetCalendarRefreshControl(
+              buttonKey: const Key('asset_calendar_refresh_bottom'),
+              onRefresh: () async {
+                await Future.wait<void>(<Future<void>>[
+                  _fetchRecentFlows(
+                    runSalaryReconciliation: false,
+                    reportErrors: true,
+                  ),
+                  _ensureCalendarDebtGuardViolationsLoaded(
+                    cycleStart,
+                    cycleEndExclusive,
+                    force: true,
+                  ),
+                ]);
+                if (mounted) setState(() => _calendarReflectionRevision++);
               },
             ),
             const SizedBox(height: 8),

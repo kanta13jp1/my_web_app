@@ -1795,7 +1795,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.text('2026/6/25〜7/24'), findsOneWidget);
+      expect(find.text('2026/6/25〜7/24'), findsNWidgets(2));
 
       await tester.ensureVisible(
         find.byKey(const Key('asset_calendar_next_month')),
@@ -1803,7 +1803,7 @@ void main() {
       await tester.tap(find.byKey(const Key('asset_calendar_next_month')));
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.text('2026/7/25〜8/24'), findsOneWidget);
+      expect(find.text('2026/7/25〜8/24'), findsNWidgets(2));
       expect(find.text('2026/6/25〜7/24'), findsNothing);
 
       await _unmount(tester);
@@ -1853,7 +1853,7 @@ void main() {
       await tester.tap(find.byKey(const Key('asset_calendar_prev_month')));
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.text('2026/5/25〜6/24'), findsOneWidget);
+      expect(find.text('2026/5/25〜6/24'), findsNWidgets(2));
       final summary = find.byKey(
         const Key('asset_calendar_cycle_actual_summary'),
       );
