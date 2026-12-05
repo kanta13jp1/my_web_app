@@ -18464,7 +18464,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     final shifted = AssetPaymentCalendarService.buildRange(
       start: _calendarCycleStart,
       endExclusive: _calendarCycleEndExclusive,
-      flows: _recentFlows,
+      flows: _flowsIncludingHistoryCache,
       subscriptions: subscriptions,
       debts: [
         for (final debt in debts)
@@ -21629,7 +21629,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     final calendar = AssetPaymentCalendarService.buildRange(
       start: cycleStart,
       endExclusive: cycleEndExclusive,
-      flows: _recentFlows,
+      flows: _flowsIncludingHistoryCache,
       subscriptions: monthSubscriptions,
       debts: debtInputs,
       salaryDay: _salaryDay,
@@ -21698,7 +21698,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
             month: cycleStart,
             rangeStart: cycleStart,
             rangeEndExclusive: cycleEndExclusive,
-            flows: _recentFlows,
+            flows: _flowsIncludingHistoryCache,
             subscriptions: monthSubscriptions,
             debts: debtInputs,
             candidateIds: comboIds,
@@ -21796,7 +21796,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                   flowsOwner: _recentFlowsOwnerId,
                   reading: _incomeFlowLoading,
                   failed: _incomeFlowFailed,
-                  flows: _recentFlows,
+                  flows: _flowsIncludingHistoryCache,
                 ),
                 start: cycleStart,
                 end: cycleEndExclusive,
