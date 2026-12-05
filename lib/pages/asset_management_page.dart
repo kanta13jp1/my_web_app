@@ -1252,6 +1252,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     '[クレジットカード]',
     '[電子マネー]',
     '[その他]',
+    'ファミペイ',
   ];
   DateTime _selectedFlowDate = DateTime.now();
   DateTime _selectedFlowHistoryMonth = DateTime(
