@@ -19764,8 +19764,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       target,
       salaryDay: _salaryDay,
     );
-    final currentCycleStart =
-        AssetLiabilityMonthlyStateStore.salaryCycleStart(
+    final currentCycleStart = AssetLiabilityMonthlyStateStore.salaryCycleStart(
       now,
       salaryDay: _salaryDay,
     );
