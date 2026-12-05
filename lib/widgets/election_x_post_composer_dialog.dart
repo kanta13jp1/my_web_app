@@ -20,6 +20,7 @@ class ElectionXPostComposerDialog extends StatefulWidget {
   final LocalElectionPlanDashboard? plan;
   final PublicMemo? publishedMemo;
   final PublicMemo? previousMemo;
+  final List<PublicMemo>? previousMemos;
   final LocalElectionShareService shareService;
   final bool canApiPost;
   final bool isTally;
@@ -37,6 +38,7 @@ class ElectionXPostComposerDialog extends StatefulWidget {
     this.isTally = false,
     this.publishedMemo,
     this.previousMemo,
+    this.previousMemos,
     this.initialWindowIndex,
   });
 
@@ -47,6 +49,7 @@ class ElectionXPostComposerDialog extends StatefulWidget {
     LocalElectionPlanDashboard? plan,
     PublicMemo? publishedMemo,
     PublicMemo? previousMemo,
+    List<PublicMemo>? previousMemos,
     int? initialWindowIndex,
     bool canApiPost = false,
     bool isTally = false,
@@ -61,6 +64,7 @@ class ElectionXPostComposerDialog extends StatefulWidget {
         isTally: isTally,
         publishedMemo: publishedMemo,
         previousMemo: previousMemo,
+        previousMemos: previousMemos,
         initialWindowIndex: initialWindowIndex,
       ),
     );
@@ -92,6 +96,7 @@ class _ElectionXPostComposerDialogState
         snapshot: widget.snapshot,
         plan: widget.plan,
         previousMemo: widget.previousMemo,
+        previousMemos: widget.previousMemos,
       );
       _tallyPostLabels = posts.map((post) => post.label).toList();
       _controllers =
@@ -399,6 +404,8 @@ class _ElectionXPostComposerDialogState
     final extras = <String>[
       if (_tallyPostLabels.any((label) => label.startsWith('前回からの差分')))
         '前回からの差分',
+      if (_tallyPostLabels.any((label) => label.startsWith('過去の増減履歴')))
+        '過去の増減履歴',
       if (_tallyPostLabels.any((label) => label.startsWith('県連別地方議員数')))
         '県連別地方議員数',
       if (_tallyPostLabels.any((label) => label.startsWith('名簿'))) '名簿',

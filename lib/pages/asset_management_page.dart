@@ -22123,6 +22123,24 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
               },
             ),
             const SizedBox(height: 8),
+            AssetCalendarRefreshControl(
+              buttonKey: const Key('asset_calendar_refresh_bottom'),
+              onRefresh: () async {
+                await Future.wait<void>(<Future<void>>[
+                  _fetchRecentFlows(
+                    runSalaryReconciliation: false,
+                    reportErrors: true,
+                  ),
+                  _ensureCalendarDebtGuardViolationsLoaded(
+                    cycleStart,
+                    cycleEndExclusive,
+                    force: true,
+                  ),
+                ]);
+                if (mounted) setState(() => _calendarReflectionRevision++);
+              },
+            ),
+            const SizedBox(height: 8),
             Wrap(
               spacing: 12,
               runSpacing: 4,
