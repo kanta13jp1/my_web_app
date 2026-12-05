@@ -1528,7 +1528,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   List<AssetCalendarReflection> get _calendarFlowReflections {
     final owner = _supabase.auth.currentUser?.id;
     if (owner == null || _recentFlowsOwnerId != owner) return const [];
-    return AssetCalendarReflection.fromFlows(_recentFlows);
+    return AssetCalendarReflection.fromFlows(_flowsIncludingHistoryCache);
   }
 
   Future<void> _ensureCalendarDebtGuardViolationsLoaded(
@@ -2219,6 +2219,22 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     });
   }
 
+  /// [_recentFlows] に、オンデマンド取得済みの旧月フロー
+  /// ([_historyMonthFlowsCache]) を id で重複排除しながら統合した一覧。
+  /// カレンダーのように直近ウィンドウ外の期間も表示する経路で使う。
+  List<Map<String, dynamic>> get _flowsIncludingHistoryCache {
+    if (_historyMonthFlowsCache.isEmpty) return _recentFlows;
+    final seenIds = _recentFlows.map((flow) => flow['id']?.toString()).toSet();
+    return <Map<String, dynamic>>[
+      ..._recentFlows,
+      for (final flows in _historyMonthFlowsCache.values)
+        ...flows.where((flow) {
+          final id = flow['id']?.toString();
+          return id == null || !seenIds.contains(id);
+        }),
+    ];
+  }
+
   List<Map<String, dynamic>> _flowsForMonth(DateTime month) {
     final target = _monthStart(month);
     final flows = _recentFlows.where((flow) {
@@ -2319,7 +2335,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       reference,
       salaryDay: _salaryDay,
     );
-    return _recentFlows.where((flow) {
+    return _flowsIncludingHistoryCache.where((flow) {
       final occurredAtRaw = flow['occurred_at']?.toString();
       if (occurredAtRaw == null || occurredAtRaw.isEmpty) {
         return false;
@@ -21576,6 +21592,28 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
             );
           }
         });
+      }
+    }
+    // 表示中サイクルが直近ウィンドウより古い月を含む場合、その月分の
+    // フローを追加取得し、カレンダーにも旧月の収支を表示する。
+    final calendarCutoff = _incomeFlowCutoff;
+    if (calendarCutoff != null) {
+      final cutoffMonth = _monthStart(calendarCutoff.toLocal());
+      final cycleMonths = <DateTime>{
+        _monthStart(cycleStart),
+        _monthStart(cycleLastDay),
+      };
+      for (final month in cycleMonths) {
+        final monthKey = _flowMonthKey(month);
+        if (month.isBefore(cutoffMonth) &&
+            !_historyMonthFlowsCache.containsKey(monthKey) &&
+            !_historyMonthFlowsLoading.contains(monthKey)) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              unawaited(_ensureFlowHistoryMonthLoaded(month));
+            }
+          });
+        }
       }
     }
     final revolvingUsages = AssetPaymentCalendarService.extractRevolvingUsages(
