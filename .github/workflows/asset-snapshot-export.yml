@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: 'Build the snapshot JSON but do not push it (uploaded as an artifact instead)'
+        description: 'Build the snapshot JSON but do not push it (logs a count summary only)'
         type: boolean
         default: false
 
@@ -20,12 +20,14 @@ concurrency:
   group: asset-snapshot-export
   cancel-in-progress: false
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   export:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 20
     environment: wbs-automation-production
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL_PROD }}
@@ -33,10 +35,10 @@ jobs:
       ASSET_SNAPSHOT_USER_ID: ${{ vars.ASSET_SNAPSHOT_USER_ID }}
     steps:
       - name: Checkout my_web_app
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
 
@@ -53,7 +55,7 @@ jobs:
 
       - name: Checkout company vault (snapshot destination)
         if: ${{ !inputs.dry_run }}
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: kanta13jp1/company
           token: ${{ secrets.ASSET_SNAPSHOT_PUSH_TOKEN }}
@@ -70,13 +72,23 @@ jobs:
           fi
           python3 scripts/asset_snapshot_export.py --output-dir "$out"
 
-      - name: Upload dry-run snapshot
+      - name: Show dry-run summary
         if: ${{ inputs.dry_run }}
-        uses: actions/upload-artifact@v6
-        with:
-          name: asset-snapshot-dry-run
-          path: snapshot-out
-          retention-days: 7
+        run: |
+          python3 - <<'PY'
+          import glob, json
+          for path in sorted(glob.glob("snapshot-out/*.json")):
+              with open(path, encoding="utf-8") as fh:
+                  data = json.load(fh)
+              counts = {}
+              if isinstance(data, dict):
+                  counts = {
+                      key: len(value)
+                      for key, value in data.items()
+                      if isinstance(value, list)
+                  }
+              print(f"{path}: valid JSON, counts={counts}")
+          PY
 
       - name: Commit and push snapshot
         if: ${{ !inputs.dry_run }}
