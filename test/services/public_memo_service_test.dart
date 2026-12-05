@@ -401,6 +401,56 @@ void main() {
       expect(body['signalKey'], PublicMemoService.publicMemoCloneSignal);
       expect(body['contextId'], 7);
     });
+
+    test(
+      'listPreviousGeneratedPublicMemos fetches up to limit and returns ascending history before cutoff',
+      () async {
+        final requests = <http.Request>[];
+        final service = _service((request) async {
+          requests.add(request);
+          return _jsonResponse(request, <Map<String, dynamic>>[
+            <String, dynamic>{
+              ..._memoRow(noteId: 90000020260331),
+              'id': 3,
+              'metadata': const <String, dynamic>{
+                'type': 'local_election_snapshot',
+                'source_key': 'local-election:90000020260331',
+                'snapshotDate': '2026/03/31',
+              },
+            },
+            <String, dynamic>{
+              ..._memoRow(noteId: 90000020260328),
+              'id': 1,
+              'metadata': const <String, dynamic>{
+                'type': 'local_election_snapshot',
+                'source_key': 'local-election:90000020260328',
+                'snapshotDate': '2026/03/28',
+              },
+            },
+            <String, dynamic>{
+              ..._memoRow(noteId: 90000020261203),
+              'id': 4,
+              'metadata': const <String, dynamic>{
+                'type': 'local_election_snapshot',
+                'source_key': 'local-election:90000020261203',
+                'snapshotDate': '2026/12/03',
+              },
+            },
+          ]);
+        });
+
+        final history = await service.listPreviousGeneratedPublicMemos(
+          metadataType: 'local_election_snapshot',
+          excludeSourceKey: 'local-election:90000020261203',
+          beforeSnapshotDate: '2026/12/03',
+          category: '選挙ダッシュボード',
+        );
+
+        expect(requests, hasLength(1));
+        expect(requests.first.url.queryParameters['limit'], '200');
+        expect(history.map((m) => m.id).toList(), <int>[1, 3]);
+      },
+    );
   });
 }
 
