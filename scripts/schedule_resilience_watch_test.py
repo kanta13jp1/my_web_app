@@ -310,16 +310,16 @@ class ScheduleResilienceWatchTest(unittest.TestCase):
         self.assertEqual(stalled["action"], "alert")
         self.assertEqual(stalled["reason"], "stale-success")
 
-    def test_cs_check_requires_two_missed_delivery_opportunities(self) -> None:
+    def test_cs_check_stale_guard_boundary_is_thirty_hours(self) -> None:
         targets = {target.key: target for target in TARGETS}
         cs_check = targets["cs-check"]
 
-        self.assertEqual(cs_check.max_age_hours, 6)
+        self.assertEqual(cs_check.max_age_hours, 30)
         delayed = evaluate_target(
             cs_check,
             [
                 run(
-                    created_at=(NOW - timedelta(hours=4, minutes=30))
+                    created_at=(NOW - timedelta(hours=29, minutes=30))
                     .isoformat()
                     .replace("+00:00", "Z")
                 )
@@ -331,7 +331,7 @@ class ScheduleResilienceWatchTest(unittest.TestCase):
             cs_check,
             [
                 run(
-                    created_at=(NOW - timedelta(hours=6, minutes=1))
+                    created_at=(NOW - timedelta(hours=30, minutes=1))
                     .isoformat()
                     .replace("+00:00", "Z")
                 )
