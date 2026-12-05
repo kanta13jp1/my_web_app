@@ -60,8 +60,10 @@ jobs:
           path: company-vault
 
       - name: Build snapshot
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
-          if [ "${{ inputs.dry_run }}" = "true" ]; then
+          if [ "$DRY_RUN" = "true" ]; then
             out="snapshot-out"
           else
             out="company-vault/asset-snapshots"
