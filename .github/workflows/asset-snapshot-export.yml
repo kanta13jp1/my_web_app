@@ -28,9 +28,9 @@ jobs:
     permissions:
       contents: read
     timeout-minutes: 20
-environment:
+    environment:
       name: wbs-automation-production
-            deployment: false
+      deployment: false
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL_PROD }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
