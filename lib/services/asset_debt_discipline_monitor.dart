@@ -248,11 +248,17 @@ class AssetDebtDisciplineMonitor {
     Map<String, DateTime> balanceUpdatedAtByAccountId =
         const <String, DateTime>{},
     Set<String> reconciledNewBorrowingAccountIds = const <String>{},
+    bool paidStateFromPriorCycle = false,
   }) {
     final newBorrowing = <AssetDebtDisciplineViolation>[];
     final revolving = <AssetDebtDisciplineViolation>[];
     final staleNotices = <AssetDebtDisciplineStaleBalanceNotice>[];
     final revolvingBillings = <String, AssetLiabilityRevolvingCreditBilling>{};
+    final cyclePaymentDateByAccountId = <String, DateTime>{
+      for (final cf in workbook.cashflowRows)
+        if (cf.eventType == AssetLiabilityCashflowEventType.payment)
+          cf.accountId: cf.paymentDate,
+    };
     var hasPrior = false;
     var totalNew = 0.0;
     var totalCarried = 0.0;
@@ -284,7 +290,19 @@ class AssetDebtDisciplineMonitor {
       if (prior != null) {
         hasPrior = true;
         final balanceDiff = balance - prior;
-        final effectivePayment = row.paid ? payment : 0;
+        final cyclePaymentDate = cyclePaymentDateByAccountId[row.id];
+        final paidInPriorCalendarMonth = row.paid &&
+            (paidStateFromPriorCycle ||
+                (cyclePaymentDate != null &&
+                    DateTime(cyclePaymentDate.year, cyclePaymentDate.month)
+                        .isBefore(
+                      DateTime(workbook.baseDate.year, workbook.baseDate.month),
+                    )));
+        // 給料日サイクルの支払日が前暦月中（例: 12/6 時点で 11/28 の返済）や
+        // 前サイクルの支払済み引継ぎ中は、その返済結果がすでに前月末残高(prior)へ
+        // 織り込まれているため、当月返済分として二重加算しない。
+        final effectivePayment =
+            (row.paid && !paidInPriorCalendarMonth) ? payment : 0;
         inferredNewUsage = max(0, balanceDiff + effectivePayment - interest);
         if (!isLumpSumCardKind(row.kind) &&
             inferredNewUsage > newBorrowingThreshold &&

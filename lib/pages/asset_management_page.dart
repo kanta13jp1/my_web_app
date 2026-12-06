@@ -4319,6 +4319,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       balanceUpdatedAtByAccountId: _balanceUpdatedAtByAccountId(workbook),
       reconciledNewBorrowingAccountIds:
           _reconciledDisciplineAccountIdsFor(workbook.baseDate),
+      paidStateFromPriorCycle: _salaryResetPending,
     );
   }
 
@@ -26646,6 +26647,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       balanceUpdatedAtByAccountId: _balanceUpdatedAtByAccountId(workbook),
       reconciledNewBorrowingAccountIds:
           _reconciledDisciplineAccountIdsFor(workbook.baseDate),
+      paidStateFromPriorCycle: _salaryResetPending,
       dailyTodoDigest: _currentDailyTodoDigest(),
       contactLogs: _creditorContactLogs,
     );
@@ -31120,6 +31122,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       balanceUpdatedAtByAccountId: _balanceUpdatedAtByAccountId(workbook),
       reconciledNewBorrowingAccountIds:
           _reconciledDisciplineAccountIdsFor(workbook.baseDate),
+      paidStateFromPriorCycle: _salaryResetPending,
     );
     await _postHouseholdTracker(report.debtTrendInsights);
   }

@@ -156,7 +156,7 @@ void main() {
         },
       ),
       AssetLiabilityMonthlyStateStore.debtPaymentDayPrefsKey: jsonEncode(
-        <String, int>{'aupay_card': 10},
+        <String, int>{'aupay_card': 10, 'jibun_bank_card_loan': 5},
       ),
       AssetLiabilityMonthlyStateStore.confirmedPaymentDaysPrefsKey: jsonEncode(
         <String, Map<String, double>>{
@@ -262,6 +262,9 @@ void main() {
         <String, List<String>>{
           monthKey: <String>['jibun_bank_card_loan'],
         },
+      ),
+      AssetLiabilityMonthlyStateStore.debtPaymentDayPrefsKey: jsonEncode(
+        <String, int>{'jibun_bank_card_loan': 5},
       ),
     });
     await tester.binding.setSurfaceSize(const Size(1200, 2400));
