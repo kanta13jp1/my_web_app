@@ -158,6 +158,11 @@ void main() {
       AssetLiabilityMonthlyStateStore.debtPaymentDayPrefsKey: jsonEncode(
         <String, int>{'aupay_card': 10},
       ),
+      AssetLiabilityMonthlyStateStore.confirmedPaymentDaysPrefsKey: jsonEncode(
+        <String, Map<String, double>>{
+          monthKey: <String, double>{'aupay_card': 10},
+        },
+      ),
     });
     await tester.binding.setSurfaceSize(const Size(1200, 2400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -234,7 +239,7 @@ void main() {
     tester,
   ) async {
     final now = DateTime(2026, 7, 10);
-    final staleDateKey = '2026-06-28';
+    const staleDateKey = '2026-06-28';
     final monthKey =
         AssetLiabilityMonthlyStateStore.formatSalaryCycleMonthKey(now);
     SharedPreferences.setMockInitialValues(<String, Object>{

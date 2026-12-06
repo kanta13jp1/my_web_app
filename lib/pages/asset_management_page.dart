@@ -4326,8 +4326,19 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     AssetLiabilityWorkbook workbook,
   ) {
     final result = <String, DateTime>{};
+    List<String>? sortedAssetDatesDesc;
     for (final row in workbook.debtMasterRows) {
-      final rawDate = _lastUpdatedDates[row.name];
+      var rawDate = _lastUpdatedDates[row.name];
+      if (rawDate == null || rawDate.isEmpty) {
+        sortedAssetDatesDesc ??= _assetData.keys.toList()
+          ..sort((a, b) => b.compareTo(a));
+        for (final dateKey in sortedAssetDatesDesc) {
+          if (_assetData[dateKey]?.containsKey(row.name) ?? false) {
+            rawDate = dateKey;
+            break;
+          }
+        }
+      }
       if (rawDate == null || rawDate.isEmpty) {
         continue;
       }

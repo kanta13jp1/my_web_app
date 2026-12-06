@@ -535,6 +535,7 @@ void main() {
           },
           baseDate: baseDate,
           paymentDayOverrides: const <String, int>{'aupay_card': 10},
+          confirmedPaymentDays: const <String, double>{'aupay_card': 10},
           revolvingConfigs: const <String, AssetLiabilityRevolvingCreditConfig>{
             'aupay_card': AssetLiabilityRevolvingCreditConfig(
               monthlyAmount: 5000,
@@ -560,6 +561,7 @@ void main() {
           },
           baseDate: baseDate,
           paymentDayOverrides: const <String, int>{'aupay_card': 10},
+          confirmedPaymentDays: const <String, double>{'aupay_card': 10},
           revolvingConfigs: const <String, AssetLiabilityRevolvingCreditConfig>{
             'aupay_card': AssetLiabilityRevolvingCreditConfig(
               monthlyAmount: 5000,
@@ -594,6 +596,7 @@ void main() {
           },
           baseDate: baseDate,
           paymentDayOverrides: const <String, int>{'aupay_card': 10},
+          confirmedPaymentDays: const <String, double>{'aupay_card': 10},
           revolvingConfigs: const <String, AssetLiabilityRevolvingCreditConfig>{
             'aupay_card': AssetLiabilityRevolvingCreditConfig(
               monthlyAmount: 5000,
