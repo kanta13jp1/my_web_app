@@ -845,6 +845,14 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         ),
         AssetSyncDomain.debtOverrides:
             Map<String, int>.from(_debtPaymentDayOverrides),
+        AssetSyncDomain.inflow: AssetExpectedInflowStore.encodeMirrorRows(
+          items: _expectedInflows,
+          rules: _expectedInflowRules,
+        ),
+        AssetSyncDomain.monthlyState: monthlyStateSyncVerificationValue(
+          monthKey: _assetLiabilityStateMonthKey(_now),
+          state: _currentAssetLiabilityMonthlyState(),
+        ),
       };
 
   AssetSyncStatusSummary get _syncSummary {
@@ -14615,6 +14623,13 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       final tombstoneGeneration = MirrorTombstoneStore.mutationGeneration;
       var readSucceeded = false;
       var remote = <String, Map<String, dynamic>>{};
+      var inflowReadSucceeded = false;
+      var remoteInflowRows = <Map<String, dynamic>>[];
+      var inflowDeletedIds = <String>{};
+      final syncStateMonth = _assetLiabilityStateMonth(_now);
+      var monthlyReadSucceeded = false;
+      AssetLiabilityMonthlyState? remoteMonthlyState;
+      var monthlyPendingEdits = false;
       if (ownerId != null) {
         try {
           // Boot cache and key existence cannot acknowledge the current payload.
@@ -14632,12 +14647,43 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
               'watchlist_entries_deleted',
               'revolving_credit_configs_deleted',
               'debt_payment_day_override_deleted',
+              _inflowPrefsAggregatedKey,
             ],
           );
           remote = indexPrefMirrorRowsByKey(rows);
           readSucceeded = true;
         } catch (error) {
           debugPrint('sync verification read failed: $error');
+        }
+        try {
+          final inflowRows = await _supabase
+              .from('asset_expected_inflow_items')
+              .select()
+              .eq('user_id', ownerId);
+          remoteInflowRows = List<Map<String, dynamic>>.from(inflowRows);
+          inflowReadSucceeded = true;
+        } catch (error) {
+          debugPrint('sync verification inflow read failed: $error');
+        }
+        inflowDeletedIds = await _expectedInflowStore.loadDeletedIds();
+        try {
+          remoteMonthlyState = await _assetLiabilityRepository.loadRemoteMonth(
+            syncStateMonth,
+          );
+          monthlyReadSucceeded = true;
+        } catch (error) {
+          debugPrint('sync verification monthly read failed: $error');
+        }
+        try {
+          monthlyPendingEdits =
+              await _assetLiabilityRepository.hasPendingMonthEdits(
+            syncStateMonth,
+          );
+        } catch (error) {
+          // A journal that cannot be read cannot prove the edits are
+          // published; treat the month as having unpublished edits.
+          debugPrint('sync verification pending edits read failed: $error');
+          monthlyPendingEdits = true;
         }
       }
       final store = await SharedPreferences.getInstance();
@@ -14666,26 +14712,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         return !remoteIds.toSet().containsAll(localIds);
       }
 
-      AssetSyncSource prefSource(
-        String key, {
-        required bool hasLocal,
-        required Object? currentValue,
-        bool deletionPending = false,
-      }) {
-        final row = remote[key];
-        final result = verifyAssetPreferenceSync(
-          loggedIn: ownerId != null,
-          ownerMatches: true,
-          hasLocalData: hasLocal,
-          remoteReadSucceeded:
-              readSucceeded && (row == null || row['user_id'] == ownerId),
-          remoteRowExists: row != null && row['user_id'] == ownerId,
-          currentValue: currentValue,
-          remoteValue: row?['value'],
-          hasDirtyKeys: dirty[key]?.isNotEmpty ?? false,
-          hasPendingDeletion: deletionPending,
-          observationStable: observationStable && tombstoneObservationStable,
-        );
+      AssetSyncSource toSource(AssetSyncVerification result) {
         return switch (result) {
           AssetSyncVerification.unverified => AssetSyncSource.unverified,
           AssetSyncVerification.empty => AssetSyncSource.empty,
@@ -14694,10 +14721,97 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         };
       }
 
+      AssetSyncSource prefSource(
+        String key, {
+        required bool hasLocal,
+        required Object? currentValue,
+        bool deletionPending = false,
+      }) {
+        final row = remote[key];
+        return toSource(
+          verifyAssetPreferenceSync(
+            loggedIn: ownerId != null,
+            ownerMatches: true,
+            hasLocalData: hasLocal,
+            remoteReadSucceeded:
+                readSucceeded && (row == null || row['user_id'] == ownerId),
+            remoteRowExists: row != null && row['user_id'] == ownerId,
+            currentValue: currentValue,
+            remoteValue: row?['value'],
+            hasDirtyKeys: dirty[key]?.isNotEmpty ?? false,
+            hasPendingDeletion: deletionPending,
+            observationStable: observationStable && tombstoneObservationStable,
+          ),
+        );
+      }
+
       final loggedIn = ownerId != null;
-      AssetSyncSource withoutCurrentRemoteProof(bool hasLocal) => loggedIn
-          ? AssetSyncSource.unverified
-          : (hasLocal ? AssetSyncSource.localOnly : AssetSyncSource.empty);
+
+      // 入金予定は pref ではなく asset_expected_inflow_items テーブルが
+      // サーバコピー。ミラー行と同形へ正規化した現在値とサーバ行を比べる。
+      AssetSyncSource inflowSource() {
+        final localRows = AssetExpectedInflowStore.encodeMirrorRows(
+          items: _expectedInflows,
+          rules: _expectedInflowRules,
+        );
+        final remoteRows = AssetExpectedInflowStore.normalizeMirrorRows(
+          remoteInflowRows,
+          deletedIds: inflowDeletedIds,
+        );
+        var deletionPending = false;
+        if (loggedIn && readSucceeded && inflowDeletedIds.isNotEmpty) {
+          final remoteIds = AssetExpectedInflowStore.aggregatedInflowDeletedIds(
+            remote[_inflowPrefsAggregatedKey]?['value'],
+          );
+          deletionPending = !remoteIds.toSet().containsAll(inflowDeletedIds);
+        }
+        return toSource(
+          verifyAssetPreferenceSync(
+            loggedIn: loggedIn,
+            ownerMatches: true,
+            hasLocalData: localRows.isNotEmpty,
+            remoteReadSucceeded: inflowReadSucceeded,
+            remoteRowExists: remoteRows.isNotEmpty,
+            currentValue: localRows,
+            remoteValue: remoteRows,
+            hasPendingDeletion: deletionPending,
+            observationStable: observationStable && tombstoneObservationStable,
+          ),
+        );
+      }
+
+      // 月次stateは AssetLiabilityRepository のリモートストアがサーバコピー。
+      // 正規化 payload (識別子・編集時刻を除く) 同士を比べ、未公開の編集
+      // ジャーナルが残る月は未同期として扱う。
+      AssetSyncSource monthlyStateSource() {
+        final localState = _currentAssetLiabilityMonthlyState();
+        final remoteState = remoteMonthlyState;
+        final monthKey = AssetLiabilityMonthlyStateStore.formatMonthKey(
+          syncStateMonth,
+        );
+        return toSource(
+          verifyAssetPreferenceSync(
+            loggedIn: loggedIn,
+            ownerMatches: true,
+            hasLocalData: !localState.isEmpty,
+            remoteReadSucceeded: monthlyReadSucceeded,
+            remoteRowExists: remoteState != null,
+            currentValue: monthlyStateSyncVerificationValue(
+              monthKey: monthKey,
+              state: localState,
+            ),
+            remoteValue: remoteState == null
+                ? null
+                : monthlyStateSyncVerificationValue(
+                    monthKey: monthKey,
+                    state: remoteState,
+                  ),
+            hasDirtyKeys: monthlyPendingEdits,
+            observationStable: observationStable && tombstoneObservationStable,
+          ),
+        );
+      }
+
       final next = <AssetSyncDomain, AssetSyncSource>{
         AssetSyncDomain.mainAccount: prefSource(
           'main_account_id',
@@ -14737,13 +14851,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
             'debt_payment_day_override_deleted',
           ),
         ),
-        // Row existence / enabled writes / idle status do not prove equality.
-        AssetSyncDomain.inflow: withoutCurrentRemoteProof(
-          _expectedInflows.isNotEmpty || _expectedInflowRules.isNotEmpty,
-        ),
-        AssetSyncDomain.monthlyState: withoutCurrentRemoteProof(
-          !_currentAssetLiabilityMonthlyState().isEmpty,
-        ),
+        AssetSyncDomain.inflow: inflowSource(),
+        AssetSyncDomain.monthlyState: monthlyStateSource(),
       };
       setState(() {
         _syncSourcesOwnerId = ownerId;
