@@ -330,8 +330,7 @@ class AssetCardUsagePolicy {
         if (changedAt != null)
           'changed_at': changedAt!.toUtc().toIso8601String(),
         if (memo.trim().isNotEmpty) 'memo': memo.trim(),
-        if (fixedPaymentDayUnchangeable)
-          'fixed_payment_day_unchangeable': true,
+        if (fixedPaymentDayUnchangeable) 'fixed_payment_day_unchangeable': true,
       };
 
   factory AssetCardUsagePolicy.fromJson(Map<String, dynamic> json) {

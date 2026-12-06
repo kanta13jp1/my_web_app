@@ -574,7 +574,8 @@ void main() {
 
         final unfixedReport = monitor.evaluate(workbook: workbookCovered);
         expect(unfixedReport.revolvingCardViolations, hasLength(1));
-        expect(unfixedReport.revolvingCardViolations.single.paydayMismatch, isTrue);
+        expect(unfixedReport.revolvingCardViolations.single.paydayMismatch,
+            isTrue);
         expect(unfixedReport.revolvingCardViolations.single.amount, 0);
 
         final fixedReport = monitor.evaluate(

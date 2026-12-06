@@ -154,8 +154,7 @@ class AssetDebtDisciplineReport {
   const AssetDebtDisciplineReport({
     required this.newBorrowingViolations,
     required this.revolvingCardViolations,
-    this.staleBalanceNotices =
-        const <AssetDebtDisciplineStaleBalanceNotice>[],
+    this.staleBalanceNotices = const <AssetDebtDisciplineStaleBalanceNotice>[],
     required this.hasPriorMonthData,
     required this.totalNewBorrowing,
     required this.totalCarriedOver,

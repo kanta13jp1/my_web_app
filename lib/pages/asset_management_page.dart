@@ -4902,8 +4902,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                                           }
                                         },
                                         icon: const Icon(
-                                          Icons
-                                              .account_balance_wallet_outlined,
+                                          Icons.account_balance_wallet_outlined,
                                           size: 16,
                                         ),
                                         label: const Text('実残高を更新'),
@@ -30291,8 +30290,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
             if (violation.paydayMismatch) ...[
               const SizedBox(height: 6),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
                   color: const Color(0xFFF8FAFC),
                   borderRadius: BorderRadius.circular(6),
