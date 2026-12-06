@@ -32,6 +32,7 @@ import '../models/asset_income_source_evidence.dart';
 import '../widgets/asset_income_reconciliation_section.dart';
 import '../services/asset_chart_axis_labels.dart';
 import '../services/asset_chart_tooltip.dart';
+import '../widgets/asset_goal_progress_chart.dart';
 import '../services/asset_month_end_snapshot_service.dart';
 import '../widgets/asset_month_end_snapshot_card.dart';
 import '../widgets/asset_payroll_deductions_section.dart';
@@ -40187,6 +40188,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
             _buildAssetSnapshotPanel(),
             const SizedBox(height: 16),
             _buildAssetTrendOverviewPanel(),
+            const SizedBox(height: 16),
+            AssetGoalProgressChart(dailyRecords: _assetData),
             const SizedBox(height: 16),
             _buildAssetWatchlistSection(),
             const SizedBox(height: 16),
