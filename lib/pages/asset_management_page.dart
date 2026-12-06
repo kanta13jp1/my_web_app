@@ -124,7 +124,6 @@ import 'package:my_web_app/services/household_tracker_share_service.dart';
 import 'package:my_web_app/services/investment_asset_repository.dart';
 import 'package:my_web_app/services/asset_management_main_account_store.dart';
 import 'package:my_web_app/services/asset_card_usage_policy_store.dart';
-import 'package:my_web_app/services/asset_debt_discipline_reconciliation_store.dart';
 import 'package:my_web_app/services/asset_revolving_credit_config_store.dart';
 import 'package:my_web_app/services/asset_recurring_fixed_cost_store.dart';
 import 'package:my_web_app/services/asset_recurring_tombstone_sync_service.dart';
@@ -1088,9 +1087,6 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   // カード会社で「今後は一括（1回）払い」へ変更した実行記録。
   Map<String, AssetCardUsagePolicy> _cardUsagePolicies =
       <String, AssetCardUsagePolicy>{};
-  // 月次で「追加借入なし（照合済み）」とした口座 ID (monthKey -> accountIds)。
-  Map<String, Set<String>> _reconciledDisciplineByMonth =
-      <String, Set<String>>{};
   // UI 登録の定期固定費 (家賃・光熱費など)。振替日昇順で保持する。
   List<AssetRecurringFixedCost> _recurringFixedCosts =
       <AssetRecurringFixedCost>[];
@@ -1429,10 +1425,6 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   final AssetCardUsagePolicyStore _cardUsagePolicyStore =
       const AssetCardUsagePolicyStore();
   static const String _cardUsagePoliciesMirrorKey = 'card_usage_policies';
-  final AssetDebtDisciplineReconciliationStore _disciplineReconciliationStore =
-      const AssetDebtDisciplineReconciliationStore();
-  static const String _disciplineReconciledMirrorKey =
-      'debt_discipline_reconciled';
   late final AssetRecurringFixedCostStore _recurringFixedCostStore =
       widget.debugRecurringFixedCostStore ??
           const AssetRecurringFixedCostStore();
@@ -1794,7 +1786,6 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     unawaited(_loadSalaryAmount());
     unawaited(_loadRevolvingConfigs());
     unawaited(_loadCardUsagePolicies());
-    unawaited(_loadReconciledDisciplineAccounts());
     unawaited(_loadCategoryBudgets());
     _externalPointsObservedOwnerId = _externalPointsOwnerId;
     _externalPointsAuthSubscription = _supabase.auth.onAuthStateChange.listen(
@@ -4316,44 +4307,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       workbook: workbook,
       priorBalancesByAccountId: priorMonthAccountBalances,
       cardUsagePolicies: workbook.cardUsagePolicies,
-      balanceUpdatedAtByAccountId: _balanceUpdatedAtByAccountId(workbook),
-      reconciledNewBorrowingAccountIds:
-          _reconciledDisciplineAccountIdsFor(workbook.baseDate),
-      paidStateFromPriorCycle: _salaryResetPending,
     );
-  }
-
-  Map<String, DateTime> _balanceUpdatedAtByAccountId(
-    AssetLiabilityWorkbook workbook,
-  ) {
-    final result = <String, DateTime>{};
-    List<String>? sortedAssetDatesDesc;
-    for (final row in workbook.debtMasterRows) {
-      var rawDate = _lastUpdatedDates[row.name];
-      if (rawDate == null || rawDate.isEmpty) {
-        sortedAssetDatesDesc ??= _assetData.keys.toList()
-          ..sort((a, b) => b.compareTo(a));
-        for (final dateKey in sortedAssetDatesDesc) {
-          if (_assetData[dateKey]?.containsKey(row.name) ?? false) {
-            rawDate = dateKey;
-            break;
-          }
-        }
-      }
-      if (rawDate == null || rawDate.isEmpty) {
-        continue;
-      }
-      final parsed = DateTime.tryParse(rawDate);
-      if (parsed != null) {
-        result[row.id] = parsed;
-      }
-    }
-    return result;
-  }
-
-  Set<String> _reconciledDisciplineAccountIdsFor(DateTime baseDate) {
-    final monthKey = AssetAccountBalanceHistoryStore.formatMonthKey(baseDate);
-    return _reconciledDisciplineByMonth[monthKey] ?? const <String>{};
   }
 
   ({double currentScheduled, double topUpDelta, double proposedScheduled})
@@ -4684,12 +4638,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setModalState) {
-          final activeWorkbook =
-              _buildCurrentAssetLiabilityWorkbook() ?? workbook;
-          final activeReport =
-              _buildCurrentDisciplineReport(activeWorkbook) ?? disciplineReport;
-          final violations = activeReport.allViolations;
-          final staleNotices = activeReport.staleBalanceNotices;
+          final violations = disciplineReport.allViolations;
           return AlertDialog(
             key: const Key('asset_discipline_violations_modal'),
             title: Text('借金しない宣言・違反詳細 (${violations.length}件)'),
@@ -4701,103 +4650,16 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      '口座別の要因・推奨アクション・解消目安を確認し、実残高の更新・照合済み記録や支払予定への反映ができます。',
+                      '口座別の要因・推奨アクション・解消目安を確認し、確認の上で支払予定や返済タスクへ反映できます。',
                       style: TextStyle(fontSize: 12, height: 1.5),
                     ),
                     const SizedBox(height: 12),
-                    if (violations.isEmpty && staleNotices.isEmpty)
-                      Container(
-                        key: const Key('asset_discipline_modal_all_resolved'),
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFECFDF5),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: const Color(0xFF6EE7B7),
-                          ),
-                        ),
-                        child: const Text(
-                          '現在の要確認候補はすべて解消されました。',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF065F46),
-                          ),
-                        ),
-                      ),
-                    if (staleNotices.isNotEmpty) ...[
-                      Container(
-                        key: const Key('asset_discipline_modal_stale_section'),
-                        width: double.infinity,
-                        margin: const EdgeInsets.only(bottom: 12),
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFFFBEB),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: const Color(0xFFFCD34D),
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '残高未更新（要残高更新: ${staleNotices.length}件）',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                color: Color(0xFF92400E),
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            for (final notice in staleNotices) ...[
-                              Text(
-                                notice.message,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  height: 1.4,
-                                  color: Color(0xFF78350F),
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: FilledButton.tonalIcon(
-                                  key: Key(
-                                    'asset_discipline_modal_stale_update_${notice.accountId}',
-                                  ),
-                                  onPressed: () async {
-                                    final updated =
-                                        await _openDisciplineBalanceUpdateDialog(
-                                      hostContext: dialogContext,
-                                      accountName: notice.accountName,
-                                      currentBalance: notice.currentBalance,
-                                      suggestedBalance:
-                                          notice.expectedBalanceAfterPayment,
-                                    );
-                                    if (updated && dialogContext.mounted) {
-                                      setModalState(() {});
-                                    }
-                                  },
-                                  icon: const Icon(
-                                    Icons.account_balance_wallet_outlined,
-                                    size: 16,
-                                  ),
-                                  label: const Text('実残高を更新'),
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ],
                     for (final violation in violations) ...[
                       Builder(
                         builder: (itemContext) {
                           final proposal = _resolveDisciplinePlanProposal(
                             violation,
-                            activeWorkbook,
+                            workbook,
                           );
                           return Container(
                             width: double.infinity,
@@ -4879,57 +4741,6 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                                   spacing: 8,
                                   runSpacing: 6,
                                   children: [
-                                    if (violation.type ==
-                                        AssetDebtDisciplineViolationType
-                                            .newBorrowing) ...[
-                                      FilledButton.tonalIcon(
-                                        key: Key(
-                                          'asset_discipline_update_balance_'
-                                          '${violation.accountId}',
-                                        ),
-                                        onPressed: () async {
-                                          final updated =
-                                              await _openDisciplineBalanceUpdateDialog(
-                                            hostContext: dialogContext,
-                                            accountName: violation.accountName,
-                                            currentBalance:
-                                                violation.currentBalance,
-                                            suggestedBalance: violation
-                                                .estimatedBalanceAfterPayment,
-                                          );
-                                          if (updated &&
-                                              dialogContext.mounted) {
-                                            setModalState(() {});
-                                          }
-                                        },
-                                        icon: const Icon(
-                                          Icons.account_balance_wallet_outlined,
-                                          size: 16,
-                                        ),
-                                        label: const Text('実残高を更新'),
-                                      ),
-                                      OutlinedButton.icon(
-                                        key: Key(
-                                          'asset_discipline_reconcile_no_borrowing_'
-                                          '${violation.accountId}',
-                                        ),
-                                        onPressed: () async {
-                                          await _markDisciplineAccountReconciled(
-                                            violation.accountId,
-                                            activeWorkbook.baseDate,
-                                            reconciled: true,
-                                          );
-                                          if (dialogContext.mounted) {
-                                            setModalState(() {});
-                                          }
-                                        },
-                                        icon: const Icon(
-                                          Icons.verified_outlined,
-                                          size: 16,
-                                        ),
-                                        label: const Text('追加借入なし（照合済み）'),
-                                      ),
-                                    ],
                                     FilledButton.icon(
                                       key: Key(
                                         'asset_discipline_apply_plan_'
@@ -5041,7 +4852,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                                       ),
                                       onPressed: () async {
                                         await _openRecordAdditionalDebtOnCalendarDialog(
-                                          workbook: activeWorkbook,
+                                          workbook: workbook,
                                           initialDate: _calendarNow,
                                           initialKind: violation.type ==
                                                   AssetDebtDisciplineViolationType
@@ -13487,7 +13298,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                         : '直近の支払い: '
                             '${DateFormat('M月d日').format(nextPayment.paymentDate)} '
                             '${nextPayment.accountName} '
-                            '${_formatManagementYen(nextPayment.paymentAmount)}',
+                            '${_formatManagementYen(nextPayment.paymentAmount)}'
+                            '${nextPayment.paymentAmountEstimated ? '（推定）' : ''}',
                     style: const TextStyle(fontSize: 12.5, height: 1.5),
                   ),
                 ),
@@ -15835,190 +15647,6 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         memo: current?.memo ?? '',
       ),
     );
-  }
-
-  Future<void> _loadReconciledDisciplineAccounts() async {
-    try {
-      final loaded = await _disciplineReconciliationStore.loadAll();
-      if (mounted && loaded.isNotEmpty) {
-        setState(() {
-          _reconciledDisciplineByMonth = loaded;
-        });
-      }
-    } catch (e) {
-      debugPrint('Error loading reconciled discipline accounts: $e');
-    }
-    await _restoreReconciledDisciplineFromMirror();
-  }
-
-  Future<void> _mirrorReconciledDisciplineAccounts() async {
-    unawaited(_syncTimestampStore.markChanged(_disciplineReconciledMirrorKey));
-    final userId = _supabase.auth.currentUser?.id;
-    if (userId == null) {
-      return;
-    }
-    try {
-      await _supabase.from('asset_pref_mirror').upsert(<String, dynamic>{
-        'user_id': userId,
-        'pref_key': _disciplineReconciledMirrorKey,
-        'value': AssetDebtDisciplineReconciliationStore.encodeMirrorValue(
-          _reconciledDisciplineByMonth,
-        ),
-        'updated_at': DateTime.now().toUtc().toIso8601String(),
-      });
-    } catch (e) {
-      debugPrint('reconciled discipline mirror upsert failed: $e');
-    }
-  }
-
-  Future<void> _restoreReconciledDisciplineFromMirror() async {
-    if (_supabase.auth.currentUser == null) {
-      return;
-    }
-    final localBefore = <String, Set<String>>{
-      for (final entry in _reconciledDisciplineByMonth.entries)
-        entry.key: Set<String>.from(entry.value),
-    };
-    try {
-      final rows = await _bootSelectPrefMirror(_disciplineReconciledMirrorKey);
-      if (rows.isEmpty) {
-        if (localBefore.isNotEmpty) {
-          unawaited(_mirrorReconciledDisciplineAccounts());
-        }
-        return;
-      }
-      final serverMap =
-          AssetDebtDisciplineReconciliationStore.decodeMirrorValue(
-        rows.first['value'],
-      );
-      final merged = <String, Set<String>>{
-        for (final entry in localBefore.entries)
-          entry.key: Set<String>.from(entry.value),
-      };
-      var changed = false;
-      serverMap.forEach((monthKey, ids) {
-        final target = merged.putIfAbsent(monthKey, () => <String>{});
-        for (final id in ids) {
-          if (target.add(id)) {
-            changed = true;
-          }
-        }
-      });
-      if (changed && mounted) {
-        setState(() {
-          _reconciledDisciplineByMonth = merged;
-        });
-        _persistInBackground(
-          _disciplineReconciliationStore.saveAll(merged),
-          'reconciled discipline restore save',
-        );
-      }
-    } catch (e) {
-      debugPrint('reconciled discipline mirror restore failed: $e');
-    }
-  }
-
-  Future<void> _markDisciplineAccountReconciled(
-    String accountId,
-    DateTime baseDate, {
-    required bool reconciled,
-  }) async {
-    final monthKey = AssetAccountBalanceHistoryStore.formatMonthKey(baseDate);
-    final nextMap = <String, Set<String>>{
-      for (final entry in _reconciledDisciplineByMonth.entries)
-        entry.key: Set<String>.from(entry.value),
-    };
-    final monthSet = nextMap.putIfAbsent(monthKey, () => <String>{});
-    if (reconciled) {
-      monthSet.add(accountId);
-    } else {
-      monthSet.remove(accountId);
-      if (monthSet.isEmpty) {
-        nextMap.remove(monthKey);
-      }
-    }
-    if (mounted) {
-      setState(() {
-        _reconciledDisciplineByMonth = nextMap;
-      });
-    }
-    await _disciplineReconciliationStore.saveAll(nextMap);
-    unawaited(_mirrorReconciledDisciplineAccounts());
-  }
-
-  Future<void> _clearDisciplineReconciledForMonth(DateTime baseDate) async {
-    final monthKey = AssetAccountBalanceHistoryStore.formatMonthKey(baseDate);
-    if (!_reconciledDisciplineByMonth.containsKey(monthKey)) {
-      return;
-    }
-    final nextMap = <String, Set<String>>{
-      for (final entry in _reconciledDisciplineByMonth.entries)
-        if (entry.key != monthKey) entry.key: Set<String>.from(entry.value),
-    };
-    if (mounted) {
-      setState(() {
-        _reconciledDisciplineByMonth = nextMap;
-      });
-    }
-    await _disciplineReconciliationStore.saveAll(nextMap);
-    unawaited(_mirrorReconciledDisciplineAccounts());
-  }
-
-  Future<void> _updateDebtActualBalanceFromDiscipline(
-    String accountName,
-    double positiveBalance,
-  ) async {
-    final signedAmount = -positiveBalance.abs();
-    final userId = _supabase.auth.currentUser?.id;
-    if (userId != null) {
-      await _recordAssetAmountForToday(
-        accountName,
-        signedAmount,
-        clearController: false,
-        successMessage: '✅ $accountName の実残高を更新しました',
-      );
-      return;
-    }
-    final today = _dateOnly(_now);
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      if (!_assetTypes.contains(accountName)) {
-        _assetTypes.add(accountName);
-      }
-      final todayMap = _assetData.putIfAbsent(today, () => <String, double>{});
-      todayMap[accountName] = signedAmount;
-      _recordBalanceObservationsForDisplay({accountName: signedAmount}, _now);
-      _updateLastUpdatedDates();
-      _sortAssetTypes();
-      _updateChartData();
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('✅ $accountName の実残高を更新しました')),
-    );
-  }
-
-  Future<bool> _openDisciplineBalanceUpdateDialog({
-    required BuildContext hostContext,
-    required String accountName,
-    required double currentBalance,
-    double? suggestedBalance,
-  }) async {
-    final nextBalance = await showDialog<double>(
-      context: hostContext,
-      builder: (_) => _DisciplineBalanceUpdateDialog(
-        accountName: accountName,
-        currentBalance: currentBalance,
-        suggestedBalance: suggestedBalance,
-        formatYen: _formatManagementYen,
-      ),
-    );
-    if (nextBalance == null) {
-      return false;
-    }
-    await _updateDebtActualBalanceFromDiscipline(accountName, nextBalance);
-    return true;
   }
 
   /// メモはローカルへ即時保存し、ネットワーク upsert だけをデバウンスする。
@@ -21394,7 +21022,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         children: [
           Text(
             '「${row.name}」支払日 ${row.paymentDay ?? '-'}日 / '
-            '予定 ${_formatManagementYen(row.scheduledPaymentAmount)}',
+            '予定 ${_formatManagementYen(row.scheduledPaymentAmount)}'
+            '${row.paymentAmountEstimated ? '（推定）' : ''}',
             style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
@@ -21918,7 +21547,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
 
   String _autoDebitConfirmationSubtitle(AssetLiabilityCashflowRow row) {
     final buffer = StringBuffer(
-      '${row.paymentDay}日 / ${_formatManagementYen(row.paymentAmount)}',
+      '${row.paymentDay}日 / ${_formatManagementYen(row.paymentAmount)}'
+      '${row.paymentAmountEstimated ? '（推定）' : ''}',
     );
     final source = row.paymentSourceAccountName;
     if (source != null && source.isNotEmpty) {
@@ -26961,10 +26591,6 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       livingExpensePriorityMode: _livingExpensePriorityMode,
       emergencyMode: _emergencyDefenseMode,
       priorMonthAccountBalances: priorMonthAccountBalances,
-      balanceUpdatedAtByAccountId: _balanceUpdatedAtByAccountId(workbook),
-      reconciledNewBorrowingAccountIds:
-          _reconciledDisciplineAccountIdsFor(workbook.baseDate),
-      paidStateFromPriorCycle: _salaryResetPending,
       dailyTodoDigest: _currentDailyTodoDigest(),
       contactLogs: _creditorContactLogs,
     );
@@ -28386,10 +28012,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
           ),
           const SizedBox(height: 12),
           if (report.disciplineReport?.isRelevant ?? false) ...[
-            _buildAssetManagementDisciplineCard(
-              report.disciplineReport!,
-              workbook: report.workbook,
-            ),
+            _buildAssetManagementDisciplineCard(report.disciplineReport!),
             const SizedBox(height: 12),
           ],
           if (report.subscriptionExcessAlert case final subAlert?) ...[
@@ -30055,13 +29678,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   }
 
   /// 「借金しない宣言」の遵守状況（達成は緑で称賛、違反は赤で具体指摘）を描画する。
-  Widget _buildAssetManagementDisciplineCard(
-    AssetDebtDisciplineReport report, {
-    AssetLiabilityWorkbook? workbook,
-  }) {
+  Widget _buildAssetManagementDisciplineCard(AssetDebtDisciplineReport report) {
     final compliant = report.isCompliant;
-    final baseDate = workbook?.baseDate ?? _now;
-    final reconciledIds = _reconciledDisciplineAccountIdsFor(baseDate);
     // 一覧の打ち切り件数。ヘッダーのバッジは総数を出すので、超過分は
     // 姉妹カード (月次負債トレンド) と同じく「ほか N件」で必ず示す。
     // 同一負債行が誓約①と②の両方で違反しうるため、カード数枚でも超過する。
@@ -30152,71 +29770,6 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
             ],
           ),
           const SizedBox(height: 8),
-          if (report.hasStaleBalanceNotices) ...[
-            Container(
-              key: const Key('asset_discipline_stale_balance_section'),
-              width: double.infinity,
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFBEB),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: const Color(0xFFF59E0B).withValues(alpha: 0.4),
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '残高未更新のため追加借入判定を保留中 (${report.staleBalanceNotices.length}件)',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF92400E),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  for (final notice in report.staleBalanceNotices) ...[
-                    Text(
-                      notice.message,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        height: 1.4,
-                        color: Color(0xFF78350F),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: OutlinedButton.icon(
-                        key: Key(
-                          'asset_discipline_stale_update_balance_${notice.accountId}',
-                        ),
-                        onPressed: () {
-                          unawaited(
-                            _openDisciplineBalanceUpdateDialog(
-                              hostContext: context,
-                              accountName: notice.accountName,
-                              currentBalance: notice.currentBalance,
-                              suggestedBalance:
-                                  notice.expectedBalanceAfterPayment,
-                            ),
-                          );
-                        },
-                        icon: const Icon(
-                          Icons.account_balance_wallet_outlined,
-                          size: 16,
-                        ),
-                        label: const Text('実残高を更新'),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                  ],
-                ],
-              ),
-            ),
-          ],
           if (compliant) ...[
             Text(
               report.hasPriorMonthData
@@ -30242,39 +29795,6 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                 padding: const EdgeInsets.only(bottom: 8),
                 child: _buildAssetDisciplineViolationTile(violation),
               ),
-          ],
-          if (reconciledIds.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  '当月の照合済み（追加借入なし）: ${reconciledIds.length}件',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: Color(0xFF065F46),
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                TextButton(
-                  key: const Key('asset_discipline_clear_reconciled'),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    minimumSize: const Size(0, 24),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  onPressed: () => unawaited(
-                    _clearDisciplineReconciledForMonth(baseDate),
-                  ),
-                  child: const Text(
-                    '照合済みを解除',
-                    style: TextStyle(fontSize: 11),
-                  ),
-                ),
-              ],
-            ),
           ],
           if (!compliant && hiddenViolationCount > 0)
             Text(
@@ -31389,10 +30909,6 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         safetyEnvelopeAmount: _safetyEnvelopeAmount,
       ),
       priorMonthAccountBalances: priorMonthAccountBalances,
-      balanceUpdatedAtByAccountId: _balanceUpdatedAtByAccountId(workbook),
-      reconciledNewBorrowingAccountIds:
-          _reconciledDisciplineAccountIdsFor(workbook.baseDate),
-      paidStateFromPriorCycle: _salaryResetPending,
     );
     await _postHouseholdTracker(report.debtTrendInsights);
   }
@@ -40124,7 +39640,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
           ),
           const SizedBox(height: 6),
           const Text(
-            '返済日: 各カードの返済日（未確認の場合は毎月25日）／明細を取り込むと新規利用額を自動反映。'
+            '返済日: 毎月25日（負債マスタの「支払日」で当月分を確定した月はその日）／明細を取り込むと新規利用額を自動反映。'
             '利用限度額は返済額ではなく与信枠不足の確認だけに使用',
             style: TextStyle(fontSize: 11, height: 1.4),
           ),
@@ -44589,115 +44105,6 @@ class _PaymentRiskSourceChangeDialogState
             );
           },
           child: const Text('原資口座を変更'),
-        ),
-      ],
-    );
-  }
-}
-
-class _DisciplineBalanceUpdateDialog extends StatefulWidget {
-  final String accountName;
-  final double currentBalance;
-  final double? suggestedBalance;
-  final String Function(double) formatYen;
-
-  const _DisciplineBalanceUpdateDialog({
-    required this.accountName,
-    required this.currentBalance,
-    required this.suggestedBalance,
-    required this.formatYen,
-  });
-
-  @override
-  State<_DisciplineBalanceUpdateDialog> createState() =>
-      _DisciplineBalanceUpdateDialogState();
-}
-
-class _DisciplineBalanceUpdateDialogState
-    extends State<_DisciplineBalanceUpdateDialog> {
-  late final TextEditingController _controller;
-  String? _errorText;
-
-  @override
-  void initState() {
-    super.initState();
-    final initialValue = widget.suggestedBalance ?? widget.currentBalance;
-    _controller = TextEditingController(
-      text: initialValue.abs().round().toString(),
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    final normalized = _controller.text.replaceAll(',', '').trim();
-    final parsed = double.tryParse(normalized);
-    if (parsed == null || parsed < 0) {
-      setState(() {
-        _errorText = '0以上の残高を入力してください';
-      });
-      return;
-    }
-    Navigator.of(context).pop(parsed);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final suggested = widget.suggestedBalance;
-    return AlertDialog(
-      key: const Key('asset_discipline_balance_update_dialog'),
-      title: Text('${widget.accountName}の実残高を更新'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '現在の記録残高: ${widget.formatYen(widget.currentBalance)}',
-            style: const TextStyle(fontSize: 12),
-          ),
-          if (suggested != null) ...[
-            const SizedBox(height: 6),
-            ActionChip(
-              key: const Key('asset_discipline_balance_use_suggested'),
-              label: Text(
-                '返済後目安 ${widget.formatYen(suggested)} を入力',
-                style: const TextStyle(fontSize: 12),
-              ),
-              onPressed: () {
-                _controller.text = suggested.abs().round().toString();
-                setState(() {
-                  _errorText = null;
-                });
-              },
-            ),
-          ],
-          const SizedBox(height: 8),
-          TextField(
-            key: const Key('asset_discipline_balance_update_input'),
-            controller: _controller,
-            keyboardType: TextInputType.number,
-            autofocus: true,
-            decoration: InputDecoration(
-              labelText: '現在の実残高（円・正の数）',
-              errorText: _errorText,
-            ),
-            onSubmitted: (_) => _submit(),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('キャンセル'),
-        ),
-        FilledButton(
-          key: const Key('asset_discipline_balance_update_save'),
-          onPressed: _submit,
-          child: const Text('残高を更新'),
         ),
       ],
     );
