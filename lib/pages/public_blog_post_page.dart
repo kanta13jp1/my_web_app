@@ -166,6 +166,9 @@ class _PostBodyState extends State<_PostBody> {
   /// 目次を表示する H2 の最小数。短い記事では目次を出さない。
   static const int _minTocEntries = 3;
 
+  /// 途中の体験導線を出す最小の区切り数（短い記事では末尾の導線だけにする）。
+  static const int _minInlineCtaSections = 3;
+
   late List<BlogSection> _sections;
   late List<GlobalKey> _sectionKeys;
   final GlobalKey _commentsKey = GlobalKey();
@@ -280,6 +283,13 @@ class _PostBodyState extends State<_PostBody> {
     final externalUrl = post['url']?.toString();
     final postId = post['id']?.toString() ?? '';
     final isPublished = postId.isNotEmpty && post['status'] == 'posted';
+    void onTrialTap() {
+      if (!isPublished) return;
+      unawaitedTrack(widget.api, postId, 'cta_click');
+      // 登録後にこの記事の成果として数えるため、端末に残す。
+      BlogAttributionStore.save(postId).catchError((_) {});
+    }
+
     final tocEntries = <int>[
       for (var i = 0; i < _sections.length; i++)
         if (_sections[i].heading != null) i,
@@ -375,7 +385,7 @@ class _PostBodyState extends State<_PostBody> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        for (var i = 0; i < _sections.length; i++)
+                        for (var i = 0; i < _sections.length; i++) ...[
                           KeyedSubtree(
                             key: _sectionKeys[i],
                             child: MarkdownPreview(
@@ -384,6 +394,12 @@ class _PostBodyState extends State<_PostBody> {
                               styleOverride: markdownStyle,
                             ),
                           ),
+                          // 長い記事は末尾まで読まれにくいため、
+                          // 1つ目の区切りの直後にも小さな体験導線を置く。
+                          if (i == 0 &&
+                              _sections.length >= _minInlineCtaSections)
+                            _InlineTrialCta(onTap: onTrialTap),
+                        ],
                       ],
                     ),
                   )
@@ -394,15 +410,7 @@ class _PostBodyState extends State<_PostBody> {
                   ),
                 // 読了直後に体験導線を見せる（スキ・共有バーより前に置く）。
                 const SizedBox(height: 36),
-                _TrialCta(
-                  onTap: () {
-                    if (isPublished) {
-                      unawaitedTrack(widget.api, postId, 'cta_click');
-                      // 登録後にこの記事の成果として数えるため、端末に残す。
-                      BlogAttributionStore.save(postId).catchError((_) {});
-                    }
-                  },
-                ),
+                _TrialCta(onTap: onTrialTap),
                 if (externalUrl != null && externalUrl.isNotEmpty) ...[
                   const SizedBox(height: 32),
                   const Divider(color: BlogReadingTheme.line),
@@ -625,6 +633,60 @@ class _TableOfContents extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// 記事の途中に置く小さな体験導線。末尾の [_TrialCta] と同じ遷移・計測を使う。
+class _InlineTrialCta extends StatelessWidget {
+  final VoidCallback? onTap;
+  const _InlineTrialCta({this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 20),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFF7ED),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: BlogReadingTheme.line),
+        ),
+        child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            const Text(
+              'この手順、AIで1件だけ試せます（無料）',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: BlogReadingTheme.ink,
+                height: 1.6,
+              ),
+            ),
+            TextButton.icon(
+              onPressed: () {
+                onTap?.call();
+                Navigator.pushNamed(context, '/');
+              },
+              style: TextButton.styleFrom(
+                foregroundColor: BlogReadingTheme.accent,
+                minimumSize: const Size(48, 48),
+                textStyle: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              icon: const Icon(Icons.auto_awesome, size: 16),
+              label: const Text('いま試す'),
+            ),
+          ],
+        ),
       ),
     );
   }
