@@ -316,7 +316,7 @@ class _AssetGoalProgressChartState extends State<AssetGoalProgressChart> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   for (var index = 0; index < 3; index++)
-                    const Container(width: 5, height: 2, color: _goalColor),
+                    Container(width: 5, height: 2, color: _goalColor),
                 ],
               ),
             ),

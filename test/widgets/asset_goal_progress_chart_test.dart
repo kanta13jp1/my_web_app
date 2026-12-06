@@ -34,7 +34,9 @@ void main() {
       });
 
       expect(
-          find.byKey(const Key('asset_goal_progress_chart')), findsOneWidget);
+        find.byKey(const Key('asset_goal_progress_chart')),
+        findsOneWidget,
+      );
       expect(find.text('目標進捗'), findsOneWidget);
       expect(find.text('現在の純資産'), findsOneWidget);
       // 純資産 = 540,000 - 180,000 = 360,000
