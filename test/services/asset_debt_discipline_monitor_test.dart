@@ -563,6 +563,13 @@ void main() {
           },
         );
         expect(report.revolvingCardViolations, hasLength(1));
+        final violation = report.revolvingCardViolations.single;
+        expect(violation.balanceDelta, closeTo(107446, 1.0));
+        expect(violation.payoffIn24MonthsPayment, isNotNull);
+      },
+    );
+  });
+
   group('AssetDebtDisciplineMonitor — 残高未更新分離・照合済み・リセット保留ガード', () {
     test(
       'moves paid loan with stale prior-month balance and zero delta to staleBalanceNotices',
