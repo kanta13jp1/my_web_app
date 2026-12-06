@@ -64,6 +64,27 @@ Future<void> _unmountPage(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 2));
 }
 
+/// カード請求レビューは管理ボードの「明細と照合」グループ、入金不足
+/// バナーは AI アシスタント節のある「履歴とレポート」グループ
+/// (どちらも初期折りたたみ) の中へ移ったため、対象の節を含む
+/// グループを先に展開する。
+Future<void> _expandBoardGroup(WidgetTester tester, Key groupKey) async {
+  final tile = find.byKey(groupKey);
+  if (tile.evaluate().isEmpty) return;
+  final controller = tester.widget<ExpansionTile>(tile).controller;
+  if (controller != null && controller.isExpanded) return;
+  await tester.ensureVisible(tile);
+  await tester.tap(tile);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+}
+
+Future<void> _expandBoardDetailsGroup(WidgetTester tester) =>
+    _expandBoardGroup(tester, const Key('asset_board_group_details'));
+
+Future<void> _expandBoardHistoryGroup(WidgetTester tester) =>
+    _expandBoardGroup(tester, const Key('asset_board_group_history'));
+
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -361,6 +382,8 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 300));
         await tester.pump(const Duration(milliseconds: 300));
+        await _expandBoardHistoryGroup(tester);
+        await _expandBoardDetailsGroup(tester);
 
         expect(find.byKey(_incomeMissingBannerKey), findsOneWidget);
 
@@ -432,6 +455,7 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 300));
         await tester.pump(const Duration(milliseconds: 300));
+        await _expandBoardDetailsGroup(tester);
 
         expect(find.byKey(_mobitSeverityKey), findsOneWidget);
         final guideBtn = find.byKey(_mobitGuideBtnKey);

@@ -54,6 +54,25 @@ Future<void> _unmountPage(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 2));
 }
 
+/// 債権者連絡の操作は管理ボードの「明細と照合」グループ、要確認バナーは
+/// AI アシスタント節のある「履歴とレポート」グループ (どちらも初期
+/// 折りたたみ) の中へ移ったため、対話前に両グループを展開する。
+Future<void> _expandBoardGroups(WidgetTester tester) async {
+  for (final key in const [
+    Key('asset_board_group_details'),
+    Key('asset_board_group_history'),
+  ]) {
+    final tile = find.byKey(key);
+    if (tile.evaluate().isEmpty) continue;
+    final controller = tester.widget<ExpansionTile>(tile).controller;
+    if (controller != null && controller.isExpanded) continue;
+    await tester.ensureVisible(tile);
+    await tester.tap(tile);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+  }
+}
+
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -276,6 +295,7 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 300));
         await tester.pump(const Duration(milliseconds: 300));
+        await _expandBoardGroups(tester);
 
         final contactBtn = find.byKey(_openContactBtnKey);
         await tester.ensureVisible(contactBtn);
@@ -415,6 +435,7 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 300));
         await tester.pump(const Duration(milliseconds: 300));
+        await _expandBoardGroups(tester);
 
         expect(find.byKey(_reconBannerKey), findsOneWidget);
         final refetchBtn = find.byKey(_refetchBtnKey);
