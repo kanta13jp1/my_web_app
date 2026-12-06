@@ -437,6 +437,10 @@ class AssetManagementInsightService {
     bool emergencyMode = false,
     String? mainAccountId,
     Map<String, double> priorMonthAccountBalances = const <String, double>{},
+    Map<String, DateTime> balanceUpdatedAtByAccountId =
+        const <String, DateTime>{},
+    Set<String> reconciledNewBorrowingAccountIds = const <String>{},
+    bool paidStateFromPriorCycle = false,
     AssetDebtTrendAnalyzer debtTrendAnalyzer = const AssetDebtTrendAnalyzer(),
     AssetDebtDisciplineMonitor disciplineMonitor =
         const AssetDebtDisciplineMonitor(),
@@ -507,6 +511,9 @@ class AssetManagementInsightService {
       workbook: workbook,
       priorBalancesByAccountId: priorMonthAccountBalances,
       cardUsagePolicies: workbook.cardUsagePolicies,
+      balanceUpdatedAtByAccountId: balanceUpdatedAtByAccountId,
+      reconciledNewBorrowingAccountIds: reconciledNewBorrowingAccountIds,
+      paidStateFromPriorCycle: paidStateFromPriorCycle,
     );
     final triagePlan = triageGuideService.buildPlan(
       workbook: workbook,
