@@ -116,6 +116,17 @@ Future<void> _pumpAssetPage(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 100));
 }
 
+/// 同期バナー・未同期バッジ・表示モード切替は「診断・設定」グループ
+/// (初期折りたたみ) の中へ移ったため、それらを操作するテストは先に
+/// グループを展開する。
+Future<void> _expandDiagnosticsSettingsGroup(WidgetTester tester) async {
+  final tile = find.byKey(const Key('asset_diagnostics_settings_group'));
+  await tester.ensureVisible(tile);
+  await tester.tap(tile);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+}
+
 Future<void> _unmount(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox.shrink());
   await tester.pump(const Duration(seconds: 2));
@@ -1738,6 +1749,7 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       await _pumpAssetPage(tester);
+      await _expandDiagnosticsSettingsGroup(tester);
       final customizeButton =
           find.byKey(const Key('asset_section_customize_button'));
       await tester.ensureVisible(customizeButton);
@@ -1767,6 +1779,7 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       await _pumpAssetPage(tester);
+      await _expandDiagnosticsSettingsGroup(tester);
 
       expect(find.byKey(const Key('asset_display_mode_minimum')), findsOne);
       final cardsInFull = tester.widgetList(find.byType(Card)).length;
@@ -2242,6 +2255,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
 
       // カスタマイズダイアログを開き、chart の上書きが「自動」に戻ったことを確認。
+      await _expandDiagnosticsSettingsGroup(tester);
       await tester.ensureVisible(
         find.byKey(const Key('asset_section_customize_button')),
       );
@@ -4024,6 +4038,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('他端末で表示設定が更新されています'), findsOneWidget);
+      // 表示モードのチップは「診断・設定」グループ (初期折りたたみ) の中にあるため、
+      // 状態を読む前にグループを展開する (折りたたみ中は子がツリーに無い)。
+      await _expandDiagnosticsSettingsGroup(tester);
       expect(
         tester
             .widget<ChoiceChip>(
@@ -4110,6 +4127,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       // 未ログイン (スモークは未認証) → 全体バナーが「この端末のみ」を明示。
+      await _expandDiagnosticsSettingsGroup(tester);
       await tester.ensureVisible(
         find.byKey(const Key('asset_sync_status_chip')),
       );
@@ -4146,6 +4164,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       // ウォッチリストが localOnly → 未同期バッジが出る。
+      await _expandDiagnosticsSettingsGroup(tester);
       await tester.ensureVisible(
         find.byKey(const Key('asset_unsynced_badge_row')),
       );
