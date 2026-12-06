@@ -103,6 +103,7 @@ jobs:
         if: env.MODE == 'escalate_2245'
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           python3 - <<'PY'
           import datetime, json, subprocess
