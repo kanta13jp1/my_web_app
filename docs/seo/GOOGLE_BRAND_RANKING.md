@@ -1862,3 +1862,32 @@ session-start-check/adaptive-model-router適用、lead実行。ディスク16.60
 既存 draft PR [#5604](https://github.com/kanta13jp1/my_web_app/pull/5604) へ GitHub Git Data API で追記。JSONL 56行・JST日付一意・1ページ9件（1〜9連番）・対象null・host検証済み1ページ目スクリーンショット（`final_step_12.png`）目視を検証。docs-only のため Flutter テスト・解析・Web リリースビルド・生成 HTML・対象起動後描画は未実施（`not_run_docs_only`）。CI 結果は新 head で確認し PR コメントへ記録。rollback は当日コミットの revert。次回は2ページ目以降のボット認証解除有無と対象順位、11/27からの順位・SERP機能差分を確認する。マージ・Ready化・本番デプロイなし、draft維持・監視継続。
 
 プリフライト確認：`cloud_first_route.py`（`CLOUD_REQUIRED`・空きディスク `25.56〜25.57 GiB`・RAM `66.0〜67.0%`）、`codex_session_check.py`（`my_web_app` は `fix/salary-deposit-payslip-signal` @ `c3e1d46077ed`、9 dirty paths・39 worktrees をそのまま保護し stash/reset/clean/sync なし）、`sync_inject_rules.py --verify`（drift `False`）、`heavy-work-slot` 取得→解放完了（追越し禁止・token 非出力）、`record_*.py` 非実行/非import、`ANTIGRAVITY_HANDOFF.md` ローカル不在のため継続会話記録と PR 正本から規約を照合。
+## 2026-12-06 日次監視：10ページ96件実検索完走（対象未検出）・1ページ目Amazon2位上昇＆listen.style新規流入・PAA再表示
+
+09:16〜09:21 JSTに Antigravity 内蔵ブラウザ（`webview_browser` / `flash`）で Google 検索を確認（09:11 JST初回スケジュール裏起動時は Hub 未接続のため無書込・FIFO 即解放で停止し、Hub 接続後の再開で実行）。検索語は自分株式会社、`hl=ja/gl=jp/pws=0`、ログイン済み（`kanta13jp1`）、日本・府中市東京都（IP由来）、パーソナライズなし表示。1〜10ページ目を通して CAPTCHA・ボット認証・HTTP 429 なしで自然検索計96件を確認した（各ページ件数: `[9, 10, 10, 10, 9, 9, 9, 10, 10, 10]`、10ページ目下部に11〜14ページ送りは継続表示）。
+
+|順位|タイトル|当日URL / ドメイン|種別|主な検索意図|
+|---:|---|---|---|---|
+|1|「自分株式会社」という考え方と、この考え方を活用するために ...|[note.com](https://note.com/famous_knot742/n/n0c1a89bc7c77)|個人ブログ記事|概念の定義、参考情報、実践方法を知る|
+|2|サラリーマンこそ自分株式会社をつくりなさい――1000万円 ...|[amazon.co.jp](https://www.amazon.co.jp/%E3%82%B5%E3%83%A9%E3%83%AA%E3%83%BC%E3%83%9E%E3%83%B3%E3%81%93%E3%81%9D%E8%87%AA%E5%88%86%E6%A0%AA%E5%BC%8F%E4%BC%9A%E7%A4%BE%E3%82%92%E3%81%A4%E3%81%8F%E3%82%8A%E3%81%AA%E3%81%95%E3%81%84%E2%80%95%E2%80%951000%E4%B8%87%E5%86%86%E7%94%9F%E6%B4%BB%E3%82%92%E8%AC%B3%E6%AD%8C%E3%81%99%E3%82%8B-%E5%90%89%E5%B7%9D-%E8%8B%B1%E4%B8%80/dp/4478067449)|書籍商品ページ|内容、著者、評価、購入条件を確認する|
+|3|会社に依存しない「自分株式会社」の考え方｜moto（戸塚俊介）|[note.com](https://note.com/recruit_man_note/n/n1032c32fbc36)|著者ブログ記事|会社に依存しないキャリア設計と収支管理を学ぶ|
+|4|経営支援サービスを総合的にサポートする ITベンダー M社|[solution.lmi.ne.jp](https://solution.lmi.ne.jp/hr_development/case/1180)|法人研修の導入事例|研修での活用例と成果を確認する|
+|5|“自分株式会社”という考え方|[ifa-japan.co.jp](https://www.ifa-japan.co.jp/%E8%87%AA%E5%88%86%E6%A0%AA%E5%BC%8F%E4%BC%9A%E7%A4%BE%E3%81%A8%E3%81%84%E3%81%86%E8%80%83%E3%81%88%E6%96%B9/)|専門家ブログ記事|人的資本・資産形成として理解する|
+|6|なぜ自分の会社をつくるのか？人生を楽しく生きるための2つの ...|[diamond.jp](https://diamond.jp/articles/-/78525?page=3)|書籍連載・解説記事|起業の目的と法人化の判断を理解する|
+|7|「自分株式会社」を経営せよ。副業年収4000万円のmotoが ...|[r25.jp](https://r25.jp/articles/928885293145522178)|編集部記事・書籍抜粋|キャリアと副業の具体例を読む|
+|8|#44 "自分株式会社"のススメ - ザ法人営業の秘密のメモ帳|[listen.style](https://listen.style/p/koichisugimoto/6ciwyrfw)|ポッドキャスト文字起こし記事|キャリア論・実践談を音声や文字起こしで学ぶ|
+|9|わたしブランド～自分株式会社を設立してみよう|[akikofujisaki.com](https://akikofujisaki.com/selfpromotion/)|専門家ブログ記事|自己ブランディングへ応用する|
+
+対象サイト（`https://my-web-app-b67f4.web.app/`）は1〜10ページ目の自然検索96件で未検出（確認範囲外、100位圏外とは断定しない）。対象サイトの表示タイトル・スニペット・サイト名表示は当日値なし（前回値転記なし）。
+
+11/28〜12/05は観測記録なし。前回11/27比で1ページ目は Amazon 書籍が5位→2位へ上昇、IFA JAPAN が2位→5位へ下降、`listen.style`（ポッドキャスト書き起こし）が8位へ新規流入し、`akikofujisaki.com` が8位→9位、前回9位の NewsPicks X は1ページ目圏外へ入れ替わった。広告・強調スニペットなし、1位みおつくしにセクションジャンプ形式のサイトリンク3件あり、Amazon 価格・評価表示なし、5〜7ページ目に画像 SERP ブロックあり。AIによる概要は定義と4つの主なポイント（「もっと見る」展開後）を示し、本文引用ラベル（`note・moto（戸塚俊介）+2/+1/単独`、`新R25 Media +2`）および引用元カード5件（moto note、みおつくし note、新R25 Media、IFA JAPAN、listen.style）を確認した（AI概要内画像ボタンなし）。11/27に非表示だった関連する質問（PAA、4件・4位直後）が再表示され、関連検索（「自分 株式会社 木下」「自分株式会社 本」等6件）は継続表示された。
+
+### 分析・改善案・変更
+
+当日上位3記事（みおつくし note / Amazon 書籍 / moto note）と対象サイト（`/` と `/philosophy`）の HTTP 初期 HTML を当日監査し、title・H1・canonical・内部リンク数（22/187/36 vs 18/20）・JSON-LD 型・`noindex` 文字列・`X-Robots-Tag` を JSONL へ保存した（note HTML 内の `noindex` 文字列は robots 制御を意味しない）。対象サイトは HTTP 200・canonical 正常・`noindex` なし・JSON-LD 3ブロックを配信済み（内部リンク数は11/27の6/10件から18/20件へ増加）であり、Search Console の所有者権限下での掲載 URL・クエリ照合を行わずに根拠なき SEO 実装コード変更は行わず、追跡2文書のみ更新した。順位推測・1位保証表現なし。
+
+### 検証・PR・次回
+
+既存 draft PR [#5604](https://github.com/kanta13jp1/my_web_app/pull/5604) へ GitHub Git Data API で追記。JSONL 57行・JST 日付一意・1ページ9件（1〜9連番）・10ページ96件・対象 null・host 検証済みスクリーンショット（1ページ目 `final_step_16.png`・10ページ目 `final_step_40.png`）目視を検証。docs-only のため Flutter テスト・解析・Web リリースビルド・生成 HTML・対象起動後描画は未実施（`not_run_docs_only`）。CI 結果は新 head で確認し PR コメントへ記録。rollback は当日コミットの revert。次回は12/06からの1ページ目順位変動・SERP 機能差分および対象順位を確認する。マージ・Ready 化・本番デプロイなし、draft 維持・監視継続。
+
+プリフライト確認：`cloud_first_route.py`（`CLOUD_REQUIRED`・空きディスク `9.65 GiB`・RAM `80.0%`）、`codex_session_check.py`、`ai_tool_watch.py --print-only`、`sync_inject_rules.py --verify`（drift `False`）、`heavy-work-slot` 取得→解放完了（追越し禁止・token 非出力）、ローカル `C:/Users/kanta/GitHub/my_web_app` 非変更保護（stash/reset/clean/sync なし）。
