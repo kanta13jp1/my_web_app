@@ -63,7 +63,7 @@ void main() {
       expect(plan.todaySteps[2].kind, AssetTriageStepKind.stopNewCardUsage);
       expect(plan.todaySteps[2].detail.contains('ファミペイ'), isTrue);
       expect(plan.todaySteps[2].detail.contains('利用停止'), isTrue);
-      // 今週: 期限超過処理 + 新規利用分の25日返済確保。期限超過は昨日以前の支払のみ
+      // 今週: 期限超過処理 + 新規利用分の返済日全額返済確保。期限超過は昨日以前の支払のみ
       // (本日期日のモビット10,000円は②に載せ、④へは二重計上しない)。
       expect(
         plan.weekSteps.map((step) => step.kind),
@@ -172,7 +172,7 @@ void main() {
           (step) => step.kind == AssetTriageStepKind.disableRevolving,
         );
         expect(settingStep.detail, contains('ファミペイ'));
-        expect(settingStep.detail, contains('25日'));
+        expect(settingStep.detail, contains('返済日'));
         expect(settingStep.detail, contains('既存残高の一括返済は求めず'));
       },
     );

@@ -218,7 +218,7 @@ void main() {
     );
   });
 
-  group('AssetDebtDisciplineMonitor — 誓約② 新規利用分は25日に全額返済', () {
+  group('AssetDebtDisciplineMonitor — 誓約② 新規利用分は返済日に全額返済', () {
     test('does not flag an existing revolving balance paid at the minimum', () {
       final workbook = planner.buildWorkbook(
         latestSnapshot: const <String, double>{
@@ -240,7 +240,9 @@ void main() {
       expect(report.totalCarriedOver, greaterThan(0));
     });
 
-    test('accepts minimum payment plus all imported new usage on the 25th', () {
+    test(
+        'accepts minimum payment plus all imported new usage by the payment day',
+        () {
       final workbook = planner.buildWorkbook(
         latestSnapshot: const <String, double>{
           'bank': 500000,
@@ -273,6 +275,71 @@ void main() {
       expect(row.paymentDay, 25);
       expect(report.revolvingCardViolations, isEmpty);
     });
+
+    test(
+      'does not flag a card whose payment day is not the 25th when the payment covers the requirement',
+      () {
+        // auPAYカード型: 返済日はカード会社の都合で10日固定で変更できない。
+        // 新規利用0円・予定額が必要額（最低返済額）を満たすなら、不足は無く、
+        // 日付だけを理由に違反にしてはならない（従前は金額0円で恒常的に
+        // フラグが立っていた）。
+        final workbook = planner.buildWorkbook(
+          latestSnapshot: const <String, double>{
+            'bank': 500000,
+            'auPayカード': -505608,
+          },
+          baseDate: baseDate,
+          revolvingConfigs: const <String, AssetLiabilityRevolvingCreditConfig>{
+            'aupay_card': AssetLiabilityRevolvingCreditConfig(
+              monthlyAmount: 10000,
+            ),
+          },
+          confirmedPaymentDays: const <String, double>{'aupay_card': 10},
+        );
+        final row = workbook.debtMasterRows.singleWhere(
+          (row) => row.id == 'aupay_card',
+        );
+        expect(row.paymentDay, 10);
+
+        final report = monitor.evaluate(workbook: workbook);
+
+        expect(report.revolvingCardViolations, isEmpty);
+        expect(report.newUsageRepaymentAchieved, isTrue);
+      },
+    );
+
+    test(
+      'flags a shortfall on a card paid on the 10th without demanding a payment-day change',
+      () {
+        // 返済日10日のカードでも、不足があれば違反は立つ。ただし文面は
+        // 25日への変更を求めず、そのカードの返済日を前提にする。
+        final workbook = planner.buildWorkbook(
+          latestSnapshot: const <String, double>{
+            'bank': 500000,
+            'auPayカード': -130000,
+          },
+          baseDate: baseDate,
+          revolvingConfigs: const <String, AssetLiabilityRevolvingCreditConfig>{
+            'aupay_card': AssetLiabilityRevolvingCreditConfig(
+              monthlyAmount: 5000,
+              newUsageAmount: 30000,
+            ),
+          },
+          confirmedPaymentDays: const <String, double>{'aupay_card': 10},
+          actualPaymentAmounts: const <String, double>{'aupay_card': 20000},
+          paidAccountNames: const <String>{'aupay_card'},
+        );
+
+        final report = monitor.evaluate(workbook: workbook);
+        final violation = report.revolvingCardViolations.single;
+
+        expect(violation.amount, 15000);
+        expect(violation.problem, contains('返済日10日'));
+        expect(violation.problem, isNot(contains('25日')));
+        expect(violation.action, contains('不足15,000円'));
+        expect(violation.action, isNot(contains('25日')));
+      },
+    );
 
     test('flags an actual payment that does not cover all new usage', () {
       final workbook = planner.buildWorkbook(

@@ -2943,14 +2943,14 @@ void main() {
       expect(find.text('カード明細取り込み・照合'), findsOneWidget);
       expect(find.textContaining('今回の返済予定: 13日 ¥77,541。'), findsOneWidget);
       expect(find.textContaining('25日の返済予定'), findsNothing);
-      expect(find.textContaining('返済日: 毎月25日'), findsOneWidget);
+      expect(find.textContaining('返済日: 各カードの返済日'), findsOneWidget);
       expect(find.textContaining('リボ設定: 最低返済 ¥10,000'), findsOneWidget);
       await _unmount(tester);
     });
     testWidgets('revolving payoff chip and payday rule appear on debt cards', (
       tester,
     ) async {
-      // auPayカードに返済ルール設定 → 概算期間と25日返済の内訳が出る。
+      // auPayカードに返済ルール設定 → 概算期間と返済日の内訳が出る。
       final now = DateTime.now();
       final dateKey = DateFormat('yyyy-MM-dd').format(now);
       final mirrorValue = AssetRevolvingCreditConfigStore.encodeMirrorValue(
@@ -2996,8 +2996,8 @@ void main() {
         find.byKey(const ValueKey('revolving:aupay_card:利用限度額')),
         findsOneWidget,
       );
-      expect(find.textContaining('返済日: 毎月25日'), findsOneWidget);
-      expect(find.textContaining('新規利用分は25日に全額返済'), findsWidgets);
+      expect(find.textContaining('返済日: 各カードの返済日'), findsOneWidget);
+      expect(find.textContaining('新規利用分は返済日に全額返済'), findsWidgets);
 
       await _unmount(tester);
     });
@@ -3918,7 +3918,7 @@ void main() {
         (tester) async {
       final now = DateTime.now();
       final dateKey = DateFormat('yyyy-MM-dd').format(now);
-      // 既存残高は一括返済を求めず、新規利用分を25日に全額上乗せする。
+      // 既存残高は一括返済を求めず、新規利用分を返済日に全額上乗せする。
       final mirrorValue = AssetRevolvingCreditConfigStore.encodeMirrorValue(
         <String, AssetLiabilityRevolvingCreditConfig>{
           'famipay_card': const AssetLiabilityRevolvingCreditConfig(
@@ -3948,7 +3948,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
 
       expect(find.textContaining('借金しない宣言モニター'), findsOneWidget);
-      expect(find.textContaining('新規利用分は25日に全額返済: 検出なし（未照合）'), findsWidgets);
+      expect(find.textContaining('新規利用分は返済日に全額返済: 検出なし（未照合）'), findsWidgets);
       expect(find.textContaining('カードは全額一括'), findsNothing);
 
       await _unmount(tester);
