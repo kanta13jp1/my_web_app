@@ -428,4 +428,202 @@ void main() {
       },
     );
   });
+
+  group('AssetDebtDisciplineMonitor — 残高未更新分離・照合済み・引落日固定', () {
+    test(
+      'moves paid loan with stale prior-month balance and zero delta to staleBalanceNotices',
+      () {
+        // 11/28 の残高のまま 12 月に入り返済済みチェックだけを付けたケース
+        final workbook = planner.buildWorkbook(
+          latestSnapshot: const <String, double>{
+            'bank': 500000,
+            'じぶんローン': -200000,
+          },
+          baseDate: DateTime(2026, 12, 6),
+          monthlyPaymentOverrides: const <String, double>{
+            'jibun_bank_card_loan': 15000,
+          },
+          paidAccountNames: const <String>{'jibun_bank_card_loan'},
+          actualPaymentAmounts: const <String, double>{
+            'jibun_bank_card_loan': 15000,
+          },
+        );
+        final id = debtId(workbook, 'じぶんローン');
+
+        final report = monitor.evaluate(
+          workbook: workbook,
+          priorBalancesByAccountId: <String, double>{id: 200000},
+          balanceUpdatedAtByAccountId: <String, DateTime>{
+            id: DateTime(2026, 11, 28),
+          },
+        );
+
+        expect(report.newBorrowingViolations, isEmpty);
+        expect(report.zeroNewBorrowingAchieved, isTrue);
+        expect(report.totalNewBorrowing, 0.0);
+        expect(report.staleBalanceNotices, hasLength(1));
+        final notice = report.staleBalanceNotices.single;
+        expect(notice.accountId, id);
+        expect(notice.expectedBalanceAfterPayment, lessThan(200000));
+        expect(notice.message, contains('11/28'));
+      },
+    );
+
+    test(
+      'still flags paid loan with zero delta when balance was updated on/after payment day this month',
+      () {
+        final workbook = planner.buildWorkbook(
+          latestSnapshot: const <String, double>{
+            'bank': 500000,
+            'モビット': -200000,
+          },
+          baseDate: DateTime(2026, 12, 20),
+          monthlyPaymentOverrides: const <String, double>{'mobit': 50000},
+          paymentDayOverrides: const <String, int>{'mobit': 15},
+          paidAccountNames: const <String>{'mobit'},
+          actualPaymentAmounts: const <String, double>{'mobit': 50000},
+        );
+        final id = debtId(workbook, 'モビット');
+
+        final report = monitor.evaluate(
+          workbook: workbook,
+          priorBalancesByAccountId: <String, double>{id: 200000},
+          balanceUpdatedAtByAccountId: <String, DateTime>{
+            id: DateTime(2026, 12, 18),
+          },
+        );
+
+        expect(report.staleBalanceNotices, isEmpty);
+        expect(report.newBorrowingViolations, hasLength(1));
+      },
+    );
+
+    test(
+      'excludes reconciled account from newBorrowingViolations for the month',
+      () {
+        final workbook = planner.buildWorkbook(
+          latestSnapshot: const <String, double>{
+            'bank': 500000,
+            'モビット': -200000,
+          },
+          baseDate: DateTime(2026, 12, 20),
+          monthlyPaymentOverrides: const <String, double>{'mobit': 50000},
+          paidAccountNames: const <String>{'mobit'},
+          actualPaymentAmounts: const <String, double>{'mobit': 50000},
+        );
+        final id = debtId(workbook, 'モビット');
+
+        final report = monitor.evaluate(
+          workbook: workbook,
+          priorBalancesByAccountId: <String, double>{id: 200000},
+          reconciledNewBorrowingAccountIds: <String>{id},
+        );
+
+        expect(report.newBorrowingViolations, isEmpty);
+        expect(report.totalNewBorrowing, 0.0);
+        expect(report.zeroNewBorrowingAchieved, isTrue);
+      },
+    );
+
+    test(
+      'does NOT flag non-25th card when newUsage is zero and minimum payment is covered',
+      () {
+        final workbook = planner.buildWorkbook(
+          latestSnapshot: const <String, double>{
+            'bank': 500000,
+            'auPayカード': -100000,
+          },
+          baseDate: baseDate,
+          paymentDayOverrides: const <String, int>{'aupay_card': 10},
+          revolvingConfigs: const <String, AssetLiabilityRevolvingCreditConfig>{
+            'aupay_card': AssetLiabilityRevolvingCreditConfig(
+              monthlyAmount: 5000,
+              newUsageAmount: 0,
+            ),
+          },
+          monthlyPaymentOverrides: const <String, double>{'aupay_card': 5000},
+        );
+
+        final report = monitor.evaluate(workbook: workbook);
+        expect(report.revolvingCardViolations, isEmpty);
+        expect(report.newUsageRepaymentAchieved, isTrue);
+      },
+    );
+
+    test(
+      'fixedPaymentDayUnchangeable suppresses payday-only violation while still catching shortfall',
+      () {
+        final workbookCovered = planner.buildWorkbook(
+          latestSnapshot: const <String, double>{
+            'bank': 500000,
+            'auPayカード': -120000,
+          },
+          baseDate: baseDate,
+          paymentDayOverrides: const <String, int>{'aupay_card': 10},
+          revolvingConfigs: const <String, AssetLiabilityRevolvingCreditConfig>{
+            'aupay_card': AssetLiabilityRevolvingCreditConfig(
+              monthlyAmount: 5000,
+              newUsageAmount: 20000,
+            ),
+          },
+          actualPaymentAmounts: const <String, double>{'aupay_card': 25000},
+          paidAccountNames: const <String>{'aupay_card'},
+        );
+
+        final unfixedReport = monitor.evaluate(workbook: workbookCovered);
+        expect(unfixedReport.revolvingCardViolations, hasLength(1));
+        expect(unfixedReport.revolvingCardViolations.single.paydayMismatch, isTrue);
+        expect(unfixedReport.revolvingCardViolations.single.amount, 0);
+
+        final fixedReport = monitor.evaluate(
+          workbook: workbookCovered,
+          cardUsagePolicies: const <String, AssetCardUsagePolicy>{
+            'aupay_card': AssetCardUsagePolicy(
+              enforceOneShot: false,
+              fixedPaymentDayUnchangeable: true,
+            ),
+          },
+        );
+        expect(fixedReport.revolvingCardViolations, isEmpty);
+
+        // 引落日固定でも返済額自体が不足していれば引き続き検知する
+        final workbookShortfall = planner.buildWorkbook(
+          latestSnapshot: const <String, double>{
+            'bank': 500000,
+            'auPayカード': -120000,
+          },
+          baseDate: baseDate,
+          paymentDayOverrides: const <String, int>{'aupay_card': 10},
+          revolvingConfigs: const <String, AssetLiabilityRevolvingCreditConfig>{
+            'aupay_card': AssetLiabilityRevolvingCreditConfig(
+              monthlyAmount: 5000,
+              newUsageAmount: 20000,
+            ),
+          },
+          actualPaymentAmounts: const <String, double>{'aupay_card': 10000},
+          paidAccountNames: const <String>{'aupay_card'},
+        );
+
+        final shortfallReport = monitor.evaluate(
+          workbook: workbookShortfall,
+          cardUsagePolicies: const <String, AssetCardUsagePolicy>{
+            'aupay_card': AssetCardUsagePolicy(
+              enforceOneShot: false,
+              fixedPaymentDayUnchangeable: true,
+            ),
+          },
+        );
+        expect(shortfallReport.revolvingCardViolations, hasLength(1));
+        expect(shortfallReport.revolvingCardViolations.single.amount, 15000);
+        expect(
+          shortfallReport.revolvingCardViolations.single.paydayMismatch,
+          isFalse,
+        );
+        expect(
+          shortfallReport.revolvingCardViolations.single.problem,
+          contains('10日・固定'),
+        );
+      },
+    );
+  });
 }

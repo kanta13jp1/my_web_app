@@ -297,21 +297,31 @@ class AssetCardUsagePolicy {
   /// 受付番号、連絡日、担当窓口などの監査メモ。
   final String memo;
 
+  /// カード会社側の仕様等で引落日を給料日（25日）へ変更できないカードか。
+  ///
+  /// true のときは返済日 != 25日 自体を規律違反として指摘しない（ただし
+  /// 新規利用分の返済不足は引き続き検知する）。
+  final bool fixedPaymentDayUnchangeable;
+
   const AssetCardUsagePolicy({
     required this.enforceOneShot,
     this.changedAt,
     this.memo = '',
+    this.fixedPaymentDayUnchangeable = false,
   });
 
   AssetCardUsagePolicy copyWith({
     bool? enforceOneShot,
     DateTime? changedAt,
     String? memo,
+    bool? fixedPaymentDayUnchangeable,
   }) {
     return AssetCardUsagePolicy(
       enforceOneShot: enforceOneShot ?? this.enforceOneShot,
       changedAt: changedAt ?? this.changedAt,
       memo: memo ?? this.memo,
+      fixedPaymentDayUnchangeable:
+          fixedPaymentDayUnchangeable ?? this.fixedPaymentDayUnchangeable,
     );
   }
 
@@ -320,6 +330,8 @@ class AssetCardUsagePolicy {
         if (changedAt != null)
           'changed_at': changedAt!.toUtc().toIso8601String(),
         if (memo.trim().isNotEmpty) 'memo': memo.trim(),
+        if (fixedPaymentDayUnchangeable)
+          'fixed_payment_day_unchangeable': true,
       };
 
   factory AssetCardUsagePolicy.fromJson(Map<String, dynamic> json) {
@@ -331,6 +343,9 @@ class AssetCardUsagePolicy {
           ? null
           : DateTime.tryParse(changedAtRaw.toString())?.toUtc(),
       memo: json['memo']?.toString().trim() ?? '',
+      fixedPaymentDayUnchangeable:
+          json['fixed_payment_day_unchangeable'] == true ||
+              json['fixedPaymentDayUnchangeable'] == true,
     );
   }
 }
