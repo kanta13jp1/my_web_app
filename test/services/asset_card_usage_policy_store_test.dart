@@ -48,19 +48,5 @@ void main() {
     expect(restored['famipay_card']!.enforceOneShot, isTrue);
     expect(restored['famipay_card']!.changedAt, isNotNull);
     expect(restored['famipay_card']!.memo, '受付 9876');
-    expect(restored['famipay_card']!.fixedPaymentDayUnchangeable, isFalse);
-  });
-
-  test('persists and restores fixedPaymentDayUnchangeable flag', () async {
-    await store.save(<String, AssetCardUsagePolicy>{
-      'aupay_card': const AssetCardUsagePolicy(
-        enforceOneShot: false,
-        fixedPaymentDayUnchangeable: true,
-      ),
-    });
-
-    final restored = await store.load();
-    expect(restored['aupay_card']!.enforceOneShot, isFalse);
-    expect(restored['aupay_card']!.fixedPaymentDayUnchangeable, isTrue);
   });
 }

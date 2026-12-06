@@ -6,8 +6,8 @@ import 'asset_debt_trend_analyzer.dart';
 /// 「借金しない宣言」モニターが監視する違反の種別。
 ///
 /// - [newBorrowing]: カード以外で今月、新規借入が発生した。
-/// - [revolvingCard]: カードの新規利用分が最低返済額へ全額上乗せされていない、
-///   または返済日が給料日の25日でない。
+/// - [revolvingCard]: カードの新規利用分が最低返済額へ全額上乗せされていない
+///   （返済日までに新規利用分を全額返済できていない）。
 enum AssetDebtDisciplineViolationType { newBorrowing, revolvingCard }
 
 /// 1 件の規律違反。金額はすべて Dart 側で計算済みで、AI には説明のみを任せる。
@@ -65,12 +65,6 @@ class AssetDebtDisciplineViolation {
   /// 24ヶ月完済ラインの目安月額。
   final double? payoffIn24MonthsPayment;
 
-  /// revolvingCard: 現在の設定返済日（未設定なら null）。
-  final int? paymentDay;
-
-  /// revolvingCard: 新規利用があり、かつ給料日（25日）設定とも引落日固定登録とも一致しないか。
-  final bool paydayMismatch;
-
   /// newBorrowing: 予定返済後の目安残高（残高更新ダイアログの入力補助用）。
   final double? estimatedBalanceAfterPayment;
 
@@ -94,8 +88,6 @@ class AssetDebtDisciplineViolation {
     this.newUsageAmount,
     this.balanceDelta,
     this.payoffIn24MonthsPayment,
-    this.paymentDay,
-    this.paydayMismatch = false,
     this.estimatedBalanceAfterPayment,
   });
 
@@ -187,7 +179,7 @@ class AssetDebtDisciplineReport {
   /// 誓約①「追加借入ゼロ」を達成しているか。
   bool get zeroNewBorrowingAchieved => newBorrowingViolations.isEmpty;
 
-  /// 誓約②「新規利用分は最低返済額へ上乗せし25日に全額返済」を達成しているか。
+  /// 誓約②「新規利用分は最低返済額へ上乗せし返済日に全額返済」を達成しているか。
   bool get newUsageRepaymentAchieved => revolvingCardViolations.isEmpty;
 
   /// 旧UI・呼び出し元との互換用。意味は [newUsageRepaymentAchieved] と同じ。
@@ -196,7 +188,7 @@ class AssetDebtDisciplineReport {
   bool get hasViolations => allViolations.isNotEmpty;
 }
 
-/// 「カード以外の追加借入をしない／カード新規利用分は25日に全額返済」という
+/// 「カード以外の追加借入をしない／カード新規利用分は返済日に全額返済」という
 /// 規律を月次で監視する。
 ///
 /// 既存の [AssetDebtTrendAnalyzer] が「借金が複利で膨らんでいないか」を段階的な
@@ -229,7 +221,7 @@ class AssetDebtDisciplineMonitor {
     };
   }
 
-  /// 新規利用分の25日返済ルールを適用するカード系の負債種別か
+  /// 新規利用分の返済日全額返済ルールを適用するカード系の負債種別か
   /// （クレカ・ショッピング枠）。
   ///
   /// メソッド名は既存呼び出し元との互換のため維持している。カードローン/
@@ -292,11 +284,10 @@ class AssetDebtDisciplineMonitor {
       if (prior != null) {
         hasPrior = true;
         final balanceDiff = balance - prior;
-        final effectivePayment = row.paid &&
-                !paidStateFromPriorCycle &&
-                _paymentCountsTowardInference(row, workbook.baseDate)
-            ? payment
-            : 0;
+        final paymentCountsTowardInference = row.paid &&
+            !paidStateFromPriorCycle &&
+            _paymentCountsTowardInference(row, workbook.baseDate);
+        final effectivePayment = paymentCountsTowardInference ? payment : 0;
         inferredNewUsage = max(0, balanceDiff + effectivePayment - interest);
         if (!isLumpSumCardKind(row.kind) &&
             inferredNewUsage > newBorrowingThreshold &&
@@ -305,7 +296,7 @@ class AssetDebtDisciplineMonitor {
           final estimatedPrincipalPaid = max(0.0, payment - interest);
           final expectedAfterPayment =
               max(0.0, balance - estimatedPrincipalPaid);
-          final isStaleBalance = row.paid &&
+          final isStaleBalance = paymentCountsTowardInference &&
               balanceDiff.abs() <= _epsilon &&
               updatedAt != null &&
               _isBalanceStaleForPayment(
@@ -352,7 +343,9 @@ class AssetDebtDisciplineMonitor {
       }
 
       // 誓約②: 既存残高は一括返済せず、新規利用分だけを最低返済額へ全額上乗せして
-      // 給料日の25日に返す。残高の繰越自体は違反にしない。
+      // カードの返済日に返す。返済日はカード会社ごとに固定で変更できないため、
+      // 日付そのものは違反にせず、不足（上乗せ不足）だけを違反にする。
+      // 残高の繰越自体は違反にしない。
       if (isLumpSumCardKind(row.kind) && row.isRevolving) {
         final revolvingBilling = row.revolvingBilling;
         final newUsage = max(
@@ -365,16 +358,10 @@ class AssetDebtDisciplineMonitor {
         );
         final requiredPayment = minimumPayment + newUsage;
         final shortfall = max(0.0, requiredPayment - payment);
-        final paydayAligned = row.paymentDay == 25;
-        final policy = cardUsagePolicies[row.id];
-        final oneShotChangeCompleted = policy?.enforceOneShot == true;
-        final fixedPaymentDayUnchangeable =
-            policy?.fixedPaymentDayUnchangeable == true;
-        final hasNewUsage = newUsage >= _epsilon;
-        final paydayViolation =
-            hasNewUsage && !paydayAligned && !fixedPaymentDayUnchangeable;
         totalCarried += max(0.0, balance - payment);
-        if (shortfall >= _epsilon || paydayViolation) {
+        if (shortfall >= _epsilon) {
+          final oneShotChangeCompleted =
+              cardUsagePolicies[row.id]?.enforceOneShot == true;
           final monthlyRate = row.annualRate / 12;
           final escapePayment = AssetDebtTrendAnalyzer.paymentToClearIn(
             balance,
@@ -415,19 +402,13 @@ class AssetDebtDisciplineMonitor {
               ? '最低返済${_yen(minimumPayment)}へ新規利用${_yen(newUsage)}を全額上乗せし、'
                   '不足${_yen(shortfall)}を追加してください。'
               : '';
-          final paydayAction = paydayViolation
-              ? '返済日を給料日の毎月25日に変更してください（カード会社側で変更できない場合は「引落日固定カード」として登録してください）。'
-              : '';
-          final action = '$shortageAction$paydayAction'
+          final action = '$shortageAction'
               '既存残高${_yen(balance)}の一括返済は求めません。'
               '無理のない範囲で残高圧縮を続ける場合、月${_yen(escapePayment)}なら'
               '約$escapeTargetMonthsヶ月で完済できる目安です。$currentPlanText';
           final balanceDelta = prior != null ? balance - prior : null;
-          final paymentDayLabel = row.paymentDay == null
-              ? '未設定'
-              : fixedPaymentDayUnchangeable
-                  ? '${row.paymentDay}日・固定'
-                  : '${row.paymentDay}日';
+          final paymentDayLabel =
+              row.paymentDay == null ? '未設定' : '${row.paymentDay}日';
           revolving.add(
             AssetDebtDisciplineViolation(
               type: AssetDebtDisciplineViolationType.revolvingCard,
@@ -437,8 +418,8 @@ class AssetDebtDisciplineMonitor {
               kind: row.kind,
               amount: shortfall,
               currentBalance: balance,
-              problem: '${row.name}は新規利用${_yen(newUsage)}に対する'
-                  '25日の返済ルールを満たしていません'
+              problem: '${row.name}は新規利用${_yen(newUsage)}を'
+                  '返済日（$paymentDayLabel）までに全額返済するルールを満たしていません'
                   '（必要${_yen(requiredPayment)} / 予定${_yen(payment)} / '
                   '返済日$paymentDayLabel）。',
               action: action,
@@ -455,8 +436,6 @@ class AssetDebtDisciplineMonitor {
               newUsageAmount: newUsage,
               balanceDelta: balanceDelta,
               payoffIn24MonthsPayment: payoff24Payment,
-              paymentDay: row.paymentDay,
-              paydayMismatch: paydayViolation,
             ),
           );
         }

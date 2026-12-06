@@ -1082,7 +1082,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   bool _debtRestoreFirstAuthEvent = true;
   bool _debtRestoreAuthChanged = false;
   StreamSubscription<AuthState>? _debtRestoreAuthSubscription;
-  // リボ払いカードの返済ルール (最低返済額 + 新規利用額を25日に返済)。
+  // リボ払いカードの返済ルール (最低返済額 + 新規利用額を返済日に返済)。
   Map<String, AssetLiabilityRevolvingCreditConfig> _revolvingConfigs =
       <String, AssetLiabilityRevolvingCreditConfig>{};
   // カード会社で「今後は一括（1回）払い」へ変更した実行記録。
@@ -4701,7 +4701,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      '口座別の要因・推奨アクション・解消目安を確認し、実残高の更新・照合済み記録・引落日固定カードの登録や支払予定への反映ができます。',
+                      '口座別の要因・推奨アクション・解消目安を確認し、実残高の更新・照合済み記録や支払予定への反映ができます。',
                       style: TextStyle(fontSize: 12, height: 1.5),
                     ),
                     const SizedBox(height: 12),
@@ -4930,30 +4930,6 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                                         label: const Text('追加借入なし（照合済み）'),
                                       ),
                                     ],
-                                    if (violation.type ==
-                                            AssetDebtDisciplineViolationType
-                                                .revolvingCard &&
-                                        violation.paydayMismatch)
-                                      FilledButton.tonalIcon(
-                                        key: Key(
-                                          'asset_discipline_fixed_payment_day_'
-                                          '${violation.accountId}',
-                                        ),
-                                        onPressed: () {
-                                          _toggleCardFixedPaymentDayUnchangeable(
-                                            violation.accountId,
-                                            true,
-                                          );
-                                          if (dialogContext.mounted) {
-                                            setModalState(() {});
-                                          }
-                                        },
-                                        icon: const Icon(
-                                          Icons.event_available,
-                                          size: 16,
-                                        ),
-                                        label: const Text('引落日固定カードとして登録'),
-                                      ),
                                     FilledButton.icon(
                                       key: Key(
                                         'asset_discipline_apply_plan_'
@@ -15528,21 +15504,6 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         enforceOneShot: completed,
         changedAt: completed ? DateTime.now().toUtc() : current?.changedAt,
         memo: current?.memo ?? '',
-        fixedPaymentDayUnchangeable:
-            current?.fixedPaymentDayUnchangeable ?? false,
-      ),
-    );
-  }
-
-  void _toggleCardFixedPaymentDayUnchangeable(String cardId, bool fixed) {
-    final current = _cardUsagePolicies[cardId];
-    _persistCardUsagePolicy(
-      cardId,
-      AssetCardUsagePolicy(
-        enforceOneShot: current?.enforceOneShot ?? false,
-        changedAt: fixed ? DateTime.now().toUtc() : current?.changedAt,
-        memo: current?.memo ?? '',
-        fixedPaymentDayUnchangeable: fixed,
       ),
     );
   }
@@ -29460,7 +29421,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   String _assetDisciplineTypeLabel(AssetDebtDisciplineViolationType type) {
     return switch (type) {
       AssetDebtDisciplineViolationType.newBorrowing => '追加借入の可能性（未照合）',
-      AssetDebtDisciplineViolationType.revolvingCard => '新規利用分の25日返済の要確認候補',
+      AssetDebtDisciplineViolationType.revolvingCard => '新規利用分の返済日全額返済の要確認候補',
     };
   }
 
@@ -29832,7 +29793,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                 evaluated: report.hasPriorMonthData,
               ),
               _buildAssetDisciplinePledgeChip(
-                '② 新規利用分は25日に全額返済',
+                '② 新規利用分は返済日に全額返済',
                 achieved: report.newUsageRepaymentAchieved,
                 evaluated: true,
               ),
@@ -30289,49 +30250,6 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                 ),
               ),
             ),
-            if (violation.paydayMismatch) ...[
-              const SizedBox(height: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: const Color(0xFFCBD5E1)),
-                ),
-                child: Builder(
-                  builder: (fixedDayContext) => Material(
-                    type: MaterialType.transparency,
-                    textStyle: DefaultTextStyle.of(fixedDayContext).style,
-                    child: CheckboxListTile(
-                      key: Key(
-                        'violation_fixed_payment_day_toggle_${violation.accountId}',
-                      ),
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      visualDensity: VisualDensity.compact,
-                      controlAffinity: ListTileControlAffinity.leading,
-                      value: _cardUsagePolicies[violation.accountId]
-                              ?.fixedPaymentDayUnchangeable ==
-                          true,
-                      title: const Text(
-                        '引落日がカード会社側で変更不可（給料日に引落分を確保して対応）',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF1E293B),
-                        ),
-                      ),
-                      onChanged: (val) {
-                        _toggleCardFixedPaymentDayUnchangeable(
-                          violation.accountId,
-                          val ?? false,
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              ),
-            ],
             const SizedBox(height: 8),
             _buildDisciplineRevolvingUsageBreakdown(violation),
           ],
@@ -39310,7 +39228,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                             key: Key('asset_revolving_payoff_chip_${row.id}'),
                             message: 'リボ払いの概算です（Dart計算値準拠）。'
                                 '請求=リボ設定額+新規利用/限度超過。'
-                                '25日の返済予定は最低返済額＋当月の新規利用額です。'
+                                '返済日の返済予定は最低返済額＋当月の新規利用額です。'
                                 '既存残高の一括返済は求めません。'
                                 '今月の元金返済見込みは'
                                 '${_formatManagementYen(revolvingHint.currentPrincipalEstimate)}です。',
@@ -39819,7 +39737,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
             const SizedBox(width: 4),
             const Flexible(
               child: Text(
-                'リボ返済 (最低返済＋新規利用を25日に返済)',
+                'リボ返済 (最低返済＋新規利用を返済日に返済)',
                 style: TextStyle(fontSize: 11, height: 1.4),
               ),
             ),
@@ -39854,7 +39772,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
           ),
           const SizedBox(height: 6),
           const Text(
-            '返済日: 毎月25日（給料日）／明細を取り込むと新規利用額を自動反映。'
+            '返済日: 各カードの返済日（未確認の場合は毎月25日）／明細を取り込むと新規利用額を自動反映。'
             '利用限度額は返済額ではなく与信枠不足の確認だけに使用',
             style: TextStyle(fontSize: 11, height: 1.4),
           ),
@@ -39962,7 +39880,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
           ),
           const SizedBox(height: 4),
           const Text(
-            'この記録に関係なく、新規利用分の25日返済不足は継続監視します。',
+            'この記録に関係なく、新規利用分を返済日に全額返済できているかは継続監視します。',
             style: TextStyle(fontSize: 11, height: 1.4),
           ),
         ],

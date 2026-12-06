@@ -183,7 +183,6 @@ class AssetLiabilityWorkbookMemoizer {
       final v = cardUsagePolicies[key]!;
       _writeStr(buf, key);
       buf.write(v.enforceOneShot ? '1' : '0');
-      buf.write(v.fixedPaymentDayUnchangeable ? '1' : '0');
       _writeNullableInt(buf, v.changedAt?.millisecondsSinceEpoch);
       _writeStr(buf, v.memo);
     }

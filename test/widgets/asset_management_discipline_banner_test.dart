@@ -115,22 +115,13 @@ void main() {
     await _unmount(tester);
   });
 
-  testWidgets('違反詳細モーダルから実残高更新・照合済み・引落日固定カード登録で警告を解消できる', (
+  testWidgets('違反詳細モーダルから追加借入なし（照合済み）を記録して警告を解消できる', (
     tester,
   ) async {
     final now = DateTime(2026, 7, 10);
     final dateKey = DateFormat('yyyy-MM-dd').format(now);
     final monthKey =
         AssetLiabilityMonthlyStateStore.formatSalaryCycleMonthKey(now);
-    final revolvingMirror = AssetRevolvingCreditConfigStore.encodeMirrorValue(
-      <String, AssetLiabilityRevolvingCreditConfig>{
-        'aupay_card': const AssetLiabilityRevolvingCreditConfig(
-          monthlyAmount: 5000,
-          newUsageAmount: 10000,
-          paymentDay: 10,
-        ),
-      },
-    );
     SharedPreferences.setMockInitialValues(<String, Object>{
       AssetAccountBalanceHistoryStore.prefsKey: jsonEncode(
         <String, Map<String, double>>{
@@ -144,24 +135,16 @@ void main() {
       ),
       AssetLiabilityMonthlyStateStore.actualPaymentPrefsKey: jsonEncode(
         <String, Map<String, double>>{
-          monthKey: <String, double>{
-            'jibun_bank_card_loan': 15000,
-            'aupay_card': 15000,
-          },
+          monthKey: <String, double>{'jibun_bank_card_loan': 15000},
         },
       ),
       AssetLiabilityMonthlyStateStore.paidPrefsKey: jsonEncode(
         <String, List<String>>{
-          monthKey: <String>['jibun_bank_card_loan', 'aupay_card'],
+          monthKey: <String>['jibun_bank_card_loan'],
         },
       ),
       AssetLiabilityMonthlyStateStore.debtPaymentDayPrefsKey: jsonEncode(
-        <String, int>{'aupay_card': 10, 'jibun_bank_card_loan': 5},
-      ),
-      AssetLiabilityMonthlyStateStore.confirmedPaymentDaysPrefsKey: jsonEncode(
-        <String, Map<String, double>>{
-          monthKey: <String, double>{'aupay_card': 10},
-        },
+        <String, int>{'jibun_bank_card_loan': 5},
       ),
     });
     await tester.binding.setSurfaceSize(const Size(1200, 2400));
@@ -172,12 +155,10 @@ void main() {
         home: AssetManagementPage(
           debugNow: now,
           debugCalendarNow: now,
-          debugRevolvingConfigsMirror: revolvingMirror,
           debugInitialAssetData: <String, Map<String, double>>{
             dateKey: const <String, double>{
               '財布(現金)': 100000,
               'じぶんローン': -200000,
-              'auPayカード': -100000,
             },
           },
         ),
@@ -199,18 +180,7 @@ void main() {
       findsOneWidget,
     );
 
-    // 1. auPayカードを引落日固定カードとして登録し、25日ルール違反を解消
-    final fixedDayBtn = find.byKey(
-      const Key('asset_discipline_fixed_payment_day_aupay_card'),
-    );
-    expect(fixedDayBtn, findsOneWidget);
-    await tester.ensureVisible(fixedDayBtn);
-    await tester.tap(fixedDayBtn);
-    await tester.pumpAndSettle();
-
-    expect(fixedDayBtn, findsNothing);
-
-    // 2. じぶんローンを「追加借入なし（照合済み）」として記録し、全件解消
+    // じぶんローンを「追加借入なし（照合済み）」として記録し、全件解消
     final reconcileBtn = find.byKey(
       const Key('asset_discipline_reconcile_no_borrowing_jibun_bank_card_loan'),
     );
