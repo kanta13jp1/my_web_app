@@ -71,12 +71,17 @@ class _AssetGoalProgressChartState extends State<AssetGoalProgressChart> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Expanded(
-                child: Column(
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.start,
+              children: [
+                const Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
                       '目標進捗',
@@ -97,18 +102,18 @@ class _AssetGoalProgressChartState extends State<AssetGoalProgressChart> {
                     ),
                   ],
                 ),
-              ),
-              if (progress.lastRecordDate != null)
-                Text(
-                  '最終記録 ${DateFormat('yyyy/MM/dd').format(progress.lastRecordDate!)}',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: _subTextColor,
-                    fontWeight: FontWeight.w700,
-                    height: 1.5,
+                if (progress.lastRecordDate != null)
+                  Text(
+                    '最終記録 ${DateFormat('yyyy/MM/dd').format(progress.lastRecordDate!)}',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: _subTextColor,
+                      fontWeight: FontWeight.w700,
+                      height: 1.5,
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 12),
           if (!progress.hasData)
@@ -321,13 +326,15 @@ class _AssetGoalProgressChartState extends State<AssetGoalProgressChart> {
               ),
             ),
             const SizedBox(width: 6),
-            Text(
-              isNetWorth ? '目標 ¥1,000万' : '目標 ¥0（完済）',
-              style: const TextStyle(
-                fontSize: 11,
-                color: Color(0xFF334155),
-                fontWeight: FontWeight.w700,
-                height: 1.5,
+            Flexible(
+              child: Text(
+                isNetWorth ? '目標 ¥1,000万' : '目標 ¥0（完済）',
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: Color(0xFF334155),
+                  fontWeight: FontWeight.w700,
+                  height: 1.5,
+                ),
               ),
             ),
           ],
@@ -346,13 +353,15 @@ class _AssetGoalProgressChartState extends State<AssetGoalProgressChart> {
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: 6),
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 11,
-            color: Color(0xFF334155),
-            fontWeight: FontWeight.w700,
-            height: 1.5,
+        Flexible(
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11,
+              color: Color(0xFF334155),
+              fontWeight: FontWeight.w700,
+              height: 1.5,
+            ),
           ),
         ),
       ],

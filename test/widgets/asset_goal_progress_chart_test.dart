@@ -110,5 +110,43 @@ void main() {
       );
       expect(find.byType(LineChart), findsNothing);
     });
+
+    testWidgets('does not overflow on narrow width with large text scale',
+        (tester) async {
+      for (final direction in TextDirection.values) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Directionality(
+              textDirection: direction,
+              child: MediaQuery(
+                data: const MediaQueryData(
+                  size: Size(320, 640),
+                  textScaler: TextScaler.linear(2.0),
+                ),
+                child: Scaffold(
+                  body: SingleChildScrollView(
+                    child: SizedBox(
+                      width: 280,
+                      child: AssetGoalProgressChart(
+                        dailyRecords: const {
+                          '2026-01-01': {'bank': 500000, 'card': -200000},
+                          '2026-01-10': {'bank': 540000, 'card': -180000},
+                        },
+                        today: DateTime(2026, 1, 10),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('目標進捗'), findsOneWidget);
+        expect(find.text('最終記録 2026/01/10'), findsOneWidget);
+      }
+    });
   });
 }
