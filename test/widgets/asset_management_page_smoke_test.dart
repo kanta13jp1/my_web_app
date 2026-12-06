@@ -147,6 +147,20 @@ Future<void> _expandBoardGroups(WidgetTester tester) async {
   }
 }
 
+/// 上部バナー7枠は「要対応」カード (初期折りたたみ) へ集約されたため、
+/// バナー内の操作をするテストは先にカードを展開する。
+Future<void> _expandAlertsCard(WidgetTester tester) async {
+  final tile = find.byKey(const Key('asset_alerts_card_tile'));
+  if (tile.evaluate().isEmpty) return;
+  if (tester.widget<ExpansionTile>(tile).controller?.isExpanded ?? false) {
+    return;
+  }
+  await tester.ensureVisible(tile);
+  await tester.tap(tile);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+}
+
 Future<void> _unmount(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox.shrink());
   await tester.pump(const Duration(seconds: 2));
@@ -2569,6 +2583,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 200));
+      await _expandAlertsCard(tester);
 
       final bulkButton = find.byKey(
         const Key('asset_payment_source_bulk_assign'),
@@ -2898,6 +2913,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 200));
+      await _expandAlertsCard(tester);
 
       expect(
         find.byKey(const Key('asset_account_shortfall_banner')),
@@ -3669,6 +3685,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 200));
+      await _expandAlertsCard(tester);
       await _expandBoardGroups(tester);
 
       expect(
@@ -5620,8 +5637,20 @@ void main() {
           find.byKey(const Key('asset_liability_workbook_board')),
           findsOneWidget,
         );
-        expect(find.text('資産/負債 管理ボード'), findsOneWidget);
-        expect(find.text('①資産・②負債の全容把握'), findsOneWidget);
+        // クイックジャンプのチップにも同名ラベルがあるため、見出しは
+        // 文字サイズで特定する (ボード見出し=18 / 資産・負債見出し=19)。
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is Text && w.data == '資産・負債ボード' && w.style?.fontSize == 18,
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is Text && w.data == '資産・負債' && w.style?.fontSize == 19,
+          ),
+          findsOneWidget,
+        );
 
         await _unmount(tester);
       },

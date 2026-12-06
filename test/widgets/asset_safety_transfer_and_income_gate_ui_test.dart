@@ -82,6 +82,19 @@ Future<void> _expandBoardGroup(WidgetTester tester, Key groupKey) async {
 Future<void> _expandBoardDetailsGroup(WidgetTester tester) =>
     _expandBoardGroup(tester, const Key('asset_board_group_details'));
 
+/// 安全圏振替提案カードは上部バナーの「要対応」カード (初期折りたたみ)
+/// へ集約されたため、対話前にカードを展開する。
+Future<void> _expandAlertsCard(WidgetTester tester) async {
+  final tile = find.byKey(const Key('asset_alerts_card_tile'));
+  if (tile.evaluate().isEmpty) return;
+  final controller = tester.widget<ExpansionTile>(tile).controller;
+  if (controller != null && controller.isExpanded) return;
+  await tester.ensureVisible(tile);
+  await tester.tap(tile);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+}
+
 Future<void> _expandBoardHistoryGroup(WidgetTester tester) =>
     _expandBoardGroup(tester, const Key('asset_board_group_history'));
 
@@ -331,6 +344,7 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 300));
         await tester.pump(const Duration(milliseconds: 300));
+        await _expandAlertsCard(tester);
 
         expect(find.byKey(_safetyCardKey), findsOneWidget);
         final openBtn = find.byKey(_openJibunWizardKey);

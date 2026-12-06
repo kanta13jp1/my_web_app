@@ -80,6 +80,22 @@ Future<void> pumpSalaryCandidate(
   );
   await tester.pump(const Duration(milliseconds: 300));
   await tester.pump(const Duration(milliseconds: 300));
+  // 給与入金ナッジは上部バナーの「要対応」カード (初期折りたたみ) へ
+  // 集約された。カードが現れたら展開しておく (出ないケースでは素通り)。
+  for (var attempt = 0; attempt < 20; attempt++) {
+    final tile = find.byKey(const Key('asset_alerts_card_tile'));
+    if (tile.evaluate().isNotEmpty) {
+      final controller = tester.widget<ExpansionTile>(tile).controller;
+      if (controller != null && !controller.isExpanded) {
+        await tester.ensureVisible(tile);
+        await tester.tap(tile);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+      }
+      break;
+    }
+    await tester.pump(const Duration(milliseconds: 100));
+  }
 }
 
 Future<void> expectUnconfirmedState() async {
