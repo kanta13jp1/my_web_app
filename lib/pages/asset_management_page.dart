@@ -19684,6 +19684,97 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     });
   }
 
+  /// 年と月を選んで、その年月を含む給料サイクルへ直接移動する。
+  /// アンカーは選択月の15日に置くので、その日を含むサイクルが表示される
+  /// (例: 給料日25日の設定で2024年7月を選ぶと 2024/6/25〜7/24 のサイクル)。
+  /// 未来のサイクルへは移動しない (④履歴月の上限と同じ考え方)。
+  Future<void> _pickCalendarCycle() async {
+    final now = _calendarNow;
+    var selectedYear = _calendarCycleAnchor.year;
+    var selectedMonth = _calendarCycleAnchor.month;
+    final picked = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            return AlertDialog(
+              title: const Text('表示する年月を選択'),
+              content: Row(
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<int>(
+                      key: const Key('asset_calendar_jump_year'),
+                      initialValue: selectedYear,
+                      decoration: const InputDecoration(labelText: '年'),
+                      items: [
+                        for (var year = now.year; year >= 2020; year--)
+                          DropdownMenuItem(
+                            value: year,
+                            child: Text('$year年'),
+                          ),
+                      ],
+                      onChanged: (value) {
+                        if (value == null) return;
+                        setDialogState(() => selectedYear = value);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: DropdownButtonFormField<int>(
+                      key: const Key('asset_calendar_jump_month'),
+                      initialValue: selectedMonth,
+                      decoration: const InputDecoration(labelText: '月'),
+                      items: [
+                        for (var month = 1; month <= 12; month++)
+                          DropdownMenuItem(
+                            value: month,
+                            child: Text('$month月'),
+                          ),
+                      ],
+                      onChanged: (value) {
+                        if (value == null) return;
+                        setDialogState(() => selectedMonth = value);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  child: const Text('キャンセル'),
+                ),
+                FilledButton(
+                  key: const Key('asset_calendar_jump_go'),
+                  onPressed: () => Navigator.of(dialogContext).pop(true),
+                  child: const Text('移動'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+    if (picked != true || !mounted) return;
+    final target = DateTime(selectedYear, selectedMonth, 15);
+    // 未来のサイクルへは移動しない。現在サイクルのアンカーが月の後半に
+    // ある場合もあるため、日付ではなくサイクル開始日同士で比較する。
+    final targetCycleStart = AssetLiabilityMonthlyStateStore.salaryCycleStart(
+      target,
+      salaryDay: _salaryDay,
+    );
+    final currentCycleStart = AssetLiabilityMonthlyStateStore.salaryCycleStart(
+      now,
+      salaryDay: _salaryDay,
+    );
+    if (targetCycleStart.isAfter(currentCycleStart)) return;
+    setState(() {
+      _calendarCycleAnchor = target;
+      _calendarSelectedDate = null;
+    });
+  }
+
   // 支払日を過ぎた自動振替・固定費の「引落確認待ち」カード。引落済みなら
   // ユーザーが確認 → 支払済み(現在残高に反映済み)扱いにし、見込み残高の
   // 二重控除を防ぐ。引落失敗の可能性があるため自動では支払済みにしない。
@@ -21751,12 +21842,25 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                   onPressed: () => _shiftCalendarCycle(-1),
                 ),
                 Flexible(
-                  child: Text(
-                    '${DateFormat('yyyy/M/d').format(calendar.rangeStart)}'
-                    '〜${DateFormat('M/d').format(cycleLastDay)}',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      height: 1.4,
+                  child: InkWell(
+                    key: const Key('asset_calendar_range_jump'),
+                    onTap: _pickCalendarCycle,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            '${DateFormat('yyyy/M/d').format(calendar.rangeStart)}'
+                            '〜${DateFormat('M/d').format(cycleLastDay)}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                        const Icon(Icons.arrow_drop_down, size: 18),
+                      ],
                     ),
                   ),
                 ),
@@ -22278,12 +22382,25 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                   onPressed: () => _shiftCalendarCycle(-1),
                 ),
                 Flexible(
-                  child: Text(
-                    '${DateFormat('yyyy/M/d').format(calendar.rangeStart)}'
-                    '〜${DateFormat('M/d').format(cycleLastDay)}',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      height: 1.4,
+                  child: InkWell(
+                    key: const Key('asset_calendar_range_jump_bottom'),
+                    onTap: _pickCalendarCycle,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            '${DateFormat('yyyy/M/d').format(calendar.rangeStart)}'
+                            '〜${DateFormat('M/d').format(cycleLastDay)}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                        const Icon(Icons.arrow_drop_down, size: 18),
+                      ],
                     ),
                   ),
                 ),
