@@ -797,6 +797,10 @@ class AssetLiabilityDebtRow {
   /// 日割り概算の遅延損害金・延滞金見込み額（円）。
   final double estimatedLateFeeAmount;
 
+  /// 給料日サイクル内で解決した実際の支払日（計画サービスが baseDate と
+  /// 給料日から算出）。支払日未設定などで解決できない場合は null。
+  final DateTime? paymentDate;
+
   const AssetLiabilityDebtRow({
     required this.id,
     this.recurringFixedCostId,
@@ -832,6 +836,7 @@ class AssetLiabilityDebtRow {
     this.lateFeeAnnualRate,
     this.overdueDays = 0,
     this.estimatedLateFeeAmount = 0,
+    this.paymentDate,
   });
 
   /// 遅延損害金・延滞金見込みを加算した負債残高（絶対値）。

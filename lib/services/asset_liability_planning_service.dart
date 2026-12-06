@@ -1154,6 +1154,7 @@ class AssetLiabilityPlanningService {
       lateFeeAnnualRate: lateFee.lateFeeAnnualRate,
       overdueDays: lateFee.overdueDays,
       estimatedLateFeeAmount: lateFee.estimatedLateFeeAmount,
+      paymentDate: resolvedPaymentDate,
     );
   }
 

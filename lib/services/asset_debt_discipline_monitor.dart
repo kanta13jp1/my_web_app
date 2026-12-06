@@ -254,11 +254,6 @@ class AssetDebtDisciplineMonitor {
     final revolving = <AssetDebtDisciplineViolation>[];
     final staleNotices = <AssetDebtDisciplineStaleBalanceNotice>[];
     final revolvingBillings = <String, AssetLiabilityRevolvingCreditBilling>{};
-    final cyclePaymentDateByAccountId = <String, DateTime>{
-      for (final cf in workbook.cashflowRows)
-        if (cf.eventType == AssetLiabilityCashflowEventType.payment)
-          cf.accountId: cf.paymentDate,
-    };
     var hasPrior = false;
     var totalNew = 0.0;
     var totalCarried = 0.0;
@@ -285,24 +280,23 @@ class AssetDebtDisciplineMonitor {
       // 算出済みの newUsageAmount を優先し、カード以外だけを誓約①で判定する。
       // 【重要】返済日到来前の元金返済見込み額を誤検知しないよう、
       // 未返済の予定額は加算しない。返済済みなら残高不変でも再借入が相殺され得る。
+      //
+      // ただし足し戻してよいのは、返済が基準残高（前月末スナップショット）より
+      // 後に発生した場合だけである。給料日サイクルでは支払日が前暦月に属する
+      // ことがあり（例: 給料日25日・支払日27日ならサイクル初月の27日）、その
+      // 返済は前月末残高へ既に反映されている。また給料日リセット承認待ちで
+      // 前サイクルの支払済みチェックを保持中（paidStateFromPriorCycle）も同様に
+      // 二重計上になるため、支払日・サイクル両面でゲートする。
       final prior = priorBalancesByAccountId[row.id];
       double? inferredNewUsage;
       if (prior != null) {
         hasPrior = true;
         final balanceDiff = balance - prior;
-        final cyclePaymentDate = cyclePaymentDateByAccountId[row.id];
-        final paidInPriorCalendarMonth = row.paid &&
-            (paidStateFromPriorCycle ||
-                (cyclePaymentDate != null &&
-                    DateTime(cyclePaymentDate.year, cyclePaymentDate.month)
-                        .isBefore(
-                      DateTime(workbook.baseDate.year, workbook.baseDate.month),
-                    )));
-        // 給料日サイクルの支払日が前暦月中（例: 12/6 時点で 11/28 の返済）や
-        // 前サイクルの支払済み引継ぎ中は、その返済結果がすでに前月末残高(prior)へ
-        // 織り込まれているため、当月返済分として二重加算しない。
-        final effectivePayment =
-            (row.paid && !paidInPriorCalendarMonth) ? payment : 0;
+        final effectivePayment = row.paid &&
+                !paidStateFromPriorCycle &&
+                _paymentCountsTowardInference(row, workbook.baseDate)
+            ? payment
+            : 0;
         inferredNewUsage = max(0, balanceDiff + effectivePayment - interest);
         if (!isLumpSumCardKind(row.kind) &&
             inferredNewUsage > newBorrowingThreshold &&
@@ -514,6 +508,31 @@ class AssetDebtDisciplineMonitor {
       return true;
     }
     return false;
+  }
+
+  /// 支払済みの返済を新規利用の推定へ足し戻してよいか。
+  ///
+  /// 足し戻しは「返済で減った分を相殺する」操作なので、返済が基準残高
+  /// （前月末スナップショット）より後、かつ基準日までに発生した場合だけ
+  /// 意味を持つ。前月末以前の返済は基準残高へ反映済みのため、足し戻すと
+  /// 二重計上になる。基準日より未来の返済はまだ残高へ影響していない。
+  ///
+  /// 基準残高は「基準月の前月」のスナップショットが通常だが、履歴が無い月は
+  /// さらに古い月まで遡ることがある。その場合に前月末を締め日に使うのは
+  /// 締め日を最も遅く見積もる側（= 足し戻しを抑える側）であり、誤検知を
+  /// 増やす方向には倒れない。支払日が解決できない行は判定材料が無いため
+  /// 従来どおり足し戻す（後方互換）。
+  bool _paymentCountsTowardInference(
+    AssetLiabilityDebtRow row,
+    DateTime baseDate,
+  ) {
+    final paymentDate = row.paymentDate;
+    if (paymentDate == null) {
+      return true;
+    }
+    final priorMonthEnd = DateTime(baseDate.year, baseDate.month, 0);
+    final baseDay = DateTime(baseDate.year, baseDate.month, baseDate.day);
+    return paymentDate.isAfter(priorMonthEnd) && !paymentDate.isAfter(baseDay);
   }
 
   String _yen(double amount) {
