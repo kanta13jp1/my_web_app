@@ -829,7 +829,7 @@ class AssetLiabilityDebtRow {
   double get projectedBalanceWithLateFee =>
       balance.abs() + estimatedLateFeeAmount;
 
-  /// リボ払いカードか (= 最低返済額 + 新規利用額を25日に返すか)。
+  /// リボ払いカードか (= 最低返済額 + 新規利用額を返済日に返すか)。
   bool get isRevolving => revolvingBilling != null;
 
   bool get isDirectCashflowTarget =>

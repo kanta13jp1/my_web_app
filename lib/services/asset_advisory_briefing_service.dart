@@ -283,7 +283,7 @@ class AssetAdvisoryBriefingService {
             detail: '取引明細・支払結果との照合前の候補です。'
                 '実借入や違反の確定ではありません。${violation.action}'
                 '（誓約①カード以外の追加借入ゼロ: $pledgeOneLabel / '
-                '誓約②新規利用分の25日全額返済: '
+                '誓約②新規利用分は返済日に全額返済: '
                 '${disciplineReport.newUsageRepaymentAchieved ? '検出なし（未照合）' : '要確認（未照合）'}）',
           ),
         );
