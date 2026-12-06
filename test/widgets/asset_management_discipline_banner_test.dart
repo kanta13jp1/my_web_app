@@ -272,8 +272,8 @@ void main() {
         home: AssetManagementPage(
           debugNow: now,
           debugCalendarNow: now,
-          debugInitialAssetData: <String, Map<String, double>>{
-            staleDateKey: const <String, double>{
+          debugInitialAssetData: const <String, Map<String, double>>{
+            staleDateKey: <String, double>{
               '財布(現金)': 100000,
               'じぶんローン': -200000,
             },
