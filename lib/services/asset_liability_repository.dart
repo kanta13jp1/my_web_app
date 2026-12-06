@@ -317,6 +317,16 @@ abstract class AssetLiabilityRepository {
 
   Future<AssetLiabilityMonthlyState> loadMonth(DateTime month);
 
+  /// Read-only fetch of the server-side monthly state, used by the sync
+  /// status display to verify the current local value against the server
+  /// copy. Returns null when no remote copy exists or remote sync is
+  /// unavailable; implementations throw when the remote read itself fails.
+  Future<AssetLiabilityMonthlyState?> loadRemoteMonth(
+    DateTime month,
+  ) async {
+    return null;
+  }
+
   Future<bool> hasPendingMonthEdits(DateTime month) async => false;
 
   Future<void> saveMonth({
@@ -587,6 +597,18 @@ class FeatureFlaggedAssetLiabilityRepository extends AssetLiabilityRepository {
     });
     _inFlightMonthLoads[loadKey] = load;
     return load;
+  }
+
+  @override
+  Future<AssetLiabilityMonthlyState?> loadRemoteMonth(
+    DateTime month,
+  ) async {
+    final remote = _remoteOrNull();
+    final userId = _userIdOrNull();
+    if (remote == null || userId == null) {
+      return null;
+    }
+    return remote.loadMonth(userId: userId, month: month);
   }
 
   final Map<String, String> _verifiedMonthUsers = <String, String>{};
