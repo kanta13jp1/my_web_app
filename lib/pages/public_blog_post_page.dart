@@ -673,7 +673,7 @@ class _TrialCta extends StatelessWidget {
           FilledButton.icon(
             onPressed: () {
               onTap?.call();
-              Navigator.pushNamed(context, '/');
+              Navigator.pushNamed(context, blogTrialRoute);
             },
             style: FilledButton.styleFrom(
               backgroundColor: BlogReadingTheme.accent,
