@@ -104,6 +104,10 @@ void main() {
       ),
       isTrue,
     );
+    // 出典種別と件数だけは理由表示のために保持する (ID・金額は保持しない)。
+    expect(value.ownerMismatchCountsByKind, {
+      IncomeSourceKind.receivedPlan: 1,
+    });
   });
   test('noninteger original amount remains an invalid observation, not rounded',
       () {
