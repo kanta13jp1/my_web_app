@@ -89,6 +89,13 @@ void main() {
       expect(plan.consultationNote, isNotNull);
       expect(plan.consultationNote!.contains('法テラス'), isTrue);
       expect(plan.consultationNote!.contains('188'), isTrue);
+      // 「借入合計」は固定費を除いた借入のみの合計である定義を併記し、
+      // 負債総額と混同させない。
+      expect(
+        plan.consultationNote!.contains('通信費など毎月払いの固定費を除いた'),
+        isTrue,
+      );
+      expect(plan.consultationNote!.contains('負債総額とは異なります'), isTrue);
     });
 
     test('configured payday rule needs no corrective triage', () {

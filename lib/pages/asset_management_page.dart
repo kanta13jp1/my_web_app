@@ -23688,6 +23688,36 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   // 各カードUIコンポーネント
   // -------------------------
 
+  /// 現在の給料日サイクルに属する「給料らしい」入金予定の金額。
+  /// 具体エントリを優先し、無ければ繰り返しルールの金額を返す。
+  /// 収入の証跡照合とは別系統の記録の有無を示すためだけに使う。
+  double? _salaryLikeExpectedInflowAmountForCycle(DateTime reference) {
+    bool salaryLike(String label) =>
+        label.contains('給料') || label.contains('給与');
+    final start = AssetLiabilityMonthlyStateStore.salaryCycleStart(
+      reference,
+      salaryDay: _salaryDay,
+    );
+    final endExclusive =
+        AssetLiabilityMonthlyStateStore.salaryCycleEndExclusive(
+      reference,
+      salaryDay: _salaryDay,
+    );
+    for (final entry in _expectedInflows) {
+      if (!salaryLike(entry.label) || entry.amount <= 0) continue;
+      if (!entry.date.isBefore(start) && entry.date.isBefore(endExclusive)) {
+        return entry.amount;
+      }
+    }
+    for (final rule in _expectedInflowRules) {
+      if (rule.amount <= 0) continue;
+      if (rule.dayOfMonth == _salaryDay || salaryLike(rule.label)) {
+        return rule.amount;
+      }
+    }
+    return null;
+  }
+
   Widget _buildMonthlyFlowFirstCard() {
     final cycleRangeLabel = _salaryCycleRangeLabel(_now);
     final flows = _flowsForCycle(_now);
@@ -23716,6 +23746,15 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     final netText = net == null
         ? '未計算'
         : '${NumberFormat('#,###').format(net.abs())}円 ${net >= 0 ? '黒字' : '赤字'}';
+    // 収入が未計算でも、別系統の入金予定に給料の記録があれば参照を示す。
+    // 金額は入金予定の記録からそのまま取る（推定や固定値は使わない）。
+    final salaryInflowAmount = totalIncome == null
+        ? _salaryLikeExpectedInflowAmountForCycle(_now)
+        : null;
+    final salaryInflowNote = salaryInflowAmount == null
+        ? null
+        : 'なお、入金予定（収入の照合とは別系統）には給料 '
+            '¥${NumberFormat('#,###').format(salaryInflowAmount)} の記録があります。';
     final statusText = totalIncome == null
         ? _incomeEvidenceReason(evidence)
         : hasNoData
@@ -23778,6 +23817,18 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
+                      if (salaryInflowNote != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          salaryInflowNote,
+                          style: TextStyle(
+                            fontSize: 12,
+                            height: 1.4,
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -30043,6 +30094,16 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                       fontSize: 11,
                       color: Color(0xFF1E40AF),
                       height: 1.5,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    '※「借入合計」は通信費など毎月払いの固定費を除いた'
+                    '借入のみの合計で、負債総額とは異なります。',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: Color(0xFF1E40AF),
+                      height: 1.4,
                     ),
                   ),
                 ],
