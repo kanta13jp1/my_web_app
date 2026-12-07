@@ -27,6 +27,17 @@ Future<void> _expandBoardDetailsGroup(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 350));
 }
 
+/// 宣言モニター本体 (残高未更新案内を含む) は管理ボードの
+/// 「履歴とレポート」グループ (初期折りたたみ) の中の AI アシスタント
+/// セクションへ移ったため、確認する前にグループを展開する。
+Future<void> _expandBoardHistoryGroup(WidgetTester tester) async {
+  final tile = find.byKey(const Key('asset_board_group_history'));
+  await tester.ensureVisible(tile);
+  await tester.tap(tile);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+}
+
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -184,6 +195,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(milliseconds: 300));
 
+    await _expandBoardDetailsGroup(tester);
+
     final openModalButton = find.byKey(
       const Key('asset_discipline_banner_open_modal_button'),
     );
@@ -273,6 +286,8 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(milliseconds: 300));
+
+    await _expandBoardHistoryGroup(tester);
 
     // 誤検知の赤バナーは出ず、モニター内に「残高未更新」案内が表示される
     expect(

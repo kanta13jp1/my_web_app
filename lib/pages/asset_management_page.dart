@@ -742,6 +742,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       ExpansibleController();
   final ExpansibleController _boardHistoryGroupController =
       ExpansibleController();
+  // 「要対応」カード (上部バナー7枠の集約) の開閉コントローラ。
+  final ExpansibleController _alertsCardController = ExpansibleController();
   final GlobalKey _keyPayrollDeductionsSection = GlobalKey();
   final GlobalKey _keyMonthEndRecordsSection = GlobalKey();
   static const double _paymentSourceSafetyBalance = 30000;
@@ -1942,6 +1944,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     _boardPaymentsGroupController.dispose();
     _boardDetailsGroupController.dispose();
     _boardHistoryGroupController.dispose();
+    _alertsCardController.dispose();
     super.dispose();
   }
 
@@ -9306,7 +9309,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       entries.add(
         _AssetSectionSearchEntry(
           label: '定期収入・収入予定',
-          sublabel: '資産/負債 管理ボード → 収入予定へ移動',
+          sublabel: '資産・負債ボード → 収入予定へ移動',
           icon: Icons.event_repeat_outlined,
           onTap: () => _expandBoardGroupAndScroll(
             _boardPaymentsGroupController,
@@ -9349,7 +9352,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       entries.add(
         _AssetSectionSearchEntry(
           label: '給与明細・税金・社会保険料の控除',
-          sublabel: '資産/負債 管理ボード → 給与の内訳へ移動',
+          sublabel: '資産・負債ボード → 給与の内訳へ移動',
           icon: Icons.receipt_long_outlined,
           onTap: () => _expandBoardGroupAndScroll(
             _boardHistoryGroupController,
@@ -9364,7 +9367,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       entries.add(
         _AssetSectionSearchEntry(
           label: '月末の残高記録',
-          sublabel: '資産/負債 管理ボード → 月末記録へ移動',
+          sublabel: '資産・負債ボード → 月末記録へ移動',
           icon: Icons.history_outlined,
           onTap: () => _expandBoardGroupAndScroll(
             _boardHistoryGroupController,
@@ -13494,19 +13497,148 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     );
   }
 
+  /// 要対応件数の内訳。要約ストリップと「要対応」カードで件数の定義を
+  /// 統一するため、期限超過＋宣言の未照合＋上部バナー7枠の実件数を
+  /// ここで一括して数える (各バナーの表示条件と同じサービス・述語を
+  /// 再利用するだけで、バナーのビルダー自体は変更しない)。
+  ({int overdueCount, int violationCount, int bannerCount, int total})
+      _alertTotals(
+    AssetLiabilityWorkbook? workbook,
+    AssetDebtDisciplineReport? disciplineReport,
+  ) {
+    final overdueCount = workbook?.overdueCashflowRows.length ?? 0;
+    final violationCount = disciplineReport?.allViolations.length ?? 0;
+    var bannerCount = 0;
+    if (workbook != null) {
+      if (workbook.hasAccountShortage) {
+        bannerCount += workbook.shortAccountSummaries.length;
+      }
+      final reserve = effectiveSafetyReserve(
+        minimumSafetyBalance: _minimumSafetyBalance,
+        safetyEnvelopeEnabled: _safetyEnvelopeEnabled,
+        safetyEnvelopeAmount: _safetyEnvelopeAmount,
+      );
+      bannerCount += AssetSafetyTransferSuggestionService.buildSuggestions(
+        workbook: workbook,
+        minimumSafetyBalance: reserve,
+      ).length;
+      if (_creditorContactLogs.isNotEmpty) {
+        bannerCount += AssetCreditorContactService.buildDueReminders(
+          rows: workbook.debtMasterRows,
+          baseDate: workbook.baseDate,
+          logs: _creditorContactLogs,
+        ).length;
+      }
+      if (!_debtDangerSettings.bannerDismissed) {
+        final assessment = AssetDebtDangerService.evaluate(
+          workbook: workbook,
+          monthlyIncome: _savingsPlanNetIncome()?.toDouble(),
+          monthlySnapshots: _effectiveDangerSnapshots(),
+          settings: _debtDangerSettings,
+        );
+        if (assessment.isAlertTriggered) bannerCount += 1;
+      }
+      if (workbook.hasPaymentSourceMissingRows) {
+        bannerCount += workbook.paymentSourceMissingRows.length;
+      }
+      final debtIds = workbook.debtMasterRows.map((row) => row.id).toSet();
+      bannerCount += const AssetAutoDebitConfirmationService()
+          .pendingConfirmationDetails(workbook)
+          .where((detail) => debtIds.contains(detail.row.accountId))
+          .length;
+      if (_salaryResetPending) bannerCount += 1;
+    }
+    return (
+      overdueCount: overdueCount,
+      violationCount: violationCount,
+      bannerCount: bannerCount,
+      total: overdueCount + violationCount + bannerCount,
+    );
+  }
+
+  /// 上部バナー7枠 (口座不足／安全圏振替提案／債権者連絡／債務危険相談／
+  /// 支払元未設定／自動引落確認／給与入金ナッジ) を1枚に集約する
+  /// 「要対応」カード。展開すると各バナーの従来UIがそのまま出る
+  /// (バナーのビルダーは変更しない)。バナーが1つも立っていない
+  /// ときはカード自体を出さない。
+  Widget _buildAlertsCard(
+    AssetLiabilityWorkbook? workbook,
+    ({
+      int overdueCount,
+      int violationCount,
+      int bannerCount,
+      int total
+    }) alertTotals,
+  ) {
+    if (workbook == null || alertTotals.bannerCount == 0) {
+      return const SizedBox.shrink();
+    }
+    return Card(
+      key: const Key('asset_alerts_card'),
+      elevation: 2,
+      child: ExpansionTile(
+        key: const Key('asset_alerts_card_tile'),
+        controller: _alertsCardController,
+        initiallyExpanded: false,
+        leading: const Icon(
+          Icons.warning_amber_rounded,
+          color: Color(0xFFB91C1C),
+        ),
+        title: Text(
+          '要対応 ${alertTotals.total}件',
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w800,
+            color: Color(0xFFB91C1C),
+            height: 1.4,
+          ),
+        ),
+        subtitle: Text(
+          '期限超過 ${alertTotals.overdueCount}件 / '
+          '借金しない宣言の未照合 ${alertTotals.violationCount}件 / '
+          'お知らせバナー ${alertTotals.bannerCount}件',
+          style: const TextStyle(fontSize: 12, height: 1.4),
+        ),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildAccountShortfallAlertBanner(workbook),
+                _buildSafetyBalanceTransferSuggestionsCard(workbook),
+                _buildCreditorContactAgreementBanner(workbook),
+                _buildDebtDangerConsultationBanner(workbook),
+                _buildPaymentSourceMissingBanner(workbook),
+                _buildAutoDebitConfirmationCard(workbook),
+                _buildSalaryDepositNudgeCard(workbook),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// ページ最上部の要約ストリップ。合計・目標までの距離・直近の支払い・
   /// 要対応件数だけを出し、内訳は下の各カードに委ねる (合計の重複表示を
   /// ここへ一本化するための表示専用カード。計算は既存の workbook 値を再利用)。
   Widget _buildSummaryStrip(
     AssetLiabilityWorkbook workbook,
-    AssetDebtDisciplineReport? disciplineReport,
+    ({
+      int overdueCount,
+      int violationCount,
+      int bannerCount,
+      int total
+    }) alertTotals,
   ) {
     const goalNetWorth = 10000000.0;
     final goalGap = goalNetWorth - workbook.netWorth;
     final nextPayment = _nextUnpaidPaymentRow(workbook);
-    final overdueCount = workbook.overdueCashflowRows.length;
-    final violationCount = disciplineReport?.allViolations.length ?? 0;
-    final alertCount = overdueCount + violationCount;
+    final overdueCount = alertTotals.overdueCount;
+    final violationCount = alertTotals.violationCount;
+    final bannerCount = alertTotals.bannerCount;
+    final alertCount = alertTotals.total;
     return Card(
       key: const Key('asset_summary_strip'),
       elevation: 2,
@@ -13614,7 +13746,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                   child: Text(
                     alertCount > 0
                         ? '要対応アラート: $alertCount件'
-                            '（期限超過 $overdueCount件 / 借金しない宣言の未照合 $violationCount件）'
+                            '（期限超過 $overdueCount件 / 借金しない宣言の未照合 $violationCount件 / お知らせバナー $bannerCount件）'
                         : '要対応アラート: なし',
                     style: TextStyle(
                       fontSize: 12.5,
@@ -13969,6 +14101,10 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     final currentDisciplineReport = _buildCurrentDisciplineReport(
       assetLiabilityWorkbook,
     );
+    final alertTotals = _alertTotals(
+      assetLiabilityWorkbook,
+      currentDisciplineReport,
+    );
     return Scaffold(
       appBar: AppBar(
         title: const Text('資産管理闘争'),
@@ -14080,7 +14216,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                   if (assetLiabilityWorkbook != null) ...[
                     _buildSummaryStrip(
                       assetLiabilityWorkbook,
-                      currentDisciplineReport,
+                      alertTotals,
                     ),
                     const SizedBox(height: 12),
                   ],
@@ -14096,15 +14232,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                     initiallyExpanded: false,
                   ),
                   const SizedBox(height: 12),
-                  _buildAccountShortfallAlertBanner(assetLiabilityWorkbook),
-                  _buildSafetyBalanceTransferSuggestionsCard(
-                    assetLiabilityWorkbook,
-                  ),
-                  _buildCreditorContactAgreementBanner(assetLiabilityWorkbook),
-                  _buildDebtDangerConsultationBanner(assetLiabilityWorkbook),
-                  _buildPaymentSourceMissingBanner(assetLiabilityWorkbook),
-                  _buildAutoDebitConfirmationCard(assetLiabilityWorkbook),
-                  _buildSalaryDepositNudgeCard(assetLiabilityWorkbook),
+                  _buildAlertsCard(assetLiabilityWorkbook, alertTotals),
                   const SizedBox(height: 12),
                   _buildDiagnosticsSettingsGroup(
                     hasWorkbook: assetLiabilityWorkbook != null,
@@ -14301,7 +14429,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                     _sectionAnchor(AssetManagementSectionId.flow),
                     _buildSectionGroupHeading(
                       icon: Icons.receipt_long_outlined,
-                      title: '記録の確認',
+                      title: '記録',
                       description: '日々の収支の記録と、やるべき必須タスクを確認します。',
                     ),
                     const SizedBox(height: 8),
@@ -20435,7 +20563,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       (id: AssetManagementSectionId.calendar, label: 'カレンダー'),
       (id: AssetManagementSectionId.monthlyDashboard, label: '月次ダッシュボード'),
       (id: AssetManagementSectionId.debtPlanner, label: '借金返済'),
-      (id: AssetManagementSectionId.workbookBoard, label: 'ワークブック'),
+      (id: AssetManagementSectionId.workbookBoard, label: '資産・負債ボード'),
       (id: AssetManagementSectionId.assetLiability, label: '資産・負債'),
       (id: AssetManagementSectionId.flow, label: '収支'),
       (id: AssetManagementSectionId.subscriptions, label: '固定費'),
@@ -25171,6 +25299,11 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   }
 
   Widget _buildMonthlyFlowPrimaryActionBar() {
+    // 遷移先の収支の記録 (flow) は standard ティアのため、ミニマムモード
+    // では非表示になる。その場合は飛び先が無いボタンを出さない。
+    if (!_isSectionShown(AssetManagementSectionId.flow)) {
+      return const SizedBox.shrink();
+    }
     return Align(
       alignment: Alignment.centerRight,
       child: FilledButton.icon(
@@ -27140,7 +27273,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    '資産/負債 管理ボード',
+                    '資産・負債ボード',
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
@@ -41219,7 +41352,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '①資産・②負債の全容把握',
+                        '資産・負債',
                         style: TextStyle(
                           fontSize: 19,
                           fontWeight: FontWeight.w800,
@@ -42444,7 +42577,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                 Icon(Icons.receipt_long, color: Color(0xFF6366F1)),
                 SizedBox(width: 8),
                 Text(
-                  '④収支の記録',
+                  '収支の記録',
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
@@ -43047,7 +43180,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                           SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              '③固定費をすべて把握',
+                              '固定費',
                               style: TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.bold,
@@ -43122,7 +43255,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                               ),
                               SizedBox(width: 8),
                               Text(
-                                '③固定費をすべて把握',
+                                '固定費',
                                 style: TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.bold,
@@ -43429,7 +43562,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         elevation: 2,
         child: ListTile(
           leading: Icon(Icons.assignment_late, color: Color(0xFFFF6B35)),
-          title: Text('⑤必須タスク'),
+          title: Text('必須タスク'),
           subtitle: Text('必須タスクを表示・管理するにはログインしてください。'),
         ),
       );
@@ -43447,7 +43580,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    '⑤必須タスク',
+                    '必須タスク',
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,

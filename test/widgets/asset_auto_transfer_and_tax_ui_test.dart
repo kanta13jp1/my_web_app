@@ -50,6 +50,20 @@ Future<void> _expandBoardHistoryGroup(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 350));
 }
 
+/// 不足カード (自動振替設定ボタン) は上部の「要対応」カード
+/// (初期折りたたみ) へ集約されたため、操作前にカードを展開する。
+Future<void> _expandAlertsCard(WidgetTester tester) async {
+  final tile = find.byKey(const Key('asset_alerts_card_tile'));
+  if (tile.evaluate().isEmpty) return;
+  if (tester.widget<ExpansionTile>(tile).controller?.isExpanded ?? false) {
+    return;
+  }
+  await tester.ensureVisible(tile);
+  await tester.tap(tile);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+}
+
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -257,6 +271,7 @@ void main() {
         expect(await AssetTaxToolsFeatureFlagStore.load(), isTrue);
 
         // #3443: Open auto-transfer settings from shortage card, enable autoCreateTask.
+        await _expandAlertsCard(tester);
         final autoBtn = find.byKey(
           const Key('asset_auto_transfer_settings_button'),
         );

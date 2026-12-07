@@ -105,15 +105,15 @@ extension AssetManagementSectionIdMeta on AssetManagementSectionId {
       case AssetManagementSectionId.debtPlanner:
         return '借金返済プラン';
       case AssetManagementSectionId.workbookBoard:
-        return '資産・負債ワークブックボード';
+        return '資産・負債ボード';
       case AssetManagementSectionId.assetLiability:
-        return '資産負債(①②)';
+        return '資産・負債';
       case AssetManagementSectionId.flow:
-        return '収支(④)';
+        return '収支の記録';
       case AssetManagementSectionId.subscriptions:
-        return '固定費(③)';
+        return '固定費';
       case AssetManagementSectionId.mustTasks:
-        return '必須タスク(⑤)';
+        return '必須タスク';
       case AssetManagementSectionId.chart:
         return 'グラフ';
       case AssetManagementSectionId.cashflowStatement:
