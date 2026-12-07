@@ -127,6 +127,26 @@ Future<void> _expandDiagnosticsSettingsGroup(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 350));
 }
 
+/// 管理ボードの中身は3グループ (支払いと残高=初期展開 / 明細と照合 /
+/// 履歴とレポート=初期折りたたみ) に分かれたため、ボード内部を操作する
+/// テストは先に全グループを展開する。
+Future<void> _expandBoardGroups(WidgetTester tester) async {
+  for (final key in const [
+    Key('asset_board_group_details'),
+    Key('asset_board_group_history'),
+  ]) {
+    final tile = find.byKey(key);
+    if (tile.evaluate().isEmpty) continue;
+    if (tester.widget<ExpansionTile>(tile).controller?.isExpanded ?? false) {
+      continue;
+    }
+    await tester.ensureVisible(tile);
+    await tester.tap(tile);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+  }
+}
+
 Future<void> _unmount(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox.shrink());
   await tester.pump(const Duration(seconds: 2));
@@ -245,6 +265,8 @@ Future<void> _pumpCsvRestorePage(
   for (var i = 0; i < 5; i++) {
     await tester.pump(const Duration(milliseconds: 200));
   }
+  // CSV 復元パネルは管理ボードの「明細と照合」グループ内にある。
+  await _expandBoardGroups(tester);
   expect(_csvRestoreInput(), findsOneWidget);
   expect(repository.attempts, 0);
   await tester.ensureVisible(_csvRestoreInput());
@@ -2954,6 +2976,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pump(const Duration(milliseconds: 300));
+      await _expandBoardGroups(tester);
       expect(find.text('カード明細取り込み・照合'), findsOneWidget);
       expect(find.textContaining('今回の返済予定: 13日 ¥77,541。'), findsOneWidget);
       expect(find.textContaining('25日の返済予定'), findsNothing);
@@ -2996,6 +3019,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pump(const Duration(milliseconds: 300));
+      await _expandBoardGroups(tester);
 
       expect(
         find.byKey(const Key('asset_revolving_payoff_chip_aupay_card')),
@@ -3161,6 +3185,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 200));
+      await _expandBoardGroups(tester);
 
       final field = find.byKey(const Key('asset_safety_balance_field'));
       await tester.ensureVisible(field);
@@ -3196,6 +3221,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 200));
+      await _expandBoardGroups(tester);
 
       expect(
         find.byKey(const Key('asset_safety_balance_low_warning')),
@@ -3267,6 +3293,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 300));
+      await _expandBoardGroups(tester);
 
       final toggle = find.byKey(
         const Key('asset_living_expense_priority_toggle'),
@@ -3352,6 +3379,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 200));
+      await _expandBoardGroups(tester);
 
       expect(
         find.byKey(const Key('asset_discipline_violation_badge')),
@@ -3411,6 +3439,7 @@ void main() {
           ),
         );
         await tester.pump(const Duration(milliseconds: 300));
+        await _expandBoardGroups(tester);
 
         expect(
           find.byKey(const Key('asset_discipline_total_interest_famipay_card')),
@@ -3600,6 +3629,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 200));
+      await _expandBoardGroups(tester);
 
       expect(
         find.byKey(const Key('asset_triage_guide_card')),
@@ -3639,6 +3669,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 200));
+      await _expandBoardGroups(tester);
 
       expect(
         find.byKey(const Key('asset_payment_source_missing_banner')),
@@ -3692,6 +3723,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 200));
+      await _expandBoardGroups(tester);
 
       final breakdownFix = find.byKey(
         const Key(
@@ -3917,6 +3949,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pump(const Duration(milliseconds: 200));
+      await _expandBoardGroups(tester);
 
       expect(
         find.textContaining('家計トラッカー（給料日サイクル / 負債トレンド）'),
@@ -3960,6 +3993,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pump(const Duration(milliseconds: 200));
+      await _expandBoardGroups(tester);
 
       expect(find.textContaining('借金しない宣言モニター'), findsOneWidget);
       expect(find.textContaining('新規利用分は返済日に全額返済: 検出なし（未照合）'), findsWidgets);
@@ -3997,6 +4031,7 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 250));
         await tester.pump(const Duration(milliseconds: 250));
+        await _expandBoardGroups(tester);
 
         final checkbox = tester.widget<CheckboxListTile>(
           find.byKey(const Key('asset_card_one_shot_completed_famipay_card')),
@@ -5644,6 +5679,7 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 300));
         await tester.pump(const Duration(milliseconds: 300));
+        await _expandBoardGroups(tester);
 
         expect(
           find.text('要確認：PayPayカードのカード明細の取り込みが必要です'),
@@ -5727,6 +5763,7 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 300));
         await tester.pump(const Duration(milliseconds: 300));
+        await _expandBoardGroups(tester);
 
         final card = find.byKey(
           const Key('asset_subscription_excess_alert_card'),
@@ -6299,6 +6336,7 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 300));
         await tester.pump(const Duration(milliseconds: 300));
+        await _expandBoardGroups(tester);
 
         // #3406: 元金・利息内訳チップと元金充当率低警告
         final mobitPi = find.byKey(
@@ -6743,6 +6781,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pump(const Duration(milliseconds: 300));
+      await _expandBoardGroups(tester);
 
       // #3395: 過去AI分析履歴との比較 UI が3セクションを表示する
       final historyCard = find.byKey(

@@ -16,6 +16,17 @@ Future<void> _unmount(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 2));
 }
 
+/// 宣言違反の月次バナーは管理ボードの「明細と照合」グループ
+/// (初期折りたたみ) の中へ移ったため、バナーを確認する前に
+/// グループを展開する。
+Future<void> _expandBoardDetailsGroup(WidgetTester tester) async {
+  final tile = find.byKey(const Key('asset_board_group_details'));
+  await tester.ensureVisible(tile);
+  await tester.tap(tile);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+}
+
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -72,6 +83,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(milliseconds: 300));
 
+    await _expandBoardDetailsGroup(tester);
+
     expect(
       find.byKey(const Key('asset_discipline_violation_banner')),
       findsOneWidget,
@@ -106,6 +119,10 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(milliseconds: 300));
+
+    // 折りたたみの内側に隠れて見えないだけ、にならないよう展開してから
+    // バナーが本当に無いことを確認する。
+    await _expandBoardDetailsGroup(tester);
 
     expect(
       find.byKey(const Key('asset_discipline_violation_banner')),
