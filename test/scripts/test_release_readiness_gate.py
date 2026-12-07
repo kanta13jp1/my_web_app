@@ -49,7 +49,7 @@ class ReleaseReadinessGateTest(unittest.TestCase):
                 detail="missing",
             ),
             release_readiness_gate.CheckResult(
-                name="notion.preflight_wbs",
+                name="tools-hub:wbs.project_overview",
                 category="edge_hub",
                 status="failure",
                 detail="schema mismatch",
@@ -60,7 +60,7 @@ class ReleaseReadinessGateTest(unittest.TestCase):
         self.assertIn("- Overall: `failure`", rendered)
         self.assertIn("- Failed checks: `1`", rendered)
         self.assertIn("- Skipped checks: `1`", rendered)
-        self.assertIn("notion.preflight_wbs", rendered)
+        self.assertIn("tools-hub:wbs.project_overview", rendered)
 
     def test_write_json_report_preserves_success_flag(self):
         with tempfile.TemporaryDirectory() as directory:
