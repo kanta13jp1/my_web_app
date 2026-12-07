@@ -30045,6 +30045,16 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                       height: 1.5,
                     ),
                   ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    '※「借入合計」は通信費など毎月払いの固定費を除いた'
+                    '借入のみの合計で、負債総額とは異なります。',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: Color(0xFF1E40AF),
+                      height: 1.4,
+                    ),
+                  ),
                 ],
               ),
             ),
