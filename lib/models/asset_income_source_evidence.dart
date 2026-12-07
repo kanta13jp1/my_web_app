@@ -102,6 +102,7 @@ class IncomeEvidenceProjection {
     required this.unresolvedRelationshipCount,
     required this.relationshipPage,
     required this.relationshipPageSize,
+    this.ownerMismatchCountsByKind = const {},
   });
 
   final List<IncomeSourceRecord> records;
@@ -113,6 +114,10 @@ class IncomeEvidenceProjection {
   final int? unresolvedRelationshipCount;
   final int relationshipPage;
   final int relationshipPageSize;
+
+  /// 本人範囲を確認できず除外した記録の、出典種別ごとの件数。
+  /// 種別と件数のみで、記録の ID・金額・日付は含めない。
+  final Map<IncomeSourceKind, int> ownerMismatchCountsByKind;
 
   bool get allowsIncomeDerivedOutput => combinedRecordedTotal != null;
 }
@@ -148,8 +153,15 @@ class AssetIncomeSourceEvidence {
       final owned = records
           .where((row) => ownerId.isNotEmpty && row.ownerId == ownerId)
           .toList();
+      final mismatchCounts = <IncomeSourceKind, int>{};
+      for (final row in records) {
+        if (ownerId.isEmpty || row.ownerId != ownerId) {
+          mismatchCounts[row.kind] = (mismatchCounts[row.kind] ?? 0) + 1;
+        }
+      }
       return IncomeEvidenceProjection(
         records: List.unmodifiable(owned),
+        ownerMismatchCountsByKind: Map.unmodifiable(mismatchCounts),
         sourceRecordedTotals: Map.unmodifiable({
           for (final row in owned) row.kind: null,
         }),
@@ -165,6 +177,7 @@ class AssetIncomeSourceEvidence {
       );
     }
     final issues = <IncomeEvidenceIssue>[];
+    final mismatchCounts = <IncomeSourceKind, int>{};
     final owned = <IncomeSourceRecord>[];
     final byKey = <String, IncomeSourceRecord>{};
     final totals = <IncomeSourceKind, int?>{};
@@ -189,6 +202,9 @@ class AssetIncomeSourceEvidence {
     for (final row in records) {
       if (ownerId.isEmpty || row.ownerId != ownerId) {
         // Do not disclose another owner's IDs, amounts, dates or source rows.
+        // Only the source kind and count are kept, so the UI can say which
+        // source needs attention without exposing the record itself.
+        mismatchCounts[row.kind] = (mismatchCounts[row.kind] ?? 0) + 1;
         issue(IncomeEvidenceProblem.ownerMismatch);
         continue;
       }
@@ -362,6 +378,7 @@ class AssetIncomeSourceEvidence {
     }
     return IncomeEvidenceProjection(
       records: List.unmodifiable(owned),
+      ownerMismatchCountsByKind: Map.unmodifiable(mismatchCounts),
       sourceRecordedTotals: Map.unmodifiable(totals),
       matchedEventSubtotal: matchedTotal,
       combinedRecordedTotal: combinedTotal,
@@ -496,6 +513,7 @@ IncomeEvidenceProjection withholdIncomeEvidence(
 }) =>
     IncomeEvidenceProjection(
       records: value.records,
+      ownerMismatchCountsByKind: value.ownerMismatchCountsByKind,
       sourceRecordedTotals: {
         for (final kind in value.sourceRecordedTotals.keys) kind: null,
       },

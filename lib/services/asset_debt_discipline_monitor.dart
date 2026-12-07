@@ -65,6 +65,9 @@ class AssetDebtDisciplineViolation {
   /// 24ヶ月完済ラインの目安月額。
   final double? payoffIn24MonthsPayment;
 
+  /// newBorrowing: 予定返済後の目安残高（残高更新ダイアログの入力補助用）。
+  final double? estimatedBalanceAfterPayment;
+
   const AssetDebtDisciplineViolation({
     required this.type,
     required this.severity,
@@ -85,6 +88,7 @@ class AssetDebtDisciplineViolation {
     this.newUsageAmount,
     this.balanceDelta,
     this.payoffIn24MonthsPayment,
+    this.estimatedBalanceAfterPayment,
   });
 
   /// 具体的な脱却プラン（月額×期間）を提示できるか。
@@ -92,10 +96,35 @@ class AssetDebtDisciplineViolation {
       escapeMonths != null && escapeMonthlyPayment != null;
 }
 
+/// 返済済みにもかかわらず残高スナップショットが前月以前のまま未更新のため、
+/// 追加借入判定を保留している口座の案内。
+class AssetDebtDisciplineStaleBalanceNotice {
+  final String accountId;
+  final String accountName;
+  final AssetLiabilityAccountKind kind;
+  final double currentBalance;
+  final double estimatedPrincipalPaid;
+  final double expectedBalanceAfterPayment;
+  final DateTime? balanceUpdatedAt;
+  final String message;
+
+  const AssetDebtDisciplineStaleBalanceNotice({
+    required this.accountId,
+    required this.accountName,
+    required this.kind,
+    required this.currentBalance,
+    required this.estimatedPrincipalPaid,
+    required this.expectedBalanceAfterPayment,
+    required this.balanceUpdatedAt,
+    required this.message,
+  });
+}
+
 /// 「借金しない宣言」モニターの月次評価結果。
 class AssetDebtDisciplineReport {
   final List<AssetDebtDisciplineViolation> newBorrowingViolations;
   final List<AssetDebtDisciplineViolation> revolvingCardViolations;
+  final List<AssetDebtDisciplineStaleBalanceNotice> staleBalanceNotices;
 
   /// 新規利用判定に必要な前月残高データが 1 件以上あったか。
   final bool hasPriorMonthData;
@@ -117,6 +146,7 @@ class AssetDebtDisciplineReport {
   const AssetDebtDisciplineReport({
     required this.newBorrowingViolations,
     required this.revolvingCardViolations,
+    this.staleBalanceNotices = const <AssetDebtDisciplineStaleBalanceNotice>[],
     required this.hasPriorMonthData,
     required this.totalNewBorrowing,
     required this.totalCarriedOver,
@@ -124,6 +154,8 @@ class AssetDebtDisciplineReport {
     this.revolvingBillingsByAccountId =
         const <String, AssetLiabilityRevolvingCreditBilling>{},
   });
+
+  bool get hasStaleBalanceNotices => staleBalanceNotices.isNotEmpty;
 
   /// 表示対象か（監視すべき借入系口座が 1 件以上あるか）。
   bool get isRelevant => monitoredAccountCount > 0;
@@ -205,9 +237,14 @@ class AssetDebtDisciplineMonitor {
     Map<String, double> priorBalancesByAccountId = const <String, double>{},
     Map<String, AssetCardUsagePolicy> cardUsagePolicies =
         const <String, AssetCardUsagePolicy>{},
+    Map<String, DateTime> balanceUpdatedAtByAccountId =
+        const <String, DateTime>{},
+    Set<String> reconciledNewBorrowingAccountIds = const <String>{},
+    bool paidStateFromPriorCycle = false,
   }) {
     final newBorrowing = <AssetDebtDisciplineViolation>[];
     final revolving = <AssetDebtDisciplineViolation>[];
+    final staleNotices = <AssetDebtDisciplineStaleBalanceNotice>[];
     final revolvingBillings = <String, AssetLiabilityRevolvingCreditBilling>{};
     var hasPrior = false;
     var totalNew = 0.0;
@@ -239,38 +276,69 @@ class AssetDebtDisciplineMonitor {
       // ただし足し戻してよいのは、返済が基準残高（前月末スナップショット）より
       // 後に発生した場合だけである。給料日サイクルでは支払日が前暦月に属する
       // ことがあり（例: 給料日25日・支払日27日ならサイクル初月の27日）、その
-      // 返済は前月末残高へ既に反映されている。無条件に足し戻すと
-      // （返済額 − 利息）が幻の追加借入として誤検知されるため、支払日で
-      // ゲートする（[_paymentCountsTowardInference]）。
+      // 返済は前月末残高へ既に反映されている。また給料日リセット承認待ちで
+      // 前サイクルの支払済みチェックを保持中（paidStateFromPriorCycle）も同様に
+      // 二重計上になるため、支払日・サイクル両面でゲートする。
       final prior = priorBalancesByAccountId[row.id];
       double? inferredNewUsage;
       if (prior != null) {
         hasPrior = true;
         final balanceDiff = balance - prior;
-        final effectivePayment =
-            row.paid && _paymentCountsTowardInference(row, workbook.baseDate)
-                ? payment
-                : 0;
+        final paymentCountsTowardInference = row.paid &&
+            !paidStateFromPriorCycle &&
+            _paymentCountsTowardInference(row, workbook.baseDate);
+        final effectivePayment = paymentCountsTowardInference ? payment : 0;
         inferredNewUsage = max(0, balanceDiff + effectivePayment - interest);
         if (!isLumpSumCardKind(row.kind) &&
-            inferredNewUsage > newBorrowingThreshold) {
-          totalNew += inferredNewUsage;
-          newBorrowing.add(
-            AssetDebtDisciplineViolation(
-              type: AssetDebtDisciplineViolationType.newBorrowing,
-              severity: AssetDebtTrendSeverity.critical,
-              accountId: row.id,
-              accountName: row.name,
-              kind: row.kind,
-              amount: inferredNewUsage,
-              currentBalance: balance,
-              balanceDelta: balanceDiff,
-              problem: '${row.name}の残高差分から、今月 約${_yen(inferredNewUsage)}の'
-                  '追加借入の可能性を推定しています。'
-                  '未照合の候補であり、実際の借入や誓約違反の確定ではありません。',
-              action: '翌月はこのローン・借入の新規利用を止め、既存の返済計画を優先してください。',
-            ),
-          );
+            inferredNewUsage > newBorrowingThreshold &&
+            !reconciledNewBorrowingAccountIds.contains(row.id)) {
+          final updatedAt = balanceUpdatedAtByAccountId[row.id];
+          final estimatedPrincipalPaid = max(0.0, payment - interest);
+          final expectedAfterPayment =
+              max(0.0, balance - estimatedPrincipalPaid);
+          final isStaleBalance = paymentCountsTowardInference &&
+              balanceDiff.abs() <= _epsilon &&
+              updatedAt != null &&
+              _isBalanceStaleForPayment(
+                updatedAt: updatedAt,
+                baseDate: workbook.baseDate,
+                paymentDay: row.paymentDay,
+              );
+          if (isStaleBalance) {
+            staleNotices.add(
+              AssetDebtDisciplineStaleBalanceNotice(
+                accountId: row.id,
+                accountName: row.name,
+                kind: row.kind,
+                currentBalance: balance,
+                estimatedPrincipalPaid: estimatedPrincipalPaid,
+                expectedBalanceAfterPayment: expectedAfterPayment,
+                balanceUpdatedAt: updatedAt,
+                message:
+                    '${row.name}は返済済みですが、残高が${updatedAt.month}/${updatedAt.day}時点のまま未更新です。'
+                    '現在の実残高（返済後目安 ${_yen(expectedAfterPayment)}）へ更新すると正確な判定に切り替わります。',
+              ),
+            );
+          } else {
+            totalNew += inferredNewUsage;
+            newBorrowing.add(
+              AssetDebtDisciplineViolation(
+                type: AssetDebtDisciplineViolationType.newBorrowing,
+                severity: AssetDebtTrendSeverity.critical,
+                accountId: row.id,
+                accountName: row.name,
+                kind: row.kind,
+                amount: inferredNewUsage,
+                currentBalance: balance,
+                balanceDelta: balanceDiff,
+                estimatedBalanceAfterPayment: expectedAfterPayment,
+                problem: '${row.name}の残高差分から、今月 約${_yen(inferredNewUsage)}の'
+                    '追加借入の可能性を推定しています。'
+                    '未照合の候補であり、実際の借入や誓約違反の確定ではありません。',
+                action: '翌月はこのローン・借入の新規利用を止め、既存の返済計画を優先してください。',
+              ),
+            );
+          }
         }
       }
 
@@ -387,6 +455,10 @@ class AssetDebtDisciplineMonitor {
       revolvingCardViolations: List<AssetDebtDisciplineViolation>.unmodifiable(
         revolving,
       ),
+      staleBalanceNotices:
+          List<AssetDebtDisciplineStaleBalanceNotice>.unmodifiable(
+        staleNotices,
+      ),
       hasPriorMonthData: hasPrior,
       totalNewBorrowing: totalNew,
       totalCarriedOver: totalCarried,
@@ -396,6 +468,25 @@ class AssetDebtDisciplineMonitor {
         revolvingBillings,
       ),
     );
+  }
+
+  static bool _isBalanceStaleForPayment({
+    required DateTime updatedAt,
+    required DateTime baseDate,
+    required int? paymentDay,
+  }) {
+    final updatedMonth = DateTime(updatedAt.year, updatedAt.month);
+    final baseMonth = DateTime(baseDate.year, baseDate.month);
+    if (updatedMonth.isBefore(baseMonth)) {
+      return true;
+    }
+    if (updatedMonth == baseMonth &&
+        paymentDay != null &&
+        baseDate.day >= paymentDay &&
+        updatedAt.day < paymentDay) {
+      return true;
+    }
+    return false;
   }
 
   /// 支払済みの返済を新規利用の推定へ足し戻してよいか。
