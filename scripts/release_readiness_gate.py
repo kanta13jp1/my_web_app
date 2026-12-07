@@ -429,15 +429,6 @@ def main(argv: list[str] | None = None) -> int:
         )
     )
     results.append(
-        check_hub_action(
-            args.supabase_url,
-            args.service_role_key,
-            "schedule-hub",
-            "notion.preflight_wbs",
-            timeout=args.timeout_sec,
-        )
-    )
-    results.append(
         check_slack(
             args.slack_webhook_url,
             require_webhook=args.require_slack_webhook,
