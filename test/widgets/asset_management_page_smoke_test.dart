@@ -2996,7 +2996,7 @@ void main() {
       expect(find.text('カード明細取り込み・照合'), findsOneWidget);
       expect(find.textContaining('今回の返済予定: 13日 ¥77,541。'), findsOneWidget);
       expect(find.textContaining('25日の返済予定'), findsNothing);
-      expect(find.textContaining('返済日: 各カードの返済日'), findsOneWidget);
+      expect(find.textContaining('返済日: 毎月25日'), findsOneWidget);
       expect(find.textContaining('リボ設定: 最低返済 ¥10,000'), findsOneWidget);
       await _unmount(tester);
     });
@@ -3050,7 +3050,7 @@ void main() {
         find.byKey(const ValueKey('revolving:aupay_card:利用限度額')),
         findsOneWidget,
       );
-      expect(find.textContaining('返済日: 各カードの返済日'), findsOneWidget);
+      expect(find.textContaining('返済日: 毎月25日'), findsOneWidget);
       expect(find.textContaining('新規利用分は返済日に全額返済'), findsWidgets);
 
       await _unmount(tester);

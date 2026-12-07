@@ -849,7 +849,9 @@ class AssetLiabilityPlanningService {
         name: name,
         balance: balance,
         kind: AssetLiabilityAccountKind.utility,
-        paymentDay: 11,
+        // KDDI/au の口座振替日は毎月25日 (KDDIプロバイダ口座の既定と同一)。
+        // 旧既定の11日は実際の引落日と食い違うため25日に統一する。
+        paymentDay: 25,
         paymentMethod: AssetLiabilityPaymentMethod.includedInCard,
         paymentMethodLabel: auPayCardPaymentMethodLabel,
         billingAccountId: auPayCardAccountId,

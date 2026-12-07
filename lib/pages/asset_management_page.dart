@@ -13721,7 +13721,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                         : '直近の支払い: '
                             '${DateFormat('M月d日').format(nextPayment.paymentDate)} '
                             '${nextPayment.accountName} '
-                            '${_formatManagementYen(nextPayment.paymentAmount)}',
+                            '${_formatManagementYen(nextPayment.paymentAmount)}'
+                            '${nextPayment.paymentAmountEstimated ? '（推定）' : ''}',
                     style: const TextStyle(fontSize: 12.5, height: 1.5),
                   ),
                 ),
@@ -21624,7 +21625,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         children: [
           Text(
             '「${row.name}」支払日 ${row.paymentDay ?? '-'}日 / '
-            '予定 ${_formatManagementYen(row.scheduledPaymentAmount)}',
+            '予定 ${_formatManagementYen(row.scheduledPaymentAmount)}'
+            '${row.paymentAmountEstimated ? '（推定）' : ''}',
             style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
@@ -22148,7 +22150,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
 
   String _autoDebitConfirmationSubtitle(AssetLiabilityCashflowRow row) {
     final buffer = StringBuffer(
-      '${row.paymentDay}日 / ${_formatManagementYen(row.paymentAmount)}',
+      '${row.paymentDay}日 / ${_formatManagementYen(row.paymentAmount)}'
+      '${row.paymentAmountEstimated ? '（推定）' : ''}',
     );
     final source = row.paymentSourceAccountName;
     if (source != null && source.isNotEmpty) {
@@ -40475,7 +40478,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
           ),
           const SizedBox(height: 6),
           const Text(
-            '返済日: 各カードの返済日（未確認の場合は毎月25日）／明細を取り込むと新規利用額を自動反映。'
+            '返済日: 毎月25日（負債マスタの「支払日」で当月分を確定した月はその日）／明細を取り込むと新規利用額を自動反映。'
             '利用限度額は返済額ではなく与信枠不足の確認だけに使用',
             style: TextStyle(fontSize: 11, height: 1.4),
           ),
