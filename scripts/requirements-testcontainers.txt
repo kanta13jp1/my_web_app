@@ -1,11 +1,11 @@
 # Reproducible DB + Edge smoke environment. Keep direct and transitive packages
 # pinned to the versions proven by GitHub Actions run 32999902525.
-certifi==2026.10.23
-charset-normalizer==3.5.2
+certifi==2026.11.20
+charset-normalizer==3.5.3
 docker==7.2.0
 idna==3.20
-psycopg[binary]==3.3.6
-psycopg-binary==3.3.6
+psycopg[binary]==3.3.9
+psycopg-binary==3.3.9
 python-dotenv==1.2.4
 requests==2.34.2
 testcontainers[postgres]==4.15.0
