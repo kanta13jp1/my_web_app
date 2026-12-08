@@ -12,6 +12,25 @@ import 'package:my_web_app/services/asset_sync_dirty_keys_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+/// 借金しない宣言モニターは管理ボードの折りたたみグループの中へ
+/// 移ったため、確認前に両グループを展開する (折りたたみに隠れて
+/// 「無い」ことにならないようにする)。
+Future<void> _expandBoardGroups(WidgetTester tester) async {
+  for (final key in const [
+    Key('asset_board_group_details'),
+    Key('asset_board_group_history'),
+  ]) {
+    final tile = find.byKey(key);
+    if (tile.evaluate().isEmpty) continue;
+    final controller = tester.widget<ExpansionTile>(tile).controller;
+    if (controller != null && controller.isExpanded) continue;
+    await tester.ensureVisible(tile);
+    await tester.tap(tile);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+  }
+}
+
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -74,6 +93,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pump(const Duration(milliseconds: 200));
+      await _expandBoardGroups(tester);
       expect(find.text('借金しない宣言モニター'), findsOneWidget);
       expect(find.textContaining('違反 '), findsNothing);
       expect(find.textContaining('追加借入の発生'), findsNothing);

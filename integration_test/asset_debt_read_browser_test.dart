@@ -108,7 +108,15 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       expect(day.hitTestable(), findsOneWidget);
       expect(name.hitTestable(), findsWidgets);
-      final selectedDay = find.text('$expectedDay日').hitTestable();
+      // The workbook debt table shows the same day label in its own
+      // payment-day dropdown; scope to the master card's dropdown items
+      // (board regrouping changed which editors are on screen together).
+      final selectedDay = find
+          .descendant(
+            of: find.byType(DropdownMenuItem<int?>),
+            matching: find.text('$expectedDay日'),
+          )
+          .hitTestable();
       expect(selectedDay, findsOneWidget);
       await binding.takeScreenshot(
         'synthetic-debt-read-${scenario.name}',
