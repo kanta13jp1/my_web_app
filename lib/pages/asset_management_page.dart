@@ -1191,6 +1191,33 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   String? _loadedAssetLiabilityMonthKey;
   bool _assetLiabilityBootStateLoaded = false;
   bool _assetLiabilityMonthlyStateLoadFailed = false;
+
+  // 第3ラウンド監査 P1 (ロードゲート): 起動時は約25件の入力データが個別に
+  // 到着するたびにワークブックが再計算され、初回ロード後しばらく (約1分)
+  // 「確定前の値」が現在の事実として表示されていた。表示専用の主要数値
+  // (要約ストリップ / 管理ボードの合計表示 / アプリバーの未照合バッジ) は、
+  // 起動時ロードのうち合計へ効くものが全て settle するまでローディング
+  // 表示に差し替える。操作UIを含む「要対応」カードは対象外 (件数表示は
+  // ゲート対象の要約ストリップと重複するため)。
+  bool _initialLoadComplete = false;
+  int _initialLoadPendingCount = 0;
+
+  /// 起動時ロードを初回ロードゲートの追跡対象として登録する。
+  /// initState の同期実行中にだけ呼ぶこと (非同期コールバックが走り始める
+  /// 前に全件が登録されるため、カウンタが途中で 0 になることはない)。
+  /// ロード自体の成否は問わない (失敗時は従来どおり各ロード側の失敗表示・
+  /// フォールバックに従う)。エラーは握り潰さず、元の Future の契約どおり
+  /// 呼び出し側へ伝播させる。
+  Future<void> _trackInitialLoad(Future<void> future) {
+    _initialLoadPendingCount++;
+    return future.whenComplete(() {
+      _initialLoadPendingCount--;
+      if (_initialLoadPendingCount == 0 && mounted && !_initialLoadComplete) {
+        setState(() => _initialLoadComplete = true);
+      }
+    });
+  }
+
   int _assetManagementAiInputRevision = 0;
 
   // A quiet debounce window is not proof that financial state has restored.
@@ -1779,9 +1806,9 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         SupabaseInvestmentAssetRepository(client: _supabase);
     _anomalyDetectionRepository = widget.anomalyDetectionRepository ??
         SupabaseAssetAnomalyDetectionRepository(client: _supabase);
-    unawaited(_loadMinimumSafetyBalance());
-    unawaited(_loadCreditorContactLogs());
-    unawaited(_loadDebtDangerSettings());
+    unawaited(_trackInitialLoad(_loadMinimumSafetyBalance()));
+    unawaited(_trackInitialLoad(_loadCreditorContactLogs()));
+    unawaited(_trackInitialLoad(_loadDebtDangerSettings()));
     unawaited(_loadAutoTransferAndTaxState());
     // 起動時の asset_pref_mirror 個別読み取りを 1 回のバッチ取得へ集約する
     // (端末跨ぎ同期の多数 REST が ERR_INSUFFICIENT_RESOURCES を誘発するのを緩和)。
@@ -1790,11 +1817,11 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     _bootPrefMirrorExpiryTimer = Timer(const Duration(seconds: 20), () {
       _bootPrefMirrorFuture = null;
     });
-    _loadDataFromSupabase();
-    unawaited(_loadAssetLiabilityBootState());
+    unawaited(_trackInitialLoad(_loadDataFromSupabase()));
+    unawaited(_trackInitialLoad(_loadAssetLiabilityBootState()));
     _loadWatchlistEntries();
     _loadAssetManagementUserProfile();
-    _loadPayslipFinanceData();
+    unawaited(_trackInitialLoad(_loadPayslipFinanceData()));
     _fetchRecentFlows();
     _fetchSubscriptions();
     _fetchMustTasks();
@@ -1803,10 +1830,10 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     unawaited(_loadAssetChatPrivacySettings());
     _loadMainAccount();
     unawaited(_loadHouseholdTrackerPublishing());
-    unawaited(_loadSalaryAmount());
-    unawaited(_loadRevolvingConfigs());
-    unawaited(_loadCardUsagePolicies());
-    unawaited(_loadReconciledDisciplineAccounts());
+    unawaited(_trackInitialLoad(_loadSalaryAmount()));
+    unawaited(_trackInitialLoad(_loadRevolvingConfigs()));
+    unawaited(_trackInitialLoad(_loadCardUsagePolicies()));
+    unawaited(_trackInitialLoad(_loadReconciledDisciplineAccounts()));
     unawaited(_loadCategoryBudgets());
     _externalPointsObservedOwnerId = _externalPointsOwnerId;
     _externalPointsAuthSubscription = _supabase.auth.onAuthStateChange.listen(
@@ -1824,7 +1851,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       },
     );
     unawaited(_loadExternalPoints());
-    unawaited(_loadRecurringFixedCosts());
+    unawaited(_trackInitialLoad(_loadRecurringFixedCosts()));
     // ドル建てサブスクの円換算に使う USD/JPY を取得し、最新レートで再計算する。
     unawaited(_loadUsdJpyRate());
     unawaited(_loadSubscriptionAudit());
@@ -13621,6 +13648,41 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     );
   }
 
+  /// 初回ロード中のプレースホルダ (ロードゲート / 第3ラウンド P1)。
+  /// 合計が確定する前に暫定値を事実として見せないため、要約ストリップと
+  /// 管理ボードの表示位置に差し込む。体裁は要約ストリップのカードに
+  /// そろえ、ローディング表現はページ内の既存パターン
+  /// (CircularProgressIndicator + 読み込み中テキスト) に合わせる。
+  Widget _buildInitialLoadPlaceholder({Key? key}) {
+    return Card(
+      key: key,
+      elevation: 2,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                '資産データを読み込んでいます...',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.5,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// ページ最上部の要約ストリップ。合計・目標までの距離・直近の支払い・
   /// 要対応件数だけを出し、内訳は下の各カードに委ねる (合計の重複表示を
   /// ここへ一本化するための表示専用カード。計算は既存の workbook 値を再利用)。
@@ -14100,6 +14162,13 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   Widget build(BuildContext context) {
     final isCompact = _isCompact;
     final assetLiabilityWorkbook = _buildCurrentAssetLiabilityWorkbook();
+    if (assetLiabilityWorkbook != null) {
+      // レガシーキー移行のスケジューリングはデータ保守であり、表示の
+      // ロードゲート (第3ラウンド P1) の対象外。従来は管理ボードの build
+      // から呼ばれていたが、ボード表示を初回ロード完了まで差し替えても
+      // 移行が遅れないよう、build 直下で従来どおり毎フレーム評価する。
+      _scheduleAssetLiabilityStateIdMigration(assetLiabilityWorkbook);
+    }
     final currentDisciplineReport = _buildCurrentDisciplineReport(
       assetLiabilityWorkbook,
     );
@@ -14113,7 +14182,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         backgroundColor: const Color(0xFF1B5E20),
         foregroundColor: Colors.white,
         actions: [
-          if (assetLiabilityWorkbook != null &&
+          if (_initialLoadComplete &&
+              assetLiabilityWorkbook != null &&
               currentDisciplineReport != null &&
               currentDisciplineReport.hasViolations)
             Center(
@@ -14216,10 +14286,18 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (assetLiabilityWorkbook != null) ...[
-                    _buildSummaryStrip(
-                      assetLiabilityWorkbook,
-                      alertTotals,
-                    ),
+                    // ロードゲート (第3ラウンド P1): 初回ロードが完了する
+                    // までは暫定の合計を事実として見せず、ローディング
+                    // 表示に差し替える。
+                    if (_initialLoadComplete)
+                      _buildSummaryStrip(
+                        assetLiabilityWorkbook,
+                        alertTotals,
+                      )
+                    else
+                      _buildInitialLoadPlaceholder(
+                        key: const Key('asset_summary_loading'),
+                      ),
                     const SizedBox(height: 12),
                   ],
                   if ((widget.entryLabel?.trim().isNotEmpty ?? false) ||
@@ -14234,6 +14312,10 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                     initiallyExpanded: false,
                   ),
                   const SizedBox(height: 12),
+                  // 「要対応」カードはゲート対象外: 件数の表示自体は要約
+                  // ストリップのアラート行 (ゲート対象) と重複する一方、
+                  // カードの中身は一括引落確認などの操作UIであり、表示専用の
+                  // 合計と違って初回ロード完了まで操作を止めるべきではない。
                   _buildAlertsCard(assetLiabilityWorkbook, alertTotals),
                   const SizedBox(height: 12),
                   _buildDiagnosticsSettingsGroup(
@@ -14415,7 +14497,16 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                           '口座と負債の残高・支払予定の全体像です。合計は一番上の「資産サマリー」にまとめ、ここでは内訳を確認します。',
                     ),
                     const SizedBox(height: 8),
-                    _buildAssetLiabilityWorkbookBoard(assetLiabilityWorkbook),
+                    // ロードゲート (第3ラウンド P1): ボードの合計表示も
+                    // 初回ロード完了まではローディング表示に差し替える。
+                    if (_initialLoadComplete)
+                      _buildAssetLiabilityWorkbookBoard(
+                        assetLiabilityWorkbook,
+                      )
+                    else
+                      _buildInitialLoadPlaceholder(
+                        key: const Key('asset_board_loading'),
+                      ),
                     const SizedBox(height: 16),
                   ],
                   if (_isSectionShown(
@@ -27229,7 +27320,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     if (workbook == null) {
       return const SizedBox.shrink();
     }
-    _scheduleAssetLiabilityStateIdMigration(workbook);
+    // レガシーキー移行のスケジューリングは build 直下へ移した (表示の
+    // ロードゲート対象外とするため)。ここでは残高履歴の同期だけを行う。
     _scheduleAssetDebtTrendHistorySync(workbook);
     final currentMonthKey = AssetAccountBalanceHistoryStore.formatMonthKey(
       workbook.baseDate,
