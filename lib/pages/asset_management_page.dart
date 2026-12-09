@@ -1,4 +1,6 @@
 import 'package:my_web_app/services/asset_debt_payment_day_override.dart';
+import 'package:my_web_app/services/monthly_debt_repayment_monitor_service.dart';
+import 'package:my_web_app/widgets/monthly_debt_repayment_monitor_card.dart';
 import '../services/asset_ai_history_diff_service.dart';
 import '../services/asset_emergency_defense_service.dart';
 import '../services/asset_high_interest_highlight_service.dart';
@@ -28821,6 +28823,18 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
             _buildAssetManagementEmergencyAdviceList(report.emergencyAdvices),
             const SizedBox(height: 12),
           ],
+          MonthlyDebtRepaymentMonitorCard(
+            summary: const MonthlyDebtRepaymentMonitorService().build(
+              workbook: report.workbook,
+              priorBalancesByAccountId: _assetDebtTrendPriorBalances,
+              recentFlows: _recentFlows,
+              now: _now,
+            ),
+            isSavingSnapshot: _isSavingAssetLiabilitySnapshot,
+            onSaveSnapshot: () =>
+                _saveCurrentAssetLiabilitySnapshot(report.workbook),
+          ),
+          const SizedBox(height: 12),
           _buildAssetManagementMonthlyDebtTrendList(
             report.debtTrendInsights,
             report.workbook,
