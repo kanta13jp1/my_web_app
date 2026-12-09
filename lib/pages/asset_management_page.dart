@@ -1,4 +1,6 @@
 import 'package:my_web_app/services/asset_debt_payment_day_override.dart';
+import 'package:my_web_app/services/monthly_debt_repayment_monitor_service.dart';
+import 'package:my_web_app/widgets/monthly_debt_repayment_monitor_card.dart';
 import '../services/asset_ai_history_diff_service.dart';
 import '../services/asset_emergency_defense_service.dart';
 import '../services/asset_high_interest_highlight_service.dart';
@@ -1191,6 +1193,33 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   String? _loadedAssetLiabilityMonthKey;
   bool _assetLiabilityBootStateLoaded = false;
   bool _assetLiabilityMonthlyStateLoadFailed = false;
+
+  // 第3ラウンド監査 P1 (ロードゲート): 起動時は約25件の入力データが個別に
+  // 到着するたびにワークブックが再計算され、初回ロード後しばらく (約1分)
+  // 「確定前の値」が現在の事実として表示されていた。表示専用の主要数値
+  // (要約ストリップ / 管理ボードの合計表示 / アプリバーの未照合バッジ) は、
+  // 起動時ロードのうち合計へ効くものが全て settle するまでローディング
+  // 表示に差し替える。操作UIを含む「要対応」カードは対象外 (件数表示は
+  // ゲート対象の要約ストリップと重複するため)。
+  bool _initialLoadComplete = false;
+  int _initialLoadPendingCount = 0;
+
+  /// 起動時ロードを初回ロードゲートの追跡対象として登録する。
+  /// initState の同期実行中にだけ呼ぶこと (非同期コールバックが走り始める
+  /// 前に全件が登録されるため、カウンタが途中で 0 になることはない)。
+  /// ロード自体の成否は問わない (失敗時は従来どおり各ロード側の失敗表示・
+  /// フォールバックに従う)。エラーは握り潰さず、元の Future の契約どおり
+  /// 呼び出し側へ伝播させる。
+  Future<void> _trackInitialLoad(Future<void> future) {
+    _initialLoadPendingCount++;
+    return future.whenComplete(() {
+      _initialLoadPendingCount--;
+      if (_initialLoadPendingCount == 0 && mounted && !_initialLoadComplete) {
+        setState(() => _initialLoadComplete = true);
+      }
+    });
+  }
+
   int _assetManagementAiInputRevision = 0;
 
   // A quiet debounce window is not proof that financial state has restored.
@@ -1779,9 +1808,9 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         SupabaseInvestmentAssetRepository(client: _supabase);
     _anomalyDetectionRepository = widget.anomalyDetectionRepository ??
         SupabaseAssetAnomalyDetectionRepository(client: _supabase);
-    unawaited(_loadMinimumSafetyBalance());
-    unawaited(_loadCreditorContactLogs());
-    unawaited(_loadDebtDangerSettings());
+    unawaited(_trackInitialLoad(_loadMinimumSafetyBalance()));
+    unawaited(_trackInitialLoad(_loadCreditorContactLogs()));
+    unawaited(_trackInitialLoad(_loadDebtDangerSettings()));
     unawaited(_loadAutoTransferAndTaxState());
     // 起動時の asset_pref_mirror 個別読み取りを 1 回のバッチ取得へ集約する
     // (端末跨ぎ同期の多数 REST が ERR_INSUFFICIENT_RESOURCES を誘発するのを緩和)。
@@ -1790,11 +1819,11 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     _bootPrefMirrorExpiryTimer = Timer(const Duration(seconds: 20), () {
       _bootPrefMirrorFuture = null;
     });
-    _loadDataFromSupabase();
-    unawaited(_loadAssetLiabilityBootState());
+    unawaited(_trackInitialLoad(_loadDataFromSupabase()));
+    unawaited(_trackInitialLoad(_loadAssetLiabilityBootState()));
     _loadWatchlistEntries();
     _loadAssetManagementUserProfile();
-    _loadPayslipFinanceData();
+    unawaited(_trackInitialLoad(_loadPayslipFinanceData()));
     _fetchRecentFlows();
     _fetchSubscriptions();
     _fetchMustTasks();
@@ -1803,10 +1832,10 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     unawaited(_loadAssetChatPrivacySettings());
     _loadMainAccount();
     unawaited(_loadHouseholdTrackerPublishing());
-    unawaited(_loadSalaryAmount());
-    unawaited(_loadRevolvingConfigs());
-    unawaited(_loadCardUsagePolicies());
-    unawaited(_loadReconciledDisciplineAccounts());
+    unawaited(_trackInitialLoad(_loadSalaryAmount()));
+    unawaited(_trackInitialLoad(_loadRevolvingConfigs()));
+    unawaited(_trackInitialLoad(_loadCardUsagePolicies()));
+    unawaited(_trackInitialLoad(_loadReconciledDisciplineAccounts()));
     unawaited(_loadCategoryBudgets());
     _externalPointsObservedOwnerId = _externalPointsOwnerId;
     _externalPointsAuthSubscription = _supabase.auth.onAuthStateChange.listen(
@@ -1824,7 +1853,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       },
     );
     unawaited(_loadExternalPoints());
-    unawaited(_loadRecurringFixedCosts());
+    unawaited(_trackInitialLoad(_loadRecurringFixedCosts()));
     // ドル建てサブスクの円換算に使う USD/JPY を取得し、最新レートで再計算する。
     unawaited(_loadUsdJpyRate());
     unawaited(_loadSubscriptionAudit());
@@ -13502,12 +13531,22 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   /// 統一するため、期限超過＋宣言の未照合＋上部バナー7枠の実件数を
   /// ここで一括して数える (各バナーの表示条件と同じサービス・述語を
   /// 再利用するだけで、バナーのビルダー自体は変更しない)。
+  ///
+  /// 期限超過の定義はアラートセンターと同じものを使う
+  /// ([AssetAlertCenter.overdueCount] = リマインダー候補の status が
+  /// overdue のもの)。`workbook.overdueCashflowRows` (planner の
+  /// `row.overdue` フラグ) はカード原資の固定費・サブスクを資金繰り対象
+  /// から外すための定義で、未払いの事実とは別物。実際に期限超過の
+  /// サブスク (例: 振替元がカードの Claude) がアラートセンターに
+  /// 出ているのに要約だけ「期限超過 0件」になる不整合があったため、
+  /// 件数はアラートセンター側へ寄せる。
   ({int overdueCount, int violationCount, int bannerCount, int total})
       _alertTotals(
     AssetLiabilityWorkbook? workbook,
     AssetDebtDisciplineReport? disciplineReport,
   ) {
-    final overdueCount = workbook?.overdueCashflowRows.length ?? 0;
+    final overdueCount =
+        workbook == null ? 0 : _buildAlertCenter(workbook).overdueCount;
     final violationCount = disciplineReport?.allViolations.length ?? 0;
     var bannerCount = 0;
     if (workbook != null) {
@@ -13617,6 +13656,44 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// 初回ロード中のプレースホルダ (ロードゲート / 第3ラウンド P1)。
+  /// 合計が確定する前に暫定値を事実として見せないため、要約ストリップと
+  /// 管理ボードの表示位置に差し込む。体裁は要約ストリップのカードに
+  /// そろえ、ローディング表現はページ内の既存パターン
+  /// (CircularProgressIndicator + 読み込み中テキスト) に合わせる。
+  Widget _buildInitialLoadPlaceholder({Key? key}) {
+    return Card(
+      key: key,
+      elevation: 2,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            // 回転スピナーは使わない: 初回ロードの一部が長時間 settle
+            // しない場合でも、画面全体の pumpAndSettle や操作を止めない
+            // ため、静的なアイコン+文言だけの表示にする。
+            Icon(
+              Icons.hourglass_top,
+              size: 18,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                '資産データを読み込んでいます...',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.5,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -14100,6 +14177,13 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   Widget build(BuildContext context) {
     final isCompact = _isCompact;
     final assetLiabilityWorkbook = _buildCurrentAssetLiabilityWorkbook();
+    if (assetLiabilityWorkbook != null) {
+      // レガシーキー移行のスケジューリングはデータ保守であり、表示の
+      // ロードゲート (第3ラウンド P1) の対象外。従来は管理ボードの build
+      // から呼ばれていたが、ボード表示を初回ロード完了まで差し替えても
+      // 移行が遅れないよう、build 直下で従来どおり毎フレーム評価する。
+      _scheduleAssetLiabilityStateIdMigration(assetLiabilityWorkbook);
+    }
     final currentDisciplineReport = _buildCurrentDisciplineReport(
       assetLiabilityWorkbook,
     );
@@ -14113,7 +14197,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         backgroundColor: const Color(0xFF1B5E20),
         foregroundColor: Colors.white,
         actions: [
-          if (assetLiabilityWorkbook != null &&
+          if (_initialLoadComplete &&
+              assetLiabilityWorkbook != null &&
               currentDisciplineReport != null &&
               currentDisciplineReport.hasViolations)
             Center(
@@ -14216,10 +14301,18 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (assetLiabilityWorkbook != null) ...[
-                    _buildSummaryStrip(
-                      assetLiabilityWorkbook,
-                      alertTotals,
-                    ),
+                    // ロードゲート (第3ラウンド P1): 初回ロードが完了する
+                    // までは暫定の合計を事実として見せず、ローディング
+                    // 表示に差し替える。
+                    if (_initialLoadComplete)
+                      _buildSummaryStrip(
+                        assetLiabilityWorkbook,
+                        alertTotals,
+                      )
+                    else
+                      _buildInitialLoadPlaceholder(
+                        key: const Key('asset_summary_loading'),
+                      ),
                     const SizedBox(height: 12),
                   ],
                   if ((widget.entryLabel?.trim().isNotEmpty ?? false) ||
@@ -14234,6 +14327,10 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                     initiallyExpanded: false,
                   ),
                   const SizedBox(height: 12),
+                  // 「要対応」カードはゲート対象外: 件数の表示自体は要約
+                  // ストリップのアラート行 (ゲート対象) と重複する一方、
+                  // カードの中身は一括引落確認などの操作UIであり、表示専用の
+                  // 合計と違って初回ロード完了まで操作を止めるべきではない。
                   _buildAlertsCard(assetLiabilityWorkbook, alertTotals),
                   const SizedBox(height: 12),
                   _buildDiagnosticsSettingsGroup(
@@ -14415,7 +14512,13 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                           '口座と負債の残高・支払予定の全体像です。合計は一番上の「資産サマリー」にまとめ、ここでは内訳を確認します。',
                     ),
                     const SizedBox(height: 8),
-                    _buildAssetLiabilityWorkbookBoard(assetLiabilityWorkbook),
+                    // ロードゲート (第3ラウンド P1): ボード自体は操作 UI
+                    // (グループ・バナー・AI 節・ダイアログ起点) を含むため
+                    // 常時描画し、ゲートはボード内の概要チップ列だけに
+                    // 内側で適用する (合計の見出しは要約ストリップ側)。
+                    _buildAssetLiabilityWorkbookBoard(
+                      assetLiabilityWorkbook,
+                    ),
                     const SizedBox(height: 16),
                   ],
                   if (_isSectionShown(
@@ -22534,12 +22637,13 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   /// 統合アラートパネル (Issue #2475)。延滞・口座ショート・支払リマインダー(#2453)・
   /// 支払原資未設定・異常検知を重要度別に集約する。金額・重要度判定は純サービスで
   /// deterministic に行う。
-  /// アラートパネルの中身。データが無ければ null (グリッドから除外される)。
-  Widget? _assetAlertCenterPanelChild(AssetLiabilityWorkbook? workbook) {
-    if (workbook == null) {
-      return null;
-    }
-    final center = _assetAlertCenterService.build(
+  ///
+  /// アラートセンターの集約結果。パネル表示と要約ストリップの期限超過
+  /// 件数 ([_alertTotals]) が同じ結果を参照するための共通入口
+  /// (二重に組み立てると dismiss 状態や異常アラートの注入条件がずれて
+  /// 件数だけ食い違う事故になる)。
+  AssetAlertCenter _buildAlertCenter(AssetLiabilityWorkbook workbook) {
+    return _assetAlertCenterService.build(
       workbook: workbook,
       now: _now,
       dismissedIds: _assetAlertDismissedIds,
@@ -22547,6 +22651,14 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         for (final anomaly in _activeAssetAnomalies) anomaly.toAlert(),
       ],
     );
+  }
+
+  /// アラートパネルの中身。データが無ければ null (グリッドから除外される)。
+  Widget? _assetAlertCenterPanelChild(AssetLiabilityWorkbook? workbook) {
+    if (workbook == null) {
+      return null;
+    }
+    final center = _buildAlertCenter(workbook);
     // 表示するアラートも dismiss 済みも無ければカードを出さない。
     if (!center.hasAlerts && center.dismissedCount == 0) {
       return null;
@@ -27229,7 +27341,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     if (workbook == null) {
       return const SizedBox.shrink();
     }
-    _scheduleAssetLiabilityStateIdMigration(workbook);
+    // レガシーキー移行のスケジューリングは build 直下へ移した (表示の
+    // ロードゲート対象外とするため)。ここでは残高履歴の同期だけを行う。
     _scheduleAssetDebtTrendHistorySync(workbook);
     final currentMonthKey = AssetAccountBalanceHistoryStore.formatMonthKey(
       workbook.baseDate,
@@ -27307,67 +27420,75 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
               children: [
                 Container(key: _keyDailyTodo, child: _buildDailyTodoCard()),
                 const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _buildOverviewStatChip(
-                      label: '手元現金',
-                      value: _formatManagementYen(workbook.cashLikeTotal),
-                      color: const Color(0xFF0D9488),
-                    ),
-                    _buildOverviewStatChip(
-                      label: '証券',
-                      value: _formatManagementYen(workbook.securitiesTotal),
-                      color: const Color(0xFF2563EB),
-                    ),
-                    // 資産合計・負債合計・純資産はページ最上部の「資産サマリー」に
-                    // 一本化したため、ここのチップからは外した (合計の重複表示削減)。
-                    // このボード固有の数値 (手元現金・証券・支払予定など) は残す。
-                    _buildOverviewStatChip(
-                      label: '負債倍率',
-                      value: workbook.debtToAssetRatio.isInfinite
-                          ? '算出不可'
-                          : '${workbook.debtToAssetRatio.toStringAsFixed(1)}倍',
-                      color: const Color(0xFFFF6B35),
-                    ),
-                    _buildOverviewStatChip(
-                      label: '推定最低支払額',
-                      value: _formatManagementYen(
-                        workbook.monthlyMinimumPaymentEstimateTotal,
+                // 概要チップ列は初回ロード完了まで暫定値を見せず読み込み
+                // 表示にする (ボード構造自体は常時描画する)。
+                if (_initialLoadComplete)
+                  Wrap(
+                    key: const Key('asset_board_overview_chips'),
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _buildOverviewStatChip(
+                        label: '手元現金',
+                        value: _formatManagementYen(workbook.cashLikeTotal),
+                        color: const Color(0xFF0D9488),
                       ),
-                      color: const Color(0xFF7C3AED),
-                    ),
-                    _buildOverviewStatChip(
-                      label: '今月支払予定額',
-                      value: _formatManagementYen(
-                        workbook.monthlyScheduledPaymentTotal,
+                      _buildOverviewStatChip(
+                        label: '証券',
+                        value: _formatManagementYen(workbook.securitiesTotal),
+                        color: const Color(0xFF2563EB),
                       ),
-                      color: const Color(0xFF4F46E5),
-                    ),
-                    _buildOverviewStatChip(
-                      label: '未払い予定額',
-                      value: _formatManagementYen(
-                        workbook.monthlyUnpaidPaymentTotal,
+                      // 資産合計・負債合計・純資産はページ最上部の「資産サマリー」に
+                      // 一本化したため、ここのチップからは外した (合計の重複表示削減)。
+                      // このボード固有の数値 (手元現金・証券・支払予定など) は残す。
+                      _buildOverviewStatChip(
+                        label: '負債倍率',
+                        value: workbook.debtToAssetRatio.isInfinite
+                            ? '算出不可'
+                            : '${workbook.debtToAssetRatio.toStringAsFixed(1)}倍',
+                        color: const Color(0xFFFF6B35),
                       ),
-                      color: const Color(0xFFD97706),
-                    ),
-                    _buildOverviewStatChip(
-                      label: '未入金予定額',
-                      value: _formatManagementYen(
-                        workbook.monthlyUnreceivedIncomeTotal,
+                      _buildOverviewStatChip(
+                        label: '推定最低支払額',
+                        value: _formatManagementYen(
+                          workbook.monthlyMinimumPaymentEstimateTotal,
+                        ),
+                        color: const Color(0xFF7C3AED),
                       ),
-                      color: const Color(0xFF0D9488),
-                    ),
-                    _buildOverviewStatChip(
-                      label: '支払後手元',
-                      value: _formatManagementYen(
-                        workbook.cashAfterScheduledPayments,
+                      _buildOverviewStatChip(
+                        label: '今月支払予定額',
+                        value: _formatManagementYen(
+                          workbook.monthlyScheduledPaymentTotal,
+                        ),
+                        color: const Color(0xFF4F46E5),
                       ),
-                      color: warningColor,
-                    ),
-                  ],
-                ),
+                      _buildOverviewStatChip(
+                        label: '未払い予定額',
+                        value: _formatManagementYen(
+                          workbook.monthlyUnpaidPaymentTotal,
+                        ),
+                        color: const Color(0xFFD97706),
+                      ),
+                      _buildOverviewStatChip(
+                        label: '未入金予定額',
+                        value: _formatManagementYen(
+                          workbook.monthlyUnreceivedIncomeTotal,
+                        ),
+                        color: const Color(0xFF0D9488),
+                      ),
+                      _buildOverviewStatChip(
+                        label: '支払後手元',
+                        value: _formatManagementYen(
+                          workbook.cashAfterScheduledPayments,
+                        ),
+                        color: warningColor,
+                      ),
+                    ],
+                  )
+                else
+                  _buildInitialLoadPlaceholder(
+                    key: const Key('asset_board_loading'),
+                  ),
                 const SizedBox(height: 8),
                 _buildAssetWorkbookEstimateNotice(workbook),
                 if (workbook.debtMasterRows.any(
@@ -28702,6 +28823,18 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
             _buildAssetManagementEmergencyAdviceList(report.emergencyAdvices),
             const SizedBox(height: 12),
           ],
+          MonthlyDebtRepaymentMonitorCard(
+            summary: const MonthlyDebtRepaymentMonitorService().build(
+              workbook: report.workbook,
+              priorBalancesByAccountId: _assetDebtTrendPriorBalances,
+              recentFlows: _recentFlows,
+              now: _now,
+            ),
+            isSavingSnapshot: _isSavingAssetLiabilitySnapshot,
+            onSaveSnapshot: () =>
+                _saveCurrentAssetLiabilitySnapshot(report.workbook),
+          ),
+          const SizedBox(height: 12),
           _buildAssetManagementMonthlyDebtTrendList(
             report.debtTrendInsights,
             report.workbook,
@@ -37088,7 +37221,13 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     final options = _paymentSourceAccountOptions(workbook);
     final monthlySelected = _paymentSourceAccountIds[row.accountId];
     final defaultSelected = _defaultPaymentSourceAccountIds[row.accountId];
-    final selected = monthlySelected ?? defaultSelected;
+    // 生の設定マップは口座 ID キーしか見ないため、名称キー等で保存された
+    // 設定は planner が解決済みでもここでは「未設定」に落ちていた
+    // (auPAYカード: アラート側は「支払元: じぶん銀行」、この表だけ未設定)。
+    // 兄弟の _buildPaymentSourceDebtDropdown と同じく、最終 fallback に
+    // workbook の解決済み支払元 (設定された実値) を使う。
+    final selected =
+        monthlySelected ?? defaultSelected ?? row.paymentSourceAccountId;
     final validSelected =
         selected != null && options.any((account) => account.id == selected);
     final isDefaultSelected =
