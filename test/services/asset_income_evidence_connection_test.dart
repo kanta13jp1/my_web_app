@@ -82,11 +82,85 @@ void main() {
       isTrue,
     );
   });
-  test('ownerless local received plan is never relabelled as current user', () {
+  test('received plan in cycle is attributed to the current owner and counts',
+      () {
     final value = project(
       plans: [
         AssetLiabilityIncomePlan(
-          id: 'legacy-local',
+          id: 'plan-1',
+          date: DateTime(2026, 6, 20),
+          name: 'Synthetic',
+          amount: 100,
+          destinationAccountId: null,
+          destinationAccountName: null,
+          received: true,
+        ),
+      ],
+    );
+    expect(value.combinedRecordedTotal, 100);
+    expect(value.records, hasLength(1));
+    expect(value.records.single.kind, IncomeSourceKind.receivedPlan);
+    expect(value.records.single.ownerId, 'owner-a');
+    expect(value.sourceRecordedTotals[IncomeSourceKind.receivedPlan], 100);
+    expect(
+      value.issues.any(
+        (issue) => issue.problem == IncomeEvidenceProblem.ownerMismatch,
+      ),
+      isFalse,
+    );
+    expect(value.ownerMismatchCountsByKind, isEmpty);
+  });
+  test('record owned by a different user still withholds the total', () {
+    final value = project(
+      flows: [
+        {
+          'id': 'f-other',
+          'user_id': 'owner-b',
+          'action_type': 'conquer',
+          'occurred_at': '2026-06-20',
+          'amount': 50,
+        },
+      ],
+      plans: [
+        AssetLiabilityIncomePlan(
+          id: 'plan-1',
+          date: DateTime(2026, 6, 20),
+          name: 'Synthetic',
+          amount: 100,
+          destinationAccountId: null,
+          destinationAccountName: null,
+          received: true,
+        ),
+      ],
+    );
+    expect(value.combinedRecordedTotal, isNull);
+    // The current user's plan is kept; only the foreign record is withheld.
+    expect(value.records, hasLength(1));
+    expect(value.records.single.kind, IncomeSourceKind.receivedPlan);
+    expect(
+      value.issues.any(
+        (issue) => issue.problem == IncomeEvidenceProblem.ownerMismatch,
+      ),
+      isTrue,
+    );
+    // 出典種別と件数だけは理由表示のために保持する (ID・金額は保持しない)。
+    expect(value.ownerMismatchCountsByKind, {
+      IncomeSourceKind.flow: 1,
+    });
+  });
+  test('signed-out projection keeps received plans owner-mismatched', () {
+    final value = AssetSalarySpendingEntries.projectCycle(
+      ownerId: '',
+      flowOwnerId: null,
+      financeOwnerId: null,
+      reference: DateTime(2026, 6, 20),
+      salaryDay: 25,
+      recentFlows: const [],
+      payslipSalaryIncomes: const [],
+      payslipRows: const [],
+      monthlyIncomePlans: [
+        AssetLiabilityIncomePlan(
+          id: 'plan-1',
           date: DateTime(2026, 6, 20),
           name: 'Synthetic',
           amount: 100,
@@ -98,13 +172,6 @@ void main() {
     );
     expect(value.combinedRecordedTotal, isNull);
     expect(value.records, isEmpty);
-    expect(
-      value.issues.any(
-        (issue) => issue.problem == IncomeEvidenceProblem.ownerMismatch,
-      ),
-      isTrue,
-    );
-    // 出典種別と件数だけは理由表示のために保持する (ID・金額は保持しない)。
     expect(value.ownerMismatchCountsByKind, {
       IncomeSourceKind.receivedPlan: 1,
     });
