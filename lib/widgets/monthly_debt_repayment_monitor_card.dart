@@ -82,12 +82,16 @@ class MonthlyDebtRepaymentMonitorCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 10),
-              Text(
-                '返済進捗 ${summary.paidDebtCount}/${summary.totalDebtCount}件 ($ratioPct%)',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF334155),
+              Flexible(
+                child: Text(
+                  '返済進捗 ${summary.paidDebtCount}/${summary.totalDebtCount}件 ($ratioPct%)',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF334155),
+                  ),
                 ),
               ),
             ],
@@ -129,8 +133,8 @@ class MonthlyDebtRepaymentMonitorCard extends StatelessWidget {
                 color: delta == null
                     ? const Color(0xFF334155)
                     : (delta <= 0
-                          ? const Color(0xFF059669)
-                          : const Color(0xFFB91C1C)),
+                        ? const Color(0xFF059669)
+                        : const Color(0xFFB91C1C)),
               ),
               _chip(
                 label: '新規借入ゼロ',
@@ -204,25 +208,25 @@ class MonthlyDebtRepaymentMonitorCard extends StatelessWidget {
   ({String label, Color color}) _statusStyle(MonthlyDebtMonitorStatus status) {
     return switch (status) {
       MonthlyDebtMonitorStatus.noDebt => (
-        label: '負債なし',
-        color: const Color(0xFF059669),
-      ),
+          label: '負債なし',
+          color: const Color(0xFF059669),
+        ),
       MonthlyDebtMonitorStatus.completed => (
-        label: '今月返済完了',
-        color: const Color(0xFF059669),
-      ),
+          label: '今月返済完了',
+          color: const Color(0xFF059669),
+        ),
       MonthlyDebtMonitorStatus.overdueAlert => (
-        label: '期限超過あり',
-        color: const Color(0xFFB91C1C),
-      ),
+          label: '期限超過あり',
+          color: const Color(0xFFB91C1C),
+        ),
       MonthlyDebtMonitorStatus.balanceIncreasingAlert => (
-        label: '残債増加警戒',
-        color: const Color(0xFFB91C1C),
-      ),
+          label: '残債増加警戒',
+          color: const Color(0xFFB91C1C),
+        ),
       MonthlyDebtMonitorStatus.inProgress => (
-        label: '返済進行中',
-        color: const Color(0xFFD97706),
-      ),
+          label: '返済進行中',
+          color: const Color(0xFFD97706),
+        ),
     };
   }
 
