@@ -16,7 +16,7 @@ void main() {
             body: SingleChildScrollView(
               child: GuitarPracticeManagerPanel(
                 sessions: const <GuitarPracticeSession>[],
-                recordings: <Map<String, dynamic>>[
+                recordings: const <Map<String, dynamic>>[
                   <String, dynamic>{
                     'id': 'r1',
                     'duration_seconds': 595,
