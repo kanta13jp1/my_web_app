@@ -2059,8 +2059,11 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.music_off,
-                          size: 56, color: Colors.white24),
+                      const Icon(
+                        Icons.music_off,
+                        size: 56,
+                        color: Colors.white24,
+                      ),
                       const SizedBox(height: 12),
                       Text(
                         _sharedRecordingError ?? '公開録音を読み込めませんでした',
