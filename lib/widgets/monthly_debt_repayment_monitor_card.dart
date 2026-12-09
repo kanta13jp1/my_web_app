@@ -129,8 +129,8 @@ class MonthlyDebtRepaymentMonitorCard extends StatelessWidget {
                 color: delta == null
                     ? const Color(0xFF334155)
                     : (delta <= 0
-                        ? const Color(0xFF059669)
-                        : const Color(0xFFB91C1C)),
+                          ? const Color(0xFF059669)
+                          : const Color(0xFFB91C1C)),
               ),
               _chip(
                 label: '新規借入ゼロ',

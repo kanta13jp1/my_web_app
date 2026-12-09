@@ -46,8 +46,14 @@ void main() {
         workbook: workbook,
         priorBalancesByAccountId: prior,
         recentFlows: const <Map<String, dynamic>>[
-          {'action_type': 'borrowing', 'occurred_at': '2026-11-16T12:00:00+09:00'},
-          {'action_type': 'expense', 'occurred_at': '2026-12-08T12:00:00+09:00'},
+          {
+            'action_type': 'borrowing',
+            'occurred_at': '2026-11-16T12:00:00+09:00',
+          },
+          {
+            'action_type': 'expense',
+            'occurred_at': '2026-12-08T12:00:00+09:00',
+          },
         ],
         now: baseDate,
       );

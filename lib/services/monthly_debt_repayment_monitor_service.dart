@@ -38,8 +38,9 @@ class MonthlyDebtRepaymentMonitorSummary {
     required this.status,
   });
 
-  double get repaymentProgressRatio =>
-      totalDebtCount > 0 ? (paidDebtCount / totalDebtCount).clamp(0.0, 1.0) : 0.0;
+  double get repaymentProgressRatio => totalDebtCount > 0
+      ? (paidDebtCount / totalDebtCount).clamp(0.0, 1.0)
+      : 0.0;
 }
 
 /// ワークブックとフロー履歴から今月の借金返済進捗を決定論的に算出する純サービス。
@@ -140,7 +141,8 @@ class MonthlyDebtRepaymentMonitorService {
       final parsed = DateTime.tryParse(rawAt)?.toLocal();
       if (parsed == null) continue;
       final localDay = DateTime(parsed.year, parsed.month, parsed.day);
-      if (latestBorrowingDate == null || localDay.isAfter(latestBorrowingDate)) {
+      if (latestBorrowingDate == null ||
+          localDay.isAfter(latestBorrowingDate)) {
         latestBorrowingDate = localDay;
       }
     }
