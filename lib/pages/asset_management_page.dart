@@ -13504,12 +13504,22 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   /// 統一するため、期限超過＋宣言の未照合＋上部バナー7枠の実件数を
   /// ここで一括して数える (各バナーの表示条件と同じサービス・述語を
   /// 再利用するだけで、バナーのビルダー自体は変更しない)。
+  ///
+  /// 期限超過の定義はアラートセンターと同じものを使う
+  /// ([AssetAlertCenter.overdueCount] = リマインダー候補の status が
+  /// overdue のもの)。`workbook.overdueCashflowRows` (planner の
+  /// `row.overdue` フラグ) はカード原資の固定費・サブスクを資金繰り対象
+  /// から外すための定義で、未払いの事実とは別物。実際に期限超過の
+  /// サブスク (例: 振替元がカードの Claude) がアラートセンターに
+  /// 出ているのに要約だけ「期限超過 0件」になる不整合があったため、
+  /// 件数はアラートセンター側へ寄せる。
   ({int overdueCount, int violationCount, int bannerCount, int total})
       _alertTotals(
     AssetLiabilityWorkbook? workbook,
     AssetDebtDisciplineReport? disciplineReport,
   ) {
-    final overdueCount = workbook?.overdueCashflowRows.length ?? 0;
+    final overdueCount =
+        workbook == null ? 0 : _buildAlertCenter(workbook).overdueCount;
     final violationCount = disciplineReport?.allViolations.length ?? 0;
     var bannerCount = 0;
     if (workbook != null) {
@@ -22536,12 +22546,13 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   /// 統合アラートパネル (Issue #2475)。延滞・口座ショート・支払リマインダー(#2453)・
   /// 支払原資未設定・異常検知を重要度別に集約する。金額・重要度判定は純サービスで
   /// deterministic に行う。
-  /// アラートパネルの中身。データが無ければ null (グリッドから除外される)。
-  Widget? _assetAlertCenterPanelChild(AssetLiabilityWorkbook? workbook) {
-    if (workbook == null) {
-      return null;
-    }
-    final center = _assetAlertCenterService.build(
+  ///
+  /// アラートセンターの集約結果。パネル表示と要約ストリップの期限超過
+  /// 件数 ([_alertTotals]) が同じ結果を参照するための共通入口
+  /// (二重に組み立てると dismiss 状態や異常アラートの注入条件がずれて
+  /// 件数だけ食い違う事故になる)。
+  AssetAlertCenter _buildAlertCenter(AssetLiabilityWorkbook workbook) {
+    return _assetAlertCenterService.build(
       workbook: workbook,
       now: _now,
       dismissedIds: _assetAlertDismissedIds,
@@ -22549,6 +22560,14 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         for (final anomaly in _activeAssetAnomalies) anomaly.toAlert(),
       ],
     );
+  }
+
+  /// アラートパネルの中身。データが無ければ null (グリッドから除外される)。
+  Widget? _assetAlertCenterPanelChild(AssetLiabilityWorkbook? workbook) {
+    if (workbook == null) {
+      return null;
+    }
+    final center = _buildAlertCenter(workbook);
     // 表示するアラートも dismiss 済みも無ければカードを出さない。
     if (!center.hasAlerts && center.dismissedCount == 0) {
       return null;
@@ -37102,7 +37121,13 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     final options = _paymentSourceAccountOptions(workbook);
     final monthlySelected = _paymentSourceAccountIds[row.accountId];
     final defaultSelected = _defaultPaymentSourceAccountIds[row.accountId];
-    final selected = monthlySelected ?? defaultSelected;
+    // 生の設定マップは口座 ID キーしか見ないため、名称キー等で保存された
+    // 設定は planner が解決済みでもここでは「未設定」に落ちていた
+    // (auPAYカード: アラート側は「支払元: じぶん銀行」、この表だけ未設定)。
+    // 兄弟の _buildPaymentSourceDebtDropdown と同じく、最終 fallback に
+    // workbook の解決済み支払元 (設定された実値) を使う。
+    final selected =
+        monthlySelected ?? defaultSelected ?? row.paymentSourceAccountId;
     final validSelected =
         selected != null && options.any((account) => account.id == selected);
     final isDefaultSelected =
