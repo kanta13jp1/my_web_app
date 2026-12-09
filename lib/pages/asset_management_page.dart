@@ -13661,10 +13661,13 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         padding: const EdgeInsets.all(16),
         child: Row(
           children: [
-            const SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
+            // 回転スピナーは使わない: 初回ロードの一部が長時間 settle
+            // しない場合でも、画面全体の pumpAndSettle や操作を止めない
+            // ため、静的なアイコン+文言だけの表示にする。
+            Icon(
+              Icons.hourglass_top,
+              size: 18,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -14497,16 +14500,13 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                           '口座と負債の残高・支払予定の全体像です。合計は一番上の「資産サマリー」にまとめ、ここでは内訳を確認します。',
                     ),
                     const SizedBox(height: 8),
-                    // ロードゲート (第3ラウンド P1): ボードの合計表示も
-                    // 初回ロード完了まではローディング表示に差し替える。
-                    if (_initialLoadComplete)
-                      _buildAssetLiabilityWorkbookBoard(
-                        assetLiabilityWorkbook,
-                      )
-                    else
-                      _buildInitialLoadPlaceholder(
-                        key: const Key('asset_board_loading'),
-                      ),
+                    // ロードゲート (第3ラウンド P1): ボード自体は操作 UI
+                    // (グループ・バナー・AI 節・ダイアログ起点) を含むため
+                    // 常時描画し、ゲートはボード内の概要チップ列だけに
+                    // 内側で適用する (合計の見出しは要約ストリップ側)。
+                    _buildAssetLiabilityWorkbookBoard(
+                      assetLiabilityWorkbook,
+                    ),
                     const SizedBox(height: 16),
                   ],
                   if (_isSectionShown(
@@ -27399,67 +27399,75 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
               children: [
                 Container(key: _keyDailyTodo, child: _buildDailyTodoCard()),
                 const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _buildOverviewStatChip(
-                      label: '手元現金',
-                      value: _formatManagementYen(workbook.cashLikeTotal),
-                      color: const Color(0xFF0D9488),
-                    ),
-                    _buildOverviewStatChip(
-                      label: '証券',
-                      value: _formatManagementYen(workbook.securitiesTotal),
-                      color: const Color(0xFF2563EB),
-                    ),
-                    // 資産合計・負債合計・純資産はページ最上部の「資産サマリー」に
-                    // 一本化したため、ここのチップからは外した (合計の重複表示削減)。
-                    // このボード固有の数値 (手元現金・証券・支払予定など) は残す。
-                    _buildOverviewStatChip(
-                      label: '負債倍率',
-                      value: workbook.debtToAssetRatio.isInfinite
-                          ? '算出不可'
-                          : '${workbook.debtToAssetRatio.toStringAsFixed(1)}倍',
-                      color: const Color(0xFFFF6B35),
-                    ),
-                    _buildOverviewStatChip(
-                      label: '推定最低支払額',
-                      value: _formatManagementYen(
-                        workbook.monthlyMinimumPaymentEstimateTotal,
+                // 概要チップ列は初回ロード完了まで暫定値を見せず読み込み
+                // 表示にする (ボード構造自体は常時描画する)。
+                if (_initialLoadComplete)
+                  Wrap(
+                    key: const Key('asset_board_overview_chips'),
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _buildOverviewStatChip(
+                        label: '手元現金',
+                        value: _formatManagementYen(workbook.cashLikeTotal),
+                        color: const Color(0xFF0D9488),
                       ),
-                      color: const Color(0xFF7C3AED),
-                    ),
-                    _buildOverviewStatChip(
-                      label: '今月支払予定額',
-                      value: _formatManagementYen(
-                        workbook.monthlyScheduledPaymentTotal,
+                      _buildOverviewStatChip(
+                        label: '証券',
+                        value: _formatManagementYen(workbook.securitiesTotal),
+                        color: const Color(0xFF2563EB),
                       ),
-                      color: const Color(0xFF4F46E5),
-                    ),
-                    _buildOverviewStatChip(
-                      label: '未払い予定額',
-                      value: _formatManagementYen(
-                        workbook.monthlyUnpaidPaymentTotal,
+                      // 資産合計・負債合計・純資産はページ最上部の「資産サマリー」に
+                      // 一本化したため、ここのチップからは外した (合計の重複表示削減)。
+                      // このボード固有の数値 (手元現金・証券・支払予定など) は残す。
+                      _buildOverviewStatChip(
+                        label: '負債倍率',
+                        value: workbook.debtToAssetRatio.isInfinite
+                            ? '算出不可'
+                            : '${workbook.debtToAssetRatio.toStringAsFixed(1)}倍',
+                        color: const Color(0xFFFF6B35),
                       ),
-                      color: const Color(0xFFD97706),
-                    ),
-                    _buildOverviewStatChip(
-                      label: '未入金予定額',
-                      value: _formatManagementYen(
-                        workbook.monthlyUnreceivedIncomeTotal,
+                      _buildOverviewStatChip(
+                        label: '推定最低支払額',
+                        value: _formatManagementYen(
+                          workbook.monthlyMinimumPaymentEstimateTotal,
+                        ),
+                        color: const Color(0xFF7C3AED),
                       ),
-                      color: const Color(0xFF0D9488),
-                    ),
-                    _buildOverviewStatChip(
-                      label: '支払後手元',
-                      value: _formatManagementYen(
-                        workbook.cashAfterScheduledPayments,
+                      _buildOverviewStatChip(
+                        label: '今月支払予定額',
+                        value: _formatManagementYen(
+                          workbook.monthlyScheduledPaymentTotal,
+                        ),
+                        color: const Color(0xFF4F46E5),
                       ),
-                      color: warningColor,
-                    ),
-                  ],
-                ),
+                      _buildOverviewStatChip(
+                        label: '未払い予定額',
+                        value: _formatManagementYen(
+                          workbook.monthlyUnpaidPaymentTotal,
+                        ),
+                        color: const Color(0xFFD97706),
+                      ),
+                      _buildOverviewStatChip(
+                        label: '未入金予定額',
+                        value: _formatManagementYen(
+                          workbook.monthlyUnreceivedIncomeTotal,
+                        ),
+                        color: const Color(0xFF0D9488),
+                      ),
+                      _buildOverviewStatChip(
+                        label: '支払後手元',
+                        value: _formatManagementYen(
+                          workbook.cashAfterScheduledPayments,
+                        ),
+                        color: warningColor,
+                      ),
+                    ],
+                  )
+                else
+                  _buildInitialLoadPlaceholder(
+                    key: const Key('asset_board_loading'),
+                  ),
                 const SizedBox(height: 8),
                 _buildAssetWorkbookEstimateNotice(workbook),
                 if (workbook.debtMasterRows.any(

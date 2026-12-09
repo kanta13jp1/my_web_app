@@ -9,8 +9,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// 資産管理ページの初回ロードゲート (第3ラウンド監査 P1) の widget 契約テスト。
 /// - 起動直後 (入力データが到着し切る前) は、要約ストリップと管理ボードの
-///   合計表示が暫定値ではなくローディング表示になること
-/// - 初回ロードが完了したら、従来どおり実値のストリップとボードが出ること
+///   概要チップ列が暫定値ではなくローディング表示になること
+/// - 管理ボードの構造 (グループ・バナー・AI 節などの操作 UI) はロード中も
+///   描画されること (ボード全体を差し替えると既存シナリオが壊れるため)
+/// - 初回ロードが完了したら、従来どおり実値のストリップとチップが出ること
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -58,8 +60,13 @@ void main() {
     expect(find.byKey(const Key('asset_summary_loading')), findsOneWidget);
     expect(find.byKey(const Key('asset_summary_strip')), findsNothing);
     expect(find.byKey(const Key('asset_board_loading')), findsOneWidget);
+    // ボード構造はロード中も描画される (チップ列だけが差し替わる)。
     expect(
       find.byKey(const Key('asset_liability_workbook_board')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('asset_board_overview_chips')),
       findsNothing,
     );
 
@@ -80,6 +87,10 @@ void main() {
     expect(find.byKey(const Key('asset_board_loading')), findsNothing);
     expect(
       find.byKey(const Key('asset_liability_workbook_board')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('asset_board_overview_chips')),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
