@@ -16,7 +16,7 @@ class GuitarPracticeGoal {
   factory GuitarPracticeGoal.fromMap(final Map<String, dynamic> map) {
     final int daily =
         _parseInt(map['dailyTargetMinutes'] ?? map['daily_target_minutes']) ??
-        15;
+            15;
     final int weekly =
         _parseInt(map['weeklyTargetDays'] ?? map['weekly_target_days']) ?? 5;
     final int bpm = _parseInt(map['targetBpm'] ?? map['target_bpm']) ?? 100;
@@ -102,8 +102,8 @@ class GuitarPracticeSession {
     final int minutes = minsDirect != null
         ? minsDirect.clamp(1, 600)
         : secsDirect != null && secsDirect > 0
-        ? ((secsDirect / 60).ceil()).clamp(1, 600)
-        : 1;
+            ? ((secsDirect / 60).ceil()).clamp(1, 600)
+            : 1;
     final int bpmVal = (_parseInt(map['bpm']) ?? 80).clamp(30, 300);
     final List<String> drills = _parseStringList(
       map['completedDrills'] ?? map['completed_drills'] ?? map['exercises'],
@@ -116,12 +116,11 @@ class GuitarPracticeSession {
       practicedOn: normalizedDate,
       durationMinutes: minutes,
       bpm: bpmVal,
-      songTitle: (map['songTitle'] ?? map['song_title'] ?? '')
-          .toString()
-          .trim(),
+      songTitle:
+          (map['songTitle'] ?? map['song_title'] ?? '').toString().trim(),
       focusArea:
           _normalizeNullableString(map['focusArea'] ?? map['focus_area']) ??
-          'metronome',
+              'metronome',
       preset:
           _normalizeNullableString(map['preset']) ?? 'acoustic_fingerpicking',
       completedDrills: drills,
@@ -315,20 +314,17 @@ class GuitarPracticeMonitorService {
     String? latestRecordedDateKey;
 
     for (final Map<String, dynamic> rec in recordings) {
-      final String recId = (rec['recordingId'] ?? rec['id'] ?? '')
-          .toString()
-          .trim();
+      final String recId =
+          (rec['recordingId'] ?? rec['id'] ?? '').toString().trim();
       final DateTime? createdAt = _parseDateTime(
         rec['createdAt'] ?? rec['created_at'],
       );
-      final String? dateKey = createdAt != null
-          ? toJstDateKey(createdAt)
-          : null;
+      final String? dateKey =
+          createdAt != null ? toJstDateKey(createdAt) : null;
       final int durationSeconds =
           _parseInt(rec['durationSeconds'] ?? rec['duration_seconds']) ?? 0;
-      final int recMinutes = durationSeconds > 0
-          ? (durationSeconds / 60).round()
-          : 0;
+      final int recMinutes =
+          durationSeconds > 0 ? (durationSeconds / 60).round() : 0;
       final bool isLinked =
           recId.isNotEmpty && linkedRecordingIds.contains(recId);
       if (!isLinked) {
@@ -373,8 +369,7 @@ class GuitarPracticeMonitorService {
 
     final int todayPracticeSessions = sessionCountByDay[todayKey] ?? 0;
     final int todayRecordings = recordingCountByDay[todayKey] ?? 0;
-    final int todayMinutes =
-        (sessionMinutesByDay[todayKey] ?? 0) +
+    final int todayMinutes = (sessionMinutesByDay[todayKey] ?? 0) +
         (recordingMinutesByDay[todayKey] ?? 0);
     final bool dailyGoalMet = todayMinutes >= goal.dailyTargetMinutes;
 

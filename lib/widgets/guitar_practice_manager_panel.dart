@@ -157,8 +157,8 @@ class _GuitarPracticeManagerPanelState
   Future<void> _submitPracticeSession() async {
     if (widget.isSaving) return;
     final int? parsedMins = int.tryParse(_minutesController.text.trim());
-    final int durationMinutes = (parsedMins ?? widget.goal.dailyTargetMinutes)
-        .clamp(1, 600);
+    final int durationMinutes =
+        (parsedMins ?? widget.goal.dailyTargetMinutes).clamp(1, 600);
     final int parsedBpm =
         (int.tryParse(_bpmController.text.trim()) ?? widget.goal.targetBpm)
             .clamp(30, 300);
@@ -265,12 +265,12 @@ class _GuitarPracticeManagerPanelState
             ),
             ElevatedButton(
               onPressed: () {
-                final int daily = (int.tryParse(dailyCtrl.text.trim()) ?? 15)
-                    .clamp(1, 360);
-                final int weekly = (int.tryParse(weeklyCtrl.text.trim()) ?? 5)
-                    .clamp(1, 7);
-                final int bpm = (int.tryParse(bpmCtrl.text.trim()) ?? 100)
-                    .clamp(30, 300);
+                final int daily =
+                    (int.tryParse(dailyCtrl.text.trim()) ?? 15).clamp(1, 360);
+                final int weekly =
+                    (int.tryParse(weeklyCtrl.text.trim()) ?? 5).clamp(1, 7);
+                final int bpm =
+                    (int.tryParse(bpmCtrl.text.trim()) ?? 100).clamp(30, 300);
                 Navigator.of(dialogContext).pop(
                   GuitarPracticeGoal(
                     dailyTargetMinutes: daily,
@@ -305,11 +305,11 @@ class _GuitarPracticeManagerPanelState
   Widget build(final BuildContext context) {
     final GuitarPracticeMonitorSummary summary =
         GuitarPracticeMonitorService.buildSummary(
-          sessions: widget.sessions,
-          recordings: widget.recordings,
-          goal: widget.goal,
-          referenceNowUtc: widget.referenceNowUtc,
-        );
+      sessions: widget.sessions,
+      recordings: widget.recordings,
+      goal: widget.goal,
+      referenceNowUtc: widget.referenceNowUtc,
+    );
     final List<GuitarPracticeDrill> drills =
         GuitarPracticeMonitorService.defaultDailyDrills(widget.goal);
     final Color statusColor = switch (summary.status) {
@@ -454,53 +454,51 @@ class _GuitarPracticeManagerPanelState
   Widget _buildWeekStrip(final List<GuitarPracticeDayBucket> buckets) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: buckets
-          .map((final GuitarPracticeDayBucket bucket) {
-            final String md = bucket.dateKey.length >= 10
-                ? bucket.dateKey.substring(5)
-                : bucket.dateKey;
-            final bool practiced =
-                bucket.totalMinutes > 0 || bucket.recordingCount > 0;
-            final Color dotColor = bucket.goalMet
-                ? const Color(0xFF22C55E)
-                : practiced
+      children: buckets.map((final GuitarPracticeDayBucket bucket) {
+        final String md = bucket.dateKey.length >= 10
+            ? bucket.dateKey.substring(5)
+            : bucket.dateKey;
+        final bool practiced =
+            bucket.totalMinutes > 0 || bucket.recordingCount > 0;
+        final Color dotColor = bucket.goalMet
+            ? const Color(0xFF22C55E)
+            : practiced
                 ? const Color(0xFFF59E0B)
                 : Colors.white12;
-            return Expanded(
-              child: Container(
-                margin: const EdgeInsets.symmetric(horizontal: 2),
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                decoration: BoxDecoration(
-                  color: dotColor.withValues(alpha: practiced ? 0.2 : 0.08),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: practiced ? dotColor : Colors.white12,
+        return Expanded(
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 2),
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            decoration: BoxDecoration(
+              color: dotColor.withValues(alpha: practiced ? 0.2 : 0.08),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: practiced ? dotColor : Colors.white12,
+              ),
+            ),
+            child: Column(
+              children: <Widget>[
+                Text(
+                  md,
+                  style: const TextStyle(
+                    color: Colors.white54,
+                    fontSize: 10,
                   ),
                 ),
-                child: Column(
-                  children: <Widget>[
-                    Text(
-                      md,
-                      style: const TextStyle(
-                        color: Colors.white54,
-                        fontSize: 10,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${bucket.totalMinutes}m',
-                      style: TextStyle(
-                        color: practiced ? Colors.white : Colors.white38,
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
+                const SizedBox(height: 2),
+                Text(
+                  '${bucket.totalMinutes}m',
+                  style: TextStyle(
+                    color: practiced ? Colors.white : Colors.white38,
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-              ),
-            );
-          })
-          .toList(growable: false),
+              ],
+            ),
+          ),
+        );
+      }).toList(growable: false),
     );
   }
 
@@ -573,18 +571,16 @@ class _GuitarPracticeManagerPanelState
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            children: <int>[5, 10, 15, 30]
-                .map((final int mins) {
-                  return ActionChip(
-                    label: Text('$mins分'),
-                    backgroundColor: const Color(0xFF0F172A),
-                    labelStyle: const TextStyle(color: Colors.white70),
-                    onPressed: () {
-                      setState(() => _minutesController.text = mins.toString());
-                    },
-                  );
-                })
-                .toList(growable: false),
+            children: <int>[5, 10, 15, 30].map((final int mins) {
+              return ActionChip(
+                label: Text('$mins分'),
+                backgroundColor: const Color(0xFF0F172A),
+                labelStyle: const TextStyle(color: Colors.white70),
+                onPressed: () {
+                  setState(() => _minutesController.text = mins.toString());
+                },
+              );
+            }).toList(growable: false),
           ),
           const SizedBox(height: 12),
           Wrap(
@@ -592,22 +588,21 @@ class _GuitarPracticeManagerPanelState
             runSpacing: 8,
             children: _focusLabels.entries
                 .map((final MapEntry<String, String> entry) {
-                  final bool selected = _selectedFocusArea == entry.key;
-                  return ChoiceChip(
-                    label: Text(entry.value),
-                    selected: selected,
-                    selectedColor: const Color(0xFFE94560),
-                    backgroundColor: const Color(0xFF0F172A),
-                    labelStyle: TextStyle(
-                      color: selected ? Colors.white : Colors.white70,
-                      fontSize: 12,
-                    ),
-                    onSelected: (final bool _) {
-                      setState(() => _selectedFocusArea = entry.key);
-                    },
-                  );
-                })
-                .toList(growable: false),
+              final bool selected = _selectedFocusArea == entry.key;
+              return ChoiceChip(
+                label: Text(entry.value),
+                selected: selected,
+                selectedColor: const Color(0xFFE94560),
+                backgroundColor: const Color(0xFF0F172A),
+                labelStyle: TextStyle(
+                  color: selected ? Colors.white : Colors.white70,
+                  fontSize: 12,
+                ),
+                onSelected: (final bool _) {
+                  setState(() => _selectedFocusArea = entry.key);
+                },
+              );
+            }).toList(growable: false),
           ),
           const SizedBox(height: 12),
           Row(
@@ -824,9 +819,8 @@ class _GuitarPracticeManagerPanelState
             ...recent.map((final GuitarPracticeSession session) {
               final String focusLabel =
                   _focusLabels[session.focusArea] ?? session.focusArea;
-              final String songPart = session.songTitle.isNotEmpty
-                  ? '・${session.songTitle}'
-                  : '';
+              final String songPart =
+                  session.songTitle.isNotEmpty ? '・${session.songTitle}' : '';
               return ListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,

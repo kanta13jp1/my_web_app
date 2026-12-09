@@ -214,17 +214,16 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
   }
 
   int _calculateLocalStreakDays(List<Map<String, dynamic>> recordings) {
-    final uniqueDays =
-        recordings
-            .map(_recordingCreatedAtOf)
-            .where((value) => value.isNotEmpty)
-            .map(DateTime.tryParse)
-            .whereType<DateTime>()
-            .map((value) => DateTime.utc(value.year, value.month, value.day))
-            .map((value) => value.toIso8601String().substring(0, 10))
-            .toSet()
-            .toList()
-          ..sort((left, right) => right.compareTo(left));
+    final uniqueDays = recordings
+        .map(_recordingCreatedAtOf)
+        .where((value) => value.isNotEmpty)
+        .map(DateTime.tryParse)
+        .whereType<DateTime>()
+        .map((value) => DateTime.utc(value.year, value.month, value.day))
+        .map((value) => value.toIso8601String().substring(0, 10))
+        .toSet()
+        .toList()
+      ..sort((left, right) => right.compareTo(left));
 
     if (uniqueDays.isEmpty) return 0;
 
@@ -257,10 +256,10 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
   ) {
     final GuitarPracticeMonitorSummary summary =
         GuitarPracticeMonitorService.buildSummary(
-          sessions: _practiceSessions,
-          recordings: recordings,
-          goal: _practiceGoal,
-        );
+      sessions: _practiceSessions,
+      recordings: recordings,
+      goal: _practiceGoal,
+    );
     final totalSeconds = recordings.fold<int>(
       0,
       (sum, recording) => sum + _recordingDurationOf(recording),
@@ -287,9 +286,8 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
       'totalRecordings': recordings.length,
       'totalMinutes': summary.totalPracticeMinutes,
       'totalPracticeMinutes': summary.totalPracticeMinutes,
-      'averageDurationSeconds': recordings.isEmpty
-          ? 0
-          : (totalSeconds / recordings.length).round(),
+      'averageDurationSeconds':
+          recordings.isEmpty ? 0 : (totalSeconds / recordings.length).round(),
       'streakDays': summary.streakDays > 0
           ? summary.streakDays
           : _calculateLocalStreakDays(recordings),
@@ -379,13 +377,13 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
       final dynamic rawList = sessionsData?['sessions'];
       final List<GuitarPracticeSession>? nextSessions = rawList is List
           ? rawList
-                .whereType<Map>()
-                .map(
-                  (final Map item) => GuitarPracticeSession.fromMap(
-                    Map<String, dynamic>.from(item),
-                  ),
-                )
-                .toList()
+              .whereType<Map>()
+              .map(
+                (final Map item) => GuitarPracticeSession.fromMap(
+                  Map<String, dynamic>.from(item),
+                ),
+              )
+              .toList()
           : null;
       final dynamic rawGoal = goalData?['goal'];
       final GuitarPracticeGoal? nextGoal = rawGoal is Map
@@ -607,9 +605,8 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
   }
 
   String _buildShareMessage(String title, {String? publicUrl}) {
-    final normalizedTitle = title.trim().isEmpty
-        ? 'guitar-recording'
-        : title.trim();
+    final normalizedTitle =
+        title.trim().isEmpty ? 'guitar-recording' : title.trim();
     return <String>[
       'ギター録音をシェアします',
       normalizedTitle,
@@ -845,8 +842,8 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
         : 'guitar-recording';
     final extension =
         recording['exportFormat']?.toString().trim().isNotEmpty == true
-        ? recording['exportFormat'].toString().trim()
-        : 'wav';
+            ? recording['exportFormat'].toString().trim()
+            : 'wav';
     final anchor = web.HTMLAnchorElement()
       ..href = url
       ..download = _buildLocalFileName(title, extension)
@@ -868,9 +865,7 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
     final timestamp = DateTime.now().millisecondsSinceEpoch;
     final extension = _shareableAudioExtension;
     final path = '$userId/${timestamp}_${_sanitizeFileName(title)}.$extension';
-    await _supabase.storage
-        .from(_recordingsBucket)
-        .uploadBinary(
+    await _supabase.storage.from(_recordingsBucket).uploadBinary(
           path,
           bytes,
           fileOptions: FileOptions(upsert: true, contentType: mimeType),
@@ -936,12 +931,12 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
         : 'guitar-recording';
     final extension =
         recording['exportFormat']?.toString().trim().isNotEmpty == true
-        ? recording['exportFormat'].toString().trim()
-        : 'wav';
+            ? recording['exportFormat'].toString().trim()
+            : 'wav';
     final mimeType =
         recording['fileMimeType']?.toString().trim().isNotEmpty == true
-        ? recording['fileMimeType'].toString().trim()
-        : _mimeTypeForExtension(extension);
+            ? recording['fileMimeType'].toString().trim()
+            : _mimeTypeForExtension(extension);
     final fileName = _buildLocalFileName(title, extension);
     final recordingId = _recordingIdOf(recording);
     final publicUrl = recording['isPublic'] == true && recordingId.isNotEmpty
@@ -956,9 +951,8 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
       Uint8List? downloadedBytes;
 
       if (filePath.isNotEmpty) {
-        downloadedBytes = await _supabase.storage
-            .from(_recordingsBucket)
-            .download(filePath);
+        downloadedBytes =
+            await _supabase.storage.from(_recordingsBucket).download(filePath);
         shared = await _tryShareAudioFile(
           bytes: downloadedBytes,
           mimeType: mimeType,
@@ -983,18 +977,17 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
       final message = shared
           ? '共有シートを開きました'
           : downloadedBytes != null
-          ? '$fileName をダウンロードしました'
-          : publicUrl != null
-          ? '共有URLをコピーしました'
-          : '共有できる録音が見つかりませんでした';
+              ? '$fileName をダウンロードしました'
+              : publicUrl != null
+                  ? '共有URLをコピーしました'
+                  : '共有できる録音が見つかりませんでした';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             '$message${publicUrl != null ? '\n共有URL: $publicUrl' : ''}',
           ),
-          backgroundColor: shared
-              ? const Color(0xFF4CAF50)
-              : const Color(0xFFFF9800),
+          backgroundColor:
+              shared ? const Color(0xFF4CAF50) : const Color(0xFFFF9800),
           duration: const Duration(seconds: 3),
         ),
       );
@@ -1045,12 +1038,11 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
           _sharedRecording = recording is Map<String, dynamic>
               ? recording
               : recording is Map
-              ? Map<String, dynamic>.from(recording)
-              : null;
+                  ? Map<String, dynamic>.from(recording)
+                  : null;
           _isLoadingSharedRecording = false;
-          _sharedRecordingError = _sharedRecording == null
-              ? '公開録音が見つかりませんでした'
-              : null;
+          _sharedRecordingError =
+              _sharedRecording == null ? '公開録音が見つかりませんでした' : null;
         });
       }
     } catch (e) {
@@ -1368,8 +1360,7 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
       setState(() {
         _isGeneratingAvatarCoach = false;
         _avatarCoachScript = data?['response']?.toString();
-        _avatarCoachVideoUrl =
-            video['video_url']?.toString() ??
+        _avatarCoachVideoUrl = video['video_url']?.toString() ??
             video['download_url']?.toString() ??
             video['preview_url']?.toString();
         _avatarCoachVideoStatus = video['status']?.toString();
@@ -1599,8 +1590,7 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
       if (errStr.contains('notallowed') ||
           errStr.contains('permission') ||
           errStr.contains('denied')) {
-        msg =
-            'マイクへのアクセスが拒否されました。\n\n'
+        msg = 'マイクへのアクセスが拒否されました。\n\n'
             '📱 スマホ: 設定 → アプリ → ブラウザ → マイク → 許可\n'
             '🖥 PC (Chrome): アドレスバー左の🔒→マイク→許可\n'
             '🖥 PC (Firefox): アドレスバー左のカメラアイコン→許可\n\n'
@@ -1671,15 +1661,12 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
           _audioUrl = url;
           _masteredWavBytes = wavBytes;
           _shareableAudioBytes = useSourceAsPrimary ? sourceBytes : wavBytes;
-          _shareableAudioMimeType = useSourceAsPrimary
-              ? sourceMimeType
-              : 'audio/wav';
-          _shareableAudioExtension = useSourceAsPrimary
-              ? _extensionForMime(sourceMimeType)
-              : 'wav';
-          _shareableAudioLabel = useSourceAsPrimary
-              ? _shareLabelForMime(sourceMimeType)
-              : 'WAV';
+          _shareableAudioMimeType =
+              useSourceAsPrimary ? sourceMimeType : 'audio/wav';
+          _shareableAudioExtension =
+              useSourceAsPrimary ? _extensionForMime(sourceMimeType) : 'wav';
+          _shareableAudioLabel =
+              useSourceAsPrimary ? _shareLabelForMime(sourceMimeType) : 'WAV';
         });
       }
       audioCtx.close();
@@ -1900,10 +1887,10 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
           'tags': _tagsController.text.trim().isEmpty
               ? <String>[]
               : _tagsController.text
-                    .split(',')
-                    .map((t) => t.trim())
-                    .where((t) => t.isNotEmpty)
-                    .toList(),
+                  .split(',')
+                  .map((t) => t.trim())
+                  .where((t) => t.isNotEmpty)
+                  .toList(),
           'isPublic': _isPublic,
         },
       );
@@ -2068,21 +2055,23 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
               child: CircularProgressIndicator(color: Color(0xFF818CF8)),
             )
           : recording == null
-          ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.music_off, size: 56, color: Colors.white24),
-                  const SizedBox(height: 12),
-                  Text(
-                    _sharedRecordingError ?? '公開録音を読み込めませんでした',
-                    style: const TextStyle(color: Colors.white54, height: 1.5),
-                    textAlign: TextAlign.center,
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.music_off,
+                          size: 56, color: Colors.white24),
+                      const SizedBox(height: 12),
+                      Text(
+                        _sharedRecordingError ?? '公開録音を読み込めませんでした',
+                        style:
+                            const TextStyle(color: Colors.white54, height: 1.5),
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            )
-          : _buildSharedRecordingContent(recording),
+                )
+              : _buildSharedRecordingContent(recording),
     );
   }
 
@@ -2096,8 +2085,7 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
         recording['analysis_data'] as Map<String, dynamic>? ?? {};
     final bpm =
         analysisData['bpm']?.toString() ?? recording['bpm']?.toString() ?? '-';
-    final advice =
-        analysisData['advice']?.toString() ??
+    final advice = analysisData['advice']?.toString() ??
         _recordingAiFeedbackOf(recording) ??
         'AIが分析を行い、的確なアドバイスとパーソナライズされた練習メニューを提案します。';
 
@@ -2272,9 +2260,8 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
           decoration: BoxDecoration(
             border: Border(
               bottom: BorderSide(
-                color: isSelected
-                    ? const Color(0xFFE94560)
-                    : Colors.transparent,
+                color:
+                    isSelected ? const Color(0xFFE94560) : Colors.transparent,
                 width: 2,
               ),
             ),
@@ -2531,7 +2518,7 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
               final phase = (i / 15.0) * math.pi;
               final h = active
                   ? (4.0 + math.sin(phase + level * math.pi * 2) * level * 20)
-                        .clamp(4.0, 28.0)
+                      .clamp(4.0, 28.0)
                   : 4.0;
               return AnimatedContainer(
                 duration: const Duration(milliseconds: 80),
@@ -2865,8 +2852,8 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
                           : () {
                               final title =
                                   _titleController.text.trim().isNotEmpty
-                                  ? _titleController.text.trim()
-                                  : '新しい録音';
+                                      ? _titleController.text.trim()
+                                      : '新しい録音';
                               _postToX(
                                 title,
                                 _savedRecordingId ?? 'unknown',
@@ -3085,9 +3072,8 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
           Text(
             'メトロノーム $_bpm BPM',
             style: TextStyle(
-              color: _isMetronomeActive
-                  ? const Color(0xFFE94560)
-                  : Colors.white54,
+              color:
+                  _isMetronomeActive ? const Color(0xFFE94560) : Colors.white54,
               fontSize: 13,
               height: 1.5,
             ),
@@ -3132,12 +3118,10 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
                 title: Text(
                   chord,
                   style: TextStyle(
-                    color: isSelected
-                        ? const Color(0xFFE94560)
-                        : Colors.white70,
-                    fontWeight: isSelected
-                        ? FontWeight.bold
-                        : FontWeight.normal,
+                    color:
+                        isSelected ? const Color(0xFFE94560) : Colors.white70,
+                    fontWeight:
+                        isSelected ? FontWeight.bold : FontWeight.normal,
                     height: 1.5,
                   ),
                 ),
@@ -3257,8 +3241,8 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
                     shape: BoxShape.circle,
                     color: isActive
                         ? (isAccent
-                              ? const Color(0xFFE94560)
-                              : const Color(0xFF0F3460))
+                            ? const Color(0xFFE94560)
+                            : const Color(0xFF0F3460))
                         : Colors.white12,
                   ),
                   child: Center(
@@ -3339,9 +3323,8 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
                     selectedColor: const Color(0xFFE94560),
                     backgroundColor: const Color(0xFF16213E),
                     labelStyle: TextStyle(
-                      color: _beatsPerMeasure == b
-                          ? Colors.white
-                          : Colors.white60,
+                      color:
+                          _beatsPerMeasure == b ? Colors.white : Colors.white60,
                       height: 1.5,
                     ),
                   ),
@@ -3792,16 +3775,13 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
         ),
       );
     }
-    final totalRecordings =
-        _practiceStats!['totalRecordings'] as int? ??
+    final totalRecordings = _practiceStats!['totalRecordings'] as int? ??
         _practiceStats!['totalSessions'] as int? ??
         0;
-    final totalMinutes =
-        _practiceStats!['totalMinutes'] as int? ??
+    final totalMinutes = _practiceStats!['totalMinutes'] as int? ??
         _practiceStats!['totalPracticeMinutes'] as int? ??
         0;
-    final streak =
-        _practiceStats!['streakDays'] as int? ??
+    final streak = _practiceStats!['streakDays'] as int? ??
         _practiceStats!['currentStreak'] as int? ??
         0;
     final favoritePreset = _practiceStats!['favoritePreset'] as String? ?? '-';
@@ -3849,9 +3829,8 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
                 children: [
                   Icon(
                     streak > 0 ? Icons.local_fire_department : Icons.music_off,
-                    color: streak > 0
-                        ? const Color(0xFFFFC107)
-                        : Colors.white24,
+                    color:
+                        streak > 0 ? const Color(0xFFFFC107) : Colors.white24,
                     size: 48,
                   ),
                   const SizedBox(height: 8),
@@ -4400,9 +4379,8 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
         if (menu.isNotEmpty) ...[
           const SizedBox(height: 8),
           OutlinedButton.icon(
-            onPressed: _isAddingToKanban
-                ? null
-                : () => _addPracticeMenuToKanban(menu),
+            onPressed:
+                _isAddingToKanban ? null : () => _addPracticeMenuToKanban(menu),
             icon: _isAddingToKanban
                 ? const SizedBox(
                     width: 16,

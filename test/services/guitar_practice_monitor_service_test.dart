@@ -50,11 +50,11 @@ void main() {
 
         final GuitarPracticeMonitorSummary summary =
             GuitarPracticeMonitorService.buildSummary(
-              sessions: sessions,
-              recordings: recordings,
-              goal: goal,
-              referenceNowUtc: refUtc,
-            );
+          sessions: sessions,
+          recordings: recordings,
+          goal: goal,
+          referenceNowUtc: refUtc,
+        );
 
         expect(summary.todayDateKey, '2026-12-09');
         expect(summary.todayMinutes, 15);
@@ -88,11 +88,11 @@ void main() {
 
         final GuitarPracticeMonitorSummary summary =
             GuitarPracticeMonitorService.buildSummary(
-              sessions: const <GuitarPracticeSession>[],
-              recordings: recordings,
-              goal: goal,
-              referenceNowUtc: refUtc,
-            );
+          sessions: const <GuitarPracticeSession>[],
+          recordings: recordings,
+          goal: goal,
+          referenceNowUtc: refUtc,
+        );
 
         expect(summary.todayMinutes, 0);
         expect(summary.dailyGoalMet, isFalse);
@@ -118,11 +118,11 @@ void main() {
 
       final GuitarPracticeMonitorSummary summary =
           GuitarPracticeMonitorService.buildSummary(
-            sessions: sessions,
-            recordings: const <Map<String, dynamic>>[],
-            goal: goal,
-            referenceNowUtc: refUtc,
-          );
+        sessions: sessions,
+        recordings: const <Map<String, dynamic>>[],
+        goal: goal,
+        referenceNowUtc: refUtc,
+      );
 
       expect(summary.todayMinutes, 5);
       expect(summary.dailyGoalMet, isFalse);
