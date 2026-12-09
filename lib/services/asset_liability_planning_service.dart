@@ -332,15 +332,20 @@ class AssetLiabilityPlanningService {
       // 既定固定費 (水道/ガス) の既定振替元は三井住友銀行大塚支店(ユーザー設定があれば下で上書き)。
       for (final cost in applicableDefaultFixedCosts)
         if (cost.sourceAccountId != null) cost.accountId: cost.sourceAccountId!,
-      // UI 登録の定期固定費の振替元 (任意 / ユーザー個別設定があれば下で上書き)。
-      for (final injected in injectedFixedCosts)
-        if (injected.sourceAccountId != null &&
-            injected.sourceAccountId!.isNotEmpty)
-          injected.account.id: injected.sourceAccountId!,
       for (final e in defaultPaymentSourceAccountIds.entries)
         e.key: _migrateCollidedJibunSourceId(e.value, accountsById),
       for (final e in paymentSourceAccountIds.entries)
         e.key: _migrateCollidedJibunSourceId(e.value, accountsById),
+      // UI 登録の定期固定費 (サブスク等) の振替元は、その固定費マスタ自体に
+      // 設定された実値が正本。汎用の支払元マップ (当月/既定) が同じ口座 ID
+      // キーで上書きすると、サブスク一覧の表示 (マスタの実値) と資金繰り・
+      // アラート側の解決値が食い違う (例: 一覧はファミマカードなのに
+      // アラートはアコムショッピング) ため、注入行についてはマスタ側を
+      // 最後に適用して優先させる。
+      for (final injected in injectedFixedCosts)
+        if (injected.sourceAccountId != null &&
+            injected.sourceAccountId!.isNotEmpty)
+          injected.account.id: injected.sourceAccountId!,
     };
 
     final positiveAssetTotal = accounts.fold<double>(
@@ -2336,10 +2341,15 @@ class AssetLiabilityPlanningService {
         RegExp(r'[^a-zA-Z0-9぀-ゟ゠-ヿ一-龯]'),
         '',
       );
+      // 一致は「正規化した完全一致」と「記号を除いた完全一致」だけにする。
+      // 部分一致 (contains) は使わない: 'au' 向けの設定キーが 'Claude'
+      // ('claude' は 'au' を含む) のような無関係な口座名へ部分一致で
+      // 漏れ込み、本来未設定のはずの支払元に別口座の設定値
+      // (例: アコムショッピング) が表示される事故があった。表記ゆれの
+      // 吸収は完全一致の正規化で足り、漏れ込むくらいなら未設定に倒して
+      // 設定導線 (原資未設定レビュー) に乗せる方が正しい。
       if (normKey == normalizedTarget ||
-          (strippedKey.isNotEmpty && strippedKey == strippedTarget) ||
-          normKey.contains(normalizedTarget) ||
-          normalizedTarget.contains(normKey)) {
+          (strippedKey.isNotEmpty && strippedKey == strippedTarget)) {
         if (entry.value.trim().isNotEmpty) return entry.value;
       }
     }
