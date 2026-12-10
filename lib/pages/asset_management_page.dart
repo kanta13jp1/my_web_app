@@ -10968,6 +10968,13 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
               ? null
               : _assetData[_lastUpdatedDates[entry.key]]?[entry.key],
       };
+      // 前回記録日も金額と同じく更新前に退避する。setState 内の
+      // _updateLastUpdatedDates() 後では当日になってしまい、返済で
+      // 説明できる減少の判定区間が空になるため。
+      final previousDates = <String, String?>{
+        for (final entry in todayData.entries)
+          entry.key: _lastUpdatedDates[entry.key],
+      };
       await _supabase.from('cfo_assets').insert([
         for (final entry in todayData.entries)
           {
@@ -10998,7 +11005,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
           expectedUserId: userId,
           assetType: entry.key,
           dateKey: today,
-          previousDateKey: _lastUpdatedDates[entry.key],
+          previousDateKey: previousDates[entry.key],
           previousAmount: previousAmount,
           currentAmount: entry.value,
         );
