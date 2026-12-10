@@ -41713,6 +41713,16 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     final dateLabel = parsedDate == null
         ? '未記録'
         : DateFormat('yyyy/MM/dd').format(parsedDate);
+    // 前回比の比較日 (直前の記録日)。記録間隔は一定ではないため、金額だけでは
+    // いつの記録との差か誤読される (ラウンド3監査 P6)。パースできない場合は
+    // 記録日キー (yyyy-MM-dd) をそのまま使う。
+    final parsedPreviousDate =
+        previous == null ? null : DateTime.tryParse(previous.date);
+    final previousDateLabel = previous == null
+        ? null
+        : (parsedPreviousDate == null
+            ? previous.date
+            : DateFormat('yyyy/MM/dd').format(parsedPreviousDate));
 
     return Container(
       key: const Key('asset_snapshot_panel'),
@@ -41751,7 +41761,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
           // 純資産の前回比だけを残す (合計の重複表示の解消)。
           if (netDelta != null)
             Text(
-              '純資産の前回比 ${_formatSignedYen(netDelta)}',
+              '純資産の前回比（$previousDateLabel時点） '
+              '${_formatSignedYen(netDelta)}',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
