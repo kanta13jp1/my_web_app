@@ -5,7 +5,11 @@
     "ignore": [
       "firebase.json",
       "**/.*",
-      "**/node_modules/**"
+      "**/node_modules/**",
+      "assets/fonts/NotoSansJP-Regular.ttf",
+      "assets/fonts/NotoColorEmoji.ttf",
+      "assets/fonts/NotoSans-Regular.ttf",
+      "assets/fonts/NotoSans-OFL.txt"
     ],
     "headers": [
       {
