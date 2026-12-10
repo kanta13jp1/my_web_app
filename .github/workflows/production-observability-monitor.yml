@@ -286,3 +286,4 @@ jobs:
             production-observability.md
             trace-correlation.json
             landing-trial-logs.json
+          retention-days: 14
