@@ -5,6 +5,7 @@ on:
       - .github/workflows/supabase-backup-restore.yml
       - .github/workflows/auth-restore-compat.yml
       - scripts/sql/supabase_auth_recovery_codes_20260824.sql
+      - scripts/sql/supabase_auth_custom_oauth_20261116.sql
       - scripts/sql/supabase_storage_v1_71_0_0062.sql
       - scripts/sql/supabase_storage_lifecycle_0068_0069.sql
 permissions: {}
@@ -40,6 +41,11 @@ jobs:
           docker cp scripts/sql/supabase_auth_recovery_codes_20260824.sql "$container:/tmp/compat.sql"
           for pass in 1 2; do
             docker exec "$container" sh -c 'export PGPASSWORD="$POSTGRES_PASSWORD"; exec psql --host 127.0.0.1 --username supabase_auth_admin --dbname postgres --variable ON_ERROR_STOP=1 --file /tmp/compat.sql'
+          done
+          echo "0a003a5647ece2c3c4d4222a776717ef6f6a1456af0d148acaa1a2fe9371a8ae  scripts/sql/supabase_auth_custom_oauth_20261116.sql" | sha256sum --check
+          docker cp scripts/sql/supabase_auth_custom_oauth_20261116.sql "$container:/tmp/auth-custom-oauth-compat.sql"
+          for pass in 1 2; do
+            docker exec "$container" sh -c 'export PGPASSWORD="$POSTGRES_PASSWORD"; exec psql --host 127.0.0.1 --username supabase_auth_admin --dbname postgres --variable ON_ERROR_STOP=1 --file /tmp/auth-custom-oauth-compat.sql'
           done
           echo "45969060b55102f56af317b0d7981434be58927de1ff76e1e1789139a3f2defc  scripts/sql/supabase_storage_v1_71_0_0062.sql" | sha256sum --check
           echo "28f9635f28738a3fae81e38d8f4fb8b7041a8899de3f660dc91ffb4c2236938f  scripts/sql/supabase_storage_lifecycle_0068_0069.sql" | sha256sum --check
@@ -77,6 +83,12 @@ jobs:
             END IF;
             IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'auth' AND table_name = 'saml_providers' AND column_name = 'dedicated_scope' AND data_type = 'boolean') THEN
               RAISE EXCEPTION 'saml_providers.dedicated_scope missing or incorrect type';
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'auth' AND table_name = 'custom_oauth_providers' AND column_name = 'client_auth_method' AND data_type = 'text' AND is_nullable = 'NO') THEN
+              RAISE EXCEPTION 'custom_oauth_providers.client_auth_method missing';
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'auth' AND table_name = 'custom_oauth_providers' AND column_name = 'client_assertion_audience' AND data_type = 'text') THEN
+              RAISE EXCEPTION 'custom_oauth_providers.client_assertion_audience missing';
             END IF;
             IF (SELECT count(*) FROM information_schema.columns WHERE table_schema = 'storage' AND table_name = 'buckets' AND column_name IN ('lifecycle_configuration', 'lifecycle_configuration_generation')) <> 2 THEN
               RAISE EXCEPTION 'Storage lifecycle columns missing';

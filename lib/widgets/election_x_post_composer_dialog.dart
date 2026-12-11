@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../models/local_election_plan.dart';
 import '../models/local_election_reality.dart';
 import '../models/public_memo.dart';
 import '../services/local_election_share_service.dart';
@@ -16,7 +17,10 @@ import '../services/public_memo_service.dart';
 /// badges. Selecting a tab regenerates the thread preview.
 class ElectionXPostComposerDialog extends StatefulWidget {
   final LocalElectionRealitySnapshot snapshot;
+  final LocalElectionPlanDashboard? plan;
   final PublicMemo? publishedMemo;
+  final PublicMemo? previousMemo;
+  final List<PublicMemo>? previousMemos;
   final LocalElectionShareService shareService;
   final bool canApiPost;
   final bool isTally;
@@ -29,9 +33,12 @@ class ElectionXPostComposerDialog extends StatefulWidget {
     super.key,
     required this.snapshot,
     required this.shareService,
+    this.plan,
     this.canApiPost = false,
     this.isTally = false,
     this.publishedMemo,
+    this.previousMemo,
+    this.previousMemos,
     this.initialWindowIndex,
   });
 
@@ -39,7 +46,10 @@ class ElectionXPostComposerDialog extends StatefulWidget {
     BuildContext context, {
     required LocalElectionRealitySnapshot snapshot,
     required LocalElectionShareService shareService,
+    LocalElectionPlanDashboard? plan,
     PublicMemo? publishedMemo,
+    PublicMemo? previousMemo,
+    List<PublicMemo>? previousMemos,
     int? initialWindowIndex,
     bool canApiPost = false,
     bool isTally = false,
@@ -49,9 +59,12 @@ class ElectionXPostComposerDialog extends StatefulWidget {
       builder: (_) => ElectionXPostComposerDialog(
         snapshot: snapshot,
         shareService: shareService,
+        plan: plan,
         canApiPost: canApiPost,
         isTally: isTally,
         publishedMemo: publishedMemo,
+        previousMemo: previousMemo,
+        previousMemos: previousMemos,
         initialWindowIndex: initialWindowIndex,
       ),
     );
@@ -69,6 +82,7 @@ class _ElectionXPostComposerDialogState
 
   List<TextEditingController> _controllers = [];
   int _selectedIndex = 0;
+  List<String> _tallyPostLabels = const [];
   final ScrollController _weekendScrollController = ScrollController();
 
   // Cached election counts per window
@@ -78,10 +92,15 @@ class _ElectionXPostComposerDialogState
   void initState() {
     super.initState();
     if (widget.isTally) {
-      _controllers = widget.shareService
-          .buildTallyXThread(snapshot: widget.snapshot)
-          .map((text) => TextEditingController(text: text))
-          .toList();
+      final posts = widget.shareService.buildTallyXThreadPosts(
+        snapshot: widget.snapshot,
+        plan: widget.plan,
+        previousMemo: widget.previousMemo,
+        previousMemos: widget.previousMemos,
+      );
+      _tallyPostLabels = posts.map((post) => post.label).toList();
+      _controllers =
+          posts.map((post) => TextEditingController(text: post.text)).toList();
       return;
     }
     final windows = LocalElectionShareService.availableWindows;
@@ -146,12 +165,9 @@ class _ElectionXPostComposerDialogState
           children: [
             _buildHeader(),
             if (widget.isTally)
-              const Padding(
-                padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: Text(
-                  '本文をXで投稿し、案内をコピーして最初の返信に貼り付けます。'
-                  '名簿は案内から順番に返信でつなげます。長い名簿にはXの長文投稿が必要です。',
-                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: Text(_tallyGuideText()),
               )
             else
               _buildWeekendSelector(),
@@ -384,13 +400,28 @@ class _ElectionXPostComposerDialogState
     );
   }
 
+  String _tallyGuideText() {
+    final extras = <String>[
+      if (_tallyPostLabels.any((label) => label.startsWith('前回からの差分')))
+        '前回からの差分',
+      if (_tallyPostLabels.any((label) => label.startsWith('過去の増減履歴')))
+        '過去の増減履歴',
+      if (_tallyPostLabels.any((label) => label.startsWith('県連別地方議員数')))
+        '県連別地方議員数',
+      if (_tallyPostLabels.any((label) => label.startsWith('名簿'))) '名簿',
+    ];
+    if (extras.isEmpty) {
+      return '本文をXで投稿し、案内をコピーして最初の返信に貼り付けます。';
+    }
+    return '本文をXで投稿し、案内をコピーして最初の返信に貼り付けます。'
+        '${extras.join('・')}は案内から順番に返信でつなげます。'
+        '長い投稿にはXの長文投稿が必要です。';
+  }
+
   String _postLabel(int index) {
     if (!widget.isTally) return 'ツイート ${index + 1}';
-    return switch (index) {
-      0 => '集計本文',
-      1 => '最初の返信・アプリ案内',
-      _ => '名簿 ${index - 1}',
-    };
+    if (index < _tallyPostLabels.length) return _tallyPostLabels[index];
+    return '名簿 ${index - 1}';
   }
 
   bool _apiPosting = false;

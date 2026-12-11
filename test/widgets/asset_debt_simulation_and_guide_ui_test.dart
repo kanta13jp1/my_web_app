@@ -40,6 +40,20 @@ Future<void> _unmountPage(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 2));
 }
 
+/// 債務危険バナーは上部の「要対応」カード (初期折りたたみ) へ集約
+/// されたため、バナーを確認・操作する前にカードを展開する。
+Future<void> _expandAlertsCard(WidgetTester tester) async {
+  final tile = find.byKey(const Key('asset_alerts_card_tile'));
+  if (tile.evaluate().isEmpty) return;
+  if (tester.widget<ExpansionTile>(tile).controller?.isExpanded ?? false) {
+    return;
+  }
+  await tester.ensureVisible(tile);
+  await tester.tap(tile);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+}
+
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -312,6 +326,8 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 300));
         await tester.pump(const Duration(milliseconds: 300));
+
+        await _expandAlertsCard(tester);
 
         expect(
           find.byKey(const Key('asset_debt_danger_consultation_banner')),

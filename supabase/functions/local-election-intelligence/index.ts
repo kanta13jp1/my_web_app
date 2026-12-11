@@ -30,6 +30,11 @@ import {
   REIWA_MEMBER_PAGE_URL,
 } from "./reiwa_tracker.ts";
 import {
+  parseInochinotoMemberPageHtml,
+  persistInochinotoSnapshot,
+  INOCHINOTO_MEMBER_PAGE_URL,
+} from "./inochinoto_tracker.ts";
+import {
   buildElectionIntelligenceSnapshot,
   type ElectionModeId,
   type ElectionModeRegistry,
@@ -506,12 +511,17 @@ interface ReiwaSnapshotRequest {
   action: "reiwaSnapshot" | "reiwaSnapshotAndQueue";
 }
 
+interface InochinotoSnapshotRequest {
+  action: "inochinotoSnapshot" | "inochinotoSnapshotAndQueue";
+}
+
 type ParsedRequest =
   | SnapshotRequest
   | MemberDetailRequest
   | KomeitoSnapshotRequest
   | IshinSnapshotRequest
-  | ReiwaSnapshotRequest;
+  | ReiwaSnapshotRequest
+  | InochinotoSnapshotRequest;
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -658,6 +668,56 @@ serve(async (req) => {
               candidatesCreated: reiwaPersistence.candidatesCreated,
               snapshotId: reiwaPersistence.snapshotRow.id,
               candidateIds: reiwaPersistence.candidateRows.map((row) => row.id),
+            },
+          }
+          : {}),
+      });
+    }
+    if (
+      parsedRequest.action === "inochinotoSnapshot" ||
+      parsedRequest.action === "inochinotoSnapshotAndQueue"
+    ) {
+      if (parsedRequest.action === "inochinotoSnapshotAndQueue") {
+        requireServiceRole(req);
+      }
+      const html = await fetchText(INOCHINOTO_MEMBER_PAGE_URL);
+      const inochinotoSnapshot = parseInochinotoMemberPageHtml(
+        html,
+        INOCHINOTO_MEMBER_PAGE_URL,
+      );
+      if (!inochinotoSnapshot) {
+        throw new HttpError(
+          503,
+          "Inochinoto official member directory could not be parsed.",
+        );
+      }
+      const inochinotoPersistence =
+        parsedRequest.action === "inochinotoSnapshotAndQueue"
+          ? await persistInochinotoSnapshot(
+            createLocalElectionHubStore(),
+            inochinotoSnapshot,
+            new Date().toISOString(),
+          )
+          : null;
+      return jsonResponse({
+        success: true,
+        snapshot: inochinotoSnapshot,
+        ...(inochinotoPersistence
+          ? {
+            persistence: {
+              dataset: inochinotoPersistence.dataset,
+              datasetVersion: inochinotoPersistence.datasetVersion,
+              snapshotHash: inochinotoPersistence.snapshotHash,
+              previousSnapshotId: inochinotoPersistence.previousSnapshotId,
+              previousSnapshotHash: inochinotoPersistence.previousSnapshotHash,
+              baselineCreated: inochinotoPersistence.baselineCreated,
+              snapshotCreated: inochinotoPersistence.snapshotCreated,
+              deduplicated: inochinotoPersistence.deduplicated,
+              hasChanges: inochinotoPersistence.hasChanges,
+              candidateCount: inochinotoPersistence.candidateCount,
+              candidatesCreated: inochinotoPersistence.candidatesCreated,
+              snapshotId: inochinotoPersistence.snapshotRow.id,
+              candidateIds: inochinotoPersistence.candidateRows.map((row) => row.id),
             },
           }
           : {}),
@@ -1105,6 +1165,18 @@ async function parseRequest(req: Request): Promise<ParsedRequest> {
   ) {
     return { action: "reiwaSnapshotAndQueue" };
   }
+  if (
+    requestedAction === "inochinotoSnapshot" ||
+    requestedAction === "inochinoto_snapshot"
+  ) {
+    return { action: "inochinotoSnapshot" };
+  }
+  if (
+    requestedAction === "inochinotoSnapshotAndQueue" ||
+    requestedAction === "inochinoto_snapshot_and_queue"
+  ) {
+    return { action: "inochinotoSnapshotAndQueue" };
+  }
 
   if (req.method === "GET") {
     const url = new URL(req.url);
@@ -1126,6 +1198,12 @@ async function parseRequest(req: Request): Promise<ParsedRequest> {
       queryAction === "reiwa_snapshot"
     ) {
       return { action: "reiwaSnapshot" };
+    }
+    if (
+      queryAction === "inochinotoSnapshot" ||
+      queryAction === "inochinoto_snapshot"
+    ) {
+      return { action: "inochinotoSnapshot" };
     }
     return {
       action: "snapshot",
