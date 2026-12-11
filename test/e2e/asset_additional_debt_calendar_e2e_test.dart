@@ -12,6 +12,19 @@ import 'package:my_web_app/widgets/asset_borrowing_calendar_badge.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+/// 宣言違反バナーは管理ボードの「明細と照合」グループ
+/// (初期折りたたみ) の中へ移ったため、モーダルを開く前に展開する。
+Future<void> _expandBoardDetailsGroup(WidgetTester tester) async {
+  final tile = find.byKey(const Key('asset_board_group_details'));
+  if (tile.evaluate().isEmpty) return;
+  final controller = tester.widget<ExpansionTile>(tile).controller;
+  if (controller != null && controller.isExpanded) return;
+  await tester.ensureVisible(tile);
+  await tester.tap(tile);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+}
+
 Future<void> _unmountPage(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox.shrink());
   await tester.pump(const Duration(seconds: 2));
@@ -136,6 +149,8 @@ void main() {
         find.textContaining('追加借金ルール違反（Debt Guard）の記録あり'),
         findsOneWidget,
       );
+
+      await _expandBoardDetailsGroup(tester);
 
       final openModalButton = find.byKey(
         const Key('asset_discipline_banner_open_modal_button'),

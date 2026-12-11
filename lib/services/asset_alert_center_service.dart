@@ -24,6 +24,17 @@ class AssetAlertCenter {
 
   bool get hasAlerts => alerts.isNotEmpty;
 
+  /// 期限超過の未払いアラート件数。
+  ///
+  /// 延滞の定義は [AssetLiabilityPaymentReminderService] の候補
+  /// (status == overdue) が単一の真実で、本センターはそれを
+  /// [AssetAlertCategory.overduePayment] へ 1 対 1 で写す。要約ストリップ等の
+  /// 件数表示もこちらを参照し、workbook の `row.overdue` フラグ
+  /// (カード原資固定費を除外する資金繰り側の定義) とは数えないこと。
+  int get overdueCount => alerts
+      .where((a) => a.category == AssetAlertCategory.overduePayment)
+      .length;
+
   int get criticalCount =>
       alerts.where((a) => a.severity == AssetAlertSeverity.critical).length;
 

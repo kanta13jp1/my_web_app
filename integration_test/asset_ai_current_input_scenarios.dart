@@ -208,7 +208,22 @@ class _ControlledAi extends AssetManagementAiSummaryService {
   }
 }
 
+/// AI アシスタント節は管理ボードの「履歴とレポート」グループ
+/// (初期折りたたみ) の中へ移った。節の構築が AI 要約生成のトリガーに
+/// なるため、シナリオの待機前にグループを展開しておく。
+Future<void> _ensureBoardHistoryGroupExpanded(WidgetTester tester) async {
+  final tile = find.byKey(const Key('asset_board_group_history'));
+  if (tile.evaluate().isEmpty) return;
+  final controller = tester.widget<ExpansionTile>(tile).controller;
+  if (controller != null && controller.isExpanded) return;
+  await tester.ensureVisible(tile);
+  await tester.tap(tile);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+}
+
 Future<void> _pumpUntil(WidgetTester tester, bool Function() ready) async {
+  await _ensureBoardHistoryGroupExpanded(tester);
   for (var attempt = 0; attempt < 100 && !ready(); attempt++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
