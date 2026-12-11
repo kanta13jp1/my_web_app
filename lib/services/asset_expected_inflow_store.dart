@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:intl/intl.dart';
 import 'package:my_web_app/services/asset_payment_calendar_service.dart';
 import 'package:my_web_app/services/mirror_tombstone_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -149,6 +150,98 @@ class AssetExpectedInflowStore {
       return const AssetTombstoneGcConfig();
     }
     return AssetTombstoneGcConfig.fromMirrorValue(value['gc']);
+  }
+
+  /// 同期ステータス照合用に、ローカルの入金予定 (単発 + ルール) を
+  /// `asset_expected_inflow_items` へ書き込むミラー行と同形へ正規化する。
+  /// 行は id 昇順で安定させ、サーバ側の行 ([normalizeMirrorRows] の出力) と
+  /// そのまま比較できるようにする。
+  static List<Map<String, dynamic>> encodeMirrorRows({
+    required List<AssetExpectedInflow> items,
+    required List<AssetExpectedInflowRule> rules,
+  }) {
+    final rows = <Map<String, dynamic>>[
+      for (final item in items)
+        <String, dynamic>{
+          'id': item.id,
+          'kind': 'one_time',
+          'date': DateFormat('yyyy-MM-dd').format(item.date),
+          'amount': item.amount,
+          'label': item.label,
+        },
+      for (final rule in rules)
+        <String, dynamic>{
+          'id': rule.id,
+          'kind': 'rule',
+          'day_of_month': rule.dayOfMonth,
+          'amount': rule.amount,
+          'label': rule.label,
+        },
+    ];
+    rows.sort(
+      (a, b) => (a['id'] as String).compareTo(b['id'] as String),
+    );
+    return rows;
+  }
+
+  /// サーバの `asset_expected_inflow_items` 行を [encodeMirrorRows] と同形へ
+  /// 正規化する。復元 ([restoreFromMirrorRows]) と同じガード (ID 空 / 金額
+  /// 0 以下 / ルールの日付範囲外 / 日付が読めない行は除外) を適用し、
+  /// トゥームストーン済み ID の残存行も「削除済み」として除外する。
+  static List<Map<String, dynamic>> normalizeMirrorRows(
+    List<Map<String, dynamic>> rows, {
+    Set<String> deletedIds = const <String>{},
+  }) {
+    final normalized = <Map<String, dynamic>>[];
+    for (final row in rows) {
+      final id = row['id']?.toString() ?? '';
+      final amount = (row['amount'] as num?)?.toDouble() ?? 0;
+      final label = row['label']?.toString() ?? '';
+      if (id.isEmpty || amount <= 0 || deletedIds.contains(id)) {
+        continue;
+      }
+      if (row['kind']?.toString() == 'rule') {
+        final day = (row['day_of_month'] as num?)?.toInt() ?? 0;
+        if (day < 1 || day > 31) {
+          continue;
+        }
+        normalized.add(<String, dynamic>{
+          'id': id,
+          'kind': 'rule',
+          'day_of_month': day,
+          'amount': amount,
+          'label': label,
+        });
+      } else {
+        final date = _mirrorRowDateText(row['date']);
+        if (date == null) {
+          continue;
+        }
+        normalized.add(<String, dynamic>{
+          'id': id,
+          'kind': 'one_time',
+          'date': date,
+          'amount': amount,
+          'label': label,
+        });
+      }
+    }
+    normalized.sort(
+      (a, b) => (a['id'] as String).compareTo(b['id'] as String),
+    );
+    return normalized;
+  }
+
+  /// ミラー行の date 値を `yyyy-MM-dd` へ寄せる。date 型 / テキスト型は
+  /// 先頭 10 文字がそのまま日付であり、タイムスタンプ文字列でも書き込み側が
+  /// 付けた日付が先頭にあるため、タイムゾーン変換を介さず切り取る。
+  static String? _mirrorRowDateText(Object? raw) {
+    final text = raw?.toString() ?? '';
+    if (text.length < 10) {
+      return null;
+    }
+    final candidate = text.substring(0, 10);
+    return DateTime.tryParse(candidate) != null ? candidate : null;
   }
 
   /// トゥームストーンの保持上限/期限 (#part286 GC / #part287 リモート調整可)。
