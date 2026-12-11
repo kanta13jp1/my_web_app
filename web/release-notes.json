@@ -2,7 +2,7 @@
   "current": {
     "build": "1",
     "category": "release",
-    "date": "2026-11-24",
+    "date": "2026-12-07",
     "links": [
       {
         "title": "GitHub Release v1.0.0",
@@ -13,7 +13,7 @@
     "summary": "Release 1.0.0",
     "version": "1.0.0"
   },
-  "generatedAt": "2026-11-24T00:00:00Z",
+  "generatedAt": "2026-12-07T00:00:00Z",
   "schemaVersion": 1,
   "source": {
     "aiToolWatch": "docs/ai-tool-watch/latest-report.json",
@@ -25,402 +25,403 @@
       "build": "1",
       "category": "release",
       "changeCategories": [
-        "automation",
-        "feature"
+        "docs",
+        "feature",
+        "fix"
       ],
       "changes": [
         {
-          "category": "feature",
-          "id": "pr-6295",
+          "category": "fix",
+          "id": "pr-6621",
           "links": [
             {
-              "title": "PR #6295",
+              "title": "PR #6621",
               "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6295"
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6621"
             }
           ],
-          "mergedAt": "2026-11-24T12:18:31Z",
-          "summary": "#6295 feat(rls-ai-search): 外部ソースACL同期・RLS連動pgvector AI検索基盤と管理UIを実装 (#2655)"
+          "mergedAt": "2026-12-07T12:29:00Z",
+          "summary": "#6621 fix(asset): au支払日を実引落の25日に統一し、推定額表示に（推定）を明記"
         },
         {
           "category": "feature",
-          "id": "pr-6296",
+          "id": "pr-6620",
           "links": [
             {
-              "title": "PR #6296",
+              "title": "PR #6620",
               "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6296"
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6620"
             }
           ],
-          "mergedAt": "2026-11-24T11:48:15Z",
-          "summary": "#6296 feat(ai-cost): コンテキストキャッシュ活用とキャッシュヒット/コスト監視UIの実装 (#2656)"
+          "mergedAt": "2026-12-07T11:12:59Z",
+          "summary": "#6620 feat(asset): 上部バナー7枠を「要対応」カードに統合し見出し体系とミニマムモードを統一（UX第2ラウンド PR-B）"
+        },
+        {
+          "category": "fix",
+          "id": "pr-6626",
+          "links": [
+            {
+              "title": "PR #6626",
+              "type": "pull_request",
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6626"
+            }
+          ],
+          "mergedAt": "2026-12-07T03:50:04Z",
+          "summary": "#6626 fix(ci): Release Readiness Gate のスモークから Notion preflight を外す"
         },
         {
           "category": "feature",
-          "id": "pr-6291",
+          "id": "pr-6619",
           "links": [
             {
-              "title": "PR #6291",
+              "title": "PR #6619",
               "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6291"
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6619"
             }
           ],
-          "mergedAt": "2026-11-24T11:31:04Z",
-          "summary": "#6291 feat: AIアクション別USD予算監視と月次上限自動停止ガードを実装 (#2609)"
+          "mergedAt": "2026-12-07T01:55:54Z",
+          "summary": "#6619 feat(asset): 管理ボードを3グループに再編しスナップショットの合計表示を一本化（UX第2ラウンド PR-A）"
         },
         {
           "category": "feature",
-          "id": "pr-6292",
+          "id": "pr-6625",
           "links": [
             {
-              "title": "PR #6292",
+              "title": "PR #6625",
               "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6292"
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6625"
             }
           ],
-          "mergedAt": "2026-11-24T11:12:19Z",
-          "summary": "#6292 feat(ai-agent): 無欠損停止チェックポイントと90%使用警告の実装 (#2616)"
+          "mergedAt": "2026-12-07T01:46:57Z",
+          "summary": "#6625 feat(asset): 「借入合計」に定義を併記し収入「未計算」の理由を出典別に示す（UX第3ラウンド P3・P4）"
+        },
+        {
+          "category": "fix",
+          "id": "pr-6610",
+          "links": [
+            {
+              "title": "PR #6610",
+              "type": "pull_request",
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6610"
+            }
+          ],
+          "mergedAt": "2026-12-06T22:26:16Z",
+          "summary": "#6610 fix(資産管理): 残高未更新分離・月次照合記録・給料日リセット保留ガードを追加"
         },
         {
           "category": "feature",
-          "id": "pr-6294",
+          "id": "pr-6618",
           "links": [
             {
-              "title": "PR #6294",
+              "title": "PR #6618",
               "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6294"
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6618"
             }
           ],
-          "mergedAt": "2026-11-24T10:53:39Z",
-          "summary": "#6294 feat(ai-reasoning): タスク複雑度に応じたAI推論深度・詳細モード切替の実装 (#2654)"
+          "mergedAt": "2026-12-06T19:01:11Z",
+          "summary": "#6618 feat(notify): オフPC日次リマインドへ第67柱（睡眠・体調・運動／生活系6柱）を追加"
         },
         {
           "category": "feature",
-          "id": "pr-6293",
+          "id": "pr-6616",
           "links": [
             {
-              "title": "PR #6293",
+              "title": "PR #6616",
               "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6293"
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6616"
             }
           ],
-          "mergedAt": "2026-11-24T10:29:16Z",
-          "summary": "#6293 feat(local-election): 共有メモへ前回からの名簿差分を自動反映"
+          "mergedAt": "2026-12-06T17:19:39Z",
+          "summary": "#6616 feat: 生活系5柱＋床に物を置かない(Floor Zero) PCオフ対応クラウド定期リマインダーを追加"
         },
         {
           "category": "feature",
-          "id": "pr-6288",
+          "id": "pr-6617",
           "links": [
             {
-              "title": "PR #6288",
+              "title": "PR #6617",
               "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6288"
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6617"
             }
           ],
-          "mergedAt": "2026-11-24T09:49:13Z",
-          "summary": "#6288 feat: 長文コンテンツのバックグラウンド自動要約と要約プレビューUIを実装 (#2642)"
+          "mergedAt": "2026-12-06T16:24:52Z",
+          "summary": "#6617 feat(asset): 資産管理ページのUI/UX整理（要約ストリップ新設・診断/設定の折りたたみ・合計の重複削減）"
+        },
+        {
+          "category": "fix",
+          "id": "pr-6612",
+          "links": [
+            {
+              "title": "PR #6612",
+              "type": "pull_request",
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6612"
+            }
+          ],
+          "mergedAt": "2026-12-06T11:43:30Z",
+          "summary": "#6612 fix(asset): 誓約②の違反条件から返済日25日一致を外し、不足のみを違反にする"
+        },
+        {
+          "category": "fix",
+          "id": "pr-6611",
+          "links": [
+            {
+              "title": "PR #6611",
+              "type": "pull_request",
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6611"
+            }
+          ],
+          "mergedAt": "2026-12-06T10:15:16Z",
+          "summary": "#6611 fix(資産管理): 借金しない宣言モニターで前月末残高へ反映済みの返済を二重計上しない"
+        },
+        {
+          "category": "fix",
+          "id": "pr-6606",
+          "links": [
+            {
+              "title": "PR #6606",
+              "type": "pull_request",
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6606"
+            }
+          ],
+          "mergedAt": "2026-12-06T08:58:06Z",
+          "summary": "#6606 fix(ai-review): record prepare/review failures so publish reports the real reason"
         },
         {
           "category": "feature",
-          "id": "pr-6289",
+          "id": "pr-6607",
           "links": [
             {
-              "title": "PR #6289",
+              "title": "PR #6607",
               "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6289"
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6607"
             }
           ],
-          "mergedAt": "2026-11-24T09:34:56Z",
-          "summary": "#6289 feat: アップロード画像の自動モデレーション・タグ付けと同意ゲートを実装 (#2644)"
+          "mergedAt": "2026-12-05T15:56:31Z",
+          "summary": "#6607 feat(asset): マネーカレンダーで年月を選んで過去サイクルへ直接移動"
+        },
+        {
+          "category": "fix",
+          "id": "pr-6603",
+          "links": [
+            {
+              "title": "PR #6603",
+              "type": "pull_request",
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6603"
+            }
+          ],
+          "mergedAt": "2026-12-05T10:28:46Z",
+          "summary": "#6603 fix: show old-month flows in asset calendar"
+        },
+        {
+          "category": "fix",
+          "id": "pr-6602",
+          "links": [
+            {
+              "title": "PR #6602",
+              "type": "pull_request",
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6602"
+            }
+          ],
+          "mergedAt": "2026-12-05T10:09:36Z",
+          "summary": "#6602 fix: add Auth custom OAuth compat DDL to backup restore (fixes #6544)"
+        },
+        {
+          "category": "fix",
+          "id": "pr-6590",
+          "links": [
+            {
+              "title": "PR #6590",
+              "type": "pull_request",
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6590"
+            }
+          ],
+          "mergedAt": "2026-12-05T09:23:55Z",
+          "summary": "#6590 fix(schedule-watch): relax cs-check stale guard to 30h (#6543)"
+        },
+        {
+          "category": "fix",
+          "id": "pr-6601",
+          "links": [
+            {
+              "title": "PR #6601",
+              "type": "pull_request",
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6601"
+            }
+          ],
+          "mergedAt": "2026-12-05T06:03:31Z",
+          "summary": "#6601 fix: show flow history for months outside the 24-month recent window"
         },
         {
           "category": "feature",
-          "id": "pr-6290",
+          "id": "pr-6593",
           "links": [
             {
-              "title": "PR #6290",
+              "title": "PR #6593",
               "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6290"
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6593"
             }
           ],
-          "mergedAt": "2026-11-24T08:58:04Z",
-          "summary": "#6290 feat: 記事公開前自動品質・類似重複チェックゲートと監査証跡ログを導入 (#2648)"
+          "mergedAt": "2026-12-05T05:37:43Z",
+          "summary": "#6593 feat: 資産スナップショットのサーバー側書き出し（Supabase直読み→companyリポジトリ）"
         },
         {
           "category": "feature",
-          "id": "pr-6287",
+          "id": "pr-6598",
           "links": [
             {
-              "title": "PR #6287",
+              "title": "PR #6598",
               "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6287"
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6598"
             }
           ],
-          "mergedAt": "2026-11-24T08:33:48Z",
-          "summary": "#6287 feat: 役割分割型マルチエージェント分析とHuman-in-the-Loop確認UIを実装 (#2641)"
+          "mergedAt": "2026-12-05T02:41:04Z",
+          "summary": "#6598 feat: add cycle navigation row below the asset calendar grid"
         },
         {
           "category": "feature",
-          "id": "pr-6286",
+          "id": "pr-6596",
           "links": [
             {
-              "title": "PR #6286",
+              "title": "PR #6596",
               "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6286"
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6596"
             }
           ],
-          "mergedAt": "2026-11-24T08:19:25Z",
-          "summary": "#6286 feat: LLM週次パフォーマンスレポート自動生成・PII匿名化・HTML配信システムを導入 (#2640)"
+          "mergedAt": "2026-12-04T23:13:53Z",
+          "summary": "#6596 feat(asset): マネーカレンダーの直下にも「カレンダーの記録を更新」ボタンを追加"
+        },
+        {
+          "category": "docs",
+          "id": "pr-6597",
+          "links": [
+            {
+              "title": "PR #6597",
+              "type": "pull_request",
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6597"
+            }
+          ],
+          "mergedAt": "2026-12-04T22:40:01Z",
+          "summary": "#6597 docs: mark blog draft published 2026-08-30-daily.md + 2026-08-30-daily-en.md"
         },
         {
           "category": "feature",
-          "id": "pr-6285",
+          "id": "pr-6595",
           "links": [
             {
-              "title": "PR #6285",
+              "title": "PR #6595",
               "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6285"
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6595"
             }
           ],
-          "mergedAt": "2026-11-24T07:59:45Z",
-          "summary": "#6285 feat: SSRF防御付きURL-Markdown抽出パイプラインと表示UIを実装 (#2639)"
+          "mergedAt": "2026-12-04T22:13:25Z",
+          "summary": "#6595 feat(local-election): 公開メモ・Xスレッドに初回3/28以降の全増減履歴を追加"
         },
         {
           "category": "feature",
-          "id": "pr-6284",
+          "id": "pr-6594",
           "links": [
             {
-              "title": "PR #6284",
+              "title": "PR #6594",
               "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6284"
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6594"
             }
           ],
-          "mergedAt": "2026-11-24T07:43:22Z",
-          "summary": "#6284 feat: 段階的アーリーアクセス権限とGitHub Issues連携フィードバック収集を導入 (#2631)"
+          "mergedAt": "2026-12-04T19:52:22Z",
+          "summary": "#6594 feat(local-election): 都道府県ID(1北海道〜47沖縄)の昇順で集計・名簿を並べる"
         },
         {
           "category": "feature",
-          "id": "pr-6277",
+          "id": "pr-6584",
           "links": [
             {
-              "title": "PR #6277",
+              "title": "PR #6584",
               "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6277"
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6584"
             }
           ],
-          "mergedAt": "2026-11-24T07:23:51Z",
-          "summary": "#6277 feat: APIクォータ80%事前警告・100%自動停止・サイレント停止検知と管理者手動再開UIを実装 (#2612)"
+          "mergedAt": "2026-12-03T22:22:06Z",
+          "summary": "#6584 feat(local-election): 集計Xスレッドに統一地方選日数・公認予定候補・県連別地方議員数を追加"
         },
         {
           "category": "feature",
-          "id": "pr-6283",
+          "id": "pr-6587",
           "links": [
             {
-              "title": "PR #6283",
+              "title": "PR #6587",
               "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6283"
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6587"
             }
           ],
-          "mergedAt": "2026-11-24T07:06:53Z",
-          "summary": "#6283 feat: Supabase無料枠・Pro枠のリソース超過シミュレーター画面を実装 (#2624)"
+          "mergedAt": "2026-12-03T19:46:32Z",
+          "summary": "#6587 経営コックピットの背景を表示テーマに合わせて文字を読みやすくする"
+        },
+        {
+          "category": "docs",
+          "id": "pr-6586",
+          "links": [
+            {
+              "title": "PR #6586",
+              "type": "pull_request",
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6586"
+            }
+          ],
+          "mergedAt": "2026-12-03T16:27:25Z",
+          "summary": "#6586 docs: mark blog draft published 2026-12-04-flutter-windows-companion-winget-releases.md + 2026-12-04-flutter-windows-companion-winget-releases-en.md"
         },
         {
           "category": "feature",
-          "id": "pr-6281",
+          "id": "pr-6585",
           "links": [
             {
-              "title": "PR #6281",
+              "title": "PR #6585",
               "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6281"
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6585"
             }
           ],
-          "mergedAt": "2026-11-24T06:54:05Z",
-          "summary": "#6281 feat: 管理者アクションのappend-only監査ログと変更前影響確認・承認UIを実装 (#2617)"
+          "mergedAt": "2026-12-03T16:25:35Z",
+          "summary": "#6585 docs(blog): 2026-12-04 dev.to連動用のWindowsアプリ配布記事1組を追加"
         },
         {
-          "category": "automation",
-          "id": "pr-6282",
+          "category": "docs",
+          "id": "pr-6583",
           "links": [
             {
-              "title": "PR #6282",
+              "title": "PR #6583",
               "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6282"
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6583"
             }
           ],
-          "mergedAt": "2026-11-24T06:40:34Z",
-          "summary": "#6282 feat: マルチエコシステム依存パッケージライセンス監査とGitHub Actions自動検証・通知を導入 (#2623)"
+          "mergedAt": "2026-12-03T10:00:03Z",
+          "summary": "#6583 docs: mark blog draft published 2026-12-03-wordpress-open-now-japan-holidays.md + 2026-12-03-wordpress-open-now-japan-holidays-en.md"
         },
         {
-          "category": "feature",
-          "id": "pr-6280",
+          "category": "docs",
+          "id": "pr-6582",
           "links": [
             {
-              "title": "PR #6280",
+              "title": "PR #6582",
               "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6280"
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6582"
             }
           ],
-          "mergedAt": "2026-11-24T06:15:19Z",
-          "summary": "#6280 feat: コンテンツモデレーション基準書・RLS/トリガー保護付きチケット管理UIを実装 (#2619)"
-        },
-        {
-          "category": "feature",
-          "id": "pr-6279",
-          "links": [
-            {
-              "title": "PR #6279",
-              "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6279"
-            }
-          ],
-          "mergedAt": "2026-11-24T06:00:37Z",
-          "summary": "#6279 feat: FeatureベースのContainer/Presentationディレクトリ構成規約とCIレイヤー検査を実装 (#2603)"
+          "mergedAt": "2026-12-03T09:58:31Z",
+          "summary": "#6582 docs: mark blog draft published 2026-12-03-wordpress-copy-markdown-for-ai.md + 2026-12-03-wordpress-copy-markdown-for-ai-en.md"
         },
         {
           "category": "feature",
-          "id": "pr-6278",
+          "id": "pr-6581",
           "links": [
             {
-              "title": "PR #6278",
+              "title": "PR #6581",
               "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6278"
+              "url": "https://github.com/kanta13jp1/my_web_app/pull/6581"
             }
           ],
-          "mergedAt": "2026-11-24T05:30:34Z",
-          "summary": "#6278 feat: モバイルPWA音声入力検証レポート・Supabaseクロスデバイス同期PoC・手動フォールバックUIを実装 (#2605)"
-        },
-        {
-          "category": "feature",
-          "id": "pr-6276",
-          "links": [
-            {
-              "title": "PR #6276",
-              "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6276"
-            }
-          ],
-          "mergedAt": "2026-11-24T05:13:40Z",
-          "summary": "#6276 feat: 外部規制・サプライチェーン影響トラッカーと高影響GitHub Issue自動通知を実装 (#2586)"
-        },
-        {
-          "category": "feature",
-          "id": "pr-6275",
-          "links": [
-            {
-              "title": "PR #6275",
-              "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6275"
-            }
-          ],
-          "mergedAt": "2026-11-24T04:55:55Z",
-          "summary": "#6275 feat: WPSおよびダイバーシティ方針の自動タグ付け・可視化・管理者レビューUIを実装 (#2585)"
-        },
-        {
-          "category": "feature",
-          "id": "pr-6274",
-          "links": [
-            {
-              "title": "PR #6274",
-              "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6274"
-            }
-          ],
-          "mergedAt": "2026-11-24T04:32:58Z",
-          "summary": "#6274 feat: 危機管理・事前防災情報インテークスキーマと災害時オフラインキャッシュUIを実装 (#2584)"
-        },
-        {
-          "category": "feature",
-          "id": "pr-6271",
-          "links": [
-            {
-              "title": "PR #6271",
-              "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6271"
-            }
-          ],
-          "mergedAt": "2026-11-24T04:18:46Z",
-          "summary": "#6271 feat: APAC多言語・多通貨メタデータスキーマと動的切替・為替要検証警告UIを実装 (#2594)"
-        },
-        {
-          "category": "feature",
-          "id": "pr-6272",
-          "links": [
-            {
-              "title": "PR #6272",
-              "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6272"
-            }
-          ],
-          "mergedAt": "2026-11-24T03:50:17Z",
-          "summary": "#6272 feat: インテークデータの法規制・コンプライアンスリスク自動スクリーニング・審査UIを実装 (#2595)"
-        },
-        {
-          "category": "feature",
-          "id": "pr-6270",
-          "links": [
-            {
-              "title": "PR #6270",
-              "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6270"
-            }
-          ],
-          "mergedAt": "2026-11-24T03:35:07Z",
-          "summary": "#6270 feat: 月次システム利用統計集計・キャパシティレポート自動通知・管理者UIを実装 (#2745)"
-        },
-        {
-          "category": "feature",
-          "id": "pr-6269",
-          "links": [
-            {
-              "title": "PR #6269",
-              "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6269"
-            }
-          ],
-          "mergedAt": "2026-11-24T02:21:01Z",
-          "summary": "#6269 feat: 大規模コンテキスト推定表示・上限バリデーション・データソース登録上限を実装 (#2701)"
-        },
-        {
-          "category": "feature",
-          "id": "pr-6268",
-          "links": [
-            {
-              "title": "PR #6268",
-              "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6268"
-            }
-          ],
-          "mergedAt": "2026-11-24T02:08:47Z",
-          "summary": "#6268 feat: ステージゲート方式タスク承認ワークフロー・RLS履歴・管理者UIを実装 (#2593)"
-        },
-        {
-          "category": "feature",
-          "id": "pr-6267",
-          "links": [
-            {
-              "title": "PR #6267",
-              "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6267"
-            }
-          ],
-          "mergedAt": "2026-11-24T01:53:53Z",
-          "summary": "#6267 feat: HTTP 認証インターセプター・トークン自動更新・401 ログイン遷移を一元化 (#2604)"
-        },
-        {
-          "category": "feature",
-          "id": "pr-6266",
-          "links": [
-            {
-              "title": "PR #6266",
-              "type": "pull_request",
-              "url": "https://github.com/kanta13jp1/my_web_app/pull/6266"
-            }
-          ],
-          "mergedAt": "2026-11-24T00:26:11Z",
-          "summary": "#6266 feat: ユーザープラン別の日次AIリクエスト上限管理システムを実装 (#2699)"
+          "mergedAt": "2026-12-03T09:56:43Z",
+          "summary": "#6581 docs(blog): 2026-12-03 dev.to連動用のWordPressプラグイン記事2組を追加"
         }
       ],
-      "date": "2026-11-24",
+      "date": "2026-12-07",
       "extensions": {
         "aiToolWatch": {
           "changedSourceCount": 5,

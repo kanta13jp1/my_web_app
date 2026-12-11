@@ -165,6 +165,40 @@ void main() {
       );
     });
 
+    test('built-in payment days and estimates for flagged accounts', () {
+      // ユーザー実データで誤表示が確認された3件の回帰防止。
+      // - ファミペイ: 支払日は実引落どおり27日。金額は未入力の間は残高×3%の
+      //   推定最低額が予定額になり、推定フラグが立つ (実額は手入力が優先)。
+      // - モビット: 支払日は実約定どおり15日。金額は残高×4%の推定。
+      // - au: 支払日は実引落どおり25日 (旧既定11日は実引落と食い違う誤り)。
+      final workbook = service.buildWorkbook(
+        latestSnapshot: const <String, double>{
+          'bank': 500000,
+          'ファミペイ': -289845,
+          'モビット': -1525808,
+          'au': -32152,
+        },
+        baseDate: DateTime(2026, 12, 6),
+      );
+
+      final famipay = workbook.debtMasterRows.firstWhere(
+        (row) => row.name == 'ファミペイ',
+      );
+      expect(famipay.paymentDay, 27);
+      expect(famipay.paymentAmountEstimated, isTrue);
+      expect(famipay.scheduledPaymentAmount, closeTo(289845 * 0.03, 0.01));
+
+      final mobit = workbook.debtMasterRows.firstWhere(
+        (row) => row.name == 'モビット',
+      );
+      expect(mobit.paymentDay, 15);
+      expect(mobit.paymentAmountEstimated, isTrue);
+      expect(mobit.scheduledPaymentAmount, closeTo(1525808 * 0.04, 0.01));
+
+      final au = workbook.debtMasterRows.firstWhere((row) => row.name == 'au');
+      expect(au.paymentDay, 25);
+    });
+
     test('uses the recorded actual payment for principal when the row is paid',
         () {
       // 今月支払予定額は 0 円のまま、実際には 15,000 円を支払済みとして記録した月。
@@ -1891,7 +1925,8 @@ void main() {
       );
 
       expect(au.name, 'au');
-      expect(au.paymentDay, 11);
+      // KDDI/au の口座振替日は毎月25日。旧既定11日は実引落日と食い違う。
+      expect(au.paymentDay, 25);
       expect(
         au.paymentMethodLabel,
         AssetLiabilityPlanningService.auPayCardPaymentMethodLabel,
