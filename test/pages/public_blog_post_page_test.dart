@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:my_web_app/pages/public_blog_post_page.dart';
+import 'package:my_web_app/widgets/blog_reading_theme.dart';
 
 void main() {
   setUpAll(() async {
@@ -29,6 +30,22 @@ void main() {
       },
       initialRoute: '/blog/post',
       onGenerateRoute: (settings) {
+        // 体験導線は `/?lp_intent=trial...` へ遷移する。遷移先 URL を表示して
+        // テストから検証できるようにする。
+        if (settings.name?.startsWith('/?') ?? false) {
+          return MaterialPageRoute<void>(
+            settings: settings,
+            builder: (_) => Scaffold(
+              appBar: AppBar(title: const Text('無料AI体験トップ')),
+              body: Column(
+                children: [
+                  const Text('トップ体験画面'),
+                  Text('route:${settings.name}'),
+                ],
+              ),
+            ),
+          );
+        }
         if (settings.name == '/blog/post') {
           return MaterialPageRoute<void>(
             settings: settings,
@@ -87,6 +104,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('トップ体験画面'), findsOneWidget);
+      // LP 冒頭ではなく体験セクションへ直行し、ブログ経由と計測できること。
+      expect(find.text('route:$blogTrialRoute'), findsOneWidget);
     } finally {
       handle.dispose();
     }
