@@ -289,8 +289,7 @@ void main() {
 
   group('支払済み返済で説明できる減少の二重計上防止', () {
     test('支払元が一致する支払済み返済だけを合計する', () {
-      final total =
-          AssetUnknownExpenseRuleService.sumPaidPaymentsFromAccount(
+      final total = AssetUnknownExpenseRuleService.sumPaidPaymentsFromAccount(
         accountName: 'じぶん銀行',
         paidPayments: [
           (sourceAccountName: 'じぶん銀行', amount: 40000.0),
@@ -304,8 +303,7 @@ void main() {
     });
 
     test('支払元が一致しなければ説明額は 0 (口座違いは相殺しない)', () {
-      final total =
-          AssetUnknownExpenseRuleService.sumPaidPaymentsFromAccount(
+      final total = AssetUnknownExpenseRuleService.sumPaidPaymentsFromAccount(
         accountName: 'じぶん銀行',
         paidPayments: [
           (sourceAccountName: '三井住友銀行', amount: 40000.0),
