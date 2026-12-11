@@ -280,12 +280,12 @@ class ScheduleResilienceWatchTest(unittest.TestCase):
         targets = {target.key: target for target in TARGETS}
         health_monitor = targets["health-monitor"]
 
-        self.assertEqual(health_monitor.max_age_hours, 12)
+        self.assertEqual(health_monitor.max_age_hours, 30)
         delayed = evaluate_target(
             health_monitor,
             [
                 run(
-                    created_at=(NOW - timedelta(hours=9, minutes=30))
+                    created_at=(NOW - timedelta(hours=29, minutes=30))
                     .isoformat()
                     .replace("+00:00", "Z")
                 )
@@ -297,7 +297,7 @@ class ScheduleResilienceWatchTest(unittest.TestCase):
             health_monitor,
             [
                 run(
-                    created_at=(NOW - timedelta(hours=12, minutes=1))
+                    created_at=(NOW - timedelta(hours=30, minutes=1))
                     .isoformat()
                     .replace("+00:00", "Z")
                 )

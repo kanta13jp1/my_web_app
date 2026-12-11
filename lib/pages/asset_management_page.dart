@@ -156,6 +156,7 @@ import 'package:my_web_app/services/daily_todo_store.dart';
 import 'package:my_web_app/services/asset_triage_guide_service.dart';
 import 'package:my_web_app/services/asset_developer_issue_lookup_cache.dart';
 import 'package:my_web_app/services/asset_overdue_bulk_confirm_service.dart';
+import 'package:my_web_app/services/asset_paid_balance_movement_service.dart';
 import 'package:my_web_app/services/asset_cashflow_forecast_inputs.dart';
 import 'package:my_web_app/services/asset_cashflow_forecast_service.dart';
 import 'package:my_web_app/services/asset_account_shortfall_basis_service.dart';
@@ -5832,8 +5833,10 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         _monthlyPaidAccountNames.remove(row.name.trim());
       }
     });
+    var persisted = false;
     try {
       await _persistAssetLiabilityMonthlyState();
+      persisted = true;
     } catch (e) {
       debugPrint('Error saving paid status: $e');
       if (!mounted) return;
@@ -5846,6 +5849,64 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('支払済み状態を保存できませんでした。')));
+    }
+    // row.paid は遷移前の構築値。未払い→支払済みの遷移時のみ残高を動かす。
+    if (persisted && paid && !row.paid) {
+      await _applyPaidBalanceMovements([row]);
+    }
+  }
+
+  /// 支払済みへの遷移に合わせて、負債残高と支払元残高を既存の残高記録
+  /// パス（[_recordAssetAmountForToday]）で動かす。
+  ///
+  /// 対象は直接支払いの行（請求先へ内包される行は請求先カード側の
+  /// 支払いで精算されるため対象外）のうち、この操作で未払い→支払済みに
+  /// 遷移したものだけ。どの残高をいくらへ動かすかは
+  /// [AssetPaidBalanceMovementService] が決める（本日更新済みの残高は
+  /// 支払い反映済みとみなして動かさない＝二重適用防止）。支払済みの
+  /// 取り消しでは残高を巻き戻さない。
+  Future<void> _applyPaidBalanceMovements(
+    List<AssetLiabilityDebtRow> transitionedRows,
+  ) async {
+    final targets = transitionedRows
+        .where((row) => row.isDirectCashflowTarget)
+        .toList(growable: false);
+    if (targets.isEmpty) return;
+    double? latestAmountOf(String accountName) {
+      final dateKey = _lastUpdatedDates[accountName];
+      return dateKey == null ? null : _assetData[dateKey]?[accountName];
+    }
+
+    final inputs = <AssetPaidBalanceMovementInput>[
+      for (final row in targets)
+        AssetPaidBalanceMovementInput(
+          liabilityAccountName: row.name,
+          paymentAmount: _actualPaymentAmounts[row.id] ??
+              row.actualPaymentAmount ??
+              row.scheduledPaymentAmount,
+          sourceAccountName: row.paymentSourceAccountName,
+          liabilityLatestAmount: latestAmountOf(row.name),
+          liabilityLatestDateKey: _lastUpdatedDates[row.name],
+          sourceLatestAmount: row.paymentSourceAccountName == null
+              ? null
+              : latestAmountOf(row.paymentSourceAccountName!),
+          sourceLatestDateKey: row.paymentSourceAccountName == null
+              ? null
+              : _lastUpdatedDates[row.paymentSourceAccountName!],
+        ),
+    ];
+    final movements = AssetPaidBalanceMovementService.planMovements(
+      inputs: inputs,
+      todayDateKey: _todayDateKey(),
+    );
+    for (final entry in movements.entries) {
+      if (!mounted) return;
+      await _recordAssetAmountForToday(
+        entry.key,
+        entry.value,
+        clearController: false,
+        notifyOnSuccess: false,
+      );
     }
   }
 
@@ -5911,8 +5972,10 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
             _actualPaymentAmounts[row.id]!.round().toString();
       }
     });
+    var persisted = false;
     try {
       await _persistAssetLiabilityMonthlyState();
+      persisted = true;
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -5932,6 +5995,14 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('引落済み状態を保存できませんでした。')));
+    }
+    if (persisted) {
+      await _applyPaidBalanceMovements(
+        targets
+            .where((entry) => !entry.value.paid)
+            .map((entry) => entry.value)
+            .toList(growable: false),
+      );
     }
   }
 
@@ -6110,8 +6181,10 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
             _actualPaymentAmounts[row.id]!.round().toString();
       }
     });
+    var persisted = false;
     try {
       await _persistAssetLiabilityMonthlyState();
+      persisted = true;
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -6131,6 +6204,11 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('支払済み状態を保存できませんでした。')));
+    }
+    if (persisted) {
+      await _applyPaidBalanceMovements(
+        rows.where((row) => !row.paid).toList(growable: false),
+      );
     }
   }
 
@@ -10497,6 +10575,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     double amount, {
     bool clearController = true,
     String? successMessage,
+    bool notifyOnSuccess = true,
   }) async {
     final userId = _supabase.auth.currentUser?.id;
     if (userId == null) return;
@@ -10534,6 +10613,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
               expectedUserId: userId,
               assetType: type,
               dateKey: today,
+              previousDateKey: previousDate,
               previousAmount: previousAmount,
               currentAmount: amount,
             );
@@ -10548,16 +10628,18 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       }
 
       if (!mounted || _supabase.auth.currentUser?.id != userId) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            autoRecorded
-                ? '✅ $type を記録し、減少分を使途不明金として自動追加しました'
-                : successMessage ?? '✅ $type を記録しました',
+      if (notifyOnSuccess) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              autoRecorded
+                  ? '✅ $type を記録し、減少分を使途不明金として自動追加しました'
+                  : successMessage ?? '✅ $type を記録しました',
+            ),
+            backgroundColor: const Color(0xFF047857),
           ),
-          backgroundColor: const Color(0xFF047857),
-        ),
-      );
+        );
+      }
       await _fetchTodayClosing();
     } catch (e) {
       debugPrint('Error saving $type: $e');
@@ -10886,6 +10968,13 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
               ? null
               : _assetData[_lastUpdatedDates[entry.key]]?[entry.key],
       };
+      // 前回記録日も金額と同じく更新前に退避する。setState 内の
+      // _updateLastUpdatedDates() 後では当日になってしまい、返済で
+      // 説明できる減少の判定区間が空になるため。
+      final previousDates = <String, String?>{
+        for (final entry in todayData.entries)
+          entry.key: _lastUpdatedDates[entry.key],
+      };
       await _supabase.from('cfo_assets').insert([
         for (final entry in todayData.entries)
           {
@@ -10916,6 +11005,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
           expectedUserId: userId,
           assetType: entry.key,
           dateKey: today,
+          previousDateKey: previousDates[entry.key],
           previousAmount: previousAmount,
           currentAmount: entry.value,
         );
@@ -12009,14 +12099,66 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     return false;
   }
 
+  /// この口座を支払元とする支払済みの返済で説明できる残高減少額。
+  ///
+  /// 残高減少がカード・ローン返済の引き落としなら、その減少は負債側で
+  /// 既に計上された返済であり、支出として自動記録すると二重計上になる。
+  /// 支払元名は計画サービスが口座 ID から解決した名前で照合する。
+  ///
+  /// 説明が効くのは、前回記録日より後・今回記録日までに支払日が来た
+  /// 返済だけにする。前回残高が既に返済を織り込んだ後の記録（同日の
+  /// 再記録や翌日以降の記録）の減少まで返済で相殺すると、本来の支出を
+  /// 記録し損ねるため。支払日が解決できない行は、前回記録が本日より
+  /// 前のときだけ含める。
+  double _paidPaymentAmountFromAccount(
+    String assetType, {
+    required String? previousDateKey,
+    required String dateKey,
+  }) {
+    if (previousDateKey == null) {
+      return 0;
+    }
+    final workbook = _buildCurrentAssetLiabilityWorkbook();
+    if (workbook == null) {
+      return 0;
+    }
+    bool isInDropWindow(AssetLiabilityDebtRow row) {
+      final paymentDate = row.paymentDate;
+      if (paymentDate == null) {
+        return previousDateKey != dateKey;
+      }
+      final paymentDateKey = _dateOnly(paymentDate);
+      return paymentDateKey.compareTo(previousDateKey) > 0 &&
+          paymentDateKey.compareTo(dateKey) <= 0;
+    }
+
+    return AssetUnknownExpenseRuleService.sumPaidPaymentsFromAccount(
+      accountName: assetType,
+      paidPayments: [
+        for (final row in workbook.debtMasterRows)
+          if (row.paid && isInDropWindow(row))
+            (
+              sourceAccountName: row.paymentSourceAccountName,
+              amount: row.effectivePaidPaymentAmount,
+            ),
+      ],
+    );
+  }
+
   Future<bool> _autoRecordUnknownExpenseFromAssetDrop({
     required String expectedUserId,
     required String assetType,
     required String dateKey,
+    required String? previousDateKey,
     required double previousAmount,
     required double currentAmount,
   }) async {
     final userId = _supabase.auth.currentUser?.id;
+    final explainedByPaidPayments = _paidPaymentAmountFromAccount(
+      assetType,
+      previousDateKey: previousDateKey,
+      dateKey: dateKey,
+    );
     if (!mounted ||
         userId != expectedUserId ||
         !AssetUnknownExpenseRuleService.shouldAutoRecordFromAssetDrop(
@@ -12024,6 +12166,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
           isManagedLiability: _isDebtMasterManagedAccount(assetType),
           previousAmount: previousAmount,
           currentAmount: currentAmount,
+          explainedByPaidPayments: explainedByPaidPayments,
         )) {
       return false;
     }
@@ -12043,7 +12186,11 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       return false;
     }
 
-    final amount = previousAmount - currentAmount;
+    final amount = AssetUnknownExpenseRuleService.unexplainedDropAmount(
+      previousAmount: previousAmount,
+      currentAmount: currentAmount,
+      explainedByPaidPayments: explainedByPaidPayments,
+    );
     final source = _flowSourceForAssetType(assetType);
     final occurredAt = DateTime.tryParse(dateKey) ?? DateTime.now();
     if (!mounted || _supabase.auth.currentUser?.id != expectedUserId) {
