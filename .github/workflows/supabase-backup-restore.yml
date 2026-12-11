@@ -168,6 +168,20 @@ jobs:
               --variable ON_ERROR_STOP=1 \
               --file /tmp/auth-recovery-compat.sql
           '
+          # Official Auth compatibility DDL for custom OAuth providers (#6544).
+          echo "0a003a5647ece2c3c4d4222a776717ef6f6a1456af0d148acaa1a2fe9371a8ae  scripts/sql/supabase_auth_custom_oauth_20261116.sql" \
+            | sha256sum --check
+          docker cp scripts/sql/supabase_auth_custom_oauth_20261116.sql \
+            "$db_container:/tmp/auth-custom-oauth-compat.sql"
+          docker exec "$db_container" sh -c '
+            export PGPASSWORD="$POSTGRES_PASSWORD"
+            exec psql \
+              --host 127.0.0.1 \
+              --username supabase_auth_admin \
+              --dbname postgres \
+              --variable ON_ERROR_STOP=1 \
+              --file /tmp/auth-custom-oauth-compat.sql
+          '
           docker cp "$restore_input/roles.sql" "$db_container:/tmp/roles.sql"
           docker cp "$restore_input/schema.sql" "$db_container:/tmp/schema.sql"
           docker cp "$restore_input/data.sql" "$db_container:/tmp/data.sql"

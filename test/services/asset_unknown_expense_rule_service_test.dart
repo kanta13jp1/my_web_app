@@ -286,4 +286,102 @@ void main() {
       );
     });
   });
+
+  group('支払済み返済で説明できる減少の二重計上防止', () {
+    test('支払元が一致する支払済み返済だけを合計する', () {
+      final total = AssetUnknownExpenseRuleService.sumPaidPaymentsFromAccount(
+        accountName: 'じぶん銀行',
+        paidPayments: [
+          (sourceAccountName: 'じぶん銀行', amount: 40000.0),
+          (sourceAccountName: '三井住友銀行', amount: 15000.0),
+          (sourceAccountName: null, amount: 9000.0),
+          (sourceAccountName: ' じぶん銀行 ', amount: 1000.0),
+          (sourceAccountName: 'じぶん銀行', amount: 0.0),
+        ],
+      );
+      expect(total, 41000);
+    });
+
+    test('支払元が一致しなければ説明額は 0 (口座違いは相殺しない)', () {
+      final total = AssetUnknownExpenseRuleService.sumPaidPaymentsFromAccount(
+        accountName: 'じぶん銀行',
+        paidPayments: [
+          (sourceAccountName: '三井住友銀行', amount: 40000.0),
+        ],
+      );
+      expect(total, 0);
+      // 説明が無ければ従来どおり記録対象。
+      expect(
+        AssetUnknownExpenseRuleService.shouldAutoRecordFromAssetDrop(
+          assetType: 'じぶん銀行',
+          previousAmount: 52603,
+          currentAmount: 12603,
+          explainedByPaidPayments: total,
+        ),
+        isTrue,
+      );
+    });
+
+    test('減少と同額の返済で説明できる場合は記録しない (実発生ケース)', () {
+      // 実際に起きた不具合: じぶん銀行 52,603 → 12,603 の減少 40,000 円は
+      // auPAYカードの引き落としだったのに、使途不明金として二重計上された。
+      expect(
+        AssetUnknownExpenseRuleService.shouldAutoRecordFromAssetDrop(
+          assetType: 'じぶん銀行',
+          previousAmount: 52603,
+          currentAmount: 12603,
+          explainedByPaidPayments: 40000,
+        ),
+        isFalse,
+      );
+      expect(
+        AssetUnknownExpenseRuleService.unexplainedDropAmount(
+          previousAmount: 52603,
+          currentAmount: 12603,
+          explainedByPaidPayments: 40000,
+        ),
+        0,
+      );
+    });
+
+    test('一部だけ説明できる場合は未説明分のみ記録対象になる', () {
+      expect(
+        AssetUnknownExpenseRuleService.shouldAutoRecordFromAssetDrop(
+          assetType: 'じぶん銀行',
+          previousAmount: 100000,
+          currentAmount: 50000,
+          explainedByPaidPayments: 40000,
+        ),
+        isTrue,
+      );
+      expect(
+        AssetUnknownExpenseRuleService.unexplainedDropAmount(
+          previousAmount: 100000,
+          currentAmount: 50000,
+          explainedByPaidPayments: 40000,
+        ),
+        10000,
+      );
+    });
+
+    test('説明額が減少を上回っても未説明分は負にならない', () {
+      expect(
+        AssetUnknownExpenseRuleService.unexplainedDropAmount(
+          previousAmount: 30000,
+          currentAmount: 20000,
+          explainedByPaidPayments: 40000,
+        ),
+        0,
+      );
+      expect(
+        AssetUnknownExpenseRuleService.shouldAutoRecordFromAssetDrop(
+          assetType: 'じぶん銀行',
+          previousAmount: 30000,
+          currentAmount: 20000,
+          explainedByPaidPayments: 40000,
+        ),
+        isFalse,
+      );
+    });
+  });
 }

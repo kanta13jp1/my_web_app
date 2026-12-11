@@ -1,7 +1,7 @@
 ---
 title: "カードゲームで捨てた札を元の位置へ戻せる取消記録を作る"
 tags: gamedev,testing
-published: false
+published: true
 ---
 
 ## 手札の順序が変わる例で確かめる

@@ -80,6 +80,7 @@ jobs:
             session-hygiene-report.json
             session-hygiene-report.dev-cache.json
             memory/session_hygiene_log.csv
+          retention-days: 14
           if-no-files-found: ignore
 
       - name: Write run summary

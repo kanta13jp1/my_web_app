@@ -53,6 +53,92 @@ const List<String> localElectionAllPrefectures = <String>[
   '沖縄県',
 ];
 
+/// JIS X 0401 に準拠した都道府県ID（1: 北海道 〜 47: 沖縄県）。
+/// 北から南へ地図上の一巡で並べるための単一正本。
+const Map<String, int> localElectionPrefectureIds = <String, int>{
+  '北海道': 1,
+  '青森県': 2,
+  '岩手県': 3,
+  '宮城県': 4,
+  '秋田県': 5,
+  '山形県': 6,
+  '福島県': 7,
+  '茨城県': 8,
+  '栃木県': 9,
+  '群馬県': 10,
+  '埼玉県': 11,
+  '千葉県': 12,
+  '東京都': 13,
+  '神奈川県': 14,
+  '新潟県': 15,
+  '富山県': 16,
+  '石川県': 17,
+  '福井県': 18,
+  '山梨県': 19,
+  '長野県': 20,
+  '岐阜県': 21,
+  '静岡県': 22,
+  '愛知県': 23,
+  '三重県': 24,
+  '滋賀県': 25,
+  '京都府': 26,
+  '大阪府': 27,
+  '兵庫県': 28,
+  '奈良県': 29,
+  '和歌山県': 30,
+  '鳥取県': 31,
+  '島根県': 32,
+  '岡山県': 33,
+  '広島県': 34,
+  '山口県': 35,
+  '徳島県': 36,
+  '香川県': 37,
+  '愛媛県': 38,
+  '高知県': 39,
+  '福岡県': 40,
+  '佐賀県': 41,
+  '長崎県': 42,
+  '熊本県': 43,
+  '大分県': 44,
+  '宮崎県': 45,
+  '鹿児島県': 46,
+  '沖縄県': 47,
+};
+
+const int localElectionUnknownPrefectureId = 999;
+
+/// 都道府県名（末尾の「都・府・県」省略表記も含む）から 1..47 の都道府県IDを返す。
+/// 未知・空文字の場合は [localElectionUnknownPrefectureId] (999) を返す。
+int localElectionPrefectureId(String prefecture) {
+  final trimmed = prefecture.trim();
+  if (trimmed.isEmpty) {
+    return localElectionUnknownPrefectureId;
+  }
+  final direct = localElectionPrefectureIds[trimmed];
+  if (direct != null) {
+    return direct;
+  }
+  for (final entry in localElectionPrefectureIds.entries) {
+    final key = entry.key;
+    if (key.length > 1 &&
+        (key.endsWith('都') || key.endsWith('府') || key.endsWith('県')) &&
+        key.substring(0, key.length - 1) == trimmed) {
+      return entry.value;
+    }
+  }
+  return localElectionUnknownPrefectureId;
+}
+
+/// 都道府県ID（1: 北海道 〜 47: 沖縄県）の昇順で比較する。
+int compareLocalElectionPrefectures(String left, String right) {
+  final leftId = localElectionPrefectureId(left);
+  final rightId = localElectionPrefectureId(right);
+  if (leftId != rightId) {
+    return leftId.compareTo(rightId);
+  }
+  return left.compareTo(right);
+}
+
 class LocalElectionRosterEntry {
   final String prefecture;
   final String detailUrl;
@@ -212,6 +298,44 @@ class LocalElectionRosterDiff {
   }
 }
 
+class LocalElectionRosterHistoryStep {
+  final String previousDateLabel;
+  final String currentDateLabel;
+  final int previousMemberCount;
+  final int currentMemberCount;
+  final int netDelta;
+  final List<LocalElectionRosterEntry> added;
+  final List<LocalElectionRosterEntry> removed;
+
+  const LocalElectionRosterHistoryStep({
+    required this.previousDateLabel,
+    required this.currentDateLabel,
+    required this.previousMemberCount,
+    required this.currentMemberCount,
+    required this.netDelta,
+    required this.added,
+    required this.removed,
+  });
+
+  bool get hasCountDelta => added.isNotEmpty || removed.isNotEmpty;
+}
+
+class _RosterMatchResult {
+  final List<LocalElectionRosterEntry> added;
+  final List<LocalElectionRosterEntry> removed;
+  final List<LocalElectionRosterChange> nameChanges;
+  final List<LocalElectionRosterChange> locationChanges;
+  final List<LocalElectionRosterChange> attributeChanges;
+
+  const _RosterMatchResult({
+    required this.added,
+    required this.removed,
+    required this.nameChanges,
+    required this.locationChanges,
+    required this.attributeChanges,
+  });
+}
+
 class _ScoredSnapshotMemo {
   final PublicMemo memo;
   final String snapshotDate;
@@ -234,7 +358,7 @@ String resolvePublicMemoSnapshotDate(PublicMemo memo) {
   return DateFormat('yyyy/MM/dd').format(memo.publishedAt.toLocal());
 }
 
-PublicMemo? selectPreviousSnapshotMemo({
+List<_ScoredSnapshotMemo> _matchingPreviousSnapshotMemos({
   required List<PublicMemo> candidates,
   required String metadataType,
   required String excludeSourceKey,
@@ -260,6 +384,21 @@ PublicMemo? selectPreviousSnapshotMemo({
       _ScoredSnapshotMemo(memo: memo, snapshotDate: snapshotDate),
     );
   }
+  return matching;
+}
+
+PublicMemo? selectPreviousSnapshotMemo({
+  required List<PublicMemo> candidates,
+  required String metadataType,
+  required String excludeSourceKey,
+  required String beforeSnapshotDate,
+}) {
+  final matching = _matchingPreviousSnapshotMemos(
+    candidates: candidates,
+    metadataType: metadataType,
+    excludeSourceKey: excludeSourceKey,
+    beforeSnapshotDate: beforeSnapshotDate,
+  );
   if (matching.isEmpty) {
     return null;
   }
@@ -276,6 +415,42 @@ PublicMemo? selectPreviousSnapshotMemo({
     return right.memo.updatedAt.compareTo(left.memo.updatedAt);
   });
   return matching.first.memo;
+}
+
+/// 対象日 [beforeSnapshotDate] より前のスナップショットメモを
+/// 日付昇順（同日複数件は最新 1 件へ重複排除）で返す。
+List<PublicMemo> selectPreviousSnapshotMemoHistory({
+  required List<PublicMemo> candidates,
+  required String metadataType,
+  required String excludeSourceKey,
+  required String beforeSnapshotDate,
+}) {
+  final matching = _matchingPreviousSnapshotMemos(
+    candidates: candidates,
+    metadataType: metadataType,
+    excludeSourceKey: excludeSourceKey,
+    beforeSnapshotDate: beforeSnapshotDate,
+  );
+  if (matching.isEmpty) {
+    return const <PublicMemo>[];
+  }
+  matching.sort((left, right) {
+    final dateCompare = left.snapshotDate.compareTo(right.snapshotDate);
+    if (dateCompare != 0) {
+      return dateCompare;
+    }
+    final publishedCompare =
+        left.memo.publishedAt.compareTo(right.memo.publishedAt);
+    if (publishedCompare != 0) {
+      return publishedCompare;
+    }
+    return left.memo.updatedAt.compareTo(right.memo.updatedAt);
+  });
+  final byDate = <String, PublicMemo>{};
+  for (final item in matching) {
+    byDate[item.snapshotDate] = item.memo;
+  }
+  return byDate.values.toList();
 }
 
 List<LocalElectionRosterEntry> extractRosterEntriesFromPublicMemo(
@@ -335,9 +510,62 @@ List<LocalElectionRosterEntry> extractRosterEntriesFromPublicMemo(
       currentPrefecture = (headingMatch.group(1) ?? '').trim();
       continue;
     }
+    // v1 形式: `- <都道府県> / <選挙区・自治体> / <議会名> / <氏名> / <期数>`
+    if (line.startsWith('- ')) {
+      final bulletBody = line.substring(2).trim();
+      var bulletParts = bulletBody
+          .split(' / ')
+          .map((segment) => segment.trim())
+          .where((segment) => segment.isNotEmpty)
+          .toList();
+      if (bulletParts.length < 3) {
+        bulletParts = bulletBody
+            .split('/')
+            .map((segment) => segment.trim())
+            .where((segment) => segment.isNotEmpty)
+            .toList();
+      }
+      if (bulletParts.length >= 3 &&
+          localElectionPrefectureId(bulletParts[0]) !=
+              localElectionUnknownPrefectureId) {
+        final prefecture = bulletParts[0];
+        String constituency;
+        String assemblyLabel;
+        String name;
+        String electionCountLabel;
+        if (bulletParts.length >= 5) {
+          constituency = bulletParts[1];
+          assemblyLabel = bulletParts[2];
+          name = bulletParts[3];
+          final rawTerm = bulletParts[4];
+          electionCountLabel = rawTerm.startsWith('http') ? '' : rawTerm;
+        } else if (bulletParts.length == 4) {
+          constituency = bulletParts[1];
+          assemblyLabel = bulletParts[2];
+          name = bulletParts[3];
+          electionCountLabel = '';
+        } else {
+          constituency = '';
+          assemblyLabel = bulletParts[1];
+          name = bulletParts[2];
+          electionCountLabel = '';
+        }
+        if (name.isNotEmpty) {
+          entries.add(
+            LocalElectionRosterEntry(
+              prefecture: prefecture,
+              assemblyLabel: assemblyLabel,
+              constituency: constituency,
+              name: name,
+              electionCountLabel: electionCountLabel,
+            ),
+          );
+        }
+      }
+      continue;
+    }
     if (currentPrefecture.isEmpty ||
         line.startsWith('※') ||
-        line.startsWith('- ') ||
         line.startsWith('http')) {
       continue;
     }
@@ -413,22 +641,10 @@ List<LocalElectionRosterEntry> extractRosterEntriesFromPublicMemo(
   return entries;
 }
 
-LocalElectionRosterDiff? computeLocalElectionRosterDiff({
-  required PublicMemo previousMemo,
-  required LocalElectionRealitySnapshot currentSnapshot,
-  required List<LocalElectionLegislatorProfile> currentMembers,
-  required List<LocalElectionPrefectureReality> currentPrefectures,
+_RosterMatchResult _matchRosterEntries({
+  required List<LocalElectionRosterEntry> previousEntries,
+  required List<LocalElectionRosterEntry> currentEntries,
 }) {
-  final previousEntries = extractRosterEntriesFromPublicMemo(previousMemo);
-  if (previousEntries.isEmpty) {
-    return null;
-  }
-
-  final currentEntries = currentMembers
-      .map(LocalElectionRosterEntry.fromProfile)
-      .where((entry) => entry.name.isNotEmpty)
-      .toList();
-
   final unmatchedPrev = Set<int>.from(
     List<int>.generate(previousEntries.length, (index) => index),
   );
@@ -602,6 +818,41 @@ LocalElectionRosterDiff? computeLocalElectionRosterDiff({
   nameChanges.sort((a, b) => _compareEntries(a.after, b.after));
   locationChanges.sort((a, b) => _compareEntries(a.after, b.after));
   attributeChanges.sort((a, b) => _compareEntries(a.after, b.after));
+
+  return _RosterMatchResult(
+    added: added,
+    removed: removed,
+    nameChanges: nameChanges,
+    locationChanges: locationChanges,
+    attributeChanges: attributeChanges,
+  );
+}
+
+LocalElectionRosterDiff? computeLocalElectionRosterDiff({
+  required PublicMemo previousMemo,
+  required LocalElectionRealitySnapshot currentSnapshot,
+  required List<LocalElectionLegislatorProfile> currentMembers,
+  required List<LocalElectionPrefectureReality> currentPrefectures,
+}) {
+  final previousEntries = extractRosterEntriesFromPublicMemo(previousMemo);
+  if (previousEntries.isEmpty) {
+    return null;
+  }
+
+  final currentEntries = currentMembers
+      .map(LocalElectionRosterEntry.fromProfile)
+      .where((entry) => entry.name.isNotEmpty)
+      .toList();
+
+  final match = _matchRosterEntries(
+    previousEntries: previousEntries,
+    currentEntries: currentEntries,
+  );
+  final added = match.added;
+  final removed = match.removed;
+  final nameChanges = match.nameChanges;
+  final locationChanges = match.locationChanges;
+  final attributeChanges = match.attributeChanges;
 
   final hasMissingMeta =
       previousMemo.metadata.containsKey('missingPrefectures') &&
@@ -845,6 +1096,134 @@ String formatLocalElectionRosterDiffSection(LocalElectionRosterDiff diff) {
   return buffer.toString().trimRight();
 }
 
+/// 日付昇順（または順不同）の過去スナップショット群から、隣接する公開メモ間の
+/// 名簿人数変化履歴（変化があった回のみ・日付昇順）を算出する。
+List<LocalElectionRosterHistoryStep> computeLocalElectionRosterHistory({
+  required List<PublicMemo> previousMemos,
+  String? currentDateLabel,
+}) {
+  if (previousMemos.length < 2) {
+    return const <LocalElectionRosterHistoryStep>[];
+  }
+  final normalizedCurrentDate = (currentDateLabel ?? '').trim();
+  final sorted = <_ScoredSnapshotMemo>[];
+  for (final memo in previousMemos) {
+    final snapshotDate = resolvePublicMemoSnapshotDate(memo);
+    if (snapshotDate.isEmpty) {
+      continue;
+    }
+    if (normalizedCurrentDate.isNotEmpty &&
+        snapshotDate.compareTo(normalizedCurrentDate) >= 0) {
+      continue;
+    }
+    sorted.add(_ScoredSnapshotMemo(memo: memo, snapshotDate: snapshotDate));
+  }
+  if (sorted.length < 2) {
+    return const <LocalElectionRosterHistoryStep>[];
+  }
+  sorted.sort((left, right) {
+    final dateCompare = left.snapshotDate.compareTo(right.snapshotDate);
+    if (dateCompare != 0) {
+      return dateCompare;
+    }
+    final publishedCompare =
+        left.memo.publishedAt.compareTo(right.memo.publishedAt);
+    if (publishedCompare != 0) {
+      return publishedCompare;
+    }
+    return left.memo.updatedAt.compareTo(right.memo.updatedAt);
+  });
+  final byDate = <String, _ScoredSnapshotMemo>{};
+  for (final item in sorted) {
+    byDate[item.snapshotDate] = item;
+  }
+
+  final parsedSnapshots =
+      <({String dateLabel, List<LocalElectionRosterEntry> entries})>[];
+  for (final item in byDate.values) {
+    final entries = extractRosterEntriesFromPublicMemo(item.memo);
+    if (entries.isEmpty) {
+      continue;
+    }
+    parsedSnapshots.add((dateLabel: item.snapshotDate, entries: entries));
+  }
+  if (parsedSnapshots.length < 2) {
+    return const <LocalElectionRosterHistoryStep>[];
+  }
+
+  final steps = <LocalElectionRosterHistoryStep>[];
+  for (var i = 1; i < parsedSnapshots.length; i++) {
+    final prev = parsedSnapshots[i - 1];
+    final curr = parsedSnapshots[i];
+    final match = _matchRosterEntries(
+      previousEntries: prev.entries,
+      currentEntries: curr.entries,
+    );
+    if (match.added.isEmpty && match.removed.isEmpty) {
+      continue;
+    }
+    steps.add(
+      LocalElectionRosterHistoryStep(
+        previousDateLabel: prev.dateLabel,
+        currentDateLabel: curr.dateLabel,
+        previousMemberCount: prev.entries.length,
+        currentMemberCount: curr.entries.length,
+        netDelta: curr.entries.length - prev.entries.length,
+        added: match.added,
+        removed: match.removed,
+      ),
+    );
+  }
+  return steps;
+}
+
+String _formatCompactHistoryMemberLabel(LocalElectionRosterEntry entry) {
+  final pref = entry.prefecture.trim();
+  return pref.isEmpty ? entry.name : '${entry.name}（$pref）';
+}
+
+/// 過去の増減履歴セクションを新しい順（逆時系列）でフォーマットする。
+String formatLocalElectionRosterHistorySection(
+  List<LocalElectionRosterHistoryStep> steps,
+) {
+  final changedSteps = steps.where((step) => step.hasCountDelta).toList();
+  if (changedSteps.isEmpty) {
+    return '';
+  }
+  final earliest = changedSteps.first;
+  final buffer = StringBuffer()
+    ..writeln(
+      '過去の増減履歴（${earliest.previousDateLabel} '
+      '${earliest.previousMemberCount}人〜・変化あり${changedSteps.length}回）',
+    )
+    ..writeln();
+  for (final step in changedSteps.reversed) {
+    final deltaLabel = step.netDelta > 0
+        ? '+${step.netDelta}'
+        : (step.netDelta < 0 ? '${step.netDelta}' : '±0');
+    buffer.writeln(
+      '・${step.currentDateLabel}（前回 ${step.previousDateLabel}）：'
+      '${step.previousMemberCount} → ${step.currentMemberCount}（$deltaLabel）',
+    );
+    if (step.added.isNotEmpty) {
+      buffer.writeln(
+        '　追加(${step.added.length}): '
+        '${step.added.map(_formatCompactHistoryMemberLabel).join('、')}',
+      );
+    }
+    if (step.removed.isNotEmpty) {
+      buffer.writeln(
+        '　掲載なし(${step.removed.length}): '
+        '${step.removed.map(_formatCompactHistoryMemberLabel).join('、')}',
+      );
+    }
+  }
+  buffer
+    ..writeln()
+    ..writeln('※保存名簿で人数増減があった回のみ（氏名・表記変更のみの回は省略）。');
+  return buffer.toString().trimRight();
+}
+
 String _memberDetails(LocalElectionRosterEntry entry) {
   final parts = <String>[
     entry.prefecture,
@@ -955,12 +1334,10 @@ int _compareEntries(
   LocalElectionRosterEntry left,
   LocalElectionRosterEntry right,
 ) {
-  final prefIdxLeft = localElectionAllPrefectures.indexOf(left.prefecture);
-  final prefIdxRight = localElectionAllPrefectures.indexOf(right.prefecture);
-  if (prefIdxLeft != -1 && prefIdxRight != -1 && prefIdxLeft != prefIdxRight) {
-    return prefIdxLeft.compareTo(prefIdxRight);
-  }
-  final prefCompare = left.prefecture.compareTo(right.prefecture);
+  final prefCompare = compareLocalElectionPrefectures(
+    left.prefecture,
+    right.prefecture,
+  );
   if (prefCompare != 0) {
     return prefCompare;
   }

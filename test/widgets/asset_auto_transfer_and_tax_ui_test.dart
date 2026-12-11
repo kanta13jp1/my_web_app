@@ -39,6 +39,31 @@ Future<void> _unmountPage(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 2));
 }
 
+/// 税務ツールのトグルは管理ボードの「履歴とレポート」グループ
+/// (初期折りたたみ) 内の月次スナップショット節にあるため、操作前に
+/// グループを展開する。
+Future<void> _expandBoardHistoryGroup(WidgetTester tester) async {
+  final tile = find.byKey(const Key('asset_board_group_history'));
+  await tester.ensureVisible(tile);
+  await tester.tap(tile);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+}
+
+/// 不足カード (自動振替設定ボタン) は上部の「要対応」カード
+/// (初期折りたたみ) へ集約されたため、操作前にカードを展開する。
+Future<void> _expandAlertsCard(WidgetTester tester) async {
+  final tile = find.byKey(const Key('asset_alerts_card_tile'));
+  if (tile.evaluate().isEmpty) return;
+  if (tester.widget<ExpansionTile>(tile).controller?.isExpanded ?? false) {
+    return;
+  }
+  await tester.ensureVisible(tile);
+  await tester.tap(tile);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+}
+
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -214,6 +239,8 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
         await tester.pump(const Duration(milliseconds: 300));
 
+        await _expandBoardHistoryGroup(tester);
+
         // #2490 / #2491 tax tools are hidden behind OFF-default feature flag.
         expect(
           find.byKey(const Key('asset_open_furusato_calculator_button')),
@@ -244,6 +271,7 @@ void main() {
         expect(await AssetTaxToolsFeatureFlagStore.load(), isTrue);
 
         // #3443: Open auto-transfer settings from shortage card, enable autoCreateTask.
+        await _expandAlertsCard(tester);
         final autoBtn = find.byKey(
           const Key('asset_auto_transfer_settings_button'),
         );
