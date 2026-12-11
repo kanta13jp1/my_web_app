@@ -225,12 +225,48 @@ class _MobileReleaseShellState extends State<MobileReleaseShell> {
     super.dispose();
   }
 
+  Object? _decodeStoredJson(final String raw) {
+    try {
+      return jsonDecode(raw);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  int _idSeqValue(final String id) {
+    final Match? match = RegExp(r'(\d+)$').firstMatch(id);
+    if (match == null) {
+      return 0;
+    }
+    return int.tryParse(match.group(1)!) ?? 0;
+  }
+
+  int _restoredNextIdSeq(
+    final List<_MobileTaskItem> tasks,
+    final List<_MobileLedgerItem> ledger,
+  ) {
+    int maxSeq = 0;
+    for (final _MobileTaskItem item in tasks) {
+      final int seq = _idSeqValue(item.id);
+      if (seq > maxSeq) {
+        maxSeq = seq;
+      }
+    }
+    for (final _MobileLedgerItem item in ledger) {
+      final int seq = _idSeqValue(item.id);
+      if (seq > maxSeq) {
+        maxSeq = seq;
+      }
+    }
+    return maxSeq + 1;
+  }
+
   Future<void> _loadState() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     final List<_MobileTaskItem> loadedTasks = <_MobileTaskItem>[];
     final String? tasksRaw = prefs.getString(_tasksPrefKey);
     if (tasksRaw != null && tasksRaw.isNotEmpty) {
-      final Object? decoded = jsonDecode(tasksRaw);
+      final Object? decoded = _decodeStoredJson(tasksRaw);
       if (decoded is List<Object?>) {
         for (final Object? entry in decoded) {
           if (entry is Map<Object?, Object?>) {
@@ -246,7 +282,7 @@ class _MobileReleaseShellState extends State<MobileReleaseShell> {
     final List<_MobileHabitItem> loadedHabits = <_MobileHabitItem>[];
     final String? habitsRaw = prefs.getString(_habitsPrefKey);
     if (habitsRaw != null && habitsRaw.isNotEmpty) {
-      final Object? decoded = jsonDecode(habitsRaw);
+      final Object? decoded = _decodeStoredJson(habitsRaw);
       if (decoded is List<Object?>) {
         for (final Object? entry in decoded) {
           if (entry is Map<Object?, Object?>) {
@@ -262,7 +298,7 @@ class _MobileReleaseShellState extends State<MobileReleaseShell> {
     final List<_MobileLedgerItem> loadedLedger = <_MobileLedgerItem>[];
     final String? ledgerRaw = prefs.getString(_ledgerPrefKey);
     if (ledgerRaw != null && ledgerRaw.isNotEmpty) {
-      final Object? decoded = jsonDecode(ledgerRaw);
+      final Object? decoded = _decodeStoredJson(ledgerRaw);
       if (decoded is List<Object?>) {
         for (final Object? entry in decoded) {
           if (entry is Map<Object?, Object?>) {
@@ -284,7 +320,7 @@ class _MobileReleaseShellState extends State<MobileReleaseShell> {
           ? loadedHabits
           : List<_MobileHabitItem>.from(_defaultHabits);
       _ledger = loadedLedger;
-      _nextIdSeq = loadedTasks.length + loadedLedger.length + 1;
+      _nextIdSeq = _restoredNextIdSeq(loadedTasks, loadedLedger);
       _loading = false;
     });
   }
