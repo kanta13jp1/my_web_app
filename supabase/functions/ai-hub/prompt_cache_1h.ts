@@ -226,6 +226,35 @@ async function sha256HexString(text: string): Promise<string> {
     .join("");
 }
 
+const DYNAMIC_CONTEXT_DELIMITER = "\n\n【動的コンテキスト】";
+const DYNAMIC_CONTEXT_HEADING = "【動的コンテキスト】";
+
+function splitStaticAndDynamicSystemParts(parts: string[]): {
+  staticParts: string[];
+  dynamicParts: string[];
+} {
+  const staticParts: string[] = [];
+  const dynamicParts: string[] = [];
+  for (const part of parts) {
+    const markerIdx = part.indexOf(DYNAMIC_CONTEXT_DELIMITER);
+    if (markerIdx !== -1) {
+      const staticPrefix = part.slice(0, markerIdx).trim();
+      const dynamicSuffix = part.slice(markerIdx + 2).trim();
+      if (staticPrefix.length > 0) {
+        staticParts.push(staticPrefix);
+      }
+      if (dynamicSuffix.length > 0) {
+        dynamicParts.push(dynamicSuffix);
+      }
+    } else if (part.startsWith(DYNAMIC_CONTEXT_HEADING)) {
+      dynamicParts.push(part);
+    } else {
+      staticParts.push(part);
+    }
+  }
+  return { staticParts, dynamicParts };
+}
+
 function assembleAnthropicSystemAndMessages(
   input: BuildAnthropicCachedRequestInput,
 ) {
@@ -247,41 +276,56 @@ function assembleAnthropicSystemAndMessages(
       return idCmp !== 0 ? idCmp : (a.title ?? "").localeCompare(b.title ?? "");
     });
 
-  const systemBlocks: AnthropicSystemTextBlock[] = [];
+  const cachedSystemBlocks: AnthropicSystemTextBlock[] = [];
   const combinedSystemParts = [
     ...(input.systemInstructions?.trim()
       ? [input.systemInstructions.trim()]
       : []),
     ...systemMessages,
   ];
-  if (combinedSystemParts.length > 0) {
-    systemBlocks.push({
+  const { staticParts, dynamicParts } = splitStaticAndDynamicSystemParts(
+    combinedSystemParts,
+  );
+  if (staticParts.length > 0) {
+    cachedSystemBlocks.push({
       type: "text",
-      text: combinedSystemParts.join("\n\n"),
+      text: staticParts.join("\n\n"),
     });
   }
   for (let i = 0; i < orderedInvariant.length; i++) {
     const item = orderedInvariant[i];
     const docId = item.doc_id?.trim() || `ctx-${i + 1}`;
     const title = item.title?.trim() || "Context";
-    systemBlocks.push({
+    cachedSystemBlocks.push({
       type: "text",
       text: `[${docId}] ${title}\n${item.content.trim()}`,
     });
   }
 
   const extraHeaders: Record<string, string> = {};
-  if (systemBlocks.length > 0) {
+  if (cachedSystemBlocks.length > 0) {
     const cacheDirective = buildCacheControlDirective(cacheTtl);
-    const lastIdx = systemBlocks.length - 1;
-    systemBlocks[lastIdx] = {
-      ...systemBlocks[lastIdx],
+    const lastIdx = cachedSystemBlocks.length - 1;
+    cachedSystemBlocks[lastIdx] = {
+      ...cachedSystemBlocks[lastIdx],
       cache_control: cacheDirective,
     };
     if (cacheTtl === "1h" && input.includeBetaHeader !== false) {
       extraHeaders["anthropic-beta"] = ANTHROPIC_EXTENDED_CACHE_TTL_BETA;
     }
   }
+
+  const dynamicSystemBlocks: AnthropicSystemTextBlock[] =
+    dynamicParts.length > 0
+      ? [{
+        type: "text",
+        text: dynamicParts.join("\n\n"),
+      }]
+      : [];
+  const systemBlocks: AnthropicSystemTextBlock[] = [
+    ...cachedSystemBlocks,
+    ...dynamicSystemBlocks,
+  ];
 
   const body: Record<string, unknown> = {
     model: input.model,
@@ -297,6 +341,7 @@ function assembleAnthropicSystemAndMessages(
     extraHeaders,
     cacheTtl,
     systemBlocks,
+    cachedSystemBlocks,
     orderedInvariant,
   };
 }
@@ -311,8 +356,8 @@ export async function buildAnthropicCachedMessagesRequest(
   input: BuildAnthropicCachedRequestInput,
 ): Promise<AnthropicCachedRequestPlan> {
   const assembled = assembleAnthropicSystemAndMessages(input);
-  const prefixDigest = assembled.systemBlocks.length > 0
-    ? await sha256HexString(JSON.stringify(assembled.systemBlocks))
+  const prefixDigest = assembled.cachedSystemBlocks.length > 0
+    ? await sha256HexString(JSON.stringify(assembled.cachedSystemBlocks))
     : "";
 
   return {
@@ -321,7 +366,7 @@ export async function buildAnthropicCachedMessagesRequest(
     cacheTtl: assembled.cacheTtl,
     prefixDigest,
     cachedBlockCount: Math.min(
-      assembled.systemBlocks.length,
+      assembled.cachedSystemBlocks.length,
       MAX_ANTHROPIC_CACHE_BREAKPOINTS,
     ),
     prefixDocIds: assembled.orderedInvariant.map(

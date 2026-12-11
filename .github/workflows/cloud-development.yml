@@ -301,6 +301,7 @@ jobs:
             playwright-report/
             test-results/
             checklist-server.log
+          retention-days: 14
           if-no-files-found: ignore
 
   ai-search-pending-e2e:
@@ -360,6 +361,7 @@ jobs:
             playwright-report/
             test-results/
             search-server.log
+          retention-days: 14
           if-no-files-found: ignore
 
   agent-policy-preview-e2e:
@@ -419,6 +421,7 @@ jobs:
             playwright-report/
             test-results/
             agent-policy-server.log
+          retention-days: 14
           if-no-files-found: ignore
 
   slide-number-check-e2e:
@@ -478,6 +481,7 @@ jobs:
             playwright-report/
             test-results/
             slide-number-server.log
+          retention-days: 14
           if-no-files-found: ignore
 
   asset-balance-history-e2e:
@@ -537,6 +541,7 @@ jobs:
             playwright-report/
             test-results/
             history-server.log
+          retention-days: 14
           if-no-files-found: ignore
 
   savings-life-plan-e2e:
@@ -596,6 +601,7 @@ jobs:
             playwright-report/
             test-results/
             savings-server.log
+          retention-days: 14
           if-no-files-found: ignore
 
   diet-debates-browser:
@@ -1104,6 +1110,7 @@ jobs:
             playwright-report/
             test-results/
             search-server.log
+          retention-days: 14
           if-no-files-found: ignore
 
   guitar-chord-lyrics-e2e:
@@ -1168,6 +1175,7 @@ jobs:
             playwright-report/
             test-results/
             guitar-server.log
+          retention-days: 14
           if-no-files-found: ignore
 
   guitar-pro-studio-e2e:
@@ -1238,4 +1246,5 @@ jobs:
             playwright-report/
             test-results/
             guitar-pro-server.log
+          retention-days: 14
           if-no-files-found: ignore

@@ -264,6 +264,7 @@ jobs:
         with:
           name: production-testcontainers-smoke-logs
           path: .testcontainers-logs/
+          retention-days: 14
           if-no-files-found: ignore
           include-hidden-files: true
 
@@ -294,6 +295,7 @@ jobs:
         with:
           name: supabase-migration-logs
           path: .deploy-logs/
+          retention-days: 14
           if-no-files-found: ignore
 
       - name: Cleanup consolidated Edge Functions
