@@ -302,7 +302,7 @@ class AssetManagementInsightReport {
   final List<AssetDebtTrendInsight> debtTrendInsights;
 
   /// 「借金しない宣言」モニターの月次評価
-  /// （カード以外の追加借入ゼロ／新規利用分の25日返済）。null=未評価。
+  /// （カード以外の追加借入ゼロ／新規利用分は返済日に全額返済）。null=未評価。
   final AssetDebtDisciplineReport? disciplineReport;
 
   /// 「まず、これだけ」段階別トリアージ (今日3件まで/今週/今月/専門窓口)。null=未評価。
@@ -437,6 +437,10 @@ class AssetManagementInsightService {
     bool emergencyMode = false,
     String? mainAccountId,
     Map<String, double> priorMonthAccountBalances = const <String, double>{},
+    Map<String, DateTime> balanceUpdatedAtByAccountId =
+        const <String, DateTime>{},
+    Set<String> reconciledNewBorrowingAccountIds = const <String>{},
+    bool paidStateFromPriorCycle = false,
     AssetDebtTrendAnalyzer debtTrendAnalyzer = const AssetDebtTrendAnalyzer(),
     AssetDebtDisciplineMonitor disciplineMonitor =
         const AssetDebtDisciplineMonitor(),
@@ -507,6 +511,9 @@ class AssetManagementInsightService {
       workbook: workbook,
       priorBalancesByAccountId: priorMonthAccountBalances,
       cardUsagePolicies: workbook.cardUsagePolicies,
+      balanceUpdatedAtByAccountId: balanceUpdatedAtByAccountId,
+      reconciledNewBorrowingAccountIds: reconciledNewBorrowingAccountIds,
+      paidStateFromPriorCycle: paidStateFromPriorCycle,
     );
     final triagePlan = triageGuideService.buildPlan(
       workbook: workbook,
@@ -1972,12 +1979,12 @@ class AssetManagementInsightPromptBuilder {
       )
       ..writeln(
         'リボ払いカードの扱い: 返済予定額は「既存残高への最低返済額＋当月の新規利用額」で、'
-        '返済日は毎月25日です。取込明細がある場合はその合計を新規利用額として全額上乗せします。'
+        '返済日は各カードの返済日です。取込明細がある場合はその合計を新規利用額として全額上乗せします。'
         '既存残高の一括返済は手元資金を圧迫するため要求・最優先化しないでください。',
       )
       ..writeln(
         '新規利用分を全額返済する設定記録: ${completedOneShotCardNames.isEmpty ? 'なし' : completedOneShotCardNames}。'
-        '記録済みカードには、残高一括返済やリボ/分割設定の即時解除を促さず、25日の返済予定と'
+        '記録済みカードには、残高一括返済やリボ/分割設定の即時解除を促さず、返済日の返済予定と'
         '既存残高を圧縮する最低返済額だけを提示してください。',
       )
       ..writeln(
@@ -2048,7 +2055,7 @@ class AssetManagementInsightPromptBuilder {
         '生年月日・性格・運気を負債の原因として断定しないでください。',
       )
       ..writeln(
-        '下記「借金しない宣言モニター」は本人の固い誓約です。違反（カード以外の追加借入・新規利用分の25日返済不足）があれば、'
+        '下記「借金しない宣言モニター」は本人の固い誓約です。違反（カード以外の追加借入・新規利用分の返済日全額返済の不足）があれば、'
         '取引証拠を先に確認してください。下記の残高差分推定だけでは違反・達成のどちらも断定できません。'
         '照合未完了なら判定保留と伝えてください。',
       )
@@ -2123,7 +2130,7 @@ class AssetManagementInsightPromptBuilder {
       ..writeln('## 今月の問題点と翌月の改善（負債トレンド）')
       ..write(_debtTrendLines(report))
       ..writeln()
-      ..writeln('## 借金しない宣言モニター（カード以外の追加借入ゼロ／新規利用分の25日返済）')
+      ..writeln('## 借金しない宣言モニター（カード以外の追加借入ゼロ／新規利用分は返済日に全額返済）')
       ..write(_disciplineLines(report))
       ..writeln()
       ..writeln('## 今日やることトリアージ（Dart計算・この順番のまま提示すること）')
@@ -2428,10 +2435,10 @@ class AssetManagementInsightPromptBuilder {
     for (final group in reconciliation.groups) {
       final revolving = group.revolvingBilling;
       if (revolving != null) {
-        // リボ払いは最低返済額+新規利用額を25日に返す。既存残高は一括返済しない。
+        // リボ払いは最低返済額+新規利用額を返済日に返す。既存残高は一括返済しない。
         buffer.writeln(
           '- 明細照合(リボ払い):${group.billingAccountName} / '
-          '25日返済:${_formatAmount(revolving.billedAmount)}'
+          '${revolving.paymentDay}日返済:${_formatAmount(revolving.billedAmount)}'
           '(=最低返済${_formatAmount(revolving.monthlyAmount)}'
           '+新規利用分全額${_formatAmount(revolving.newUsageAmount)}) / '
           '既存残高:${_formatAmount(revolving.existingBalanceAmount)} / '
@@ -2535,7 +2542,7 @@ class AssetManagementInsightPromptBuilder {
         '${discipline.hasPriorMonthData ? '' : '（前月データ未蓄積のため判定保留）'}',
       )
       ..writeln(
-        '- 誓約②「新規利用分は最低返済額へ上乗せし25日に全額返済」: '
+        '- 誓約②「新規利用分は最低返済額へ上乗せし返済日に全額返済」: '
         '判定保留（支払実績との照合が必要）',
       )
       ..writeln(

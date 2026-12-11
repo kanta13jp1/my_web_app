@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:my_web_app/services/asset_liability_monthly_state_store.dart';
 import 'package:my_web_app/services/asset_sync_status.dart';
 import 'package:my_web_app/services/asset_sync_verification.dart';
 import 'package:my_web_app/services/asset_sync_dirty_keys_store.dart';
@@ -195,5 +196,97 @@ void main() {
     expect(assetSyncPayloadsEqual({'a': null}, {}), isFalse);
     expect(assetSyncPayloadsEqual(double.infinity, double.infinity), isFalse);
     expect(assetSyncPayloadsEqual(DateTime(2026), DateTime(2026)), isFalse);
+  });
+  group('monthlyStateSyncVerificationValue', () {
+    AssetLiabilityMonthlyState monthlyState({
+      double amount = 3000,
+      DateTime? updatedAt,
+    }) {
+      return AssetLiabilityMonthlyState(
+        paymentOverrides: <String, double>{'card-a': amount},
+        paidAccountNames: <String>{'card-a'},
+        updatedAt: updatedAt,
+      );
+    }
+
+    test('edit timestamps do not affect the canonical payload', () {
+      final earlier = monthlyStateSyncVerificationValue(
+        monthKey: '2026-05',
+        state: monthlyState(updatedAt: DateTime(2026, 5, 1, 9)),
+      );
+      final later = monthlyStateSyncVerificationValue(
+        monthKey: '2026-05',
+        state: monthlyState(updatedAt: DateTime(2026, 5, 2, 18)),
+      );
+      expect(assetSyncPayloadsEqual(earlier, later), isTrue);
+      expect(earlier.containsKey('user_id'), isFalse);
+      expect(earlier.containsKey('state_updated_at'), isFalse);
+    });
+
+    test('content changes change the canonical payload', () {
+      final base = monthlyStateSyncVerificationValue(
+        monthKey: '2026-05',
+        state: monthlyState(),
+      );
+      final changed = monthlyStateSyncVerificationValue(
+        monthKey: '2026-05',
+        state: monthlyState(amount: 4500),
+      );
+      expect(assetSyncPayloadsEqual(base, changed), isFalse);
+    });
+
+    test('monthly state verifies end to end', () {
+      final local = monthlyStateSyncVerificationValue(
+        monthKey: '2026-05',
+        state: monthlyState(updatedAt: DateTime(2026, 5, 3)),
+      );
+      AssetSyncVerification run({
+        bool read = true,
+        bool exists = true,
+        bool pendingEdits = false,
+        bool hasLocal = true,
+        Object? current,
+        Object? remote,
+      }) {
+        return verifyAssetPreferenceSync(
+          loggedIn: true,
+          ownerMatches: true,
+          hasLocalData: hasLocal,
+          remoteReadSucceeded: read,
+          remoteRowExists: exists,
+          currentValue: current ?? local,
+          remoteValue: remote ?? local,
+          hasDirtyKeys: pendingEdits,
+        );
+      }
+
+      expect(run(), AssetSyncVerification.synced);
+      expect(
+        run(
+          remote: monthlyStateSyncVerificationValue(
+            monthKey: '2026-05',
+            state: monthlyState(amount: 4500),
+          ),
+        ),
+        AssetSyncVerification.localOnly,
+      );
+      expect(run(pendingEdits: true), AssetSyncVerification.localOnly);
+      expect(run(read: false), AssetSyncVerification.unverified);
+      expect(
+        verifyAssetPreferenceSync(
+          loggedIn: true,
+          ownerMatches: true,
+          hasLocalData: false,
+          remoteReadSucceeded: true,
+          remoteRowExists: false,
+          currentValue: monthlyStateSyncVerificationValue(
+            monthKey: '2026-05',
+            state: const AssetLiabilityMonthlyState(),
+          ),
+          remoteValue: null,
+        ),
+        AssetSyncVerification.empty,
+      );
+    });
   });
 }

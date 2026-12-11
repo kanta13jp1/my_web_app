@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:my_web_app/pages/public_blog_post_page.dart';
+import 'package:my_web_app/widgets/blog_reading_theme.dart';
 
 void main() {
   setUpAll(() async {
@@ -13,6 +14,7 @@ void main() {
     String? postId = 'post-1',
     Size? surfaceSize,
     double textScale = 1.0,
+    Future<List<Map<String, dynamic>>> Function()? relatedLoader,
   }) {
     return MaterialApp(
       key: ValueKey(postId),
@@ -28,6 +30,22 @@ void main() {
       },
       initialRoute: '/blog/post',
       onGenerateRoute: (settings) {
+        // 体験導線は `/?lp_intent=trial...` へ遷移する。遷移先 URL を表示して
+        // テストから検証できるようにする。
+        if (settings.name?.startsWith('/?') ?? false) {
+          return MaterialPageRoute<void>(
+            settings: settings,
+            builder: (_) => Scaffold(
+              appBar: AppBar(title: const Text('無料AI体験トップ')),
+              body: Column(
+                children: [
+                  const Text('トップ体験画面'),
+                  Text('route:${settings.name}'),
+                ],
+              ),
+            ),
+          );
+        }
         if (settings.name == '/blog/post') {
           return MaterialPageRoute<void>(
             settings: settings,
@@ -35,6 +53,7 @@ void main() {
               final child = PublicBlogPostPage(
                 postId: postId,
                 postLoader: loader,
+                relatedLoader: relatedLoader ?? () async => const [],
                 currentUserIdProvider: () => null,
               );
               if (textScale == 1.0) return child;
@@ -85,9 +104,69 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('トップ体験画面'), findsOneWidget);
+      // LP 冒頭ではなく体験セクションへ直行し、ブログ経由と計測できること。
+      expect(find.text('route:$blogTrialRoute'), findsOneWidget);
     } finally {
       handle.dispose();
     }
+  });
+
+  testWidgets('shows a footer AI trial CTA after related posts',
+      (tester) async {
+    await tester.pumpWidget(
+      buildApp(
+        loader: (_) async => {
+          'id': 'post-1',
+          'title': '収支棚卸し手順',
+          'posted_at': '2026-11-27T00:00:00Z',
+          'status': 'posted',
+          'content': '## 手順\n\nまずは1件だけ試せます。',
+        },
+        relatedLoader: () async => [
+          {
+            'id': 'post-2',
+            'title': '関連する手順記事',
+            'posted_at': '2026-11-26T00:00:00Z',
+            'status': 'posted',
+            'content': '本文',
+          },
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final footer = find.byKey(const Key('blog_trial_cta_footer'));
+    expect(footer, findsOneWidget);
+    expect(find.text('無料で1件AI体験を試す'), findsNWidgets(2));
+
+    final footerButton = find.descendant(
+      of: footer,
+      matching: find.text('無料で1件AI体験を試す'),
+    );
+    await tester.ensureVisible(footerButton);
+    await tester.tap(footerButton);
+    await tester.pumpAndSettle();
+
+    expect(find.text('トップ体験画面'), findsOneWidget);
+  });
+
+  testWidgets('hides the footer CTA when there are no related posts',
+      (tester) async {
+    await tester.pumpWidget(
+      buildApp(
+        loader: (_) async => {
+          'id': 'post-1',
+          'title': '収支棚卸し手順',
+          'posted_at': '2026-11-27T00:00:00Z',
+          'status': 'posted',
+          'content': '## 手順\n\n本文',
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('blog_trial_cta_footer')), findsNothing);
+    expect(find.text('無料で1件AI体験を試す'), findsOneWidget);
   });
 
   testWidgets('renders empty and error states without crashing',
@@ -134,6 +213,41 @@ void main() {
 
     expect(tester.takeException(), isNull);
     await tester.ensureVisible(find.text('無料で1件AI体験を試す'));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('shows JST date, reading time and a tappable table of contents',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      buildApp(
+        loader: (_) async => {
+          'id': 'post-3',
+          'title': '週次ふりかえり',
+          // UTC 22:00 は日本時間で翌日 07:00。
+          'posted_at': '2026-11-28T22:00:00Z',
+          'status': 'posted',
+          'target_platforms': ['app'],
+          'content': '導入です。\n\n## 手順A\n${'本文' * 200}\n\n'
+              '## 手順B\n${'本文' * 200}\n\n## 手順C\n最後の本文です。',
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('2026年11月29日'), findsOneWidget);
+    expect(find.text('2026年11月28日'), findsNothing);
+    expect(find.textContaining('分で読める'), findsOneWidget);
+    expect(find.text('目次'), findsOneWidget);
+    expect(find.text('手順C'), findsWidgets);
+
+    await tester.tap(find.text('手順C').first);
+    await tester.pumpAndSettle();
+    expect(find.text('最後の本文です。'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

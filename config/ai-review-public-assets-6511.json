@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "repository": "kanta13jp1/my_web_app",
+  "pull_request": 6511,
+  "provider": "google-gemini",
+  "endpoint": "https://generativelanguage.googleapis.com/v1beta/",
+  "method": "generateContent",
+  "owner_consent": "2026-11-29 owner instruction in Claude Code chat to proceed with sending the PR #6511 /privacy visual regression baselines to AI review",
+  "related_paths": [
+    "test/e2e/visual_regression.spec.ts-snapshots/privacy-chromium-linux.png",
+    "test/e2e/visual_regression.spec.ts-snapshots/privacy-mobile-chrome-linux.png"
+  ],
+  "assets": [
+    {
+      "path": "test/e2e/visual_regression.spec.ts-snapshots/privacy-chromium-linux.png",
+      "base_blob": "6d9425deb32db5c22a801c2eb4b0a05762cd285e",
+      "head_blob": "07b6cc0f86a9d81b9650933c65064b16cfcb635c",
+      "sha256": "860677122490358130a109ba291beef1ec1ef335603515ccb6908e3be7a85053",
+      "bytes": 248505,
+      "width": 1440,
+      "height": 1000,
+      "bit_depth": 8,
+      "color_type": 2,
+      "mime_type": "image/png",
+      "source_commit": "a10c13d6b989976bfcf66968dee11f305a48ec3e"
+    },
+    {
+      "path": "test/e2e/visual_regression.spec.ts-snapshots/privacy-mobile-chrome-linux.png",
+      "base_blob": "c60abe6c21d738452b85819a1d4393f2bc0d0a80",
+      "head_blob": "70c96b77945089f764f546e0f43b31a1b73eaebb",
+      "sha256": "22b70f0be788d69bae0767dddaa6fd3cb23e34f071f575b75102c1b404b6202a",
+      "bytes": 48635,
+      "width": 393,
+      "height": 727,
+      "bit_depth": 8,
+      "color_type": 2,
+      "mime_type": "image/png",
+      "source_commit": "a10c13d6b989976bfcf66968dee11f305a48ec3e"
+    }
+  ]
+}

@@ -239,6 +239,75 @@ void main() {
         );
       },
     );
+
+    test(
+      'getLatestPreviousGeneratedPublicMemo omits user_id filter when userId is null',
+      () async {
+        final requests = <http.Request>[];
+        final service = _service((request) async {
+          requests.add(request);
+          return _jsonResponse(request, <Map<String, dynamic>>[
+            <String, dynamic>{
+              'id': 70,
+              'note_id': 2731,
+              'user_id': 'user-a',
+              'title': '国民民主党 地方議員集計 2026/12/02',
+              'content': '現職地方議員名簿',
+              'category': '選挙ダッシュボード',
+              'metadata': const <String, dynamic>{
+                'type': 'local_election_snapshot',
+                'source_key': 'local-election:90000020261202',
+                'snapshotDate': '2026/12/02',
+              },
+              'like_count': 0,
+              'view_count': 0,
+              'is_public': true,
+              'published_at': '2026-12-02T20:00:00Z',
+              'created_at': '2026-12-02T20:00:00Z',
+              'updated_at': '2026-12-02T20:00:00Z',
+            },
+            <String, dynamic>{
+              'id': 69,
+              'note_id': 2730,
+              'user_id': 'user-a',
+              'title': '国民民主党 地方議員集計 2026/11/30',
+              'content': '現職地方議員名簿',
+              'category': '選挙ダッシュボード',
+              'metadata': const <String, dynamic>{
+                'type': 'local_election_snapshot',
+                'source_key': 'local-election:90000020261130',
+                'snapshotDate': '2026/11/30',
+              },
+              'like_count': 0,
+              'view_count': 0,
+              'is_public': true,
+              'published_at': '2026-11-30T20:00:00Z',
+              'created_at': '2026-11-30T20:00:00Z',
+              'updated_at': '2026-11-30T20:00:00Z',
+            },
+          ]);
+        });
+
+        final memo = await service.getLatestPreviousGeneratedPublicMemo(
+          metadataType: 'local_election_snapshot',
+          excludeSourceKey: 'local-election:90000020261202',
+          beforeSnapshotDate: '2026/12/02',
+          category: '選挙ダッシュボード',
+        );
+
+        expect(memo?.id, 69);
+        expect(requests, hasLength(1));
+        expect(
+          requests.first.url.queryParameters.containsKey('user_id'),
+          isFalse,
+        );
+        expect(requests.first.url.queryParameters['is_public'], 'eq.true');
+        expect(
+          requests.first.url.queryParameters['category'],
+          'eq.選挙ダッシュボード',
+        );
+      },
+    );
   });
 
   group('PublicMemoService template cloning', () {
@@ -332,6 +401,56 @@ void main() {
       expect(body['signalKey'], PublicMemoService.publicMemoCloneSignal);
       expect(body['contextId'], 7);
     });
+
+    test(
+      'listPreviousGeneratedPublicMemos fetches up to limit and returns ascending history before cutoff',
+      () async {
+        final requests = <http.Request>[];
+        final service = _service((request) async {
+          requests.add(request);
+          return _jsonResponse(request, <Map<String, dynamic>>[
+            <String, dynamic>{
+              ..._memoRow(noteId: 90000020260331),
+              'id': 3,
+              'metadata': const <String, dynamic>{
+                'type': 'local_election_snapshot',
+                'source_key': 'local-election:90000020260331',
+                'snapshotDate': '2026/03/31',
+              },
+            },
+            <String, dynamic>{
+              ..._memoRow(noteId: 90000020260328),
+              'id': 1,
+              'metadata': const <String, dynamic>{
+                'type': 'local_election_snapshot',
+                'source_key': 'local-election:90000020260328',
+                'snapshotDate': '2026/03/28',
+              },
+            },
+            <String, dynamic>{
+              ..._memoRow(noteId: 90000020261203),
+              'id': 4,
+              'metadata': const <String, dynamic>{
+                'type': 'local_election_snapshot',
+                'source_key': 'local-election:90000020261203',
+                'snapshotDate': '2026/12/03',
+              },
+            },
+          ]);
+        });
+
+        final history = await service.listPreviousGeneratedPublicMemos(
+          metadataType: 'local_election_snapshot',
+          excludeSourceKey: 'local-election:90000020261203',
+          beforeSnapshotDate: '2026/12/03',
+          category: '選挙ダッシュボード',
+        );
+
+        expect(requests, hasLength(1));
+        expect(requests.first.url.queryParameters['limit'], '200');
+        expect(history.map((m) => m.id).toList(), <int>[1, 3]);
+      },
+    );
   });
 }
 

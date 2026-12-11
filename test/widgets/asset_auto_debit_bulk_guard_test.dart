@@ -33,6 +33,24 @@ Future<void> pumpPage(
   );
   await tester.pump(const Duration(milliseconds: 300));
   await tester.pump(const Duration(milliseconds: 300));
+  // 自動引落確認カードは上部バナーの「要対応」カード (初期折りたたみ)
+  // へ集約された。復元完了でカードが現れたら展開し、確認待ちの見出しが
+  // ツリーに出るまで待つ。
+  for (var attempt = 0; attempt < 40; attempt++) {
+    if (find.textContaining('引落の確認待ち').evaluate().isNotEmpty) break;
+    final tile = find.byKey(const Key('asset_alerts_card_tile'));
+    if (tile.evaluate().isNotEmpty) {
+      final controller = tester.widget<ExpansionTile>(tile).controller;
+      if (controller != null && !controller.isExpanded) {
+        await tester.ensureVisible(tile);
+        await tester.tap(tile);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        continue;
+      }
+    }
+    await tester.pump(const Duration(milliseconds: 100));
+  }
 }
 
 const knownA = AssetRecurringFixedCost(

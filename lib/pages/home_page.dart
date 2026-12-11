@@ -53,8 +53,10 @@ import '../widgets/ai_university_home_card.dart';
 import '../widgets/api_key_status_banner.dart';
 import '../widgets/feature_strategy_monitor_panel.dart';
 import '../widgets/home_billing_nudge.dart';
+import '../widgets/home_calendar_detail_section.dart';
 import '../widgets/home_curated_calendar_section.dart';
 import '../widgets/home_emergency_meeting_card.dart';
+import '../widgets/home_eval_approval_card.dart';
 import '../widgets/home_morning_briefing_card.dart';
 import '../widgets/home_today_action_section.dart';
 import '../widgets/home_calendar_month_header.dart';
@@ -3931,37 +3933,11 @@ abstinence_slip_details: $slipDetailsText
     required List<String> items,
     required String emptyLabel,
   }) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: accent.withValues(alpha: 0.18)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: TextStyle(
-              fontWeight: FontWeight.w800,
-              color: accent,
-              height: 1.5,
-            ),
-          ),
-          const SizedBox(height: 8),
-          if (items.isEmpty)
-            Text(emptyLabel)
-          else
-            ...items.map(
-              (item) => Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Text('・$item'),
-              ),
-            ),
-        ],
-      ),
+    return HomeCalendarDetailSection(
+      title: title,
+      accent: accent,
+      items: items,
+      emptyLabel: emptyLabel,
     );
   }
 
@@ -4781,7 +4757,7 @@ abstinence_slip_details: $slipDetailsText
       return const Scaffold(body: SizedBox.shrink());
     }
     final themeService = Provider.of<ThemeService>(context);
-    final isDark = themeService.isDarkMode;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryColor = themeService.primaryColor;
     final screenWidth = MediaQuery.of(context).size.width;
     final isCompact = screenWidth < 600;
@@ -5870,38 +5846,10 @@ abstinence_slip_details: $slipDetailsText
   }
 
   Widget _buildEvalApprovalCard(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: colorScheme.outlineVariant),
-      ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        leading: Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: colorScheme.primaryContainer,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Icon(
-            Icons.fact_check_outlined,
-            color: colorScheme.onPrimaryContainer,
-          ),
-        ),
-        title: const Text(
-          'CEO Eval',
-          style: TextStyle(fontWeight: FontWeight.w700),
-        ),
-        subtitle: const Text('AI役員から届いた選択肢を承認・否認'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => _runTrackedAction(
-          'eval-approval',
-          () => Navigator.of(context).pushNamed('/eval-approval'),
-        ),
+    return HomeEvalApprovalCard(
+      onTap: () => _runTrackedAction(
+        'eval-approval',
+        () => Navigator.of(context).pushNamed('/eval-approval'),
       ),
     );
   }

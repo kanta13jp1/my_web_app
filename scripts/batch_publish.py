@@ -18,7 +18,6 @@ import json
 import pathlib
 import re
 
-import requests
 
 SUPABASE_URL = "https://smmkxxavexumewbfaqpy.supabase.co"
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "")
@@ -30,25 +29,33 @@ PLATFORMS = os.environ.get("PLATFORMS", "qiita")
 DRAFTS_FILE = "/tmp/drafts.txt"
 
 
-def _mark_published(path: pathlib.Path) -> bool:
-    """Add published: true to a draft file. Returns True if file was modified."""
-    text = path.read_text(encoding="utf-8")
-    if "published: true" in text:
-        return False  # already marked
+# 公開に成功したドラフトのパスを1行ずつ書き出す。印 (published: true) は
+# 後続の scripts/blog_mark_published_status.sh が PR 経由で main に入れる。
+PUBLISHED_FILE = os.environ.get("PUBLISHED_FILE", "/tmp/published.txt")
 
-    if "published: false" in text:
-        new_text = text.replace("published: false", "published: true", 1)
-    elif text.startswith("---"):
-        # Has frontmatter but no published line — insert after first ---
-        new_text = text.replace("---\n", "---\npublished: true\n", 1)
-    else:
-        # No frontmatter — prepend minimal one
-        new_text = f"---\npublished: true\n---\n{text}"
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from devto_publish_guard import is_marked_published  # noqa: E402
 
-    if new_text != text:
-        path.write_text(new_text, encoding="utf-8")
-        return True
-    return False
+
+def is_english_draft(path: pathlib.Path) -> bool:
+    name = path.name
+    return name.endswith("-en.md") or "-en-" in name
+
+
+def resolve_platforms(path: pathlib.Path, requested: str) -> str:
+    """ドラフトの言語に合う投稿先だけを返す (blog-publish.yml と同じ振り分け)。
+
+    英語ドラフトは dev.to、日本語ドラフトは Qiita。要求に含まれない投稿先は足さない。
+    該当がなければ空文字 (= 投稿しない)。
+    """
+    wanted = {p.strip().lower() for p in requested.split(",") if p.strip()}
+    target = "devto" if is_english_draft(path) else "qiita"
+    return target if target in wanted else ""
+
+
+def record_published(path: pathlib.Path, published_file: str | None = None) -> None:
+    with open(published_file or PUBLISHED_FILE, "a", encoding="utf-8") as handle:
+        handle.write(f"{path.as_posix()}\n")
 
 
 def extract_title(path: pathlib.Path) -> str:
@@ -92,6 +99,8 @@ def call_auto_publish(title: str, content: str, tags: list[str], platforms: str)
         "tags": tags,
     }
     try:
+        import requests  # 実投稿時だけ必要 (単体テストでは読み込まない)
+
         resp = requests.post(
             f"{SUPABASE_URL}/functions/v1/schedule-hub",
             headers={
@@ -125,31 +134,34 @@ def main() -> int:
     success = 0
     failed = []
 
-    for draft_path in drafts:
+    for position, draft_path in enumerate(drafts, start=1):
         if count >= MAX_POSTS:
             print(f"ℹ️ MAX_POSTS ({MAX_POSTS}) reached — stopping")
             break
 
-        count += 1
         print(f"\n{'='*60}")
-        print(f"[{count}/{len(drafts)}] {draft_path}")
+        # 一覧上の位置を表示する (count はスキップ分を含まない投稿試行数で、MAX_POSTS 判定用)
+        print(f"[{position}/{len(drafts)}] {draft_path}")
 
         if not draft_path.exists():
             print(f"  ⚠️ File not found — skipping")
             failed.append(str(draft_path))
             continue
 
+        # 一覧作成後に印が付いたものや frontmatter 外の誤検出を、本文を読み直して除く
+        if is_marked_published(draft_path.read_text(encoding="utf-8")):
+            print("  ⏭️ published: true — 公開済みのため再投稿しない")
+            continue
+
+        # 言語で投稿先を振り分ける。日本語ドラフトを dev.to へ送らない。
+        platforms = resolve_platforms(draft_path, PLATFORMS)
+        if not platforms:
+            print(f"  ⏭️ 言語に合う投稿先がない (requested={PLATFORMS}) — スキップ")
+            continue
+
+        count += 1
         title = extract_title(draft_path)
         tags = extract_tags(draft_path)
-
-        # Detect language from filename for platform routing
-        fname = draft_path.name
-        if fname.endswith("-en.md") or "-en-" in fname:
-            platforms = "devto"
-        elif fname.endswith("-daily-en.md"):
-            platforms = "devto"
-        else:
-            platforms = PLATFORMS
 
         print(f"  Title: {title}")
         print(f"  Tags:  {', '.join(tags)}")
@@ -183,9 +195,9 @@ def main() -> int:
                 print(f"  ❌ {platform}: {err}")
 
         if any_ok:
-            _mark_published(draft_path)
+            record_published(draft_path)
             success += 1
-            print(f"  📝 Marked published: true")
+            print("  📝 published: true の印付け対象に追加")
         else:
             failed.append(str(draft_path))
             print(f"  ⚠️ Publish failed — not marking as published")
