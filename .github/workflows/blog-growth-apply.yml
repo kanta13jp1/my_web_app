@@ -1,0 +1,117 @@
+name: Blog Growth Apply (成長ループの施策適用)
+
+# 公式ブログ成長ループ（2026-11-29 利用者承認: 記事は自動・コードは承認）の書き込み口。
+# 3時間ごとのループ担当が、スコアカードの「次の一手」に沿って1回に1施策だけ呼ぶ。
+#   new_post       新規記事を公開（品質ゲート・重複判定は publish_app_blog_post と同じ）
+#   rewrite_title  既存記事のタイトル・要約を修正
+#   rewrite_body   既存記事の本文を修正（8割未満に縮めない）
+#   code_pr        作成済みの改善 PR を記録するだけ（マージは利用者の承認）
+# 前日超え達成済みの日・上限超過・順番違い・72時間以内の再修正は scripts/blog_growth_apply.py が拒否する。
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: '施策'
+        required: true
+        type: choice
+        options: [new_post, rewrite_title, rewrite_body, code_pr]
+      reason:
+        description: '施策の理由（スコアカードの根拠）'
+        required: true
+      post_id:
+        description: '修正する記事の ID（rewrite_* のみ）'
+        required: false
+        default: ''
+      title:
+        description: '新しいタイトル（rewrite_title）'
+        required: false
+        default: ''
+      preview:
+        description: '新しい要約（任意・160字まで）'
+        required: false
+        default: ''
+      content_b64:
+        description: '記事 Markdown の base64（new_post / rewrite_body）'
+        required: false
+        default: ''
+      pr_url:
+        description: '改善 PR の URL（code_pr）'
+        required: false
+        default: ''
+      dry_run:
+        description: 'true なら書き込まない'
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: blog-growth-apply
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  apply:
+    environment:
+      name: content-automation-production
+      deployment: false
+    permissions:
+      contents: read
+    name: Apply one blog growth action
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Quality gate (new_post / rewrite_body)
+        if: inputs.action == 'new_post' || inputs.action == 'rewrite_body'
+        env:
+          CONTENT_B64: ${{ inputs.content_b64 }}
+        run: |
+          set -euo pipefail
+          mkdir -p tmp/blog-growth
+          printf '%s' "$CONTENT_B64" | base64 -d > tmp/blog-growth/article.md
+          python3 scripts/validate_blog_draft.py \
+            --draft tmp/blog-growth/article.md \
+            --language ja \
+            --min-chars 800 \
+            --min-headings 2 \
+            --required-heading "##" \
+            --trace-id "growth-${GITHUB_RUN_ID}" \
+            --source-ref "$GITHUB_SHA" \
+            --report tmp/blog-growth/quality.json
+
+      - name: Apply
+        env:
+          SUPABASE_URL: https://smmkxxavexumewbfaqpy.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ACTION: ${{ inputs.action }}
+          REASON: ${{ inputs.reason }}
+          POST_ID: ${{ inputs.post_id }}
+          TITLE: ${{ inputs.title }}
+          PREVIEW: ${{ inputs.preview }}
+          CONTENT_B64: ${{ inputs.content_b64 }}
+          PR_URL: ${{ inputs.pr_url }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          mkdir -p .growth
+          args=(apply --action "$ACTION" --reason "$REASON" --post-id "$POST_ID"
+                --title "$TITLE" --preview "$PREVIEW" --pr-url "$PR_URL"
+                --output .growth/result.json --summary "$GITHUB_STEP_SUMMARY")
+          if [[ "$DRY_RUN" == "true" ]]; then args+=(--dry-run); fi
+          python3 scripts/blog_growth_apply.py "${args[@]}" > /dev/null
+
+      - name: Upload result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: blog-growth-apply
+          path: .growth/result.json
+          if-no-files-found: ignore
+          retention-days: 30

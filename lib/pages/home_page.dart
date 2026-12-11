@@ -4757,7 +4757,7 @@ abstinence_slip_details: $slipDetailsText
       return const Scaffold(body: SizedBox.shrink());
     }
     final themeService = Provider.of<ThemeService>(context);
-    final isDark = themeService.isDarkMode;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryColor = themeService.primaryColor;
     final screenWidth = MediaQuery.of(context).size.width;
     final isCompact = screenWidth < 600;

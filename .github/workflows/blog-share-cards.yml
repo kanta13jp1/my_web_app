@@ -1,0 +1,27 @@
+name: Blog share cards
+on:
+  pull_request:
+    paths:
+      - 'services/blog-share-cards/**'
+      - 'firebase.json'
+      - '.github/workflows/blog-share-cards.yml'
+concurrency:
+  group: blog-share-cards-${{ github.ref }}
+  cancel-in-progress: true
+permissions: {}
+jobs:
+  test:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Test the share card container
+        run: |
+          bash services/blog-share-cards/build-image.sh blog-share-cards
+          docker run --rm --network none \
+            -v "$PWD/services/blog-share-cards/test_server.py:/app/test_server.py:ro" \
+            blog-share-cards python -B -m unittest -v test_server.py

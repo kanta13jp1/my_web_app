@@ -459,7 +459,7 @@ jobs:
 
           # dev.to: 英語コンテンツ (draft_path_en が指定されている場合のみ)
           if echo "$PLATFORMS" | grep -q "devto"; then
-            if [ -n "$DRAFT_PATH_EN" ] && [ -f "$DRAFT_PATH_EN" ]; then
+            if [ -n "$DRAFT_PATH_EN" ] && [ -f "$DRAFT_PATH_EN" ] &&                python3 scripts/devto_publish_guard.py --draft "$DRAFT_PATH_EN"; then
               PUBLISH_ATTEMPTED="true"
               echo "📤 dev.to に英語記事を投稿..."
               CONTENT_EN=$(cat "$DRAFT_PATH_EN")
@@ -493,6 +493,18 @@ jobs:
               echo "dev.to HTTP: $HTTP_EN"
               echo "$BODY_EN" | jq . || echo "$BODY_EN"
               DEVTO_URL=$(echo "$BODY_EN" | jq -r '.results.devto.url // ""')
+              # schedule-hub の重複ガード (devto_duplicate_guard.ts) が止めた場合は理由を明示する
+              DEVTO_ERROR=$(echo "$BODY_EN" | jq -r '.results.devto.error // ""' 2>/dev/null || echo "")
+              if [ "$DEVTO_ERROR" = "devto_duplicate" ]; then
+                EXISTING=$(echo "$BODY_EN" | jq -r '"id=\(.results.devto.existing_id) published=\(.results.devto.existing_published) url=\(.results.devto.existing_url) matched_by=\(.results.devto.matched_by | join(","))"')
+                echo "::error::dev.to に同じ記事が既にあるため公開を止めました ($EXISTING)"
+              elif [ "$DEVTO_ERROR" = "devto_duplicate_check_failed" ]; then
+                echo "::error::dev.to の既存記事を照合できなかったため公開を止めました (fail closed)"
+              fi
+            elif [ -n "$DRAFT_PATH_EN" ] && [ -f "$DRAFT_PATH_EN" ]; then
+              # 英語ドラフトが既に published: true (= dev.to 公開済み) のため再公開しない
+              PUBLISH_ATTEMPTED="true"
+              echo "::error::$DRAFT_PATH_EN は published: true (dev.to 公開済み) のため再公開を止めました"
             else
               echo "ℹ️ draft_path_en が未指定 — dev.to への投稿をスキップ"
             fi

@@ -245,7 +245,7 @@ def base_commands() -> list[GateCommand]:
             [python, "scripts/check_dependabot_pub_policy_test.py"],
         ),
         GateCommand(
-            "high-risk ultrareview gate tests",
+            "high-risk review evidence tests",
             [python, "scripts/check_high_risk_ultrareview_gate_test.py"],
         ),
         GateCommand(
