@@ -12,6 +12,20 @@ import 'package:my_web_app/services/asset_sync_dirty_keys_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+/// 給与入金の確認カードは上部の「要対応」カード (初期折りたたみ) へ
+/// 集約されたため、文言を確認する前にカードを展開する。
+Future<void> _expandAlertsCard(WidgetTester tester) async {
+  final tile = find.byKey(const Key('asset_alerts_card_tile'));
+  if (tile.evaluate().isEmpty) return;
+  if (tester.widget<ExpansionTile>(tile).controller?.isExpanded ?? false) {
+    return;
+  }
+  await tester.ensureVisible(tile);
+  await tester.tap(tile);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+}
+
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -70,6 +84,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pump(const Duration(milliseconds: 300));
+      await _expandAlertsCard(tester);
       expect(
         find.text('給与の口座入金は未確認です'),
         pending ? findsOneWidget : findsNothing,

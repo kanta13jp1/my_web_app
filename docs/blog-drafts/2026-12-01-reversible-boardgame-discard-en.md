@@ -1,7 +1,7 @@
 ---
 title: "Undo a tabletop game's discard by saving its position"
 tags: gamedev,programming,testing
-published: false
+published: true
 ---
 
 ## Start with a tiny play sequence

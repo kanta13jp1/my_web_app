@@ -275,6 +275,17 @@ class AssetLiabilityMonthlyStatePayload {
         'state_updated_at': this.updatedAt!.toUtc().toIso8601String(),
     };
   }
+
+  /// 同期ステータス照合用の正規化 JSON。[toSupabaseJson] の内容から
+  /// 識別子 (user_id) とクライアント編集時刻 (state_updated_at) を除いたもの。
+  /// 編集時刻は保存のたびに変わり「内容の一致」を表さないため、現在値と
+  /// サーバ値の同一性判定には含めない。updated_at は [toSupabaseJson] の
+  /// 引数で渡さない限り含まれない。
+  Map<String, Object?> toSyncVerificationJson() {
+    return toSupabaseJson(userId: '')
+      ..remove('user_id')
+      ..remove('state_updated_at');
+  }
 }
 
 class AssetLiabilityUserSettingsPayload {

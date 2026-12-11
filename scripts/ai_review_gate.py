@@ -43,7 +43,7 @@ MAX_FILES = 40
 AREAS = {'correctness', 'security', 'tests'}
 SAFE_SUFFIXES = {'.dart', '.ts', '.js', '.mjs', '.cjs', '.py', '.ps1', '.sh',
                  '.yaml', '.yml', '.json', '.sql', '.md', '.toml', '.txt', '.lock', '.html', '.css',
-                 '.code-workspace', '.mdc'}
+                 '.code-workspace', '.mdc', '.xml'}
 SAFE_EXACT_NAMES = {'.gitattributes', '.cursorignore'}
 SAFE_EXACT_PATHS = {'.githooks/pre-push'}
 PRIVATE_PATH = re.compile(r'(^|/)(attachments|receipts|payslips|financial_records|bank_statements|\.env)(/|\.|$)', re.I)
@@ -60,6 +60,30 @@ def digest(text):
 
 def write(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
+
+
+def record_failure(directory, step, exc):
+    # Persist the real prepare/review failure so the always() publish step can
+    # report it. Without this record the only visible error is the missing
+    # result.json, which makes policy rejections, provider failures and
+    # infrastructure faults indistinguishable. Recording must never mask the
+    # original failure, so its own errors are ignored.
+    try:
+        if (directory/'state.json').exists():
+            write(directory/'failure.json', {'step': step,
+                  'error': type(exc).__name__+': '+str(exc)[:300]})
+    except Exception:
+        pass
+
+
+def recorded_failure(directory):
+    try:
+        recorded = json.loads((directory/'failure.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    if isinstance(recorded, dict) and recorded.get('error'):
+        return recorded
+    return None
 
 
 def request(url, headers, data=None, method=None):
@@ -574,6 +598,14 @@ def publish(directory):
     except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
         evidence['status'] = 'failed'
         evidence['error'] = type(exc).__name__+': '+str(exc)[:300]
+        recorded = recorded_failure(directory)
+        if recorded is not None:
+            # prepare/review recorded why no trustworthy result exists; that
+            # recorded reason, not the missing result file, is the failure
+            # operators and the confidence comment must surface.
+            evidence['error'] = str(recorded['error'])[:300]
+            if recorded.get('step'):
+                evidence['failed_step'] = str(recorded['step'])
     confidence = evaluate_evidence_confidence(evidence)
     evidence['confidence'] = confidence
     write(directory/'evidence.json', evidence)
@@ -629,7 +661,13 @@ def main():
         return
     directory = Path(os.environ['REVIEW_DIR'])
     directory.mkdir(parents=True, exist_ok=True)
-    {'prepare': prepare, 'review': review, 'publish': publish, 'comment': comment}[sys.argv[1]](directory)
+    command = sys.argv[1]
+    try:
+        {'prepare': prepare, 'review': review, 'publish': publish, 'comment': comment}[command](directory)
+    except Exception as exc:
+        if command in {'prepare', 'review'}:
+            record_failure(directory, command, exc)
+        raise
 
 
 if __name__ == '__main__':

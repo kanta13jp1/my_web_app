@@ -94,6 +94,7 @@ class GateTests(unittest.TestCase):
                 '.cursorignore',
                 'my_web_app.code-workspace',
                 '.cursor/rules/flutter_supabase_cross_stack.mdc',
+                'android/app/src/main/AndroidManifest.xml',
             ],
             'diff --git a/.gitattributes b/.gitattributes\n+docs/QUARTERLY_ROADMAP.md merge=union\n',
         )

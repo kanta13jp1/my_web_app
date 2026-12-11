@@ -64,6 +64,66 @@ void main() {
       expect(repository.isMonthVerifiedForAi(month), isFalse);
     });
 
+    test('loadRemoteMonth returns the remote copy without local merging',
+        () async {
+      final remote = _RecordingAssetLiabilityRemoteStore()
+        ..seedMonth(DateTime(2026, 5), _sampleMonthlyState());
+      final repository = FeatureFlaggedAssetLiabilityRepository(
+        localRepository: const SharedPreferencesAssetLiabilityRepository(),
+        remoteStore: remote,
+        syncEnabled: true,
+        userIdProvider: () => 'test-user',
+      );
+
+      final state = await repository.loadRemoteMonth(DateTime(2026, 5));
+      expect(state, isNotNull);
+      expect(state!.paymentOverrides, <String, double>{'mobit': 70000});
+      // A month with no remote row is null, not an empty state.
+      expect(await repository.loadRemoteMonth(DateTime(2026, 6)), isNull);
+      // The read is read-only: nothing was saved back.
+      expect(
+        remote.calls.where((call) => call.startsWith('saveMonth:')),
+        isEmpty,
+      );
+    });
+
+    test('loadRemoteMonth is null when sync is disabled or signed out',
+        () async {
+      final remote = _RecordingAssetLiabilityRemoteStore()
+        ..seedMonth(DateTime(2026, 5), _sampleMonthlyState());
+      final disabled = FeatureFlaggedAssetLiabilityRepository(
+        localRepository: const SharedPreferencesAssetLiabilityRepository(),
+        remoteStore: remote,
+        syncEnabled: false,
+        userIdProvider: () => 'test-user',
+      );
+      expect(await disabled.loadRemoteMonth(DateTime(2026, 5)), isNull);
+
+      String? userId;
+      final signedOut = FeatureFlaggedAssetLiabilityRepository(
+        localRepository: const SharedPreferencesAssetLiabilityRepository(),
+        remoteStore: remote,
+        syncEnabled: true,
+        userIdProvider: () => userId,
+      );
+      expect(await signedOut.loadRemoteMonth(DateTime(2026, 5)), isNull);
+    });
+
+    test('loadRemoteMonth propagates remote read failures', () async {
+      final remote = _RecordingAssetLiabilityRemoteStore()
+        ..failMonthReads = true;
+      final repository = FeatureFlaggedAssetLiabilityRepository(
+        localRepository: const SharedPreferencesAssetLiabilityRepository(),
+        remoteStore: remote,
+        syncEnabled: true,
+        userIdProvider: () => 'test-user',
+      );
+      await expectLater(
+        repository.loadRemoteMonth(DateTime(2026, 5)),
+        throwsStateError,
+      );
+    });
+
     test('new user verification does not revive the old AI owner', () async {
       var user = 'original-user';
       final repository = FeatureFlaggedAssetLiabilityRepository(

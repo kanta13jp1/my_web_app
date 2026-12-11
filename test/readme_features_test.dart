@@ -45,12 +45,13 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  Widget createTestWidget(Widget child) {
+  Widget createTestWidget(Widget child, {ThemeData? darkTheme}) {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => ThemeService()),
       ],
       child: MaterialApp(
+        darkTheme: darkTheme,
         builder: (context, child) => GlobalHeaderClockShell(
           child: child ?? const SizedBox.shrink(),
         ),
@@ -132,6 +133,52 @@ void main() {
       expect(calendarSection.initiallyExpanded, isFalse);
       expect(tester.takeException(), isNull);
     });
+
+    for (final brightness in Brightness.values) {
+      testWidgets('Feature: HomePage follows system theme ($brightness)', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.platformBrightnessTestValue = brightness;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(
+          tester.platformDispatcher.clearPlatformBrightnessTestValue,
+        );
+        SharedPreferences.setMockInitialValues({'home_tier_new': true});
+
+        await tester.pumpWidget(
+          createTestWidget(const HomePage(), darkTheme: ThemeData.dark()),
+        );
+        await tester.pumpAndSettle();
+
+        final scaffold = tester.widget<Scaffold>(
+          find.byKey(const Key('home_page_scaffold')),
+        );
+        final body = scaffold.body! as DecoratedBox;
+        final decoration = body.decoration as BoxDecoration;
+        final gradient = decoration.gradient! as LinearGradient;
+        final heading = tester.widget<Text>(find.text('最近追加された機能'));
+        final detail = tester.widget<Text>(
+          find.text('直近14日間に追加された機能はありません。'),
+        );
+
+        for (final text in [heading, detail]) {
+          final foreground = text.style!.color!.computeLuminance();
+          for (final background in [
+            scaffold.backgroundColor!,
+            ...gradient.colors,
+          ]) {
+            final surface = background.computeLuminance();
+            final contrast = foreground > surface
+                ? (foreground + 0.05) / (surface + 0.05)
+                : (surface + 0.05) / (foreground + 0.05);
+            expect(contrast, greaterThanOrEqualTo(4.5), reason: text.data);
+          }
+        }
+      });
+    }
 
     testWidgets('Feature: HomePage (Cockpit) renders correctly',
         (WidgetTester tester) async {
