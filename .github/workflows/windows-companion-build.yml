@@ -1,6 +1,15 @@
 name: Build Windows Companion App
 
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/windows-companion-build.yml'
+      - 'windows/**'
+      - 'tools/windows-companion/**'
+      - 'lib/windows_companion_main.dart'
+      - 'scripts/check_windows_distribution_readiness.py'
+      - 'test/scripts/test_windows_distribution_readiness.py'
+      - 'docs/WINDOWS_COMPANION_APP.md'
   workflow_dispatch:
     inputs:
       publish_release:
@@ -23,14 +32,33 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 concurrency:
-  group: windows-companion-build-${{ github.ref }}
+  group: windows-companion-build-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
+  readiness-check:
+    permissions:
+      contents: read
+    name: Windows Distribution Readiness
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Check Windows distribution readiness
+        run: python scripts/check_windows_distribution_readiness.py --json
+
+      - name: Run Windows distribution readiness unit tests
+        run: python -m unittest discover -s test/scripts -p test_windows_distribution_readiness.py
+
   build-windows:
     permissions:
       contents: write
     name: Build Windows ZIP/MSIX
+    needs: readiness-check
+    if: github.event_name != 'pull_request'
     runs-on: windows-latest
     timeout-minutes: 45
 
@@ -53,6 +81,9 @@ jobs:
 
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Check Windows distribution readiness
+        run: python scripts/check_windows_distribution_readiness.py
 
       - name: Analyze Windows companion surface
         run: |

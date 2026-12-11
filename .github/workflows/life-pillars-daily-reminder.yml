@@ -1,0 +1,125 @@
+name: Life Pillars & Floor Zero Off-PC Daily Reminder
+
+on:
+  schedule:
+    - cron: "30 12 * * *"  # 21:30 JST 毎日チェックイン通知
+    - cron: "45 13 * * *"  # 22:45 JST 追いリマインド＋床置きゼロ最終確認
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "通知モード (checkin_2130 / escalate_2245)"
+        required: false
+        default: "checkin_2130"
+
+concurrency:
+  group: life-pillars-daily-reminder
+  cancel-in-progress: false
+permissions: {}
+
+jobs:
+  remind:
+    permissions:
+      contents: read
+      issues: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      MODE: ${{ github.event.inputs.mode || (github.event.schedule == '45 13 * * *' && 'escalate_2245' || 'checkin_2130') }}
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+      LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+      LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
+      TWILIO_ACCOUNT_SID: ${{ secrets.TWILIO_ACCOUNT_SID }}
+      TWILIO_AUTH_TOKEN: ${{ secrets.TWILIO_AUTH_TOKEN }}
+      TWILIO_FROM_NUMBER: ${{ secrets.TWILIO_FROM_NUMBER }}
+      TWILIO_TO_NUMBER: ${{ secrets.TWILIO_TO_NUMBER }}
+    steps:
+      - name: Build reminder payload (JST)
+        id: payload
+        run: |
+          python3 - <<'PY'
+          import datetime, json, os
+          jst = datetime.timezone(datetime.timedelta(hours=9))
+          today = datetime.datetime.now(jst).date().isoformat()
+          mode = os.environ.get("MODE", "checkin_2130")
+          is_esc = mode == "escalate_2245"
+          title = (
+              f"【追いリマインド 22:45 JST｜{today}】未報告＆就寝前「床ゼロ＆よく分からない袋はその日のうちに捨てる」最終確認"
+              if is_esc
+              else f"【毎日チェックイン 21:30 JST｜{today}】生活系6柱＋床ゼロ＆よく分からない袋当日処分（Muse連絡）"
+          )
+          lines = [
+              title,
+              "",
+              "Muse（Chrome / スマホ）または my_web_app へ 30 秒で事実を報告してください（未報告は null 保持）：",
+              "1. 【必須・最優先】床に物を置かない（Floor Zero）：済 / 未達",
+              "2. 【必須・最優先】よく分からない袋は必ずその日のうちに捨てる：済 / 未達",
+              "3. #19 家事・日常：朝昼夕セット・曜日別習慣（済 / 未確認）",
+              "4. #28 禁煙：本日喫煙 0 本（Yes / No）",
+              "5. #29 借金返済：新規借入ゼロ（Yes / No）・確定返済額",
+              "6. #36 支出最適化：固定費見直し・7 大我慢（件数）",
+              "7. #37 ギター音楽：練習分数・録音有無",
+              "8. #67 睡眠・体調・運動：昨夜の睡眠時間・軽い運動分数（未確認は推測なし）",
+              "-> https://my-web-app-b67f4.web.app",
+          ]
+          msg = "\n".join(lines)
+          with open("/tmp/reminder_text.txt", "w", encoding="utf-8") as f:
+              f.write(msg)
+          with open("/tmp/slack_payload.json", "w", encoding="utf-8") as f:
+              json.dump({"text": msg}, f, ensure_ascii=False)
+          print("TODAY_JST=", today, "MODE=", mode)
+          PY
+
+      - name: Send Slack reminder (PC-off cloud push)
+        if: env.SLACK_WEBHOOK_URL != ''
+        run: |
+          curl -fsS -X POST -H "Content-type: application/json" --data @/tmp/slack_payload.json "$SLACK_WEBHOOK_URL" --max-time 15
+
+      - name: Send LINE Messaging API push (optional secret)
+        if: env.LINE_CHANNEL_ACCESS_TOKEN != '' && env.LINE_USER_ID != ''
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          msg = open("/tmp/reminder_text.txt", encoding="utf-8").read()
+          body = json.dumps({"to": os.environ["LINE_USER_ID"], "messages": [{"type": "text", "text": msg[:4900]}]}).encode("utf-8")
+          req = urllib.request.Request(
+              "https://api.line.me/v2/bot/message/push",
+              data=body,
+              headers={
+                  "Content-Type": "application/json",
+                  "Authorization": f"Bearer {os.environ['LINE_CHANNEL_ACCESS_TOKEN']}",
+              },
+              method="POST",
+          )
+          with urllib.request.urlopen(req, timeout=15) as r:
+              print("LINE_STATUS=", r.status)
+          PY
+
+      - name: Send Twilio SMS escalation at 22:45 (optional secret)
+        if: env.MODE == 'escalate_2245' && env.TWILIO_ACCOUNT_SID != '' && env.TWILIO_AUTH_TOKEN != '' && env.TWILIO_FROM_NUMBER != '' && env.TWILIO_TO_NUMBER != ''
+        run: |
+          MSG=$(head -n 4 /tmp/reminder_text.txt)
+          curl -fsS -X POST "https://api.twilio.com/2010-04-01/Accounts/${TWILIO_ACCOUNT_SID}/Messages.json"             -u "${TWILIO_ACCOUNT_SID}:${TWILIO_AUTH_TOKEN}"             --data-urlencode "To=${TWILIO_TO_NUMBER}"             --data-urlencode "From=${TWILIO_FROM_NUMBER}"             --data-urlencode "Body=${MSG}" --max-time 15
+
+      - name: Open or update GitHub Mobile/Email reminder Issue on 22:45 escalation
+        if: env.MODE == 'escalate_2245'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import datetime, json, subprocess
+          jst = datetime.timezone(datetime.timedelta(hours=9))
+          today = datetime.datetime.now(jst).date().isoformat()
+          title = f"【毎日確認】{today} 生活系6柱＋床ゼロ＆よく分からない袋当日処分 チェックイン"
+          body = open("/tmp/reminder_text.txt", encoding="utf-8").read()
+          out = subprocess.check_output(
+              ["gh", "issue", "list", "--state", "open", "--search", title, "--json", "number,title"],
+              text=True,
+          )
+          issues = json.loads(out)
+          matched = [i["number"] for i in issues if i.get("title") == title]
+          if matched:
+              subprocess.check_call(["gh", "issue", "comment", str(matched[0]), "--body", body])
+          else:
+              subprocess.check_call(["gh", "issue", "create", "--title", title, "--body", body])
+          PY

@@ -39,6 +39,7 @@ jobs:
       deployment: false
     permissions:
       contents: write
+      pull-requests: write
     name: Batch Publish All Drafts
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -90,36 +91,28 @@ jobs:
           DRY_RUN: ${{ github.event.inputs.dry_run || 'true' }}
           # 2026-07-12: fallback も devto へ (qiita はアカウント利用停止中)
           PLATFORMS: ${{ github.event.inputs.platforms || 'devto' }}
+          PUBLISHED_FILE: /tmp/published.txt
         run: |
+          : > /tmp/published.txt
           python3 scripts/batch_publish.py
 
-      - name: Commit published markers
-        if: github.event.inputs.dry_run != 'true'
+      # 公開に成功したドラフトだけ published: true を付け、PR + auto-merge で main へ入れる。
+      # 旧実装はブランチを push するだけで main に戻らず、さらに途中で1件でも失敗すると
+      # この工程自体が実行されなかったため、次回の一括投稿で同じドラフトが再投稿されていた。
+      - name: Mark published drafts (PR + auto-merge)
+        if: always() && github.event.inputs.dry_run != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.BLOG_PAT || secrets.GH_PAT_BLOG_MERGE || secrets.BYPASS_RULES || github.token }}
+          BLOG_PAT: ${{ secrets.BLOG_PAT }}
+          GH_PAT_BLOG_MERGE: ${{ secrets.GH_PAT_BLOG_MERGE }}
+          BYPASS_RULES: ${{ secrets.BYPASS_RULES }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          DRAFT_PATHS_FILE: /tmp/published.txt
+          STATUS_BRANCH_PREFIX: blog-batch-publish
+          TRACE_ID: blog-batch-publish-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin main
-
-          # Use a unique branch to avoid protected-branch push restriction
-          BRANCH="blog-batch-publish/${{ github.run_id }}-$(TZ=Asia/Tokyo date +'%Y%m%d-%H%M%S')"
-          # `switch -c` is the modern porcelain; explicit start-point ensures we
-          # branch from origin/main even if the local main is stale or detached.
-          git switch -c "$BRANCH" origin/main
-
-          # Stage all modified draft files
-          git add docs/blog-drafts/
-          if git diff --cached --quiet; then
-            echo "ℹ️ No changes to commit"
-            exit 0
-          fi
-          COUNT=$(git diff --cached --name-only | wc -l)
-          git commit -m "docs: 一括投稿完了 ${COUNT}件 (batch-publish)"
-          # Explicit refspec to bypass any push.default ambiguity
-          git push -u origin "HEAD:refs/heads/$BRANCH"
-          echo "✅ $COUNT ファイルを published:true に更新"
-          echo "   ブランチ: $BRANCH"
-          echo "   マージ: git fetch origin $BRANCH && git merge origin/$BRANCH && git push origin main"
+          bash scripts/blog_mark_published_status.sh
 
       - name: Summary
         if: always()

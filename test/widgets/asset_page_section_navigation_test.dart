@@ -49,6 +49,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump(const Duration(milliseconds: 500));
+    // 月末記録はボードの「履歴とレポート」グループ (初期折りたたみ) 内に
+    // あるため、ジャンプ時はグループの自動展開 → スクロールの順に進む。
+    // 展開とスクロールのアニメーションが完了するまで追加で数フレーム進める。
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(find.byType(BottomSheet), findsNothing);
     final pageScrollbar = tester.widget<Scrollbar>(
       find.byKey(const Key('asset_page_scrollbar')),

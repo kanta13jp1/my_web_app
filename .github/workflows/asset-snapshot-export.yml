@@ -1,0 +1,107 @@
+name: Asset Snapshot Export
+
+# 資産報告ジョブ（Muse 側、08:19/13:37/20:09 JST）向けに、報告の約10分前に
+# Supabase から資産スナップショット JSON を生成し、非公開リポジトリ
+# kanta13jp1/company の asset-snapshots/ へコミットする。
+# my_web_app は公開リポジトリのため、財務データはここには置かない。
+on:
+  schedule:
+    - cron: '9 23 * * *' # 08:09 JST
+    - cron: '27 4 * * *' # 13:27 JST
+    - cron: '59 10 * * *' # 19:59 JST
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Build the snapshot JSON but do not push it (logs a count summary only)'
+        type: boolean
+        default: false
+
+concurrency:
+  group: asset-snapshot-export
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    environment:
+      name: wbs-automation-production
+      deployment: false
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL_PROD }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      ASSET_SNAPSHOT_USER_ID: ${{ vars.ASSET_SNAPSHOT_USER_ID }}
+    steps:
+      - name: Checkout my_web_app
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+
+      - name: Check configuration
+        run: |
+          missing=0
+          for name in SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY ASSET_SNAPSHOT_USER_ID; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is not configured (see the PR description for setup steps)"
+              missing=1
+            fi
+          done
+          exit $missing
+
+      - name: Checkout company vault (snapshot destination)
+        if: ${{ !inputs.dry_run }}
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: kanta13jp1/company
+          token: ${{ secrets.ASSET_SNAPSHOT_PUSH_TOKEN }}
+          path: company-vault
+
+      - name: Build snapshot
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            out="snapshot-out"
+          else
+            out="company-vault/asset-snapshots"
+          fi
+          python3 scripts/asset_snapshot_export.py --output-dir "$out"
+
+      - name: Show dry-run summary
+        if: ${{ inputs.dry_run }}
+        run: |
+          python3 - <<'PY'
+          import glob, json
+          for path in sorted(glob.glob("snapshot-out/*.json")):
+              with open(path, encoding="utf-8") as fh:
+                  data = json.load(fh)
+              counts = {}
+              if isinstance(data, dict):
+                  counts = {
+                      key: len(value)
+                      for key, value in data.items()
+                      if isinstance(value, list)
+                  }
+              print(f"{path}: valid JSON, counts={counts}")
+          PY
+
+      - name: Commit and push snapshot
+        if: ${{ !inputs.dry_run }}
+        working-directory: company-vault
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add asset-snapshots
+          if git diff --cached --quiet; then
+            echo "No snapshot changes to commit."
+            exit 0
+          fi
+          git commit -m "asset snapshot $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git push

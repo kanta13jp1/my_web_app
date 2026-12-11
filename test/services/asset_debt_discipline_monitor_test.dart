@@ -117,12 +117,16 @@ void main() {
 
   for (final currentBalance in [200000.0, 190000.0]) {
     test('detects borrowing offset by a paid loan at $currentBalance', () {
+      // 支払日15日の返済が「前月末より後・基準日まで」に発生したケースとして
+      // 基準日を 6/20（給料日サイクル 5/25〜6/24、返済日は 6/15）に置く。
+      // 基準日が返済日より前だと、未発生の返済は足し戻し対象にならない。
       final workbook = planner.buildWorkbook(
         latestSnapshot: <String, double>{
           'bank': 500000,
           'モビット': -currentBalance,
         },
-        baseDate: baseDate,
+        baseDate: DateTime(2026, 6, 20),
+        salaryDay: 25,
         monthlyPaymentOverrides: const <String, double>{'モビット': 50000},
         paidAccountNames: const <String>{'モビット'},
         actualPaymentAmounts: const <String, double>{'モビット': 40000},
@@ -144,7 +148,77 @@ void main() {
     });
   }
 
-  group('AssetDebtDisciplineMonitor — 誓約② 新規利用分は25日に全額返済', () {
+  group('AssetDebtDisciplineMonitor — 基準残高へ反映済みの返済の二重計上防止', () {
+    test(
+      'does NOT flag a paid loan whose payment already sits inside the prior month-end baseline',
+      () {
+        // 給料日25日・支払日27日のローンは、12/6 時点のサイクル (11/25〜12/24)
+        // の返済が 11/27 に発生する。前月末残高 (11月のスナップショット) は
+        // その返済を反映済みのため、残高不変でも返済額を足し戻してはならない。
+        // 足し戻すと (15,000 − 利息約12,083) が追加借入として誤検知される。
+        final workbook = planner.buildWorkbook(
+          latestSnapshot: const <String, double>{
+            'bank': 500000,
+            'じぶんローン': -1000000,
+          },
+          baseDate: DateTime(2026, 12, 6),
+          salaryDay: 25,
+          monthlyPaymentOverrides: const <String, double>{'じぶんローン': 15000},
+          actualPaymentAmounts: const <String, double>{'じぶんローン': 15000},
+          paidAccountNames: const <String>{'じぶんローン'},
+        );
+        final row =
+            workbook.debtMasterRows.firstWhere((r) => r.name == 'じぶんローン');
+        expect(row.paid, isTrue);
+        expect(row.paymentDate, DateTime(2026, 11, 27));
+
+        final report = monitor.evaluate(
+          workbook: workbook,
+          priorBalancesByAccountId: <String, double>{row.id: 1000000},
+        );
+
+        expect(report.newBorrowingViolations, isEmpty);
+        expect(report.zeroNewBorrowingAchieved, isTrue);
+        expect(report.totalNewBorrowing, 0.0);
+      },
+    );
+
+    test(
+      'still flags re-borrowing when the paid payment occurred after the prior month-end',
+      () {
+        // 支払日15日のローン: 6/20 時点のサイクル (5/25〜6/24) の返済は 6/15 で
+        // 前月末 (5/31) より後。返済済みなのに残高が前月末より増えているのは
+        // 相殺しきれない新規利用 = 再借入として検出する。
+        final workbook = planner.buildWorkbook(
+          latestSnapshot: const <String, double>{
+            'bank': 500000,
+            'モビット': -210000,
+          },
+          baseDate: DateTime(2026, 6, 20),
+          salaryDay: 25,
+          monthlyPaymentOverrides: const <String, double>{'モビット': 50000},
+          actualPaymentAmounts: const <String, double>{'モビット': 40000},
+          paidAccountNames: const <String>{'モビット'},
+        );
+        final row = workbook.debtMasterRows.firstWhere((r) => r.name == 'モビット');
+        expect(row.paid, isTrue);
+        expect(row.paymentDate, DateTime(2026, 6, 15));
+
+        final report = monitor.evaluate(
+          workbook: workbook,
+          priorBalancesByAccountId: <String, double>{row.id: 200000},
+        );
+
+        expect(report.newBorrowingViolations, hasLength(1));
+        expect(
+          report.totalNewBorrowing,
+          closeTo(210000 - 200000 + 40000 - row.monthlyInterestEstimate, 0.01),
+        );
+      },
+    );
+  });
+
+  group('AssetDebtDisciplineMonitor — 誓約② 新規利用分は返済日に全額返済', () {
     test('does not flag an existing revolving balance paid at the minimum', () {
       final workbook = planner.buildWorkbook(
         latestSnapshot: const <String, double>{
@@ -166,7 +240,9 @@ void main() {
       expect(report.totalCarriedOver, greaterThan(0));
     });
 
-    test('accepts minimum payment plus all imported new usage on the 25th', () {
+    test(
+        'accepts minimum payment plus all imported new usage by the payment day',
+        () {
       final workbook = planner.buildWorkbook(
         latestSnapshot: const <String, double>{
           'bank': 500000,
@@ -199,6 +275,71 @@ void main() {
       expect(row.paymentDay, 25);
       expect(report.revolvingCardViolations, isEmpty);
     });
+
+    test(
+      'does not flag a card whose payment day is not the 25th when the payment covers the requirement',
+      () {
+        // auPAYカード型: 返済日はカード会社の都合で10日固定で変更できない。
+        // 新規利用0円・予定額が必要額（最低返済額）を満たすなら、不足は無く、
+        // 日付だけを理由に違反にしてはならない（従前は金額0円で恒常的に
+        // フラグが立っていた）。
+        final workbook = planner.buildWorkbook(
+          latestSnapshot: const <String, double>{
+            'bank': 500000,
+            'auPayカード': -505608,
+          },
+          baseDate: baseDate,
+          revolvingConfigs: const <String, AssetLiabilityRevolvingCreditConfig>{
+            'aupay_card': AssetLiabilityRevolvingCreditConfig(
+              monthlyAmount: 10000,
+            ),
+          },
+          confirmedPaymentDays: const <String, double>{'aupay_card': 10},
+        );
+        final row = workbook.debtMasterRows.singleWhere(
+          (row) => row.id == 'aupay_card',
+        );
+        expect(row.paymentDay, 10);
+
+        final report = monitor.evaluate(workbook: workbook);
+
+        expect(report.revolvingCardViolations, isEmpty);
+        expect(report.newUsageRepaymentAchieved, isTrue);
+      },
+    );
+
+    test(
+      'flags a shortfall on a card paid on the 10th without demanding a payment-day change',
+      () {
+        // 返済日10日のカードでも、不足があれば違反は立つ。ただし文面は
+        // 25日への変更を求めず、そのカードの返済日を前提にする。
+        final workbook = planner.buildWorkbook(
+          latestSnapshot: const <String, double>{
+            'bank': 500000,
+            'auPayカード': -130000,
+          },
+          baseDate: baseDate,
+          revolvingConfigs: const <String, AssetLiabilityRevolvingCreditConfig>{
+            'aupay_card': AssetLiabilityRevolvingCreditConfig(
+              monthlyAmount: 5000,
+              newUsageAmount: 30000,
+            ),
+          },
+          confirmedPaymentDays: const <String, double>{'aupay_card': 10},
+          actualPaymentAmounts: const <String, double>{'aupay_card': 20000},
+          paidAccountNames: const <String>{'aupay_card'},
+        );
+
+        final report = monitor.evaluate(workbook: workbook);
+        final violation = report.revolvingCardViolations.single;
+
+        expect(violation.amount, 15000);
+        expect(violation.problem, contains('返済日10日'));
+        expect(violation.problem, isNot(contains('25日')));
+        expect(violation.action, contains('不足15,000円'));
+        expect(violation.action, isNot(contains('25日')));
+      },
+    );
 
     test('flags an actual payment that does not cover all new usage', () {
       final workbook = planner.buildWorkbook(
@@ -425,6 +566,199 @@ void main() {
         final violation = report.revolvingCardViolations.single;
         expect(violation.balanceDelta, closeTo(107446, 1.0));
         expect(violation.payoffIn24MonthsPayment, isNotNull);
+      },
+    );
+  });
+
+  group('AssetDebtDisciplineMonitor — 残高未更新分離・照合済み・リセット保留ガード', () {
+    test(
+      'moves paid loan with stale prior-month balance and zero delta to staleBalanceNotices',
+      () {
+        // 11/28 の残高のまま 12 月に入り返済済みチェックだけを付けたケース
+        final workbook = planner.buildWorkbook(
+          latestSnapshot: const <String, double>{
+            'bank': 500000,
+            'じぶんローン': -200000,
+          },
+          baseDate: DateTime(2026, 12, 6),
+          paymentDayOverrides: const <String, int>{'jibun_bank_card_loan': 5},
+          monthlyPaymentOverrides: const <String, double>{
+            'jibun_bank_card_loan': 15000,
+          },
+          paidAccountNames: const <String>{'jibun_bank_card_loan'},
+          actualPaymentAmounts: const <String, double>{
+            'jibun_bank_card_loan': 15000,
+          },
+        );
+        final id = debtId(workbook, 'じぶんローン');
+
+        final report = monitor.evaluate(
+          workbook: workbook,
+          priorBalancesByAccountId: <String, double>{id: 200000},
+          balanceUpdatedAtByAccountId: <String, DateTime>{
+            id: DateTime(2026, 11, 28),
+          },
+        );
+
+        expect(report.newBorrowingViolations, isEmpty);
+        expect(report.zeroNewBorrowingAchieved, isTrue);
+        expect(report.totalNewBorrowing, 0.0);
+        expect(report.staleBalanceNotices, hasLength(1));
+        final notice = report.staleBalanceNotices.single;
+        expect(notice.accountId, id);
+        expect(notice.expectedBalanceAfterPayment, lessThan(200000));
+        expect(notice.message, contains('11/28'));
+      },
+    );
+
+    test(
+      'still flags paid loan with zero delta when balance was updated on/after payment day this month',
+      () {
+        final workbook = planner.buildWorkbook(
+          latestSnapshot: const <String, double>{
+            'bank': 500000,
+            'モビット': -200000,
+          },
+          baseDate: DateTime(2026, 12, 20),
+          monthlyPaymentOverrides: const <String, double>{'mobit': 50000},
+          paymentDayOverrides: const <String, int>{'mobit': 15},
+          paidAccountNames: const <String>{'mobit'},
+          actualPaymentAmounts: const <String, double>{'mobit': 50000},
+        );
+        final id = debtId(workbook, 'モビット');
+
+        final report = monitor.evaluate(
+          workbook: workbook,
+          priorBalancesByAccountId: <String, double>{id: 200000},
+          balanceUpdatedAtByAccountId: <String, DateTime>{
+            id: DateTime(2026, 12, 18),
+          },
+        );
+
+        expect(report.staleBalanceNotices, isEmpty);
+        expect(report.newBorrowingViolations, hasLength(1));
+      },
+    );
+
+    test(
+      'excludes reconciled account from newBorrowingViolations for the month',
+      () {
+        final workbook = planner.buildWorkbook(
+          latestSnapshot: const <String, double>{
+            'bank': 500000,
+            'モビット': -200000,
+          },
+          baseDate: DateTime(2026, 12, 20),
+          monthlyPaymentOverrides: const <String, double>{'mobit': 50000},
+          paidAccountNames: const <String>{'mobit'},
+          actualPaymentAmounts: const <String, double>{'mobit': 50000},
+        );
+        final id = debtId(workbook, 'モビット');
+
+        final report = monitor.evaluate(
+          workbook: workbook,
+          priorBalancesByAccountId: <String, double>{id: 200000},
+          reconciledNewBorrowingAccountIds: <String>{id},
+        );
+
+        expect(report.newBorrowingViolations, isEmpty);
+        expect(report.totalNewBorrowing, 0.0);
+        expect(report.zeroNewBorrowingAchieved, isTrue);
+      },
+    );
+
+    test(
+      'does NOT double-count prior-month cycle payment when same balance is re-recorded today (Acom 12/28 case)',
+      () {
+        final workbookSameBalance = planner.buildWorkbook(
+          latestSnapshot: const <String, double>{
+            'bank': 500000,
+            'アコムカードローン': -708794,
+          },
+          baseDate: DateTime(2026, 12, 6),
+          salaryDay: 25,
+          paymentDayOverrides: const <String, int>{'acom_card_loan': 28},
+          monthlyPaymentOverrides: const <String, double>{
+            'acom_card_loan': 22000,
+          },
+          paidAccountNames: const <String>{'acom_card_loan'},
+          actualPaymentAmounts: const <String, double>{
+            'acom_card_loan': 22000,
+          },
+        );
+        final id = debtId(workbookSameBalance, 'アコムカードローン');
+
+        final cleanReport = monitor.evaluate(
+          workbook: workbookSameBalance,
+          priorBalancesByAccountId: <String, double>{id: 708794},
+          balanceUpdatedAtByAccountId: <String, DateTime>{
+            id: DateTime(2026, 12, 6),
+          },
+        );
+        expect(cleanReport.newBorrowingViolations, isEmpty);
+        expect(cleanReport.staleBalanceNotices, isEmpty);
+        expect(cleanReport.zeroNewBorrowingAchieved, isTrue);
+
+        // 実際に今月残高が増えた場合は引き続き追加借入として検知する
+        final workbookIncreased = planner.buildWorkbook(
+          latestSnapshot: const <String, double>{
+            'bank': 500000,
+            'アコムカードローン': -758794,
+          },
+          baseDate: DateTime(2026, 12, 6),
+          salaryDay: 25,
+          paymentDayOverrides: const <String, int>{'acom_card_loan': 28},
+          monthlyPaymentOverrides: const <String, double>{
+            'acom_card_loan': 22000,
+          },
+          paidAccountNames: const <String>{'acom_card_loan'},
+          actualPaymentAmounts: const <String, double>{
+            'acom_card_loan': 22000,
+          },
+        );
+        final increasedReport = monitor.evaluate(
+          workbook: workbookIncreased,
+          priorBalancesByAccountId: <String, double>{id: 708794},
+          balanceUpdatedAtByAccountId: <String, DateTime>{
+            id: DateTime(2026, 12, 6),
+          },
+        );
+        expect(increasedReport.newBorrowingViolations, hasLength(1));
+        expect(increasedReport.totalNewBorrowing, greaterThan(40000));
+      },
+    );
+
+    test(
+      'does NOT double-count paid loan when paidStateFromPriorCycle is true',
+      () {
+        final workbook = planner.buildWorkbook(
+          latestSnapshot: const <String, double>{
+            'bank': 500000,
+            'モビット': -200000,
+          },
+          baseDate: DateTime(2026, 12, 26),
+          salaryDay: 25,
+          paymentDayOverrides: const <String, int>{'mobit': 26},
+          monthlyPaymentOverrides: const <String, double>{'mobit': 40000},
+          paidAccountNames: const <String>{'mobit'},
+          actualPaymentAmounts: const <String, double>{'mobit': 40000},
+        );
+        final id = debtId(workbook, 'モビット');
+
+        final unguardedReport = monitor.evaluate(
+          workbook: workbook,
+          priorBalancesByAccountId: <String, double>{id: 200000},
+          paidStateFromPriorCycle: false,
+        );
+        expect(unguardedReport.newBorrowingViolations, hasLength(1));
+
+        final guardedReport = monitor.evaluate(
+          workbook: workbook,
+          priorBalancesByAccountId: <String, double>{id: 200000},
+          paidStateFromPriorCycle: true,
+        );
+        expect(guardedReport.newBorrowingViolations, isEmpty);
+        expect(guardedReport.zeroNewBorrowingAchieved, isTrue);
       },
     );
   });

@@ -5,7 +5,11 @@
     "ignore": [
       "firebase.json",
       "**/.*",
-      "**/node_modules/**"
+      "**/node_modules/**",
+      "assets/fonts/NotoSansJP-Regular.ttf",
+      "assets/fonts/NotoColorEmoji.ttf",
+      "assets/fonts/NotoSans-Regular.ttf",
+      "assets/fonts/NotoSans-OFL.txt"
     ],
     "headers": [
       {
@@ -227,6 +231,26 @@
       }
     ],
     "rewrites": [
+      {
+        "source": "/blog/post",
+        "run": {"serviceId": "blog-share-cards", "region": "asia-northeast1", "pinTag": true}
+      },
+      {
+        "source": "/blog/share-image.png",
+        "run": {"serviceId": "blog-share-cards", "region": "asia-northeast1", "pinTag": true}
+      },
+      {
+        "source": "/local-election-700",
+        "run": {"serviceId": "blog-share-cards", "region": "asia-northeast1", "pinTag": true}
+      },
+      {
+        "source": "/local-election",
+        "run": {"serviceId": "blog-share-cards", "region": "asia-northeast1", "pinTag": true}
+      },
+      {
+        "source": "/election/share-image.png",
+        "run": {"serviceId": "blog-share-cards", "region": "asia-northeast1", "pinTag": true}
+      },
       {
         "source": "**",
         "destination": "/index.html"

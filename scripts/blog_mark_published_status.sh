@@ -42,31 +42,57 @@ mark_published() {
   fi
 }
 
-require_env DRAFT_PATH
+# 対象ドラフト: DRAFT_PATH (+ DRAFT_PATH_EN) の単発指定、または
+# DRAFT_PATHS_FILE (1行1パス) の一括指定 (blog-batch-publish.yml 用)。
+TARGETS=()
+if [ -n "${DRAFT_PATHS_FILE:-}" ]; then
+  if [ -f "$DRAFT_PATHS_FILE" ]; then
+    while IFS= read -r line || [ -n "$line" ]; do
+      line="${line%%$'\r'*}"
+      [ -n "$line" ] && TARGETS+=("$line")
+    done < "$DRAFT_PATHS_FILE"
+  fi
+  if [ "${#TARGETS[@]}" -eq 0 ]; then
+    echo "no published drafts listed in $DRAFT_PATHS_FILE; nothing to mark"
+    exit 0
+  fi
+else
+  require_env DRAFT_PATH
+  TARGETS+=("$DRAFT_PATH")
+  if [ -n "${DRAFT_PATH_EN:-}" ]; then
+    TARGETS+=("$DRAFT_PATH_EN")
+  fi
+fi
 require_env GITHUB_REPOSITORY
 
 RUN_ID="${GITHUB_RUN_ID:-local}"
 TRACE="${TRACE_ID:-blog-publish-${RUN_ID}}"
 TOKEN="${BLOG_PAT:-${GH_PAT_BLOG_MERGE:-${BYPASS_RULES:-${GITHUB_TOKEN:-}}}}"
-BRANCH="blog-publish/${RUN_ID}-$(TZ=Asia/Tokyo date +'%Y%m%d-%H%M%S')"
-COMMIT_MSG="docs: mark blog draft published $(basename "$DRAFT_PATH")"
-if [ -n "${DRAFT_PATH_EN:-}" ]; then
-  COMMIT_MSG="$COMMIT_MSG + $(basename "$DRAFT_PATH_EN")"
+BRANCH_PREFIX="${STATUS_BRANCH_PREFIX:-blog-publish}"
+BRANCH="${BRANCH_PREFIX}/${RUN_ID}-$(TZ=Asia/Tokyo date +'%Y%m%d-%H%M%S')"
+if [ -n "${DRAFT_PATHS_FILE:-}" ]; then
+  COMMIT_MSG="docs: mark ${#TARGETS[@]} blog drafts published (batch-publish)"
+else
+  COMMIT_MSG="docs: mark blog draft published $(basename "$DRAFT_PATH")"
+  if [ -n "${DRAFT_PATH_EN:-}" ]; then
+    COMMIT_MSG="$COMMIT_MSG + $(basename "$DRAFT_PATH_EN")"
+  fi
 fi
 
 echo "[trace=$TRACE] status automation branch: $BRANCH"
 git config user.name "github-actions[bot]"
 git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 git fetch origin main
-git checkout -B "$BRANCH" origin/main
+# 作業ツリーに残った未コミットの変更 (例: 旧バッチが直接書き換えた frontmatter) を
+# 持ち越さず、origin/main の内容に対して印を付ける。
+git checkout -f -B "$BRANCH" origin/main
 
-mark_published "$DRAFT_PATH"
-mark_published "${DRAFT_PATH_EN:-}"
-
-git add "$DRAFT_PATH"
-if [ -n "${DRAFT_PATH_EN:-}" ] && [ -f "$DRAFT_PATH_EN" ]; then
-  git add "$DRAFT_PATH_EN"
-fi
+for target in "${TARGETS[@]}"; do
+  mark_published "$target"
+  if [ -f "$target" ]; then
+    git add -- "$target"
+  fi
+done
 
 if git diff --cached --quiet; then
   echo "[trace=$TRACE] no published flag changes; skipping status branch"
