@@ -1208,8 +1208,9 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   // 「確定前の値」が現在の事実として表示されていた。表示専用の主要数値
   // (要約ストリップ / 管理ボードの合計表示 / アプリバーの未照合バッジ) は、
   // 起動時ロードのうち合計へ効くものが全て settle するまでローディング
-  // 表示に差し替える。操作UIを含む「要対応」カードは対象外 (件数表示は
-  // ゲート対象の要約ストリップと重複するため)。
+  // 表示に差し替える。操作UIを含む「要対応」カード自体は対象外だが、
+  // カード見出しの件数は未確定値がそのまま出るため、件数表示だけは
+  // 本ゲートの対象とし、カード内で読み込み表示に差し替える。
   bool _initialLoadComplete = false;
   int _initialLoadPendingCount = 0;
 
@@ -13781,7 +13782,10 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
           color: Color(0xFFB91C1C),
         ),
         title: Text(
-          '要対応 ${alertTotals.total}件',
+          // 初回ロード中は件数が未確定 (支払い済み情報が未着の間は
+          // 期限超過などが過大に出る) ため、確定するまで件数は見せない。
+          // カード自体と中身の操作 UI は従来どおりロード中も出す。
+          _initialLoadComplete ? '要対応 ${alertTotals.total}件' : '要対応',
           style: const TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w800,
@@ -13790,9 +13794,11 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
           ),
         ),
         subtitle: Text(
-          '期限超過 ${alertTotals.overdueCount}件 / '
-          '借金しない宣言の未照合 ${alertTotals.violationCount}件 / '
-          'お知らせバナー ${alertTotals.bannerCount}件',
+          _initialLoadComplete
+              ? '期限超過 ${alertTotals.overdueCount}件 / '
+                  '借金しない宣言の未照合 ${alertTotals.violationCount}件 / '
+                  'お知らせバナー ${alertTotals.bannerCount}件'
+              : '資産データを読み込んでいます...',
           style: const TextStyle(fontSize: 12, height: 1.4),
         ),
         children: [
@@ -14483,10 +14489,11 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                     initiallyExpanded: false,
                   ),
                   const SizedBox(height: 12),
-                  // 「要対応」カードはゲート対象外: 件数の表示自体は要約
-                  // ストリップのアラート行 (ゲート対象) と重複する一方、
-                  // カードの中身は一括引落確認などの操作UIであり、表示専用の
-                  // 合計と違って初回ロード完了まで操作を止めるべきではない。
+                  // 「要対応」カードの中身 (一括引落確認などの操作UI) は
+                  // ゲート対象外: 表示専用の合計と違って初回ロード完了まで
+                  // 操作を止めるべきではない。一方、カード見出しの件数は
+                  // 未確定の間は過大に出るため、件数表示だけはゲート対象
+                  // として _buildAlertsCard 内で読み込み表示に差し替える。
                   _buildAlertsCard(assetLiabilityWorkbook, alertTotals),
                   const SizedBox(height: 12),
                   _buildDiagnosticsSettingsGroup(
