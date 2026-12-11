@@ -73,6 +73,7 @@ GROUPS: dict[str, tuple[str, ...]] = {
     "web_seo_assets": (
         "web/**",
         "assets/**",
+        "tools/web_clipper/**",
         "scripts/optimize_web_fonts.py",
         "scripts/prerender_seo_routes.py",
         "scripts/generate_sitemap.py",

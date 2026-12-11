@@ -849,6 +849,35 @@ class AssetLiabilityPlanningService {
         fullPaymentEstimate: true,
       );
     }
+    if (_containsAny(key, const <String>['機器代金']) &&
+        _containsAny(key, const <String>['au', 'kddi'])) {
+      // au/KDDI の機器代金 (分割) は単独の引き落としではなく、au の請求に
+      // 含まれて支払われる。au 本体と同じく auPayカード請求への内包として
+      // 分類し、独立した支払予定・原資要求の対象にしない。請求先を au 本体に
+      // しないのは、カード請求レビューの請求先ホストがカード/ショッピング枠
+      // のみで、utility の au を指すと「請求先カードが見つかりません」に
+      // なるため (支払経路の実態も au 請求 → auPayカード請求で一致する)。
+      // 金額は内包先の請求側で計上されるため、汎用フォールバック (12%/3%)
+      // の推定は使わず、最低支払額を 0 にして独立した予定額を出さない
+      // (今月支払予定額の手入力がある場合だけ従来どおりそれを優先する)。
+      // 機器代金分割は無利息なので年率も 0 とする。
+      // 「機器代金」だけでは倒さない: キャリアが特定できない機器代金を
+      // auPay 請求へ誤って内包させないため、従来どおり汎用分類に委ねる。
+      return _liability(
+        name: name,
+        balance: balance,
+        kind: AssetLiabilityAccountKind.otherLiability,
+        paymentDay: 25,
+        paymentMethod: AssetLiabilityPaymentMethod.includedInCard,
+        paymentMethodLabel: auPayCardPaymentMethodLabel,
+        billingAccountId: auPayCardAccountId,
+        billingAccountName: auPayCardAccountName,
+        includedInBillingAccount: true,
+        annualRate: 0,
+        minimumPaymentRate: 0,
+        minimumPaymentFloor: 0,
+      );
+    }
     if (key == 'au' || _containsAny(key, const <String>['通信', '携帯'])) {
       return _liability(
         name: name,

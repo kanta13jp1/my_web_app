@@ -280,6 +280,14 @@ class _PostBodyState extends State<_PostBody> {
     final externalUrl = post['url']?.toString();
     final postId = post['id']?.toString() ?? '';
     final isPublished = postId.isNotEmpty && post['status'] == 'posted';
+    // 本文下・ページ末尾どちらの体験導線も、この記事の成果として数える。
+    void onTrialTap() {
+      if (!isPublished) return;
+      unawaitedTrack(widget.api, postId, 'cta_click');
+      // 登録後にこの記事の成果として数えるため、端末に残す。
+      BlogAttributionStore.save(postId).catchError((_) {});
+    }
+
     final tocEntries = <int>[
       for (var i = 0; i < _sections.length; i++)
         if (_sections[i].heading != null) i,
@@ -394,15 +402,7 @@ class _PostBodyState extends State<_PostBody> {
                   ),
                 // 読了直後に体験導線を見せる（スキ・共有バーより前に置く）。
                 const SizedBox(height: 36),
-                _TrialCta(
-                  onTap: () {
-                    if (isPublished) {
-                      unawaitedTrack(widget.api, postId, 'cta_click');
-                      // 登録後にこの記事の成果として数えるため、端末に残す。
-                      BlogAttributionStore.save(postId).catchError((_) {});
-                    }
-                  },
-                ),
+                _TrialCta(onTap: onTrialTap),
                 if (externalUrl != null && externalUrl.isNotEmpty) ...[
                   const SizedBox(height: 32),
                   const Divider(color: BlogReadingTheme.line),
@@ -460,6 +460,13 @@ class _PostBodyState extends State<_PostBody> {
                 if (_related.isNotEmpty) ...[
                   const SizedBox(height: 40),
                   BlogRelatedPosts(posts: _related),
+                  // コメント・関連記事まで読み進めた読者は本文下の導線から
+                  // 離れているため、ページ末尾でもう一度体験導線を見せる。
+                  const SizedBox(height: 32),
+                  _TrialCta(
+                    key: const Key('blog_trial_cta_footer'),
+                    onTap: onTrialTap,
+                  ),
                 ],
                 const SizedBox(height: 24),
                 TextButton.icon(
@@ -632,7 +639,7 @@ class _TableOfContents extends StatelessWidget {
 
 class _TrialCta extends StatelessWidget {
   final VoidCallback? onTap;
-  const _TrialCta({this.onTap});
+  const _TrialCta({super.key, this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -673,7 +680,7 @@ class _TrialCta extends StatelessWidget {
           FilledButton.icon(
             onPressed: () {
               onTap?.call();
-              Navigator.pushNamed(context, '/');
+              Navigator.pushNamed(context, blogTrialRoute);
             },
             style: FilledButton.styleFrom(
               backgroundColor: BlogReadingTheme.accent,
