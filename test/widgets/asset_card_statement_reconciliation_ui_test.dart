@@ -57,6 +57,23 @@ Future<void> _unmountPage(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 2));
 }
 
+/// カード明細の照合セクションは管理ボードの「明細と照合」グループへ、
+/// 要確認バナーは「履歴とレポート」グループ内の AI アシスタント節へ
+/// 移った (どちらも初期折りたたみ)。照合フローを操作するテストは
+/// 先に両グループを展開する。
+Future<void> _expandBoardDetailsGroup(WidgetTester tester) async {
+  for (final key in const [
+    Key('asset_board_group_details'),
+    Key('asset_board_group_history'),
+  ]) {
+    final tile = find.byKey(key);
+    await tester.ensureVisible(tile);
+    await tester.tap(tile);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+  }
+}
+
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -320,6 +337,8 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
         await tester.pump(const Duration(milliseconds: 300));
 
+        await _expandBoardDetailsGroup(tester);
+
         expect(
           find.byKey(_bannerKey),
           findsOneWidget,
@@ -396,6 +415,8 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 300));
         await tester.pump(const Duration(milliseconds: 300));
+
+        await _expandBoardDetailsGroup(tester);
 
         final addProvBtn = find.byKey(
           const Key('asset_card_provisional_add_aupay_card'),

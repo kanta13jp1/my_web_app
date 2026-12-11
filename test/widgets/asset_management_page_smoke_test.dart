@@ -116,6 +116,51 @@ Future<void> _pumpAssetPage(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 100));
 }
 
+/// 同期バナー・未同期バッジ・表示モード切替は「診断・設定」グループ
+/// (初期折りたたみ) の中へ移ったため、それらを操作するテストは先に
+/// グループを展開する。
+Future<void> _expandDiagnosticsSettingsGroup(WidgetTester tester) async {
+  final tile = find.byKey(const Key('asset_diagnostics_settings_group'));
+  await tester.ensureVisible(tile);
+  await tester.tap(tile);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+}
+
+/// 管理ボードの中身は3グループ (支払いと残高=初期展開 / 明細と照合 /
+/// 履歴とレポート=初期折りたたみ) に分かれたため、ボード内部を操作する
+/// テストは先に全グループを展開する。
+Future<void> _expandBoardGroups(WidgetTester tester) async {
+  for (final key in const [
+    Key('asset_board_group_details'),
+    Key('asset_board_group_history'),
+  ]) {
+    final tile = find.byKey(key);
+    if (tile.evaluate().isEmpty) continue;
+    if (tester.widget<ExpansionTile>(tile).controller?.isExpanded ?? false) {
+      continue;
+    }
+    await tester.ensureVisible(tile);
+    await tester.tap(tile);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+  }
+}
+
+/// 上部バナー7枠は「要対応」カード (初期折りたたみ) へ集約されたため、
+/// バナー内の操作をするテストは先にカードを展開する。
+Future<void> _expandAlertsCard(WidgetTester tester) async {
+  final tile = find.byKey(const Key('asset_alerts_card_tile'));
+  if (tile.evaluate().isEmpty) return;
+  if (tester.widget<ExpansionTile>(tile).controller?.isExpanded ?? false) {
+    return;
+  }
+  await tester.ensureVisible(tile);
+  await tester.tap(tile);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+}
+
 Future<void> _unmount(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox.shrink());
   await tester.pump(const Duration(seconds: 2));
@@ -234,6 +279,8 @@ Future<void> _pumpCsvRestorePage(
   for (var i = 0; i < 5; i++) {
     await tester.pump(const Duration(milliseconds: 200));
   }
+  // CSV 復元パネルは管理ボードの「明細と照合」グループ内にある。
+  await _expandBoardGroups(tester);
   expect(_csvRestoreInput(), findsOneWidget);
   expect(repository.attempts, 0);
   await tester.ensureVisible(_csvRestoreInput());
@@ -1738,6 +1785,7 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       await _pumpAssetPage(tester);
+      await _expandDiagnosticsSettingsGroup(tester);
       final customizeButton =
           find.byKey(const Key('asset_section_customize_button'));
       await tester.ensureVisible(customizeButton);
@@ -1767,6 +1815,7 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       await _pumpAssetPage(tester);
+      await _expandDiagnosticsSettingsGroup(tester);
 
       expect(find.byKey(const Key('asset_display_mode_minimum')), findsOne);
       final cardsInFull = tester.widgetList(find.byType(Card)).length;
@@ -2242,6 +2291,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
 
       // カスタマイズダイアログを開き、chart の上書きが「自動」に戻ったことを確認。
+      await _expandDiagnosticsSettingsGroup(tester);
       await tester.ensureVisible(
         find.byKey(const Key('asset_section_customize_button')),
       );
@@ -2533,6 +2583,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 200));
+      await _expandAlertsCard(tester);
 
       final bulkButton = find.byKey(
         const Key('asset_payment_source_bulk_assign'),
@@ -2862,6 +2913,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 200));
+      await _expandAlertsCard(tester);
 
       expect(
         find.byKey(const Key('asset_account_shortfall_banner')),
@@ -2940,6 +2992,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pump(const Duration(milliseconds: 300));
+      await _expandBoardGroups(tester);
       expect(find.text('カード明細取り込み・照合'), findsOneWidget);
       expect(find.textContaining('今回の返済予定: 13日 ¥77,541。'), findsOneWidget);
       expect(find.textContaining('25日の返済予定'), findsNothing);
@@ -2950,7 +3003,7 @@ void main() {
     testWidgets('revolving payoff chip and payday rule appear on debt cards', (
       tester,
     ) async {
-      // auPayカードに返済ルール設定 → 概算期間と25日返済の内訳が出る。
+      // auPayカードに返済ルール設定 → 概算期間と返済日の内訳が出る。
       final now = DateTime.now();
       final dateKey = DateFormat('yyyy-MM-dd').format(now);
       final mirrorValue = AssetRevolvingCreditConfigStore.encodeMirrorValue(
@@ -2982,6 +3035,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pump(const Duration(milliseconds: 300));
+      await _expandBoardGroups(tester);
 
       expect(
         find.byKey(const Key('asset_revolving_payoff_chip_aupay_card')),
@@ -2997,7 +3051,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('返済日: 毎月25日'), findsOneWidget);
-      expect(find.textContaining('新規利用分は25日に全額返済'), findsWidgets);
+      expect(find.textContaining('新規利用分は返済日に全額返済'), findsWidgets);
 
       await _unmount(tester);
     });
@@ -3147,6 +3201,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 200));
+      await _expandBoardGroups(tester);
 
       final field = find.byKey(const Key('asset_safety_balance_field'));
       await tester.ensureVisible(field);
@@ -3182,6 +3237,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 200));
+      await _expandBoardGroups(tester);
 
       expect(
         find.byKey(const Key('asset_safety_balance_low_warning')),
@@ -3253,6 +3309,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 300));
+      await _expandBoardGroups(tester);
 
       final toggle = find.byKey(
         const Key('asset_living_expense_priority_toggle'),
@@ -3338,6 +3395,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 200));
+      await _expandBoardGroups(tester);
 
       expect(
         find.byKey(const Key('asset_discipline_violation_badge')),
@@ -3397,6 +3455,7 @@ void main() {
           ),
         );
         await tester.pump(const Duration(milliseconds: 300));
+        await _expandBoardGroups(tester);
 
         expect(
           find.byKey(const Key('asset_discipline_total_interest_famipay_card')),
@@ -3586,6 +3645,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 200));
+      await _expandBoardGroups(tester);
 
       expect(
         find.byKey(const Key('asset_triage_guide_card')),
@@ -3625,6 +3685,8 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 200));
+      await _expandAlertsCard(tester);
+      await _expandBoardGroups(tester);
 
       expect(
         find.byKey(const Key('asset_payment_source_missing_banner')),
@@ -3678,6 +3740,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 200));
+      await _expandBoardGroups(tester);
 
       final breakdownFix = find.byKey(
         const Key(
@@ -3903,6 +3966,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pump(const Duration(milliseconds: 200));
+      await _expandBoardGroups(tester);
 
       expect(
         find.textContaining('家計トラッカー（給料日サイクル / 負債トレンド）'),
@@ -3918,7 +3982,7 @@ void main() {
         (tester) async {
       final now = DateTime.now();
       final dateKey = DateFormat('yyyy-MM-dd').format(now);
-      // 既存残高は一括返済を求めず、新規利用分を25日に全額上乗せする。
+      // 既存残高は一括返済を求めず、新規利用分を返済日に全額上乗せする。
       final mirrorValue = AssetRevolvingCreditConfigStore.encodeMirrorValue(
         <String, AssetLiabilityRevolvingCreditConfig>{
           'famipay_card': const AssetLiabilityRevolvingCreditConfig(
@@ -3946,9 +4010,10 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pump(const Duration(milliseconds: 200));
+      await _expandBoardGroups(tester);
 
       expect(find.textContaining('借金しない宣言モニター'), findsOneWidget);
-      expect(find.textContaining('新規利用分は25日に全額返済: 検出なし（未照合）'), findsWidgets);
+      expect(find.textContaining('新規利用分は返済日に全額返済: 検出なし（未照合）'), findsWidgets);
       expect(find.textContaining('カードは全額一括'), findsNothing);
 
       await _unmount(tester);
@@ -3983,6 +4048,7 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 250));
         await tester.pump(const Duration(milliseconds: 250));
+        await _expandBoardGroups(tester);
 
         final checkbox = tester.widget<CheckboxListTile>(
           find.byKey(const Key('asset_card_one_shot_completed_famipay_card')),
@@ -4024,6 +4090,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('他端末で表示設定が更新されています'), findsOneWidget);
+      // 表示モードのチップは「診断・設定」グループ (初期折りたたみ) の中にあるため、
+      // 状態を読む前にグループを展開する (折りたたみ中は子がツリーに無い)。
+      await _expandDiagnosticsSettingsGroup(tester);
       expect(
         tester
             .widget<ChoiceChip>(
@@ -4110,6 +4179,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       // 未ログイン (スモークは未認証) → 全体バナーが「この端末のみ」を明示。
+      await _expandDiagnosticsSettingsGroup(tester);
       await tester.ensureVisible(
         find.byKey(const Key('asset_sync_status_chip')),
       );
@@ -4146,6 +4216,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       // ウォッチリストが localOnly → 未同期バッジが出る。
+      await _expandDiagnosticsSettingsGroup(tester);
       await tester.ensureVisible(
         find.byKey(const Key('asset_unsynced_badge_row')),
       );
@@ -5566,8 +5637,20 @@ void main() {
           find.byKey(const Key('asset_liability_workbook_board')),
           findsOneWidget,
         );
-        expect(find.text('資産/負債 管理ボード'), findsOneWidget);
-        expect(find.text('①資産・②負債の全容把握'), findsOneWidget);
+        // クイックジャンプのチップにも同名ラベルがあるため、見出しは
+        // 文字サイズで特定する (ボード見出し=18 / 資産・負債見出し=19)。
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is Text && w.data == '資産・負債ボード' && w.style?.fontSize == 18,
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is Text && w.data == '資産・負債' && w.style?.fontSize == 19,
+          ),
+          findsOneWidget,
+        );
 
         await _unmount(tester);
       },
@@ -5625,6 +5708,7 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 300));
         await tester.pump(const Duration(milliseconds: 300));
+        await _expandBoardGroups(tester);
 
         expect(
           find.text('要確認：PayPayカードのカード明細の取り込みが必要です'),
@@ -5708,6 +5792,7 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 300));
         await tester.pump(const Duration(milliseconds: 300));
+        await _expandBoardGroups(tester);
 
         final card = find.byKey(
           const Key('asset_subscription_excess_alert_card'),
@@ -6280,6 +6365,7 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 300));
         await tester.pump(const Duration(milliseconds: 300));
+        await _expandBoardGroups(tester);
 
         // #3406: 元金・利息内訳チップと元金充当率低警告
         final mobitPi = find.byKey(
@@ -6724,6 +6810,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pump(const Duration(milliseconds: 300));
+      await _expandBoardGroups(tester);
 
       // #3395: 過去AI分析履歴との比較 UI が3セクションを表示する
       final historyCard = find.byKey(
