@@ -104,9 +104,16 @@ class BlogReadingTheme {
 }
 
 /// 両画面で共通の上部バー。サイト名・補助操作・AI体験ボタンを並べる。
+///
+/// バー内のコンテンツは本文カラムと同じ最大幅・同じガターで中央に揃える。
+/// ウィンドウ全幅に広げると、広い画面でタイトルと操作群が本文カラムの
+/// 左右端から外れて見えるため、[contentMaxWidth] に各ページの本文幅を渡す。
 class BlogTopBar extends StatelessWidget implements PreferredSizeWidget {
   final List<Widget> actions;
   final bool showBack;
+
+  /// 本文カラムの最大幅（ガターを含まない）。既定は記事一覧の幅。
+  final double contentMaxWidth;
 
   /// AI体験ボタンを押した直後（遷移前）に呼ぶ。記事ページの計測に使う。
   final VoidCallback? onTrialTap;
@@ -115,6 +122,7 @@ class BlogTopBar extends StatelessWidget implements PreferredSizeWidget {
     super.key,
     this.actions = const [],
     this.showBack = false,
+    this.contentMaxWidth = BlogReadingTheme.listMaxWidth,
     this.onTrialTap,
   });
 
@@ -123,67 +131,78 @@ class BlogTopBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
-    final compact = MediaQuery.sizeOf(context).width < 600;
+    final width = MediaQuery.sizeOf(context).width;
+    final compact = width < 600;
+    final gutter = BlogReadingTheme.gutter(width);
     return Material(
       color: BlogReadingTheme.background,
       child: SafeArea(
         bottom: false,
         child: Container(
           height: 60,
-          padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 20),
           decoration: const BoxDecoration(
             border: Border(bottom: BorderSide(color: BlogReadingTheme.line)),
           ),
-          child: Row(
-            children: [
-              if (showBack)
-                IconButton(
-                  tooltip: '記事一覧へ',
-                  color: BlogReadingTheme.ink,
-                  icon: const Icon(Icons.arrow_back, size: 20),
-                  onPressed: () => Navigator.pushNamedAndRemoveUntil(
-                    context,
-                    '/blog',
-                    (route) => false,
-                  ),
-                )
-              else if (!compact)
-                const SizedBox(width: 4),
-              Flexible(
-                child: Semantics(
-                  header: true,
-                  child: Text.rich(
-                    TextSpan(
-                      children: [
-                        const TextSpan(
-                          text: '自分株式会社',
-                          style: TextStyle(fontWeight: FontWeight.w800),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: contentMaxWidth + gutter * 2,
+              ),
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: gutter),
+                child: Row(
+                  children: [
+                    if (showBack)
+                      IconButton(
+                        tooltip: '記事一覧へ',
+                        color: BlogReadingTheme.ink,
+                        icon: const Icon(Icons.arrow_back, size: 20),
+                        onPressed: () => Navigator.pushNamedAndRemoveUntil(
+                          context,
+                          '/blog',
+                          (route) => false,
                         ),
-                        if (!compact)
+                      )
+                    else if (!compact)
+                      const SizedBox(width: 4),
+                    Flexible(
+                      child: Semantics(
+                        header: true,
+                        child: Text.rich(
                           TextSpan(
-                            text: '  ブログ',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w500,
-                              color: BlogReadingTheme.mute,
-                              fontSize: compact ? 13 : 14,
-                            ),
+                            children: [
+                              const TextSpan(
+                                text: '自分株式会社',
+                                style: TextStyle(fontWeight: FontWeight.w800),
+                              ),
+                              if (!compact)
+                                TextSpan(
+                                  text: '  ブログ',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w500,
+                                    color: BlogReadingTheme.mute,
+                                    fontSize: compact ? 13 : 14,
+                                  ),
+                                ),
+                            ],
                           ),
-                      ],
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: compact ? 15 : 16,
+                            color: BlogReadingTheme.ink,
+                          ),
+                        ),
+                      ),
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: compact ? 15 : 16,
-                      color: BlogReadingTheme.ink,
-                    ),
-                  ),
+                    const Spacer(),
+                    ...actions,
+                    const SizedBox(width: 4),
+                    BlogTrialButton(compact: compact, onTap: onTrialTap),
+                  ],
                 ),
               ),
-              const Spacer(),
-              ...actions,
-              const SizedBox(width: 4),
-              BlogTrialButton(compact: compact, onTap: onTrialTap),
-            ],
+            ),
           ),
         ),
       ),
