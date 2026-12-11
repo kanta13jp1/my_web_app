@@ -114,7 +114,7 @@ void main() {
         isTrue,
       );
       expect(insight.nextMonthAction.contains('新規利用'), isTrue);
-      expect(insight.nextMonthAction.contains('25日'), isTrue);
+      expect(insight.nextMonthAction.contains('返済日'), isTrue);
       expect(insight.problem.contains('元金'), isTrue);
     });
 
@@ -147,7 +147,7 @@ void main() {
       expect(insight.problem.contains('純増'), isTrue);
       expect(insight.nextMonthAction.contains('新規利用'), isTrue);
       expect(insight.nextMonthAction.contains('既存残高は一括返済せず'), isTrue);
-      expect(insight.nextMonthAction.contains('25日'), isTrue);
+      expect(insight.nextMonthAction.contains('返済日'), isTrue);
     });
 
     test('flags a very slow payoff even without history', () {

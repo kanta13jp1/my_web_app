@@ -1,0 +1,220 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_markdown/flutter_markdown.dart';
+
+/// 公開ブログ（/blog・/blog/post）の読み物向け配色と寸法。
+///
+/// アプリ本体のテーマ（ダーク/ライト）とは切り離し、白地・本文幅を絞った
+/// 読みやすさ優先のレイアウトで統一する。
+class BlogReadingTheme {
+  BlogReadingTheme._();
+
+  static const Color background = Colors.white;
+  static const Color ink = Color(0xFF111827);
+  static const Color body = Color(0xFF1F2937);
+  static const Color sub = Color(0xFF4B5563);
+  static const Color mute = Color(0xFF6B7280);
+  static const Color line = Color(0xFFE5E7EB);
+  static const Color soft = Color(0xFFF7F7F5);
+
+  /// 白地で文字・白抜き文字の両方が WCAG AA を満たす濃いオレンジ。
+  static const Color accent = Color(0xFFC2410C);
+
+  static const double listMaxWidth = 720;
+  static const double articleMaxWidth = 680;
+
+  static double gutter(double width) => width < 600 ? 16 : 24;
+
+  static MarkdownStyleSheet articleMarkdown(
+    BuildContext context, {
+    required bool compact,
+  }) {
+    final bodySize = compact ? 16.0 : 17.0;
+    final base = MarkdownStyleSheet.fromTheme(
+      Theme.of(context).copyWith(brightness: Brightness.light),
+    );
+    return base.copyWith(
+      h1: TextStyle(
+        fontSize: compact ? 22 : 24,
+        fontWeight: FontWeight.w800,
+        color: ink,
+        height: 1.5,
+      ),
+      h2: TextStyle(
+        fontSize: compact ? 20 : 22,
+        fontWeight: FontWeight.w800,
+        color: ink,
+        height: 1.5,
+      ),
+      h2Padding: const EdgeInsets.only(top: 28, bottom: 4),
+      h3: TextStyle(
+        fontSize: compact ? 17 : 18,
+        fontWeight: FontWeight.w700,
+        color: ink,
+        height: 1.6,
+      ),
+      h3Padding: const EdgeInsets.only(top: 16),
+      h4: const TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w700,
+        color: ink,
+        height: 1.6,
+      ),
+      p: TextStyle(fontSize: bodySize, color: body, height: 1.95),
+      pPadding: const EdgeInsets.only(bottom: 4),
+      listBullet: TextStyle(fontSize: bodySize, color: body, height: 1.95),
+      listIndent: 22,
+      blockSpacing: 14,
+      tableBody: const TextStyle(fontSize: 14, color: body, height: 1.6),
+      blockquote: TextStyle(fontSize: bodySize, color: sub, height: 1.9),
+      blockquoteDecoration: const BoxDecoration(
+        color: soft,
+        border: Border(left: BorderSide(color: line, width: 4)),
+      ),
+      blockquotePadding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+      a: const TextStyle(
+        color: Color(0xFF1D4ED8),
+        decoration: TextDecoration.underline,
+        height: 1.95,
+      ),
+      horizontalRuleDecoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: line)),
+      ),
+      code: TextStyle(
+        fontFamily: 'monospace',
+        fontSize: bodySize - 2,
+        color: ink,
+        backgroundColor: soft,
+      ),
+      codeblockDecoration: BoxDecoration(
+        color: soft,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: line),
+      ),
+      codeblockPadding: const EdgeInsets.all(16),
+      tableHead: const TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w700,
+        color: ink,
+        height: 1.6,
+      ),
+      tableBorder: TableBorder.all(color: line),
+      strong: const TextStyle(fontWeight: FontWeight.w700, color: ink),
+    );
+  }
+}
+
+/// 両画面で共通の上部バー。サイト名・補助操作・AI体験ボタンを並べる。
+class BlogTopBar extends StatelessWidget implements PreferredSizeWidget {
+  final List<Widget> actions;
+  final bool showBack;
+
+  /// AI体験ボタンを押した直後（遷移前）に呼ぶ。記事ページの計測に使う。
+  final VoidCallback? onTrialTap;
+
+  const BlogTopBar({
+    super.key,
+    this.actions = const [],
+    this.showBack = false,
+    this.onTrialTap,
+  });
+
+  @override
+  Size get preferredSize => const Size.fromHeight(60);
+
+  @override
+  Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width < 600;
+    return Material(
+      color: BlogReadingTheme.background,
+      child: SafeArea(
+        bottom: false,
+        child: Container(
+          height: 60,
+          padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 20),
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: BlogReadingTheme.line)),
+          ),
+          child: Row(
+            children: [
+              if (showBack)
+                IconButton(
+                  tooltip: '記事一覧へ',
+                  color: BlogReadingTheme.ink,
+                  icon: const Icon(Icons.arrow_back, size: 20),
+                  onPressed: () => Navigator.pushNamedAndRemoveUntil(
+                    context,
+                    '/blog',
+                    (route) => false,
+                  ),
+                )
+              else if (!compact)
+                const SizedBox(width: 4),
+              Flexible(
+                child: Semantics(
+                  header: true,
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        const TextSpan(
+                          text: '自分株式会社',
+                          style: TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        if (!compact)
+                          TextSpan(
+                            text: '  ブログ',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w500,
+                              color: BlogReadingTheme.mute,
+                              fontSize: compact ? 13 : 14,
+                            ),
+                          ),
+                      ],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: compact ? 15 : 16,
+                      color: BlogReadingTheme.ink,
+                    ),
+                  ),
+                ),
+              ),
+              const Spacer(),
+              ...actions,
+              const SizedBox(width: 4),
+              BlogTrialButton(compact: compact, onTap: onTrialTap),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 「無料で1件AI体験」導線ボタン。狭幅では短いラベルにする。
+class BlogTrialButton extends StatelessWidget {
+  final bool compact;
+  final VoidCallback? onTap;
+  const BlogTrialButton({super.key, this.compact = false, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return FilledButton.icon(
+      key: const Key('blog_top_trial_button'),
+      onPressed: () {
+        onTap?.call();
+        Navigator.pushNamed(context, '/');
+      },
+      style: FilledButton.styleFrom(
+        backgroundColor: BlogReadingTheme.ink,
+        foregroundColor: Colors.white,
+        minimumSize: const Size(48, 44),
+        padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 16),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+      ),
+      icon: const Icon(Icons.auto_awesome, size: 16),
+      label: Text(compact ? 'AI体験' : '無料で1件AI体験'),
+    );
+  }
+}

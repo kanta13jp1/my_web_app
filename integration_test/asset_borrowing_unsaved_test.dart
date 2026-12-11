@@ -124,7 +124,7 @@ void main() {
     // Select the fixture month explicitly when history starts in another month.
     final flowCard = find
         .ancestor(
-          of: find.text('④収支の記録'),
+          of: find.text('収支の記録'),
           matching: find.byType(Card),
         )
         .first;

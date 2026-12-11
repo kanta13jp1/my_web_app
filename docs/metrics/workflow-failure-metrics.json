@@ -1,15 +1,15 @@
 {
-  "generated_at": "2026-11-28T04:07:37.397896+00:00",
+  "generated_at": "2026-12-10T10:40:39.888388+00:00",
   "tracked_count": 200,
   "open_count": 0,
   "closed_count": 200,
   "recovered_count": 200,
-  "avg_recovery_hours": 11.41,
+  "avg_recovery_hours": 12.74,
   "categories": {
-    "deno-lint": 157,
+    "deno-lint": 152,
     "generic-ci": 9,
     "migration-collision": 1,
     "supabase-push": 2,
-    "unclassified": 31
+    "unclassified": 36
   }
 }
