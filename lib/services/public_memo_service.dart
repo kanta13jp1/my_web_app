@@ -373,29 +373,41 @@ class PublicMemoService implements MemoReactionService {
     }
   }
 
+  Future<List<PublicMemo>> _fetchPreviousGeneratedMemoCandidates({
+    String? userId,
+    String? category,
+    required int limit,
+  }) async {
+    var builder = _supabase.from('public_memos').select().eq('is_public', true);
+    final normalizedUserId = userId?.trim();
+    if (normalizedUserId != null && normalizedUserId.isNotEmpty) {
+      builder = builder.eq('user_id', normalizedUserId);
+    }
+    final normalizedCategory = category?.trim();
+    if (normalizedCategory != null && normalizedCategory.isNotEmpty) {
+      builder = builder.eq('category', normalizedCategory);
+    }
+    final response =
+        await builder.order('created_at', ascending: false).limit(limit);
+    return (response as List)
+        .whereType<Map>()
+        .map((row) => PublicMemo.fromJson(Map<String, dynamic>.from(row)))
+        .toList();
+  }
+
   Future<PublicMemo?> getLatestPreviousGeneratedPublicMemo({
-    required String userId,
+    String? userId,
     required String metadataType,
     required String excludeSourceKey,
     required String beforeSnapshotDate,
     String? category,
   }) async {
     try {
-      var builder = _supabase
-          .from('public_memos')
-          .select()
-          .eq('user_id', userId)
-          .eq('is_public', true);
-      final normalizedCategory = category?.trim();
-      if (normalizedCategory != null && normalizedCategory.isNotEmpty) {
-        builder = builder.eq('category', normalizedCategory);
-      }
-      final response =
-          await builder.order('created_at', ascending: false).limit(50);
-      final candidates = (response as List)
-          .whereType<Map>()
-          .map((row) => PublicMemo.fromJson(Map<String, dynamic>.from(row)))
-          .toList();
+      final candidates = await _fetchPreviousGeneratedMemoCandidates(
+        userId: userId,
+        category: category,
+        limit: 50,
+      );
       return selectPreviousSnapshotMemo(
         candidates: candidates,
         metadataType: metadataType,
@@ -409,6 +421,36 @@ class PublicMemoService implements MemoReactionService {
         stackTrace: stackTrace,
       );
       return null;
+    }
+  }
+
+  Future<List<PublicMemo>> listPreviousGeneratedPublicMemos({
+    String? userId,
+    required String metadataType,
+    required String excludeSourceKey,
+    required String beforeSnapshotDate,
+    String? category,
+    int limit = 200,
+  }) async {
+    try {
+      final candidates = await _fetchPreviousGeneratedMemoCandidates(
+        userId: userId,
+        category: category,
+        limit: limit,
+      );
+      return selectPreviousSnapshotMemoHistory(
+        candidates: candidates,
+        metadataType: metadataType,
+        excludeSourceKey: excludeSourceKey,
+        beforeSnapshotDate: beforeSnapshotDate,
+      );
+    } catch (e, stackTrace) {
+      AppLogger.error(
+        'Failed to load previous generated public memo history',
+        error: e,
+        stackTrace: stackTrace,
+      );
+      return const <PublicMemo>[];
     }
   }
 

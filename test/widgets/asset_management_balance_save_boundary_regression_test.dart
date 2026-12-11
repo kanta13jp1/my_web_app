@@ -9,6 +9,9 @@ import 'package:my_web_app/pages/asset_management_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+// 単体保存の対象ボタンは FilledButton の「記録」で特定する。
+// セクション見出しにも「記録」という文言があるため、テキスト単体の
+// find.text('記録').last は見出しを指してしまう。
 Future<void> submitBalance(
   WidgetTester tester, {
   required bool bulk,
@@ -394,7 +397,12 @@ void main() {
       await submitBalance(
         tester,
         bulk: bulk,
-        singleAction: find.text('記録').last,
+        singleAction: find
+            .ancestor(
+              of: find.text('記録'),
+              matching: find.bySubtype<FilledButton>(),
+            )
+            .last,
       );
       for (var i = 0; i < 12; i++) {
         await tester.pump(const Duration(milliseconds: 100));
@@ -455,7 +463,12 @@ void main() {
       await submitBalance(
         tester,
         bulk: bulk,
-        singleAction: find.text('記録').last,
+        singleAction: find
+            .ancestor(
+              of: find.text('記録'),
+              matching: find.bySubtype<FilledButton>(),
+            )
+            .last,
       );
       await tester.pump(const Duration(milliseconds: 100));
       expect(balanceWrites, 1);

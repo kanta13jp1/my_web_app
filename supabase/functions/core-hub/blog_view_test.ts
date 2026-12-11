@@ -114,13 +114,16 @@ Deno.test("renderBlogNotFoundHtml mentions not found", () => {
 });
 
 Deno.test("stripBlogFrontmatter removes leading YAML while preserving mid-article hr", () => {
-  const raw = "---\ntitle: \"Sample\"\npublished: false\n---\n\n# 見出し\n\n---\n\n本文";
+  const raw =
+    '---\ntitle: "Sample"\npublished: false\n---\n\n# 見出し\n\n---\n\n本文';
   assertEquals(stripBlogFrontmatter(raw), "# 見出し\n\n---\n\n本文");
   const html = renderBlogHtml(sampleRow({ content: raw }));
   assert(!html.includes("published: false"));
   assertStringIncludes(html, "無料で1件AI体験を試す");
   assertStringIncludes(html, "https://my-web-app-b67f4.web.app/blog");
-  const payload = blogPostToPayload(sampleRow({ content: raw, content_preview: null }));
+  const payload = blogPostToPayload(
+    sampleRow({ content: raw, content_preview: null }),
+  );
   assertEquals(payload.content, "# 見出し\n\n---\n\n本文");
   assertEquals(payload.excerpt, "# 見出し --- 本文");
 });
@@ -197,4 +200,20 @@ Deno.test("BLOG_VIEW_COLUMNS only selects columns declared by migrations", () =>
       missing.join(", ")
     }`,
   );
+});
+
+Deno.test("blog dates are shown in JST even when posted_at is UTC", () => {
+  // 2026-11-28T22:00:00Z は日本時間で 11/29。アプリ表示と同じ日付にそろえる。
+  const row = sampleRow({ posted_at: "2026-11-28T22:00:00Z" });
+  assertStringIncludes(renderBlogHtml(row), "公開日: 2026-11-29（JST）");
+  assertStringIncludes(renderBlogMarkdown(row), "公開日: 2026-11-29");
+  assertStringIncludes(renderBlogListHtml([row]), "<small>2026-11-29</small>");
+});
+
+Deno.test("blog HTML uses reading layout without inline style attributes", () => {
+  const html = renderBlogHtml(sampleRow());
+  assertStringIncludes(html, "<style>");
+  assertStringIncludes(html, "max-width:680px");
+  assert(!html.includes("<main style="));
+  assertStringIncludes(html, "無料で1件AI体験を試す");
 });

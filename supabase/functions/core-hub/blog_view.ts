@@ -85,9 +85,35 @@ export function blogPostToPayload(row: BlogPostRow): Record<string, unknown> {
   };
 }
 
-function blogDate(iso: string | null): string {
-  return iso ? iso.slice(0, 10) : "";
+/** posted_at（UTC 保存）を日本時間の日付 YYYY-MM-DD にする。アプリ表示と揃える。 */
+export function blogDate(iso: string | null): string {
+  if (!iso) return "";
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return iso.slice(0, 10);
+  return new Date(ms + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
+
+// アプリの /blog・/blog/post と同じ読み物レイアウト（白地・本文幅・行間）。
+const BLOG_READING_CSS = [
+  "body{margin:0;background:#fff;color:#1f2937;",
+  'font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif}',
+  "main{max-width:680px;margin:0 auto;padding:40px 16px 64px;",
+  "font-size:17px;line-height:1.95}",
+  "h1{font-size:clamp(26px,5vw,36px);line-height:1.35;color:#111827;",
+  "font-weight:800;margin:0 0 12px}",
+  ".meta{font-size:13px;color:#6b7280;margin:0 0 24px;padding:12px 0;",
+  "border-top:1px solid #e5e7eb;border-bottom:1px solid #e5e7eb}",
+  ".body{white-space:pre-wrap}",
+  "a{color:#1d4ed8}",
+  "ol.posts{list-style:none;padding:0;margin:0}",
+  "ol.posts li{padding:22px 0;border-bottom:1px solid #e5e7eb}",
+  "ol.posts a{font-size:19px;font-weight:800;color:#111827;",
+  "text-decoration:none;line-height:1.5}",
+  "ol.posts small{display:block;font-size:12.5px;color:#6b7280}",
+  "ol.posts p{margin:6px 0 0;font-size:15px;color:#4b5563;line-height:1.85}",
+  "footer{margin-top:40px;padding:20px;border:1px solid #e5e7eb;",
+  "border-radius:14px;background:#fff7ed;font-size:15px}",
+].join("");
 
 export function renderBlogArticleJsonLd(row: BlogPostRow): string {
   const appUrl = buildBlogPostUrl(row.id);
@@ -143,9 +169,10 @@ function blogHtmlDocument(opts: {
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="${BLOG_SITE_NAME}">
 <meta name="twitter:card" content="summary">
+<style>${BLOG_READING_CSS}</style>
 </head>
 <body>
-<main style="max-width:720px;margin:0 auto;padding:24px;font-family:sans-serif;line-height:1.7">
+<main>
 ${opts.body}
 </main>
 </body>
@@ -159,16 +186,16 @@ export function renderBlogHtml(row: BlogPostRow): string {
   const cleanContent = stripBlogFrontmatter(row.content);
   const meta: string[] = [];
   const posted = blogDate(row.posted_at);
-  if (posted) meta.push(`公開日: ${posted}`);
+  if (posted) meta.push(`公開日: ${posted}（JST）`);
   const tags = extractBlogTags(row);
   if (tags.length) meta.push(`タグ: ${tags.join(", ")}`);
   const body = `${renderBlogArticleJsonLd(row)}
 <article>
 <h1>${escapeHtml(title)}</h1>
-<p>${escapeHtml(meta.join(" / "))}</p>
-<div style="white-space:pre-wrap">${escapeHtml(cleanContent)}</div>
+<p class="meta">${escapeHtml(meta.join(" / "))}</p>
+<div class="body">${escapeHtml(cleanContent)}</div>
 </article>
-<footer style="margin-top:32px;font-size:0.9em">
+<footer>
 <p><a href="https://my-web-app-b67f4.web.app/">無料で1件AI体験を試す (${
     escapeHtml(BLOG_SITE_NAME)
   })</a> / <a href="https://my-web-app-b67f4.web.app/blog">ブログ一覧</a> / <a href="${
@@ -216,14 +243,15 @@ export function renderBlogListHtml(rows: BlogPostRow[]): string {
     const title = escapeHtml(row.title ?? `Blog #${row.id}`);
     const ex = escapeHtml(blogExcerpt(row));
     const posted = escapeHtml(blogDate(row.posted_at));
-    return `<li style="margin-bottom:16px"><a href="${href}">${title}</a>` +
-      `<small> (${posted})</small><p style="margin:4px 0">${ex}</p></li>`;
+    return `<li><small>${posted}</small><a href="${href}">${title}</a>` +
+      `<p>${ex}</p></li>`;
   }).join("\n");
   return blogHtmlDocument({
     title: "ブログ",
     description: `${BLOG_SITE_NAME}の公式ブログ 最新${rows.length}件`,
     canonicalUrl: "https://my-web-app-b67f4.web.app/blog",
-    body: `<h1>ブログ (${rows.length}件)</h1>\n<ol>\n${items}\n</ol>`,
+    body:
+      `<h1>ブログ (${rows.length}件)</h1>\n<ol class="posts">\n${items}\n</ol>`,
   });
 }
 

@@ -13,11 +13,16 @@ class MarkdownPreview extends StatefulWidget {
   final bool selectable;
   final ValueChanged<String>? onWikiLinkTap;
 
+  /// 既定スタイルの代わりに使うスタイル（公開ブログの読み物向け等）。
+  /// 未指定時はノート等の既存表示を変えない。
+  final MarkdownStyleSheet? styleOverride;
+
   const MarkdownPreview({
     super.key,
     required this.data,
     this.selectable = true,
     this.onWikiLinkTap,
+    this.styleOverride,
   });
 
   @override
@@ -200,112 +205,118 @@ class _MarkdownPreviewState extends State<MarkdownPreview> {
       selectable: widget.selectable,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      styleSheet: MarkdownStyleSheet(
-        // 見出しスタイル
-        h1: const TextStyle(
-          fontSize: 32,
-          fontWeight: FontWeight.bold,
-          height: 1.5,
-        ),
-        h2: const TextStyle(
-          fontSize: 28,
-          fontWeight: FontWeight.bold,
-          height: 1.4,
-        ),
-        h3: const TextStyle(
-          fontSize: 24,
-          fontWeight: FontWeight.bold,
-          height: 1.3,
-        ),
-        h4: const TextStyle(
-          fontSize: 20,
-          fontWeight: FontWeight.bold,
-          height: 1.2,
-        ),
-        h5: const TextStyle(
-          fontSize: 18,
-          fontWeight: FontWeight.bold,
-          height: 1.2,
-        ),
-        h6: const TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.bold,
-          height: 1.2,
-        ),
-        // 段落スタイル
-        p: const TextStyle(
-          fontSize: 16,
-          height: 1.6,
-        ),
-        // リストスタイル
-        listBullet: const TextStyle(
-          fontSize: 16,
-          height: 1.6,
-        ),
-        // コードブロックスタイル
-        code: TextStyle(
-          backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
-          fontFamily: 'monospace',
-          fontSize: 14,
-          color: Colors.red[700],
-          height: 1.5,
-        ),
-        codeblockDecoration: BoxDecoration(
-          color: const Color(0xFF2B2B2B),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        codeblockPadding: const EdgeInsets.all(16),
-        // 引用スタイル
-        blockquote: TextStyle(
-          color: Theme.of(context).colorScheme.onSurface,
-          fontStyle: FontStyle.italic,
-          height: 1.5,
-        ),
-        blockquoteDecoration: BoxDecoration(
-          color: const Color(0xFFE3F2FD),
-          border: const Border(
-            left: BorderSide(
-              color: Color(0xFF64B5F6),
-              width: 4,
+      // 読み物スタイル指定時は外側のレイアウトで余白を管理する。
+      padding: widget.styleOverride != null
+          ? EdgeInsets.zero
+          : const EdgeInsets.all(16),
+      styleSheet: widget.styleOverride ??
+          MarkdownStyleSheet(
+            // 見出しスタイル
+            h1: const TextStyle(
+              fontSize: 32,
+              fontWeight: FontWeight.bold,
+              height: 1.5,
             ),
-          ),
-          borderRadius: BorderRadius.circular(4),
-        ),
-        blockquotePadding: const EdgeInsets.all(12),
-        // 水平線
-        horizontalRuleDecoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(
+            h2: const TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.bold,
+              height: 1.4,
+            ),
+            h3: const TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+              height: 1.3,
+            ),
+            h4: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              height: 1.2,
+            ),
+            h5: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              height: 1.2,
+            ),
+            h6: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              height: 1.2,
+            ),
+            // 段落スタイル
+            p: const TextStyle(
+              fontSize: 16,
+              height: 1.6,
+            ),
+            // リストスタイル
+            listBullet: const TextStyle(
+              fontSize: 16,
+              height: 1.6,
+            ),
+            // コードブロックスタイル
+            code: TextStyle(
+              backgroundColor:
+                  Theme.of(context).colorScheme.surfaceContainerLow,
+              fontFamily: 'monospace',
+              fontSize: 14,
+              color: Colors.red[700],
+              height: 1.5,
+            ),
+            codeblockDecoration: BoxDecoration(
+              color: const Color(0xFF2B2B2B),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            codeblockPadding: const EdgeInsets.all(16),
+            // 引用スタイル
+            blockquote: TextStyle(
+              color: Theme.of(context).colorScheme.onSurface,
+              fontStyle: FontStyle.italic,
+              height: 1.5,
+            ),
+            blockquoteDecoration: BoxDecoration(
+              color: const Color(0xFFE3F2FD),
+              border: const Border(
+                left: BorderSide(
+                  color: Color(0xFF64B5F6),
+                  width: 4,
+                ),
+              ),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            blockquotePadding: const EdgeInsets.all(12),
+            // 水平線
+            horizontalRuleDecoration: BoxDecoration(
+              border: Border(
+                top: BorderSide(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  width: 2,
+                ),
+              ),
+            ),
+            // テーブルスタイル
+            tableBorder: TableBorder.all(
               color: Theme.of(context).colorScheme.surfaceContainerHighest,
-              width: 2,
+              width: 1,
             ),
+            tableHead: TextStyle(
+              fontWeight: FontWeight.bold,
+              backgroundColor:
+                  Theme.of(context).colorScheme.surfaceContainerHighest,
+              height: 1.5,
+            ),
+            tableBody: const TextStyle(
+              fontSize: 14,
+              height: 1.5,
+            ),
+            tableColumnWidth: const FlexColumnWidth(),
+            // リンクスタイル
+            a: const TextStyle(
+              color: Color(0xFF3D5AFE),
+              decoration: TextDecoration.underline,
+              height: 1.5,
+            ),
+            // チェックボックス
+            checkbox: const TextStyle(fontSize: 16, height: 1.5),
           ),
-        ),
-        // テーブルスタイル
-        tableBorder: TableBorder.all(
-          color: Theme.of(context).colorScheme.surfaceContainerHighest,
-          width: 1,
-        ),
-        tableHead: TextStyle(
-          fontWeight: FontWeight.bold,
-          backgroundColor:
-              Theme.of(context).colorScheme.surfaceContainerHighest,
-          height: 1.5,
-        ),
-        tableBody: const TextStyle(
-          fontSize: 14,
-          height: 1.5,
-        ),
-        tableColumnWidth: const FlexColumnWidth(),
-        // リンクスタイル
-        a: const TextStyle(
-          color: Color(0xFF3D5AFE),
-          decoration: TextDecoration.underline,
-          height: 1.5,
-        ),
-        // チェックボックス
-        checkbox: const TextStyle(fontSize: 16, height: 1.5),
-      ),
       onTapLink: (text, href, title) {
         if (href == null) return;
         if (href.startsWith(NoteWikiLinkService.wikiLinkScheme)) {

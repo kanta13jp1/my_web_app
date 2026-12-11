@@ -2,9 +2,17 @@ import 'package:flutter/material.dart';
 
 /// Reloads calendar records without navigating or resetting the parent form.
 class AssetCalendarRefreshControl extends StatefulWidget {
-  const AssetCalendarRefreshControl({super.key, required this.onRefresh});
+  const AssetCalendarRefreshControl({
+    super.key,
+    required this.onRefresh,
+    this.buttonKey = const Key('asset_calendar_refresh'),
+  });
 
   final Future<void> Function() onRefresh;
+
+  /// Key applied to the button. A second instance on the same screen
+  /// (e.g. directly below the calendar) must pass a distinct key.
+  final Key buttonKey;
 
   @override
   State<AssetCalendarRefreshControl> createState() =>
@@ -46,7 +54,7 @@ class _AssetCalendarRefreshControlState
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           OutlinedButton.icon(
-            key: const Key('asset_calendar_refresh'),
+            key: widget.buttonKey,
             onPressed: _loading ? null : _refresh,
             icon: _loading
                 ? const SizedBox(
