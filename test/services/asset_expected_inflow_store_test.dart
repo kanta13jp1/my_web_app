@@ -615,5 +615,116 @@ void main() {
         const AssetTombstoneGcConfig().maxCount,
       );
     });
+
+    test('mirror row encoding round-trips through normalization', () {
+      final items = <AssetExpectedInflow>[
+        AssetExpectedInflow(
+          id: 'inflow-b',
+          date: DateTime(2026, 6, 25),
+          amount: 280000,
+          label: '給料',
+        ),
+        AssetExpectedInflow(
+          id: 'inflow-a',
+          date: DateTime(2026, 6, 10),
+          amount: 5000,
+          label: '振込',
+        ),
+      ];
+      final rules = <AssetExpectedInflowRule>[
+        const AssetExpectedInflowRule(
+          id: 'rule-a',
+          dayOfMonth: 25,
+          amount: 280000,
+          label: '給料',
+        ),
+      ];
+      final encoded = AssetExpectedInflowStore.encodeMirrorRows(
+        items: items,
+        rules: rules,
+      );
+      // Sorted by id so the comparison is order-stable.
+      expect(
+        encoded.map((row) => row['id']),
+        <String>['inflow-a', 'inflow-b', 'rule-a'],
+      );
+      expect(encoded.first, <String, dynamic>{
+        'id': 'inflow-a',
+        'kind': 'one_time',
+        'date': '2026-06-10',
+        'amount': 5000.0,
+        'label': '振込',
+      });
+      expect(encoded.last, <String, dynamic>{
+        'id': 'rule-a',
+        'kind': 'rule',
+        'day_of_month': 25,
+        'amount': 280000.0,
+        'label': '給料',
+      });
+      // Server rows come back with user_id attached; normalization must
+      // reproduce the exact encoded payload.
+      final serverRows = <Map<String, dynamic>>[
+        for (final row in encoded)
+          <String, dynamic>{...row, 'user_id': 'user-1'},
+      ];
+      expect(
+        AssetExpectedInflowStore.normalizeMirrorRows(serverRows),
+        encoded,
+      );
+    });
+
+    test('mirror row normalization drops tombstoned and invalid rows', () {
+      final rows = <Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': 'gone',
+          'kind': 'one_time',
+          'date': '2026-06-01',
+          'amount': 100,
+          'label': 'x',
+        },
+        <String, dynamic>{
+          'id': 'zero',
+          'kind': 'one_time',
+          'date': '2026-06-01',
+          'amount': 0,
+          'label': 'x',
+        },
+        <String, dynamic>{
+          'id': 'bad-day',
+          'kind': 'rule',
+          'day_of_month': 32,
+          'amount': 100,
+          'label': 'x',
+        },
+        <String, dynamic>{
+          'id': 'bad-date',
+          'kind': 'one_time',
+          'date': 'not-a-date',
+          'amount': 100,
+          'label': 'x',
+        },
+        <String, dynamic>{
+          'id': 'stamp',
+          'kind': 'one_time',
+          'date': '2026-06-03T00:00:00.000Z',
+          'amount': 700,
+          'label': 'x',
+        },
+      ];
+      final normalized = AssetExpectedInflowStore.normalizeMirrorRows(
+        rows,
+        deletedIds: <String>{'gone'},
+      );
+      expect(normalized, <Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': 'stamp',
+          'kind': 'one_time',
+          'date': '2026-06-03',
+          'amount': 700.0,
+          'label': 'x',
+        },
+      ]);
+    });
   });
 }
