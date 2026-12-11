@@ -1,7 +1,9 @@
-name: Reiwa Member Tracker Queue
+name: Inochinoto Member Tracker Queue
 
-# Issue #4026: Fetches official Reiwa Shinsengumi member page (reiwa-shinsengumi.com/member/)
-# daily and creates HITL review candidates when counts or members change. Never calls x.post.
+# Fetches official Inochinoto member page (inochinoto.jp/member/) daily and
+# creates HITL review candidates when counts or members change. Never calls x.post.
+# Replaces the Reiwa tracker queue: reiwa-shinsengumi.com's TLS certificate
+# expired on 2026-11-30 and the source became unreachable.
 on:
   schedule:
     # Daily 23:35 UTC (= 08:35 JST).
@@ -14,7 +16,7 @@ on:
         default: true
 
 concurrency:
-  group: reiwa-member-tracker-queue
+  group: inochinoto-member-tracker-queue
   cancel-in-progress: false
 
 permissions: {}
@@ -43,16 +45,16 @@ jobs:
             exit 1
           }
 
-      - name: Fetch and optionally queue Reiwa member snapshot
+      - name: Fetch and optionally queue Inochinoto member snapshot
         shell: bash
         run: |
           set -euo pipefail
           dry_run="${DRY_RUN_INPUT:-false}"
-          action="reiwaSnapshotAndQueue"
+          action="inochinotoSnapshotAndQueue"
           if [ "${dry_run}" = "true" ]; then
-            action="reiwaSnapshot"
+            action="inochinotoSnapshot"
           fi
-          response_file="${RUNNER_TEMP}/reiwa-snapshot.json"
+          response_file="${RUNNER_TEMP}/inochinoto-snapshot.json"
           if ! curl --fail-with-body --silent --show-error \
             --max-time 60 \
             --retry 2 \

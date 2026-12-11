@@ -1,4 +1,21 @@
+import '../models/asset_liability_persistence.dart';
+import 'asset_liability_monthly_state_store.dart';
 import 'asset_sync_status.dart';
+
+/// Canonical payload for verifying the monthly payment/plan state
+/// ([AssetSyncDomain.monthlyState]) against its server copy. Both the local
+/// and the remote state pass through
+/// [AssetLiabilityMonthlyStatePayload.toSyncVerificationJson], so identifier
+/// and edit-timestamp fields never affect the comparison.
+Map<String, Object?> monthlyStateSyncVerificationValue({
+  required String monthKey,
+  required AssetLiabilityMonthlyState state,
+}) {
+  return AssetLiabilityMonthlyStatePayload.fromState(
+    monthKey: monthKey,
+    state: state,
+  ).toSyncVerificationJson();
+}
 
 /// Discard another owner's evidence and invalidate a previously observed value
 /// immediately after a local edit, including while a remote read is pending.

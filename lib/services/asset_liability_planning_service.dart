@@ -332,15 +332,20 @@ class AssetLiabilityPlanningService {
       // 既定固定費 (水道/ガス) の既定振替元は三井住友銀行大塚支店(ユーザー設定があれば下で上書き)。
       for (final cost in applicableDefaultFixedCosts)
         if (cost.sourceAccountId != null) cost.accountId: cost.sourceAccountId!,
-      // UI 登録の定期固定費の振替元 (任意 / ユーザー個別設定があれば下で上書き)。
-      for (final injected in injectedFixedCosts)
-        if (injected.sourceAccountId != null &&
-            injected.sourceAccountId!.isNotEmpty)
-          injected.account.id: injected.sourceAccountId!,
       for (final e in defaultPaymentSourceAccountIds.entries)
         e.key: _migrateCollidedJibunSourceId(e.value, accountsById),
       for (final e in paymentSourceAccountIds.entries)
         e.key: _migrateCollidedJibunSourceId(e.value, accountsById),
+      // UI 登録の定期固定費 (サブスク等) の振替元は、その固定費マスタ自体に
+      // 設定された実値が正本。汎用の支払元マップ (当月/既定) が同じ口座 ID
+      // キーで上書きすると、サブスク一覧の表示 (マスタの実値) と資金繰り・
+      // アラート側の解決値が食い違う (例: 一覧はファミマカードなのに
+      // アラートはアコムショッピング) ため、注入行についてはマスタ側を
+      // 最後に適用して優先させる。
+      for (final injected in injectedFixedCosts)
+        if (injected.sourceAccountId != null &&
+            injected.sourceAccountId!.isNotEmpty)
+          injected.account.id: injected.sourceAccountId!,
     };
 
     final positiveAssetTotal = accounts.fold<double>(
@@ -842,6 +847,35 @@ class AssetLiabilityPlanningService {
         minimumPaymentRate: 1,
         minimumPaymentFloor: balance.abs(),
         fullPaymentEstimate: true,
+      );
+    }
+    if (_containsAny(key, const <String>['機器代金']) &&
+        _containsAny(key, const <String>['au', 'kddi'])) {
+      // au/KDDI の機器代金 (分割) は単独の引き落としではなく、au の請求に
+      // 含まれて支払われる。au 本体と同じく auPayカード請求への内包として
+      // 分類し、独立した支払予定・原資要求の対象にしない。請求先を au 本体に
+      // しないのは、カード請求レビューの請求先ホストがカード/ショッピング枠
+      // のみで、utility の au を指すと「請求先カードが見つかりません」に
+      // なるため (支払経路の実態も au 請求 → auPayカード請求で一致する)。
+      // 金額は内包先の請求側で計上されるため、汎用フォールバック (12%/3%)
+      // の推定は使わず、最低支払額を 0 にして独立した予定額を出さない
+      // (今月支払予定額の手入力がある場合だけ従来どおりそれを優先する)。
+      // 機器代金分割は無利息なので年率も 0 とする。
+      // 「機器代金」だけでは倒さない: キャリアが特定できない機器代金を
+      // auPay 請求へ誤って内包させないため、従来どおり汎用分類に委ねる。
+      return _liability(
+        name: name,
+        balance: balance,
+        kind: AssetLiabilityAccountKind.otherLiability,
+        paymentDay: 25,
+        paymentMethod: AssetLiabilityPaymentMethod.includedInCard,
+        paymentMethodLabel: auPayCardPaymentMethodLabel,
+        billingAccountId: auPayCardAccountId,
+        billingAccountName: auPayCardAccountName,
+        includedInBillingAccount: true,
+        annualRate: 0,
+        minimumPaymentRate: 0,
+        minimumPaymentFloor: 0,
       );
     }
     if (key == 'au' || _containsAny(key, const <String>['通信', '携帯'])) {
@@ -2336,10 +2370,15 @@ class AssetLiabilityPlanningService {
         RegExp(r'[^a-zA-Z0-9぀-ゟ゠-ヿ一-龯]'),
         '',
       );
+      // 一致は「正規化した完全一致」と「記号を除いた完全一致」だけにする。
+      // 部分一致 (contains) は使わない: 'au' 向けの設定キーが 'Claude'
+      // ('claude' は 'au' を含む) のような無関係な口座名へ部分一致で
+      // 漏れ込み、本来未設定のはずの支払元に別口座の設定値
+      // (例: アコムショッピング) が表示される事故があった。表記ゆれの
+      // 吸収は完全一致の正規化で足り、漏れ込むくらいなら未設定に倒して
+      // 設定導線 (原資未設定レビュー) に乗せる方が正しい。
       if (normKey == normalizedTarget ||
-          (strippedKey.isNotEmpty && strippedKey == strippedTarget) ||
-          normKey.contains(normalizedTarget) ||
-          normalizedTarget.contains(normKey)) {
+          (strippedKey.isNotEmpty && strippedKey == strippedTarget)) {
         if (entry.value.trim().isNotEmpty) return entry.value;
       }
     }
