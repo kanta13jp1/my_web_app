@@ -67,6 +67,27 @@ void main() {
     );
   });
 
+  test('owner-mismatched records are counted by kind without disclosure', () {
+    final result = _project([
+      _row(IncomeSourceKind.payslip, 'secret-p', owner: 'other-owner'),
+      _row(IncomeSourceKind.payslip, 'secret-p2', owner: ''),
+      _row(IncomeSourceKind.flow, 'secret-f', owner: 'other-owner'),
+      _row(IncomeSourceKind.flow, 'mine'),
+    ]);
+    expect(result.records, hasLength(1));
+    expect(result.combinedRecordedTotal, isNull);
+    expect(result.ownerMismatchCountsByKind, {
+      IncomeSourceKind.payslip: 2,
+      IncomeSourceKind.flow: 1,
+    });
+    // 種別と件数だけで、確認できない記録の ID は issue にも残さない。
+    for (final issue in result.issues) {
+      expect(issue.recordKeys, isNot(contains('payslip:secret-p')));
+      expect(issue.recordKeys, isNot(contains('payslip:secret-p2')));
+      expect(issue.recordKeys, isNot(contains('flow:secret-f')));
+    }
+  });
+
   test('distinct source IDs in the same source are not monetary duplicates',
       () {
     final result = _project([

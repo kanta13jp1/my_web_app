@@ -1,10 +1,20 @@
+import 'package:my_web_app/services/asset_debt_payment_day_override.dart';
 import 'dart:math';
 
+import 'package:my_web_app/models/contact_log.dart';
+import 'package:my_web_app/models/payment_funding_rule.dart';
+import 'package:my_web_app/services/asset_creditor_contact_service.dart';
+import 'package:my_web_app/services/card_statement_refetch_service.dart';
 import 'package:my_web_app/services/debt_lockdown_service.dart';
 import 'package:my_web_app/services/asset_revolving_credit_service.dart';
+import 'package:my_web_app/services/payment_confirmation_gate.dart';
 
 import '../models/asset_liability_workbook.dart';
+import 'asset_emergency_defense_service.dart';
+import 'asset_late_fee_service.dart';
 import 'asset_payment_calendar_service.dart';
+import 'asset_payment_inconsistency_service.dart';
+import 'asset_transfer_conflict_service.dart';
 
 /// ハードコードされた既定固定費 (家賃/KDDI/水道/ガス) をデータ駆動で表す内部記述子。
 ///
@@ -176,6 +186,19 @@ class AssetLiabilityPlanningService {
 
   const AssetLiabilityPlanningService();
 
+  /// 入金予定・定期収入の入力値バリデーション (#3291)。
+  static String? validateIncomePlan({
+    required int? dayOfMonth,
+    required double? amount,
+    required String name,
+  }) {
+    return PaymentConfirmationGate.validateIncomePlanInput(
+      dayOfMonth: dayOfMonth,
+      amount: amount,
+      name: name,
+    );
+  }
+
   AssetLiabilityWorkbook buildWorkbook({
     required Map<String, double> latestSnapshot,
     required DateTime baseDate,
@@ -207,6 +230,11 @@ class AssetLiabilityPlanningService {
     bool includeDefaultFixedPayments = false,
     // 給料日サイクルの基準日。null のとき従来どおり baseDate の暦月で集計(後方互換)。
     int? salaryDay,
+    double transferBufferAmount = 0,
+    PaymentFundingRule? paymentFundingRule,
+    List<CreditorContactLog> contactLogs = const <CreditorContactLog>[],
+    Map<String, CardStatementImportStatus> statementImportStatuses =
+        const <String, CardStatementImportStatus>{},
   }) {
     // 既定固定費 (家賃/KDDI/水道/ガス) を当月該当の周期かつ未計上 (残高<0 の同 ID
     // 負債が無い) のものだけ抽出する。残高<0 限定の判定で正残高の同名資産
@@ -304,15 +332,20 @@ class AssetLiabilityPlanningService {
       // 既定固定費 (水道/ガス) の既定振替元は三井住友銀行大塚支店(ユーザー設定があれば下で上書き)。
       for (final cost in applicableDefaultFixedCosts)
         if (cost.sourceAccountId != null) cost.accountId: cost.sourceAccountId!,
-      // UI 登録の定期固定費の振替元 (任意 / ユーザー個別設定があれば下で上書き)。
-      for (final injected in injectedFixedCosts)
-        if (injected.sourceAccountId != null &&
-            injected.sourceAccountId!.isNotEmpty)
-          injected.account.id: injected.sourceAccountId!,
       for (final e in defaultPaymentSourceAccountIds.entries)
         e.key: _migrateCollidedJibunSourceId(e.value, accountsById),
       for (final e in paymentSourceAccountIds.entries)
         e.key: _migrateCollidedJibunSourceId(e.value, accountsById),
+      // UI 登録の定期固定費 (サブスク等) の振替元は、その固定費マスタ自体に
+      // 設定された実値が正本。汎用の支払元マップ (当月/既定) が同じ口座 ID
+      // キーで上書きすると、サブスク一覧の表示 (マスタの実値) と資金繰り・
+      // アラート側の解決値が食い違う (例: 一覧はファミマカードなのに
+      // アラートはアコムショッピング) ため、注入行についてはマスタ側を
+      // 最後に適用して優先させる。
+      for (final injected in injectedFixedCosts)
+        if (injected.sourceAccountId != null &&
+            injected.sourceAccountId!.isNotEmpty)
+          injected.account.id: injected.sourceAccountId!,
     };
 
     final positiveAssetTotal = accounts.fold<double>(
@@ -344,6 +377,9 @@ class AssetLiabilityPlanningService {
     final cardStatementLinesByBillingId =
         <String, List<AssetLiabilityCardStatementLine>>{};
     for (final line in cardStatementLines) {
+      if (line.isProvisional || line.excludeFromStatementTotal) {
+        continue;
+      }
       final billingAccountId = line.billingAccountId.trim();
       if (billingAccountId.isEmpty) {
         continue;
@@ -361,79 +397,163 @@ class AssetLiabilityPlanningService {
           .add(line);
     }
 
-    final debtMasterRows = accounts
-        .where((account) => account.isLiability)
-        .map(
-          (account) => _buildDebtRow(
-            account: account,
-            recurringFixedCostId: recurringFixedCostIds[account.id],
-            liabilityTotal: liabilityTotal,
-            confirmedPaymentDays: confirmedPaymentDays,
-            monthlyPaymentOverrides: effectiveMonthlyPaymentOverrides,
-            actualPaymentAmounts: actualPaymentAmounts,
-            paymentDifferenceReasons: paymentDifferenceReasons,
-            annualRateOverrides: annualRateOverrides,
-            paidAccountNames: paidAccountNames,
-            billingConfirmedAccountIds: billingConfirmedAccountIds,
-            paymentSourceAccountIds: effectivePaymentSourceAccountIds,
-            defaultCardBillingAccountIds: defaultCardBillingAccountIds,
-            cardBillingAccountIds: cardBillingAccountIds,
-            revolvingConfigs: revolvingConfigs,
-            cardStatementTotalsByBillingId: cardStatementTotalsByBillingId,
-            cardStatementLinesByBillingId: cardStatementLinesByBillingId,
-            accountsById: accountsById,
-          ),
-        )
-        .toList()
-      ..sort((a, b) => b.balance.abs().compareTo(a.balance.abs()));
+    ({
+      List<AssetLiabilityDebtRow> debtMasterRows,
+      List<AssetLiabilityDebtRow> repaymentPriorityRows,
+      Set<String> cardFundedFixedCostIds,
+      List<AssetLiabilityDebtRow> directDebtRows,
+      List<AssetLiabilityPaymentDayRisk> paymentDayRisks,
+      List<AssetLiabilityCashflowRow> cashflowRows,
+      List<AssetLiabilityAccountCashflowSummary> accountCashflowSummaries,
+    }) computeCashflowStage(Map<String, String> sourceMap) {
+      final rows = accounts
+          .where((account) => account.isLiability)
+          .map(
+            (account) => _buildDebtRow(
+              account: account,
+              recurringFixedCostId: recurringFixedCostIds[account.id],
+              liabilityTotal: liabilityTotal,
+              confirmedPaymentDays: confirmedPaymentDays,
+              monthlyPaymentOverrides: effectiveMonthlyPaymentOverrides,
+              actualPaymentAmounts: actualPaymentAmounts,
+              paymentDifferenceReasons: paymentDifferenceReasons,
+              annualRateOverrides: annualRateOverrides,
+              paidAccountNames: paidAccountNames,
+              billingConfirmedAccountIds: billingConfirmedAccountIds,
+              paymentSourceAccountIds: sourceMap,
+              defaultCardBillingAccountIds: defaultCardBillingAccountIds,
+              cardBillingAccountIds: cardBillingAccountIds,
+              revolvingConfigs: revolvingConfigs,
+              cardStatementTotalsByBillingId: cardStatementTotalsByBillingId,
+              cardStatementLinesByBillingId: cardStatementLinesByBillingId,
+              accountsById: accountsById,
+              baseDate: baseDate,
+              salaryDay: salaryDay,
+            ),
+          )
+          .toList()
+        ..sort((a, b) => b.balance.abs().compareTo(a.balance.abs()));
 
-    final repaymentPriorityRows = debtMasterRows
-        .where((row) => !scheduledExpenseAccountIds.contains(row.id))
-        .toList()
-      ..sort(_compareDebtPriority);
+      final priorityRows = rows
+          .where((row) => !scheduledExpenseAccountIds.contains(row.id))
+          .toList()
+        ..sort(_compareDebtPriority);
 
-    final sourceKinds = {
-      for (final account in accounts) account.id: account.kind,
-    };
-    final cardFundedFixedCostIds = {
-      for (final row in debtMasterRows)
-        if (AssetCalendarDebtInput.fromDebtRow(
-          row,
-          sourceAccountKindsById: sourceKinds,
-        ).isCardFundedFixedCost)
-          row.id,
-    };
-    final directDebtRows = debtMasterRows
-        .where(
-          (row) =>
-              row.isDirectCashflowTarget &&
-              !cardFundedFixedCostIds.contains(row.id),
-        )
-        .toList(growable: false);
-    final paymentDayRisks = _buildPaymentDayRisks(
-      rows: directDebtRows,
-      baseDate: baseDate,
-      salaryDay: salaryDay,
-    );
-    final cashflowRows = _buildCashflowRows(
-      cardFundedFixedCostIds: cardFundedFixedCostIds,
-      rows: debtMasterRows,
-      incomePlans: resolvedIncomePlans,
-      baseDate: baseDate,
-      salaryDay: salaryDay,
-      startingCash: cashLikeTotal,
-      paidAccountNames: paidAccountNames,
-      paymentSourceAccountIds: effectivePaymentSourceAccountIds,
-      accountsById: accountsById,
-    );
-    final accountCashflowSummaries = _buildAccountCashflowSummaries(
-      accounts: accounts,
-      cashflowRows: cashflowRows,
-      transferTasks: resolvedTransferTasks,
-    );
+      final sourceKinds = {
+        for (final account in accounts) account.id: account.kind,
+      };
+      final cardFundedIds = {
+        for (final row in rows)
+          if (AssetCalendarDebtInput.fromDebtRow(
+            row,
+            sourceAccountKindsById: sourceKinds,
+          ).isCardFundedFixedCost)
+            row.id,
+      };
+      final directRows = rows
+          .where(
+            (row) =>
+                row.isDirectCashflowTarget && !cardFundedIds.contains(row.id),
+          )
+          .toList(growable: false);
+      final risks = _buildPaymentDayRisks(
+        rows: directRows,
+        baseDate: baseDate,
+        salaryDay: salaryDay,
+      );
+      final cfRows = _buildCashflowRows(
+        cardFundedFixedCostIds: cardFundedIds,
+        rows: rows,
+        incomePlans: resolvedIncomePlans,
+        baseDate: baseDate,
+        salaryDay: salaryDay,
+        startingCash: cashLikeTotal,
+        paidAccountNames: paidAccountNames,
+        paymentSourceAccountIds: sourceMap,
+        accountsById: accountsById,
+      );
+      final summaries = _buildAccountCashflowSummaries(
+        accounts: accounts,
+        cashflowRows: cfRows,
+        transferTasks: resolvedTransferTasks,
+      );
+      return (
+        debtMasterRows: rows,
+        repaymentPriorityRows: priorityRows,
+        cardFundedFixedCostIds: cardFundedIds,
+        directDebtRows: directRows,
+        paymentDayRisks: risks,
+        cashflowRows: cfRows,
+        accountCashflowSummaries: summaries,
+      );
+    }
+
+    var stage = computeCashflowStage(effectivePaymentSourceAccountIds);
+    if (paymentFundingRule != null) {
+      final workingSummaries = <String, AssetLiabilityAccountCashflowSummary>{
+        for (final summary in stage.accountCashflowSummaries)
+          summary.accountId: summary,
+      };
+      var assignedAny = false;
+      for (final row in stage.directDebtRows) {
+        if (row.paid || row.scheduledPaymentAmount <= 0) {
+          continue;
+        }
+        final currentSource = row.paymentSourceAccountId?.trim() ?? '';
+        if (currentSource.isNotEmpty) {
+          continue;
+        }
+        final resolvedId = PaymentFundingRule.resolveFundingSourceAccountId(
+          paymentAmount: row.scheduledPaymentAmount,
+          summaries: workingSummaries.values.toList(growable: false),
+          rule: paymentFundingRule,
+        );
+        if (resolvedId == null) {
+          continue;
+        }
+        effectivePaymentSourceAccountIds[row.id] = resolvedId;
+        assignedAny = true;
+        final prev = workingSummaries[resolvedId];
+        if (prev != null) {
+          final nextProjected =
+              prev.projectedBalance - row.scheduledPaymentAmount;
+          workingSummaries[resolvedId] = AssetLiabilityAccountCashflowSummary(
+            accountId: prev.accountId,
+            accountName: prev.accountName,
+            currentBalance: prev.currentBalance,
+            upcomingPayments:
+                prev.upcomingPayments + row.scheduledPaymentAmount,
+            upcomingIncome: prev.upcomingIncome,
+            pendingTransferIn: prev.pendingTransferIn,
+            pendingTransferOut: prev.pendingTransferOut,
+            projectedBalance: nextProjected,
+            riskLevel: _cashRiskLevel(nextProjected),
+          );
+        }
+      }
+      if (assignedAny) {
+        stage = computeCashflowStage(effectivePaymentSourceAccountIds);
+      }
+    }
+
+    final debtMasterRows = stage.debtMasterRows;
+    final repaymentPriorityRows = stage.repaymentPriorityRows;
+    final cardFundedFixedCostIds = stage.cardFundedFixedCostIds;
+    final directDebtRows = stage.directDebtRows;
+    final paymentDayRisks = stage.paymentDayRisks;
+    final cashflowRows = stage.cashflowRows;
+    final accountCashflowSummaries = stage.accountCashflowSummaries;
+
     final transferSuggestions = _buildTransferSuggestions(
       summaries: accountCashflowSummaries,
       cashflowRows: cashflowRows,
+      transferBufferAmount: transferBufferAmount,
+      paymentFundingRule: paymentFundingRule,
+    );
+    final collisionTransfers =
+        AssetTransferConflictService.detectReverseConflicts(
+      tasks: resolvedTransferTasks,
+      suggestions: transferSuggestions,
     );
     final cardBillingReview = _buildCardBillingReview(
       rows: debtMasterRows,
@@ -491,9 +611,31 @@ class AssetLiabilityPlanningService {
     final cashAfterScheduledPayments = cashLikeTotal -
         monthlyUnpaidPaymentTotal +
         monthlyUnreceivedIncomeTotal;
+    final paymentInconsistencies = AssetPaymentInconsistencyService.detect(
+      debtRows: debtMasterRows,
+      cashflowRows: cashflowRows,
+      baseDate: baseDate,
+    );
+    final emergencyDefenseSummary = AssetEmergencyDefenseService.summarizeRows(
+      cashLikeTotal: cashLikeTotal,
+      monthlyUnreceivedIncomeTotal: monthlyUnreceivedIncomeTotal,
+      cashflowRows: cashflowRows,
+    );
+    final creditorContactTasks = AssetCreditorContactService.buildContactTasks(
+      rows: debtMasterRows,
+      baseDate: baseDate,
+      logs: contactLogs,
+    );
 
     return AssetLiabilityWorkbook(
       baseDate: baseDate,
+      recurringFixedCosts:
+          List<AssetRecurringFixedCost>.unmodifiable(recurringFixedCosts),
+      recurringBillingDates: <String, DateTime>{
+        for (final cost in recurringFixedCosts)
+          cost.id:
+              _resolveCyclePaymentDate(baseDate, salaryDay, cost.paymentDay),
+      },
       accounts: accounts,
       debtMasterRows: debtMasterRows,
       repaymentPriorityRows: repaymentPriorityRows,
@@ -528,6 +670,14 @@ class AssetLiabilityPlanningService {
       scheduledExpenseAccountIds: scheduledExpenseAccountIds,
       subscriptionFixedCostAccountIds: subscriptionFixedCostAccountIds,
       cardUsagePolicies: cardUsagePolicies,
+      paymentInconsistencies: paymentInconsistencies,
+      cashAfterEssentials: emergencyDefenseSummary.cashAfterEssentials,
+      collisionTransfers: collisionTransfers,
+      creditorContactTasks: creditorContactTasks,
+      statementImportStatuses:
+          Map<String, CardStatementImportStatus>.unmodifiable(
+        statementImportStatuses,
+      ),
     );
   }
 
@@ -538,12 +688,12 @@ class AssetLiabilityPlanningService {
     if (!account.isLiability) {
       return account;
     }
-    final override = paymentDayOverrides[account.id] ??
-        paymentDayOverrides[account.name.trim()] ??
-        paymentDayOverrides[account.name];
-    if (override == null || override < 1 || override > 31) {
-      return account;
-    }
+    final override = resolveAssetDebtPaymentDayOverride(
+      overrides: paymentDayOverrides,
+      accountId: account.id,
+      accountName: account.name,
+    );
+    if (override == null) return account;
     return account.copyWith(paymentDay: override);
   }
 
@@ -699,12 +849,43 @@ class AssetLiabilityPlanningService {
         fullPaymentEstimate: true,
       );
     }
+    if (_containsAny(key, const <String>['機器代金']) &&
+        _containsAny(key, const <String>['au', 'kddi'])) {
+      // au/KDDI の機器代金 (分割) は単独の引き落としではなく、au の請求に
+      // 含まれて支払われる。au 本体と同じく auPayカード請求への内包として
+      // 分類し、独立した支払予定・原資要求の対象にしない。請求先を au 本体に
+      // しないのは、カード請求レビューの請求先ホストがカード/ショッピング枠
+      // のみで、utility の au を指すと「請求先カードが見つかりません」に
+      // なるため (支払経路の実態も au 請求 → auPayカード請求で一致する)。
+      // 金額は内包先の請求側で計上されるため、汎用フォールバック (12%/3%)
+      // の推定は使わず、最低支払額を 0 にして独立した予定額を出さない
+      // (今月支払予定額の手入力がある場合だけ従来どおりそれを優先する)。
+      // 機器代金分割は無利息なので年率も 0 とする。
+      // 「機器代金」だけでは倒さない: キャリアが特定できない機器代金を
+      // auPay 請求へ誤って内包させないため、従来どおり汎用分類に委ねる。
+      return _liability(
+        name: name,
+        balance: balance,
+        kind: AssetLiabilityAccountKind.otherLiability,
+        paymentDay: 25,
+        paymentMethod: AssetLiabilityPaymentMethod.includedInCard,
+        paymentMethodLabel: auPayCardPaymentMethodLabel,
+        billingAccountId: auPayCardAccountId,
+        billingAccountName: auPayCardAccountName,
+        includedInBillingAccount: true,
+        annualRate: 0,
+        minimumPaymentRate: 0,
+        minimumPaymentFloor: 0,
+      );
+    }
     if (key == 'au' || _containsAny(key, const <String>['通信', '携帯'])) {
       return _liability(
         name: name,
         balance: balance,
         kind: AssetLiabilityAccountKind.utility,
-        paymentDay: 11,
+        // KDDI/au の口座振替日は毎月25日 (KDDIプロバイダ口座の既定と同一)。
+        // 旧既定の11日は実際の引落日と食い違うため25日に統一する。
+        paymentDay: 25,
         paymentMethod: AssetLiabilityPaymentMethod.includedInCard,
         paymentMethodLabel: auPayCardPaymentMethodLabel,
         billingAccountId: auPayCardAccountId,
@@ -839,6 +1020,8 @@ class AssetLiabilityPlanningService {
     Map<String, List<AssetLiabilityCardStatementLine>> cardStatementLinesByBillingId =
         const <String, List<AssetLiabilityCardStatementLine>>{},
     required Map<String, AssetLiabilityAccount> accountsById,
+    DateTime? baseDate,
+    int? salaryDay,
   }) {
     final principal = account.liabilityBalance;
     final annualRate = _annualRateFor(
@@ -909,8 +1092,16 @@ class AssetLiabilityPlanningService {
       account: account,
       paymentDifferenceReasons: paymentDifferenceReasons,
     );
-    final principalPayment = max(0.0, scheduledPayment - interest);
-    final afterPayment = -max(0.0, principal + interest - scheduledPayment);
+    final paid = paidAccountNames.contains(account.id) ||
+        paidAccountNames.contains(account.name.trim()) ||
+        paidAccountNames.contains(account.name);
+    // 支払済みで実支払額が記録されている月は、元金・支払後残高を実額で見積もる。
+    // 予定額 (0 円や推定額) のままだと、実際に返済した負債を「元金返済 0 円・
+    // 利息で残高増加」と誤判定し、AI 分析にも誤った警告が載る。
+    final effectivePayment =
+        paid && actualPayment != null ? actualPayment : scheduledPayment;
+    final principalPayment = max(0.0, effectivePayment - interest);
+    final afterPayment = -max(0.0, principal + interest - effectivePayment);
     final rawPaymentSourceAccountId = _lookupPaymentSourceAccountId(
       account: account,
       paymentSourceAccountIds: paymentSourceAccountIds,
@@ -940,10 +1131,25 @@ class AssetLiabilityPlanningService {
       cardBillingAccountIds: cardBillingAccountIds,
       accountsById: accountsById,
     );
-    final paid = paidAccountNames.contains(account.id) ||
-        paidAccountNames.contains(account.name.trim()) ||
-        paidAccountNames.contains(account.name);
     final requiresAction = minimumPayment > 0 && scheduledPayment > 0 && !paid;
+    final resolvedPaymentDay =
+        revolvingBilling?.paymentDay ?? account.paymentDay;
+    final isDirectCashflowTarget = !paymentRouting.includedInBillingAccount &&
+        paymentRouting.paymentMethod == AssetLiabilityPaymentMethod.direct;
+    final resolvedPaymentDate = (baseDate != null && resolvedPaymentDay != null)
+        ? _resolveCyclePaymentDate(baseDate, salaryDay, resolvedPaymentDay)
+        : null;
+    final lateFee = AssetLateFeeService.estimate(
+      kind: account.kind,
+      annualRate: annualRate,
+      balance: account.balance,
+      scheduledPaymentAmount: scheduledPayment,
+      paid: paid,
+      requiresAction: requiresAction,
+      isDirectCashflowTarget: isDirectCashflowTarget,
+      baseDate: baseDate,
+      paymentDate: resolvedPaymentDate,
+    );
 
     return AssetLiabilityDebtRow(
       id: account.id,
@@ -951,7 +1157,7 @@ class AssetLiabilityPlanningService {
       name: account.name,
       kind: account.kind,
       balance: account.balance,
-      paymentDay: revolvingBilling?.paymentDay ?? account.paymentDay,
+      paymentDay: resolvedPaymentDay,
       paymentSourceAccountId: paymentSourceAccountId,
       paymentSourceAccountName: paymentSourceAccountName,
       paymentMethod: paymentRouting.paymentMethod,
@@ -981,6 +1187,10 @@ class AssetLiabilityPlanningService {
       ),
       paid: paid,
       requiresAction: requiresAction,
+      lateFeeAnnualRate: lateFee.lateFeeAnnualRate,
+      overdueDays: lateFee.overdueDays,
+      estimatedLateFeeAmount: lateFee.estimatedLateFeeAmount,
+      paymentDate: resolvedPaymentDate,
     );
   }
 
@@ -1293,7 +1503,9 @@ class AssetLiabilityPlanningService {
     for (final line in cardStatementLines) {
       final billingAccountId = line.billingAccountId.trim();
       if (billingAccountId.isEmpty) {
-        unmatchedLines.add(line);
+        if (!line.isProvisional) {
+          unmatchedLines.add(line);
+        }
         continue;
       }
       final billingAccountName = line.billingAccountName ??
@@ -1328,12 +1540,23 @@ class AssetLiabilityPlanningService {
           groupsByBillingId[billingAccountId]?.billingAccountName ??
           billingAccountId;
       final group = groupsByBillingId[billingAccountId];
-      final lines = List<AssetLiabilityCardStatementLine>.from(
+      final allLines = List<AssetLiabilityCardStatementLine>.from(
         linesByBillingId[billingAccountId] ??
             const <AssetLiabilityCardStatementLine>[],
       )..sort(_compareCardStatementLines);
+      final provisionalLines =
+          allLines.where((line) => line.isProvisional).toList(growable: false);
+      final officialLines =
+          allLines.where((line) => !line.isProvisional).toList(growable: false);
+      final lines = officialLines
+          .where((line) => !line.excludeFromStatementTotal)
+          .toList(growable: false);
+      final configuredAdjustmentTotal = officialLines
+          .where((line) => line.isConfiguredAdjustment)
+          .fold<double>(0, (sum, line) => sum + line.amount);
       final billedAmount = billingRow?.scheduledPaymentAmount ?? 0;
-      final configuredDetailTotal = group?.totalAmount ?? 0;
+      final configuredDetailTotal =
+          (group?.totalAmount ?? 0) + configuredAdjustmentTotal;
       final statementLineTotal = lines.fold<double>(
         0,
         (sum, line) => sum + line.amount,
@@ -1435,6 +1658,7 @@ class AssetLiabilityPlanningService {
           alerts: alerts,
           fixActions: fixActions,
           revolvingBilling: revolvingBilling,
+          provisionalBillingDetails: provisionalLines,
         ),
       );
     }
@@ -1527,6 +1751,19 @@ class AssetLiabilityPlanningService {
       final paymentDate = _resolveCyclePaymentDate(baseDate, salaryDay, day);
       final rowsForDay = entry.value
         ..sort((a, b) => b.balance.abs().compareTo(a.balance.abs()));
+      final minimumTotal = rowsForDay.fold<double>(
+        0,
+        (sum, row) => sum + row.minimumPaymentEstimate,
+      );
+      final scheduledTotal = rowsForDay.fold<double>(
+        0,
+        (sum, row) => sum + row.scheduledPaymentAmount,
+      );
+      final lateFeeTotal = rowsForDay.fold<double>(
+        0,
+        (sum, row) => sum + row.estimatedLateFeeAmount,
+      );
+      final shortageAmount = max(0.0, minimumTotal - scheduledTotal);
       result.add(
         AssetLiabilityPaymentDayRisk(
           paymentDay: day,
@@ -1536,14 +1773,8 @@ class AssetLiabilityPlanningService {
             0,
             (sum, row) => sum + row.balance,
           ),
-          minimumPaymentEstimateTotal: rowsForDay.fold<double>(
-            0,
-            (sum, row) => sum + row.minimumPaymentEstimate,
-          ),
-          scheduledPaymentTotal: rowsForDay.fold<double>(
-            0,
-            (sum, row) => sum + row.scheduledPaymentAmount,
-          ),
+          minimumPaymentEstimateTotal: minimumTotal,
+          scheduledPaymentTotal: scheduledTotal,
           manualPaymentTotal: rowsForDay.fold<double>(
             0,
             (sum, row) => sum + (row.manualPaymentAmount ?? 0),
@@ -1559,6 +1790,8 @@ class AssetLiabilityPlanningService {
           requiresAction: requiresAction,
           isPast: paymentDate.isBefore(_dateOnly(baseDate)),
           isToday: paymentDate == _dateOnly(baseDate),
+          shortageAmount: shortageAmount,
+          estimatedLateFeeTotal: lateFeeTotal,
         ),
       );
     }
@@ -1766,6 +1999,7 @@ class AssetLiabilityPlanningService {
             cashBeforePayment: before,
             cashAfterPayment: after,
             riskLevel: _cashRiskLevel(after),
+            essential: AssetEmergencyDefenseService.isEssentialCashflowRow(row),
           );
         }(),
     ];
@@ -1958,17 +2192,43 @@ class AssetLiabilityPlanningService {
   List<AssetLiabilityTransferSuggestion> _buildTransferSuggestions({
     required List<AssetLiabilityAccountCashflowSummary> summaries,
     required List<AssetLiabilityCashflowRow> cashflowRows,
+    double transferBufferAmount = 0,
+    PaymentFundingRule? paymentFundingRule,
   }) {
+    final donorReserve = paymentFundingRule == null
+        ? _transferDonorReserve
+        : paymentFundingRule.minimumReserve;
+    final excludedIds =
+        paymentFundingRule?.excludedAccountIds ?? const <String>{};
+    final priorityIds =
+        paymentFundingRule?.priorityAccountIds ?? const <String>[];
+    final safeBuffer = transferBufferAmount > 0 ? transferBufferAmount : 0.0;
+
     final donors = summaries
         .where(
-          (summary) => summary.projectedBalance > _transferDonorReserve,
+          (summary) =>
+              summary.projectedBalance > donorReserve &&
+              !excludedIds.contains(summary.accountId),
         )
         .toList()
-      ..sort((a, b) => b.projectedBalance.compareTo(a.projectedBalance));
+      ..sort((a, b) {
+        if (priorityIds.isNotEmpty) {
+          final priorityA = priorityIds.indexOf(a.accountId);
+          final priorityB = priorityIds.indexOf(b.accountId);
+          if (priorityA >= 0 && priorityB >= 0 && priorityA != priorityB) {
+            return priorityA.compareTo(priorityB);
+          }
+          if ((priorityA >= 0) != (priorityB >= 0)) {
+            return priorityA >= 0 ? -1 : 1;
+          }
+        }
+        return b.projectedBalance.compareTo(a.projectedBalance);
+      });
     final shortages = summaries.where((summary) => summary.isShort).toList()
       ..sort((a, b) => a.projectedBalance.compareTo(b.projectedBalance));
 
     final suggestions = <AssetLiabilityTransferSuggestion>[];
+    final allocatedByDonor = <String, double>{};
     for (final shortage in shortages) {
       // 移動元は「見込み残高に余裕がある」だけでは不十分で、**今この口座に
       // 実際にいくらあるか**で上限を掛ける必要がある。projectedBalance は
@@ -1977,50 +2237,62 @@ class AssetLiabilityPlanningService {
       // じぶん銀行 現在¥18,918 に対し ¥50,041 の移動を提案していた)。
       // さらに移動予約済み (pendingTransferOut) は既に他へ約束済みなので、
       // 同じ資金を二重に当て込まないよう差し引く。
-      AssetLiabilityAccountCashflowSummary? donor;
-      var amount = 0.0;
+      final targetPayment = _firstTargetPaymentForAccount(
+        shortage.accountId,
+        cashflowRows,
+      );
+      final neededBy = targetPayment?.paymentDate ??
+          _firstNeededDateForAccount(
+            shortage.accountId,
+            cashflowRows,
+          );
+      var remaining = shortage.shortfall + safeBuffer;
+
       for (final candidate in donors) {
+        if (remaining <= 0) {
+          break;
+        }
         if (candidate.accountId == shortage.accountId) {
           continue;
         }
-        final donorSurplus = candidate.projectedBalance - _transferDonorReserve;
+        final allocated = allocatedByDonor[candidate.accountId] ?? 0;
+        final donorSurplus =
+            candidate.projectedBalance - donorReserve - allocated;
         if (donorSurplus <= 0) {
           continue;
         }
         final movableNow =
-            candidate.currentBalance - candidate.pendingTransferOut;
+            candidate.currentBalance - candidate.pendingTransferOut - allocated;
         if (movableNow <= 0) {
           continue;
         }
-        final feasible = min(min(shortage.shortfall, donorSurplus), movableNow);
+        final feasible = min(min(remaining, donorSurplus), movableNow);
         if (feasible <= 0) {
           continue;
         }
-        donor = candidate;
-        amount = feasible;
-        break;
-      }
-      if (donor == null || amount <= 0) {
-        continue;
-      }
-      suggestions.add(
-        AssetLiabilityTransferSuggestion(
-          fromAccountId: donor.accountId,
-          fromAccountName: donor.accountName,
-          toAccountId: shortage.accountId,
-          toAccountName: shortage.accountName,
-          amount: amount,
-          neededBy: _firstNeededDateForAccount(
-            shortage.accountId,
-            cashflowRows,
+        allocatedByDonor[candidate.accountId] = allocated + feasible;
+        remaining -= feasible;
+        suggestions.add(
+          AssetLiabilityTransferSuggestion(
+            fromAccountId: candidate.accountId,
+            fromAccountName: candidate.accountName,
+            toAccountId: shortage.accountId,
+            toAccountName: shortage.accountName,
+            amount: feasible,
+            neededBy: neededBy,
+            targetPaymentName: targetPayment?.accountName,
+            targetPaymentDate: targetPayment?.paymentDate,
           ),
-        ),
-      );
+        );
+        if (safeBuffer <= 0) {
+          break;
+        }
+      }
     }
     return suggestions;
   }
 
-  DateTime? _firstNeededDateForAccount(
+  AssetLiabilityCashflowRow? _firstTargetPaymentForAccount(
     String accountId,
     List<AssetLiabilityCashflowRow> cashflowRows,
   ) {
@@ -2029,10 +2301,20 @@ class AssetLiabilityPlanningService {
           row.isDirectCashflowTarget &&
           !row.paid &&
           row.paymentSourceAccountId == accountId) {
-        return row.paymentDate;
+        return row;
       }
     }
     return null;
+  }
+
+  DateTime? _firstNeededDateForAccount(
+    String accountId,
+    List<AssetLiabilityCashflowRow> cashflowRows,
+  ) {
+    return _firstTargetPaymentForAccount(
+      accountId,
+      cashflowRows,
+    )?.paymentDate;
   }
 
   int _compareAccounts(AssetLiabilityAccount a, AssetLiabilityAccount b) {
@@ -2088,10 +2370,15 @@ class AssetLiabilityPlanningService {
         RegExp(r'[^a-zA-Z0-9぀-ゟ゠-ヿ一-龯]'),
         '',
       );
+      // 一致は「正規化した完全一致」と「記号を除いた完全一致」だけにする。
+      // 部分一致 (contains) は使わない: 'au' 向けの設定キーが 'Claude'
+      // ('claude' は 'au' を含む) のような無関係な口座名へ部分一致で
+      // 漏れ込み、本来未設定のはずの支払元に別口座の設定値
+      // (例: アコムショッピング) が表示される事故があった。表記ゆれの
+      // 吸収は完全一致の正規化で足り、漏れ込むくらいなら未設定に倒して
+      // 設定導線 (原資未設定レビュー) に乗せる方が正しい。
       if (normKey == normalizedTarget ||
-          (strippedKey.isNotEmpty && strippedKey == strippedTarget) ||
-          normKey.contains(normalizedTarget) ||
-          normalizedTarget.contains(normKey)) {
+          (strippedKey.isNotEmpty && strippedKey == strippedTarget)) {
         if (entry.value.trim().isNotEmpty) return entry.value;
       }
     }
@@ -2207,8 +2494,8 @@ class AssetLiabilityPlanningService {
     })>[];
     for (final cost in recurringFixedCosts) {
       if (cost.amount <= 0 ||
-          !cost.appliesToMonth(
-            _cycleTargetMonth(baseDate, salaryDay, cost.paymentDay),
+          !cost.appliesToPaymentDate(
+            _resolveCyclePaymentDate(baseDate, salaryDay, cost.paymentDay),
           )) {
         continue;
       }

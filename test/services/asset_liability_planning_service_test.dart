@@ -165,6 +165,84 @@ void main() {
       );
     });
 
+    test('built-in payment days and estimates for flagged accounts', () {
+      // ユーザー実データで誤表示が確認された3件の回帰防止。
+      // - ファミペイ: 支払日は実引落どおり27日。金額は未入力の間は残高×3%の
+      //   推定最低額が予定額になり、推定フラグが立つ (実額は手入力が優先)。
+      // - モビット: 支払日は実約定どおり15日。金額は残高×4%の推定。
+      // - au: 支払日は実引落どおり25日 (旧既定11日は実引落と食い違う誤り)。
+      final workbook = service.buildWorkbook(
+        latestSnapshot: const <String, double>{
+          'bank': 500000,
+          'ファミペイ': -289845,
+          'モビット': -1525808,
+          'au': -32152,
+        },
+        baseDate: DateTime(2026, 12, 6),
+      );
+
+      final famipay = workbook.debtMasterRows.firstWhere(
+        (row) => row.name == 'ファミペイ',
+      );
+      expect(famipay.paymentDay, 27);
+      expect(famipay.paymentAmountEstimated, isTrue);
+      expect(famipay.scheduledPaymentAmount, closeTo(289845 * 0.03, 0.01));
+
+      final mobit = workbook.debtMasterRows.firstWhere(
+        (row) => row.name == 'モビット',
+      );
+      expect(mobit.paymentDay, 15);
+      expect(mobit.paymentAmountEstimated, isTrue);
+      expect(mobit.scheduledPaymentAmount, closeTo(1525808 * 0.04, 0.01));
+
+      final au = workbook.debtMasterRows.firstWhere((row) => row.name == 'au');
+      expect(au.paymentDay, 25);
+    });
+
+    test('uses the recorded actual payment for principal when the row is paid',
+        () {
+      // 今月支払予定額は 0 円のまま、実際には 15,000 円を支払済みとして記録した月。
+      final workbook = service.buildWorkbook(
+        latestSnapshot: const <String, double>{
+          'bank': 500000,
+          'モビット': -100000,
+        },
+        baseDate: DateTime(2026, 9, 14),
+        annualRateOverrides: const <String, double>{'mobit': 0.15},
+        monthlyPaymentOverrides: const <String, double>{'モビット': 0},
+        actualPaymentAmounts: const <String, double>{'モビット': 15000},
+        paidAccountNames: const <String>{'モビット'},
+      );
+      final mobit = workbook.debtMasterRows.firstWhere(
+        (row) => row.name == 'モビット',
+      );
+
+      expect(mobit.scheduledPaymentAmount, 0);
+      expect(mobit.monthlyInterestEstimate, closeTo(1250, 0.001));
+      expect(mobit.principalPaymentEstimate, closeTo(13750, 0.001));
+      expect(mobit.balanceAfterPaymentEstimate, closeTo(-86250, 0.001));
+      expect(mobit.effectiveMonthlyPaymentAmount, 15000);
+    });
+
+    test('keeps the scheduled payment for principal while unpaid', () {
+      final workbook = service.buildWorkbook(
+        latestSnapshot: const <String, double>{
+          'bank': 500000,
+          'モビット': -100000,
+        },
+        baseDate: DateTime(2026, 9, 14),
+        annualRateOverrides: const <String, double>{'mobit': 0.15},
+        monthlyPaymentOverrides: const <String, double>{'モビット': 5000},
+        actualPaymentAmounts: const <String, double>{'モビット': 15000},
+      );
+      final mobit = workbook.debtMasterRows.firstWhere(
+        (row) => row.name == 'モビット',
+      );
+
+      expect(mobit.principalPaymentEstimate, closeTo(3750, 0.001));
+      expect(mobit.effectiveMonthlyPaymentAmount, 5000);
+    });
+
     test('uses annual rate overrides for interest and priority signals', () {
       final workbook = service.buildWorkbook(
         latestSnapshot: snapshot,
@@ -1847,7 +1925,8 @@ void main() {
       );
 
       expect(au.name, 'au');
-      expect(au.paymentDay, 11);
+      // KDDI/au の口座振替日は毎月25日。旧既定11日は実引落日と食い違う。
+      expect(au.paymentDay, 25);
       expect(
         au.paymentMethodLabel,
         AssetLiabilityPlanningService.auPayCardPaymentMethodLabel,
@@ -2459,5 +2538,40 @@ void main() {
       expect(acomShopping.kind, AssetLiabilityAccountKind.shoppingDebt);
       expect(acomShopping.paymentDay, 26);
     });
+
+    test(
+      'computes PaymentDayRisk.shortageAmount and overdue late-fee estimates (#3342, #3442)',
+      () {
+        final workbook = service.buildWorkbook(
+          latestSnapshot: const <String, double>{
+            '現金': 200000,
+            'モビット': -500000,
+          },
+          baseDate: DateTime(2026, 9, 15),
+          paymentDayOverrides: const <String, int>{'mobit': 5},
+          annualRateOverrides: const <String, double>{'mobit': 0.18},
+          monthlyPaymentOverrides: const <String, double>{'mobit': 5000},
+        );
+
+        final mobit = workbook.debtMasterRows.firstWhere(
+          (row) => row.id == 'mobit',
+        );
+        expect(mobit.overdueDays, 10);
+        expect(mobit.lateFeeAnnualRate, 0.18);
+        // 5000 * 0.18 * 10 / 365 = 24.65 -> 25
+        expect(mobit.estimatedLateFeeAmount, 25);
+        expect(mobit.projectedBalanceWithLateFee, 500025);
+
+        final risk5 = workbook.paymentDayRisks.firstWhere(
+          (risk) => risk.paymentDay == 5 && risk.requiresAction,
+        );
+        expect(risk5.hasShortage, isTrue);
+        expect(
+          risk5.shortageAmount,
+          mobit.minimumPaymentEstimate - mobit.scheduledPaymentAmount,
+        );
+        expect(risk5.estimatedLateFeeTotal, 25);
+      },
+    );
   });
 }

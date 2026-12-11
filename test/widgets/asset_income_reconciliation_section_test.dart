@@ -81,6 +81,43 @@ void main() {
       ),
       contains('出典間の対応が未照合'),
     );
+    // 本人範囲を確認できない記録は、出典種別と件数までを示す。
+    // 記録自体の ID・金額は理由文に出さない。
+    final mismatched = AssetIncomeSourceEvidence.project(
+      ownerId: 'synthetic',
+      currency: 'JPY',
+      records: const [
+        IncomeSourceRecord(
+          kind: IncomeSourceKind.payslip,
+          id: 'hidden-id',
+          ownerId: 'someone-else',
+          currency: 'JPY',
+          date: '2026-06-20',
+          datePrecision: IncomeDatePrecision.day,
+          amount: 777777,
+        ),
+        IncomeSourceRecord(
+          kind: IncomeSourceKind.flow,
+          id: 'hidden-flow',
+          ownerId: '',
+          currency: 'JPY',
+          date: '2026-06-20',
+          datePrecision: IncomeDatePrecision.day,
+          amount: 100,
+        ),
+      ],
+    );
+    final mismatchReason = AssetIncomeReconciliationSection.unavailableReason(
+      mismatched,
+      reading: false,
+    );
+    expect(mismatchReason, contains('収入記録の本人範囲を確認できないため未計算です'));
+    expect(mismatchReason, contains('給与明細 1件'));
+    expect(mismatchReason, contains('収入フロー 1件'));
+    expect(mismatchReason, isNot(contains('hidden-id')));
+    expect(mismatchReason, isNot(contains('hidden-flow')));
+    expect(mismatchReason, isNot(contains('777777')));
+    expect(mismatched.combinedRecordedTotal, isNull);
     for (final value in [empty, failed, limited, sample()]) {
       expect(
         AssetIncomeReconciliationSection.unavailableReason(

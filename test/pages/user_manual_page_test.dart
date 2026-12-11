@@ -3,6 +3,31 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:my_web_app/pages/user_manual_page.dart';
 
 void main() {
+  testWidgets('explains supported import formats and archive limitations', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: UserManualPage()));
+    await tester.scrollUntilVisible(
+      find.textContaining('ZIP を解凍し、中の .csv'),
+      500,
+      maxScrolls: 30,
+    );
+
+    expect(find.textContaining('ZIP を解凍し、中の .csv'), findsOneWidget);
+    expect(find.textContaining('「Excel (XLSX)」を選び'), findsOneWidget);
+    expect(find.textContaining('「内容」列の値を本文として'), findsOneWidget);
+    expect(
+      find.textContaining('金額・日付を会計データとして復元する機能ではありません'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('直接インポート未対応'), findsOneWidget);
+    expect(find.textContaining('.md または .txt'), findsOneWidget);
+    expect(find.textContaining('.tar.gz 形式'), findsOneWidget);
+    expect(find.textContaining('ダウンロードした ZIP を選択'), findsNothing);
+    expect(find.textContaining('ツイート履歴をノートとして取り込みます'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'discloses paid plans instead of claiming every feature is free',
     (tester) async {
@@ -12,6 +37,26 @@ void main() {
       expect(find.textContaining('Pro・Teamなどの有料プラン'), findsOneWidget);
       expect(find.textContaining('料金・対象機能・解約条件'), findsOneWidget);
       expect(find.textContaining('完全無料'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'frames feature comparison factually without unverified superiority claims',
+    (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: UserManualPage()));
+      await tester.scrollUntilVisible(
+        find.text('4. 独自機能・機能差の一覧（比較条件の明記）'),
+        500,
+        maxScrolls: 30,
+      );
+
+      expect(find.textContaining('競合21製品を上回る'), findsNothing);
+      expect(find.text('4. 独自機能・機能差の一覧（比較条件の明記）'), findsOneWidget);
+      expect(
+        find.textContaining('顧客成果の優位性を実証したものではありません'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('実ユーザー比較成果は未検証です'), findsOneWidget);
     },
   );
 }

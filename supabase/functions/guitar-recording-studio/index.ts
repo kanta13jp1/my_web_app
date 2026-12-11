@@ -206,6 +206,18 @@ serve(async (req: Request) => {
         });
       case "practice_stats":
         return jsonResponse(await buildPracticeStats(auth));
+      case "practice_sessions":
+        return jsonResponse({
+          sessions: await listPracticeSessions(auth),
+        });
+      case "delete_practice_session":
+        return jsonResponse(await deletePracticeSession(auth, body));
+      case "practice_goal":
+        return jsonResponse({
+          goal: await getPracticeGoal(auth),
+        });
+      case "save_practice_goal":
+        return jsonResponse(await savePracticeGoal(auth, body));
       case "public_recording":
         return jsonResponse(
           await getPublicRecording(
@@ -244,6 +256,10 @@ serve(async (req: Request) => {
               "metronome",
               "recordings",
               "practice_stats",
+              "practice_sessions",
+              "delete_practice_session",
+              "practice_goal",
+              "save_practice_goal",
               "public_recording",
               "public_gallery",
               "save_recording",
@@ -449,41 +465,158 @@ async function listUserRecordings(auth: AuthContext) {
 
 async function buildPracticeStats(auth: AuthContext) {
   const user = requireUser(auth);
-  const { data, error } = await auth.adminClient
+  const { data: recData, error: recError } = await auth.adminClient
     .from("guitar_recordings")
-    .select("id, preset, duration_seconds, created_at")
+    .select(
+      "id, preset, duration_seconds, is_public, likes, plays, created_at",
+    )
     .eq("user_id", user.id)
     .order("created_at", { ascending: false });
 
-  if (error) {
-    throw error;
+  if (recError) {
+    throw recError;
   }
 
-  const sessions = (data ?? []) as Array<{
+  const recordings = (recData ?? []) as Array<{
     id: string;
     preset: string;
     duration_seconds: number;
+    is_public: boolean;
+    likes: number;
+    plays: number;
     created_at: string;
   }>;
 
-  const totalMinutes = Math.round(
-    sessions.reduce((sum, row) => sum + ((row.duration_seconds ?? 0) / 60), 0),
-  );
-  const averageDurationSeconds = sessions.length > 0
-    ? Math.round(
-      sessions.reduce((sum, row) => sum + (row.duration_seconds ?? 0), 0) /
-        sessions.length,
-    )
+  const practiceSessions = await listPracticeSessions(auth);
+  const goal = await getPracticeGoal(auth);
+  const todayKey = toJstDateKey(new Date().toISOString());
+
+  const linkedRecordingIds = new Set<string>();
+  const sessionMinutesByDay: Record<string, number> = {};
+  const sessionCountByDay: Record<string, number> = {};
+  let totalSessionMinutes = 0;
+
+  for (const session of practiceSessions) {
+    const dayKey = toJstDateKey(
+      String(session.practiced_on || session.created_at),
+    );
+    const mins = Math.max(0, Number(session.duration_minutes ?? 0));
+    totalSessionMinutes += mins;
+    if (dayKey) {
+      sessionMinutesByDay[dayKey] = (sessionMinutesByDay[dayKey] ?? 0) + mins;
+      sessionCountByDay[dayKey] = (sessionCountByDay[dayKey] ?? 0) + 1;
+    }
+    if (session.recording_id) {
+      linkedRecordingIds.add(String(session.recording_id));
+    }
+  }
+
+  const recordingMinutesByDay: Record<string, number> = {};
+  const recordingCountByDay: Record<string, number> = {};
+  let unlinkedRecordingSeconds = 0;
+  let totalRecordingSeconds = 0;
+  let publicRecordings = 0;
+  let todayPublicClips = 0;
+  let totalPlays = 0;
+  let totalLikes = 0;
+
+  for (const row of recordings) {
+    const dayKey = toJstDateKey(row.created_at);
+    const sec = Math.max(0, Number(row.duration_seconds ?? 0));
+    totalRecordingSeconds += sec;
+    if (!linkedRecordingIds.has(row.id)) {
+      unlinkedRecordingSeconds += sec;
+      if (dayKey) {
+        recordingMinutesByDay[dayKey] = (recordingMinutesByDay[dayKey] ?? 0) +
+          Math.round(sec / 60);
+      }
+    }
+    if (row.is_public) {
+      publicRecordings += 1;
+      if (dayKey === todayKey) {
+        todayPublicClips += 1;
+      }
+    }
+    totalPlays += Number(row.plays ?? 0);
+    totalLikes += Number(row.likes ?? 0);
+    if (dayKey) {
+      recordingCountByDay[dayKey] = (recordingCountByDay[dayKey] ?? 0) + 1;
+    }
+  }
+
+  const totalPracticeMinutes = totalSessionMinutes +
+    Math.round(unlinkedRecordingSeconds / 60);
+  const averageDurationSeconds = recordings.length > 0
+    ? Math.round(totalRecordingSeconds / recordings.length)
     : 0;
+
+  const todayMinutes = (sessionMinutesByDay[todayKey] ?? 0) +
+    (recordingMinutesByDay[todayKey] ?? 0);
+  const todayPracticeSessions = sessionCountByDay[todayKey] ?? 0;
+  const todayRecordings = recordingCountByDay[todayKey] ?? 0;
+  const dailyTargetMinutes = Number(goal.dailyTargetMinutes ?? 15);
+  const weeklyTargetDays = Number(goal.weeklyTargetDays ?? 5);
+
+  const activeDayKeys = [
+    ...Object.keys(sessionCountByDay),
+    ...Object.keys(recordingCountByDay),
+  ];
+  const uniqueActiveDays = [...new Set(activeDayKeys)].sort().reverse();
+  const weeklyPracticedDays = countRecentJstPracticedDays(uniqueActiveDays, 7);
+
+  const combinedSessionsForWeekly = [
+    ...recordings.filter((r) => !linkedRecordingIds.has(r.id)).map((r) => ({
+      created_at: r.created_at,
+      duration_seconds: r.duration_seconds ?? 0,
+    })),
+    ...practiceSessions.map((s) => ({
+      created_at: String(s.created_at ?? `${s.practiced_on}T12:00:00+09:00`),
+      duration_seconds: Number(s.duration_minutes ?? 0) * 60,
+    })),
+  ];
+
+  const latestRecordedAt = recordings.length > 0
+    ? recordings[0].created_at
+    : null;
+  const latestSessionAt = practiceSessions.length > 0
+    ? String(
+      practiceSessions[0].created_at ??
+        `${practiceSessions[0].practiced_on}T12:00:00+09:00`,
+    )
+    : null;
+  const latestPracticedAt = [latestRecordedAt, latestSessionAt]
+    .filter((v): v is string => Boolean(v))
+    .sort()
+    .reverse()[0] ?? null;
 
   return {
     success: true,
-    totalSessions: sessions.length,
-    totalMinutes,
+    totalSessions: recordings.length,
+    totalMinutes: totalPracticeMinutes,
     averageDurationSeconds,
-    streakDays: calculateStreak(sessions.map((row) => row.created_at)),
-    weeklyBreakdown: buildWeeklyBreakdown(sessions),
-    favoritePreset: findFavoritePreset(sessions.map((row) => row.preset)),
+    streakDays: calculateStreak(uniqueActiveDays),
+    weeklyBreakdown: buildWeeklyBreakdown(combinedSessionsForWeekly),
+    favoritePreset: findFavoritePreset(recordings.map((row) => row.preset)),
+    todayMinutes,
+    todayPracticeSessions,
+    todayRecordings,
+    todayPublicClips,
+    dailyTargetMinutes,
+    dailyGoalMet: todayMinutes >= dailyTargetMinutes,
+    weeklyPracticedDays,
+    weeklyTargetDays,
+    totalPracticeMinutes,
+    totalPracticeSessions: practiceSessions.length,
+    totalRecordings: recordings.length,
+    publicRecordings,
+    totalPlays,
+    totalLikes,
+    latestPracticedAt,
+    latestRecordedAt,
+    goal,
+    recentPracticeSessions: practiceSessions.slice(0, 10).map(
+      formatPracticeSessionRow,
+    ),
   };
 }
 
@@ -818,20 +951,250 @@ async function incrementPlay(adminClient: SupabaseClient, body: Json) {
 
 async function logPracticeSession(auth: AuthContext, body: Json) {
   const user = requireUser(auth);
-  await auth.adminClient.from("app_analytics").insert({
-    user_id: user.id,
-    source: "guitar-recording-studio",
-    metadata: {
-      event_type: "practice_session",
-      durationSeconds: parseInteger(body.durationSeconds, 0),
-      preset: normalizeString(body.preset),
-      exercises: toStringArray(body.exercises),
-      notes: normalizeString(body.notes),
-      practicedAt: new Date().toISOString(),
-    },
-  });
+  const rawMinutes = parseInteger(body.durationMinutes, 0);
+  const rawSeconds = parseInteger(body.durationSeconds, 0);
+  const durationMinutes = clampNumber(
+    rawMinutes > 0 ? rawMinutes : Math.max(1, Math.round(rawSeconds / 60)),
+    1,
+    600,
+  );
+  const bpm = clampNumber(parseInteger(body.bpm, 80), 30, 300);
+  const practicedOn = normalizeDateString(body.practicedOn) ??
+    toJstDateKey(new Date().toISOString());
+  const songTitle = normalizeString(body.songTitle) ?? "";
+  const focusArea = normalizeString(body.focusArea) ?? "metronome";
+  const preset = normalizeString(body.preset) ?? "acoustic_fingerpicking";
+  const completedDrills = toStringArray(
+    body.completedDrills ?? body.exercises,
+  );
+  const notes = normalizeString(body.notes);
+  const recordingId = normalizeString(body.recordingId);
 
+  const insertPayload: Record<string, unknown> = {
+    user_id: user.id,
+    practiced_on: practicedOn,
+    duration_minutes: durationMinutes,
+    bpm,
+    song_title: songTitle,
+    focus_area: focusArea,
+    preset,
+    completed_drills: completedDrills,
+    notes,
+  };
+  if (recordingId) {
+    insertPayload.recording_id = recordingId;
+  }
+
+  const { data, error } = await auth.adminClient
+    .from("guitar_practice_sessions")
+    .insert(insertPayload)
+    .select("*")
+    .single();
+
+  if (error) {
+    if (isMissingRelationError(error)) {
+      return {
+        success: true,
+        pendingMigration: true,
+        session: {
+          id: crypto.randomUUID(),
+          practicedOn,
+          durationMinutes,
+          bpm,
+          songTitle,
+          focusArea,
+          preset,
+          completedDrills,
+          notes,
+          recordingId,
+          createdAt: new Date().toISOString(),
+        },
+      };
+    }
+    throw error;
+  }
+
+  return {
+    success: true,
+    session: formatPracticeSessionRow(data as GuitarPracticeSessionRow),
+  };
+}
+
+type GuitarPracticeSessionRow = {
+  id: string;
+  user_id: string;
+  practiced_on: string;
+  duration_minutes: number;
+  bpm: number;
+  song_title: string;
+  focus_area: string;
+  preset: string;
+  completed_drills: string[] | null;
+  notes: string | null;
+  recording_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+type GuitarPracticeGoalRow = {
+  user_id: string;
+  daily_target_minutes: number;
+  weekly_target_days: number;
+  current_song_title: string;
+  target_bpm: number;
+};
+
+function isMissingRelationError(error: unknown): boolean {
+  const obj = error as { code?: string; message?: string } | null;
+  const code = String(obj?.code ?? "");
+  const message = String(obj?.message ?? "");
+  return code === "42P01" ||
+    code === "PGRST205" ||
+    /does not exist|could not find the table/i.test(message);
+}
+
+function formatPracticeSessionRow(row: GuitarPracticeSessionRow) {
+  return {
+    id: row.id,
+    practicedOn: row.practiced_on,
+    durationMinutes: row.duration_minutes,
+    bpm: row.bpm,
+    songTitle: row.song_title,
+    focusArea: row.focus_area,
+    preset: row.preset,
+    completedDrills: row.completed_drills ?? [],
+    notes: row.notes,
+    recordingId: row.recording_id,
+    createdAt: row.created_at,
+  };
+}
+
+async function listPracticeSessions(
+  auth: AuthContext,
+): Promise<GuitarPracticeSessionRow[]> {
+  const user = requireUser(auth);
+  const { data, error } = await auth.adminClient
+    .from("guitar_practice_sessions")
+    .select("*")
+    .eq("user_id", user.id)
+    .order("practiced_on", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(120);
+
+  if (error) {
+    if (isMissingRelationError(error)) {
+      return [];
+    }
+    throw error;
+  }
+  return (data ?? []) as GuitarPracticeSessionRow[];
+}
+
+async function deletePracticeSession(auth: AuthContext, body: Json) {
+  const user = requireUser(auth);
+  const sessionId = normalizeString(body.sessionId);
+  if (!sessionId) {
+    throw new Error("sessionId is required");
+  }
+  const { error } = await auth.adminClient
+    .from("guitar_practice_sessions")
+    .delete()
+    .eq("id", sessionId)
+    .eq("user_id", user.id);
+
+  if (error) {
+    if (isMissingRelationError(error)) {
+      return { success: true, pendingMigration: true };
+    }
+    throw error;
+  }
   return { success: true };
+}
+
+async function getPracticeGoal(auth: AuthContext) {
+  const user = requireUser(auth);
+  const { data, error } = await auth.adminClient
+    .from("guitar_practice_goals")
+    .select("*")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (error) {
+    if (isMissingRelationError(error)) {
+      return {
+        dailyTargetMinutes: 15,
+        weeklyTargetDays: 5,
+        currentSongTitle: "",
+        targetBpm: 100,
+      };
+    }
+    throw error;
+  }
+  const row = data as GuitarPracticeGoalRow | null;
+  return {
+    dailyTargetMinutes: row?.daily_target_minutes ?? 15,
+    weeklyTargetDays: row?.weekly_target_days ?? 5,
+    currentSongTitle: row?.current_song_title ?? "",
+    targetBpm: row?.target_bpm ?? 100,
+  };
+}
+
+async function savePracticeGoal(auth: AuthContext, body: Json) {
+  const user = requireUser(auth);
+  const dailyTargetMinutes = clampNumber(
+    parseInteger(body.dailyTargetMinutes, 15),
+    1,
+    360,
+  );
+  const weeklyTargetDays = clampNumber(
+    parseInteger(body.weeklyTargetDays, 5),
+    1,
+    7,
+  );
+  const currentSongTitle = normalizeString(body.currentSongTitle) ?? "";
+  const targetBpm = clampNumber(parseInteger(body.targetBpm, 100), 30, 300);
+
+  const { data, error } = await auth.adminClient
+    .from("guitar_practice_goals")
+    .upsert(
+      {
+        user_id: user.id,
+        daily_target_minutes: dailyTargetMinutes,
+        weekly_target_days: weeklyTargetDays,
+        current_song_title: currentSongTitle,
+        target_bpm: targetBpm,
+      },
+      { onConflict: "user_id" },
+    )
+    .select("*")
+    .single();
+
+  if (error) {
+    if (isMissingRelationError(error)) {
+      return {
+        success: true,
+        pendingMigration: true,
+        goal: {
+          dailyTargetMinutes,
+          weeklyTargetDays,
+          currentSongTitle,
+          targetBpm,
+        },
+      };
+    }
+    throw error;
+  }
+
+  const row = data as GuitarPracticeGoalRow;
+  return {
+    success: true,
+    goal: {
+      dailyTargetMinutes: row.daily_target_minutes,
+      weeklyTargetDays: row.weekly_target_days,
+      currentSongTitle: row.current_song_title,
+      targetBpm: row.target_bpm,
+    },
+  };
 }
 
 async function shareRecordingToX(auth: AuthContext, body: Json) {
@@ -1160,13 +1523,13 @@ async function generateRecordingFeedback(
   if (audioPart) parts.push(audioPart);
 
   const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?key=${GEMINI_API_KEY}`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{ parts }],
-        generationConfig: { temperature: 0.6, maxOutputTokens: 250 },
+        generationConfig: { thinkingConfig: { thinkingLevel: "LOW" } },
       }),
     },
   );
@@ -1220,15 +1583,14 @@ async function generateGeminiCoaching(
 `;
 
   const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?key=${GEMINI_API_KEY}`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: {
-          temperature: 0.4,
-          maxOutputTokens: 1024,
+          thinkingConfig: { thinkingLevel: "LOW" },
         },
       }),
     },
@@ -1324,6 +1686,39 @@ async function createSignedUrl(
   return data?.signedUrl ?? null;
 }
 
+function toJstDateKey(isoOrDate: string): string {
+  const trimmed = isoOrDate.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return trimmed;
+  }
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) {
+    return "";
+  }
+  const jst = new Date(parsed.getTime() + (9 * 60 * 60 * 1000));
+  return jst.toISOString().slice(0, 10);
+}
+
+function normalizeDateString(value: unknown): string | null {
+  if (typeof value !== "string") {
+    return null;
+  }
+  const trimmed = value.trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : null;
+}
+
+function countRecentJstPracticedDays(
+  uniqueDaysDesc: string[],
+  daysWindow: number,
+): number {
+  const todayKey = toJstDateKey(new Date().toISOString());
+  const todayDate = new Date(`${todayKey}T00:00:00Z`);
+  const cutoffDate = new Date(todayDate);
+  cutoffDate.setUTCDate(todayDate.getUTCDate() - (daysWindow - 1));
+  const cutoffKey = cutoffDate.toISOString().slice(0, 10);
+  return uniqueDaysDesc.filter((d) => d >= cutoffKey && d <= todayKey).length;
+}
+
 function calculateStreak(createdAtValues: string[]) {
   if (createdAtValues.length === 0) {
     return 0;
@@ -1331,14 +1726,16 @@ function calculateStreak(createdAtValues: string[]) {
 
   const uniqueDays = [
     ...new Set(
-      createdAtValues.map((value) =>
-        new Date(value).toISOString().slice(0, 10)
-      ),
+      createdAtValues.map((value) => toJstDateKey(value)).filter(Boolean),
     ),
   ].sort().reverse();
 
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
+  if (uniqueDays.length === 0) {
+    return 0;
+  }
+
+  const todayKey = toJstDateKey(new Date().toISOString());
+  const today = new Date(`${todayKey}T00:00:00Z`);
 
   let streak = 0;
   for (let index = 0; index < uniqueDays.length; index++) {
@@ -1366,21 +1763,23 @@ function calculateStreak(createdAtValues: string[]) {
 function buildWeeklyBreakdown(
   sessions: Array<{ created_at: string; duration_seconds: number }>,
 ) {
-  const now = new Date();
+  const todayKey = toJstDateKey(new Date().toISOString());
+  const todayJst = new Date(`${todayKey}T00:00:00Z`);
   const weeks: Array<{ week: string; minutes: number; sessions: number }> = [];
 
   for (let offset = 3; offset >= 0; offset--) {
-    const weekStart = new Date(now);
-    weekStart.setUTCDate(now.getUTCDate() - ((offset + 1) * 7));
-    weekStart.setUTCHours(0, 0, 0, 0);
+    const weekStart = new Date(todayJst);
+    weekStart.setUTCDate(todayJst.getUTCDate() - ((offset + 1) * 7));
 
-    const weekEnd = new Date(now);
-    weekEnd.setUTCDate(now.getUTCDate() - (offset * 7));
-    weekEnd.setUTCHours(0, 0, 0, 0);
+    const weekEnd = new Date(todayJst);
+    weekEnd.setUTCDate(todayJst.getUTCDate() - (offset * 7));
+
+    const startKey = weekStart.toISOString().slice(0, 10);
+    const endKey = weekEnd.toISOString().slice(0, 10);
 
     const subset = sessions.filter((session) => {
-      const createdAt = new Date(session.created_at).getTime();
-      return createdAt >= weekStart.getTime() && createdAt < weekEnd.getTime();
+      const dayKey = toJstDateKey(session.created_at);
+      return Boolean(dayKey) && dayKey >= startKey && dayKey < endKey;
     });
 
     weeks.push({

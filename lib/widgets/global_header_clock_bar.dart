@@ -123,14 +123,12 @@ class _GlobalHeaderClockBarState extends State<GlobalHeaderClockBar> {
     final versionBadgeFg =
         isDark ? Colors.white.withValues(alpha: 0.85) : accent;
 
-    return Container(
+    final bar = Container(
       key: const Key('global_header_clock_bar'),
       width: double.infinity,
       decoration: BoxDecoration(
         color: backgroundColor,
-        border: Border(
-          bottom: BorderSide(color: borderColor),
-        ),
+        border: Border(bottom: BorderSide(color: borderColor)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: isDark ? 0.16 : 0.04),
@@ -257,5 +255,15 @@ class _GlobalHeaderClockBarState extends State<GlobalHeaderClockBar> {
         ),
       ),
     );
+    return Material(type: MaterialType.transparency, child: bar);
   }
+}
+
+/// 時計・ビルド番号の帯を出さない公開読み物ルート（/blog・/blog/post 等）。
+bool isPublicReadingRoute(String? routePath) {
+  var path = (routePath ?? '').split('?').first.trim();
+  if (path.length > 1 && path.endsWith('/')) {
+    path = path.substring(0, path.length - 1);
+  }
+  return path == '/blog' || path == '/blog/post';
 }

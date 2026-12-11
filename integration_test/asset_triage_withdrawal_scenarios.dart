@@ -61,6 +61,21 @@ Future<void> _pump(
   );
   await tester.pump(const Duration(milliseconds: 300));
   await tester.pump(const Duration(milliseconds: 300));
+  await _expandBoardHistoryGroup(tester);
+}
+
+/// トリアージガイドカードは AI アシスタント節の中にあり、管理ボードの
+/// 「履歴とレポート」グループ (初期折りたたみ) へ節ごと移ったため、
+/// 対話前にグループを展開する。
+Future<void> _expandBoardHistoryGroup(WidgetTester tester) async {
+  final tile = find.byKey(const Key('asset_board_group_history'));
+  if (tile.evaluate().isEmpty) return;
+  final controller = tester.widget<ExpansionTile>(tile).controller;
+  if (controller != null && controller.isExpanded) return;
+  await tester.ensureVisible(tile);
+  await tester.tap(tile);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
 }
 
 Future<void> _unmount(WidgetTester tester) async {
@@ -78,7 +93,7 @@ Future<void> _tapAmount(WidgetTester tester, int amount) async {
 
 Future<void> _captureEvidence(
   WidgetTester tester,
-  Future<void> Function(WidgetTester, String)? capture,
+  Future<void> Function(WidgetTester, String, Finder)? capture,
   String name, {
   bool task = false,
 }) async {
@@ -91,12 +106,12 @@ Future<void> _captureEvidence(
     tester.element(target),
     alignment: 0.5,
   );
-  await capture(tester, name);
+  await capture(tester, name, target);
 }
 
 void main({
   Size? evidenceViewport,
-  Future<void> Function(WidgetTester, String)? captureEvidence,
+  Future<void> Function(WidgetTester, String, Finder)? captureEvidence,
 }) {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();

@@ -2,6 +2,8 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:my_web_app/pages/note_list_page.dart';
 import 'package:my_web_app/services/abstinence_guard_store.dart';
 import 'package:provider/provider.dart';
@@ -11,6 +13,7 @@ import 'package:my_web_app/pages/home_page.dart';
 import 'package:my_web_app/pages/emergency_meeting_page.dart';
 import 'package:my_web_app/widgets/global_header_clock_bar.dart';
 import 'package:my_web_app/widgets/collapsible_home_section.dart';
+import 'package:my_web_app/widgets/ga_readiness_gate_panel.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
@@ -25,21 +28,30 @@ void main() {
     await Supabase.initialize(
       url: 'https://dummy.supabase.co',
       publishableKey: 'dummy',
+      httpClient: MockClient((_) async => http.Response('[]', 200)),
+      authOptions: const FlutterAuthClientOptions(
+        autoRefreshToken: false,
+        detectSessionInUri: false,
+        localStorage: EmptyLocalStorage(),
+      ),
       debug: false,
-    );
+    ).timeout(const Duration(seconds: 10));
   });
+
+  tearDownAll(() async => Supabase.instance.dispose());
 
   setUp(() {
     // 各テストの前に設定をリセット
     SharedPreferences.setMockInitialValues({});
   });
 
-  Widget createTestWidget(Widget child) {
+  Widget createTestWidget(Widget child, {ThemeData? darkTheme}) {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => ThemeService()),
       ],
       child: MaterialApp(
+        darkTheme: darkTheme,
         builder: (context, child) => GlobalHeaderClockShell(
           child: child ?? const SizedBox.shrink(),
         ),
@@ -65,10 +77,34 @@ void main() {
       expect(find.byKey(const Key('home_tier_new')), findsOneWidget);
       expect(find.byKey(const Key('home_tier_recommend')), findsOneWidget);
       expect(
+        find.byKey(const Key('home_curated_operations_calendar')),
+        findsOneWidget,
+      );
+      expect(find.text('借入/違反'), findsOneWidget);
+      expect(
+        find.byKey(
+          const Key('home_curated_calendar_open_asset_management_button'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('home_section_feature_request')),
+        findsNothing,
+      );
+      expect(find.byType(GaReadinessGatePanel), findsNothing);
+      expect(find.byKey(const Key('home_section_ceo_office')), findsNothing);
+
+      const reqKey = Key('home_site_guide_open_feature_request_button');
+      final openRequestButton = find.byKey(reqKey);
+      expect(openRequestButton, findsOneWidget);
+      await tester.ensureVisible(openRequestButton);
+      await tester.tap(openRequestButton);
+      await tester.pumpAndSettle();
+
+      expect(
         find.byKey(const Key('home_section_feature_request')),
         findsOneWidget,
       );
-      expect(find.byKey(const Key('home_section_ceo_office')), findsNothing);
     });
 
     testWidgets('Feature: HomePage keeps mobile guidance compact', (
@@ -91,8 +127,58 @@ void main() {
         find.byKey(const Key('home_tier_recent')),
       );
       expect(recentSection.initiallyExpanded, isFalse);
+      final calendarSection = tester.widget<CollapsibleHomeSection>(
+        find.byKey(const Key('home_curated_operations_calendar')),
+      );
+      expect(calendarSection.initiallyExpanded, isFalse);
       expect(tester.takeException(), isNull);
     });
+
+    for (final brightness in Brightness.values) {
+      testWidgets('Feature: HomePage follows system theme ($brightness)', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.platformBrightnessTestValue = brightness;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(
+          tester.platformDispatcher.clearPlatformBrightnessTestValue,
+        );
+        SharedPreferences.setMockInitialValues({'home_tier_new': true});
+
+        await tester.pumpWidget(
+          createTestWidget(const HomePage(), darkTheme: ThemeData.dark()),
+        );
+        await tester.pumpAndSettle();
+
+        final scaffold = tester.widget<Scaffold>(
+          find.byKey(const Key('home_page_scaffold')),
+        );
+        final body = scaffold.body! as DecoratedBox;
+        final decoration = body.decoration as BoxDecoration;
+        final gradient = decoration.gradient! as LinearGradient;
+        final heading = tester.widget<Text>(find.text('最近追加された機能'));
+        final detail = tester.widget<Text>(
+          find.text('直近14日間に追加された機能はありません。'),
+        );
+
+        for (final text in [heading, detail]) {
+          final foreground = text.style!.color!.computeLuminance();
+          for (final background in [
+            scaffold.backgroundColor!,
+            ...gradient.colors,
+          ]) {
+            final surface = background.computeLuminance();
+            final contrast = foreground > surface
+                ? (foreground + 0.05) / (surface + 0.05)
+                : (surface + 0.05) / (foreground + 0.05);
+            expect(contrast, greaterThanOrEqualTo(4.5), reason: text.data);
+          }
+        }
+      });
+    }
 
     testWidgets('Feature: HomePage (Cockpit) renders correctly',
         (WidgetTester tester) async {
@@ -387,6 +473,18 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(
+        find.byKey(const Key('home_curated_operations_calendar')),
+        findsNothing,
+      );
+      for (final key in [
+        'home_section_site_guide_ai',
+        'home_legacy_site_guide_ai',
+        'home_section_feature_request',
+      ]) {
+        expect(find.byKey(Key(key)), findsOneWidget);
+      }
 
       Text monthLabel = tester.widget(
         find.byKey(const Key('home_calendar_month_label')),

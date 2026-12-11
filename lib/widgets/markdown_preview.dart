@@ -5,15 +5,24 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:highlight/highlight.dart' as highlight;
 import '../services/attachment_service.dart';
+import '../services/markdown_block_service.dart';
+import '../services/note_wiki_link_service.dart';
 
 class MarkdownPreview extends StatefulWidget {
   final String data;
   final bool selectable;
+  final ValueChanged<String>? onWikiLinkTap;
+
+  /// 既定スタイルの代わりに使うスタイル（公開ブログの読み物向け等）。
+  /// 未指定時はノート等の既存表示を変えない。
+  final MarkdownStyleSheet? styleOverride;
 
   const MarkdownPreview({
     super.key,
     required this.data,
     this.selectable = true,
+    this.onWikiLinkTap,
+    this.styleOverride,
   });
 
   @override
@@ -87,121 +96,237 @@ class _MarkdownPreviewState extends State<MarkdownPreview> {
       );
     }
 
+    final List<PreviewSegment> segments =
+        MarkdownBlockService.splitPreviewSegments(_resolvedData);
+    if (segments.isEmpty) {
+      return _buildMarkdownWidget(context, '');
+    }
+    if (segments.length == 1 &&
+        segments.first.kind == PreviewSegmentKind.markdown) {
+      return _buildMarkdownWidget(context, segments.first.body);
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: segments.map((PreviewSegment segment) {
+        switch (segment.kind) {
+          case PreviewSegmentKind.toggle:
+            return _buildToggleBlock(context, segment);
+          case PreviewSegmentKind.callout:
+            return _buildCalloutBlock(context, segment);
+          case PreviewSegmentKind.markdown:
+            return _buildMarkdownWidget(context, segment.body);
+        }
+      }).toList(growable: false),
+    );
+  }
+
+  Widget _buildToggleBlock(BuildContext context, PreviewSegment segment) {
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      child: ExpansionTile(
+        title: Text(
+          segment.title,
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        children: <Widget>[
+          if (segment.body.isNotEmpty)
+            _buildMarkdownWidget(context, segment.body),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCalloutBlock(BuildContext context, PreviewSegment segment) {
+    final Color accent;
+    final IconData icon;
+    switch (segment.title) {
+      case 'WARNING':
+      case 'CAUTION':
+        accent = const Color(0xFFD97706);
+        icon = Icons.warning_amber_rounded;
+        break;
+      case 'IMPORTANT':
+        accent = const Color(0xFF7C3AED);
+        icon = Icons.priority_high_rounded;
+        break;
+      case 'TIP':
+        accent = const Color(0xFF059669);
+        icon = Icons.lightbulb_outline_rounded;
+        break;
+      default:
+        accent = const Color(0xFF2563EB);
+        icon = Icons.info_outline_rounded;
+        break;
+    }
+
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.1),
+        border: Border(
+          left: BorderSide(color: accent, width: 4),
+        ),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(icon, size: 18, color: accent),
+              const SizedBox(width: 6),
+              Text(
+                segment.title,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: accent,
+                ),
+              ),
+            ],
+          ),
+          if (segment.body.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 6),
+            _buildMarkdownWidget(context, segment.body),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMarkdownWidget(BuildContext context, String rawMarkdown) {
+    final String processed =
+        NoteWikiLinkService.replaceWikiLinksWithMarkdownLinks(rawMarkdown);
     return Markdown(
-      data: _resolvedData,
+      data: processed,
       selectable: widget.selectable,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      styleSheet: MarkdownStyleSheet(
-        // 見出しスタイル
-        h1: const TextStyle(
-          fontSize: 32,
-          fontWeight: FontWeight.bold,
-          height: 1.5,
-        ),
-        h2: const TextStyle(
-          fontSize: 28,
-          fontWeight: FontWeight.bold,
-          height: 1.4,
-        ),
-        h3: const TextStyle(
-          fontSize: 24,
-          fontWeight: FontWeight.bold,
-          height: 1.3,
-        ),
-        h4: const TextStyle(
-          fontSize: 20,
-          fontWeight: FontWeight.bold,
-          height: 1.2,
-        ),
-        h5: const TextStyle(
-          fontSize: 18,
-          fontWeight: FontWeight.bold,
-          height: 1.2,
-        ),
-        h6: const TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.bold,
-          height: 1.2,
-        ),
-        // 段落スタイル
-        p: const TextStyle(
-          fontSize: 16,
-          height: 1.6,
-        ),
-        // リストスタイル
-        listBullet: const TextStyle(
-          fontSize: 16,
-          height: 1.6,
-        ),
-        // コードブロックスタイル
-        code: TextStyle(
-          backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
-          fontFamily: 'monospace',
-          fontSize: 14,
-          color: Colors.red[700],
-          height: 1.5,
-        ),
-        codeblockDecoration: BoxDecoration(
-          color: const Color(0xFF2B2B2B),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        codeblockPadding: const EdgeInsets.all(16),
-        // 引用スタイル
-        blockquote: TextStyle(
-          color: Theme.of(context).colorScheme.onSurface,
-          fontStyle: FontStyle.italic,
-          height: 1.5,
-        ),
-        blockquoteDecoration: BoxDecoration(
-          color: const Color(0xFFE3F2FD),
-          border: const Border(
-            left: BorderSide(
-              color: Color(0xFF64B5F6),
-              width: 4,
+      // 読み物スタイル指定時は外側のレイアウトで余白を管理する。
+      padding: widget.styleOverride != null
+          ? EdgeInsets.zero
+          : const EdgeInsets.all(16),
+      styleSheet: widget.styleOverride ??
+          MarkdownStyleSheet(
+            // 見出しスタイル
+            h1: const TextStyle(
+              fontSize: 32,
+              fontWeight: FontWeight.bold,
+              height: 1.5,
             ),
-          ),
-          borderRadius: BorderRadius.circular(4),
-        ),
-        blockquotePadding: const EdgeInsets.all(12),
-        // 水平線
-        horizontalRuleDecoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(
+            h2: const TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.bold,
+              height: 1.4,
+            ),
+            h3: const TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+              height: 1.3,
+            ),
+            h4: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              height: 1.2,
+            ),
+            h5: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              height: 1.2,
+            ),
+            h6: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              height: 1.2,
+            ),
+            // 段落スタイル
+            p: const TextStyle(
+              fontSize: 16,
+              height: 1.6,
+            ),
+            // リストスタイル
+            listBullet: const TextStyle(
+              fontSize: 16,
+              height: 1.6,
+            ),
+            // コードブロックスタイル
+            code: TextStyle(
+              backgroundColor:
+                  Theme.of(context).colorScheme.surfaceContainerLow,
+              fontFamily: 'monospace',
+              fontSize: 14,
+              color: Colors.red[700],
+              height: 1.5,
+            ),
+            codeblockDecoration: BoxDecoration(
+              color: const Color(0xFF2B2B2B),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            codeblockPadding: const EdgeInsets.all(16),
+            // 引用スタイル
+            blockquote: TextStyle(
+              color: Theme.of(context).colorScheme.onSurface,
+              fontStyle: FontStyle.italic,
+              height: 1.5,
+            ),
+            blockquoteDecoration: BoxDecoration(
+              color: const Color(0xFFE3F2FD),
+              border: const Border(
+                left: BorderSide(
+                  color: Color(0xFF64B5F6),
+                  width: 4,
+                ),
+              ),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            blockquotePadding: const EdgeInsets.all(12),
+            // 水平線
+            horizontalRuleDecoration: BoxDecoration(
+              border: Border(
+                top: BorderSide(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  width: 2,
+                ),
+              ),
+            ),
+            // テーブルスタイル
+            tableBorder: TableBorder.all(
               color: Theme.of(context).colorScheme.surfaceContainerHighest,
-              width: 2,
+              width: 1,
             ),
+            tableHead: TextStyle(
+              fontWeight: FontWeight.bold,
+              backgroundColor:
+                  Theme.of(context).colorScheme.surfaceContainerHighest,
+              height: 1.5,
+            ),
+            tableBody: const TextStyle(
+              fontSize: 14,
+              height: 1.5,
+            ),
+            tableColumnWidth: const FlexColumnWidth(),
+            // リンクスタイル
+            a: const TextStyle(
+              color: Color(0xFF3D5AFE),
+              decoration: TextDecoration.underline,
+              height: 1.5,
+            ),
+            // チェックボックス
+            checkbox: const TextStyle(fontSize: 16, height: 1.5),
           ),
-        ),
-        // テーブルスタイル
-        tableBorder: TableBorder.all(
-          color: Theme.of(context).colorScheme.surfaceContainerHighest,
-          width: 1,
-        ),
-        tableHead: TextStyle(
-          fontWeight: FontWeight.bold,
-          backgroundColor:
-              Theme.of(context).colorScheme.surfaceContainerHighest,
-          height: 1.5,
-        ),
-        tableBody: const TextStyle(
-          fontSize: 14,
-          height: 1.5,
-        ),
-        tableColumnWidth: const FlexColumnWidth(),
-        // リンクスタイル
-        a: const TextStyle(
-          color: Color(0xFF3D5AFE),
-          decoration: TextDecoration.underline,
-          height: 1.5,
-        ),
-        // チェックボックス
-        checkbox: const TextStyle(fontSize: 16, height: 1.5),
-      ),
       onTapLink: (text, href, title) {
-        if (href != null) {
-          launchUrl(Uri.parse(href), mode: LaunchMode.externalApplication);
+        if (href == null) return;
+        if (href.startsWith(NoteWikiLinkService.wikiLinkScheme)) {
+          final String target = Uri.decodeComponent(
+            href.substring(NoteWikiLinkService.wikiLinkScheme.length),
+          );
+          widget.onWikiLinkTap?.call(target);
+          return;
         }
+        launchUrl(Uri.parse(href), mode: LaunchMode.externalApplication);
       },
       builders: {
         'code': CodeElementBuilder(),

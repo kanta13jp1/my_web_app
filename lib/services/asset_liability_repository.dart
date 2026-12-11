@@ -317,6 +317,16 @@ abstract class AssetLiabilityRepository {
 
   Future<AssetLiabilityMonthlyState> loadMonth(DateTime month);
 
+  /// Read-only fetch of the server-side monthly state, used by the sync
+  /// status display to verify the current local value against the server
+  /// copy. Returns null when no remote copy exists or remote sync is
+  /// unavailable; implementations throw when the remote read itself fails.
+  Future<AssetLiabilityMonthlyState?> loadRemoteMonth(
+    DateTime month,
+  ) async {
+    return null;
+  }
+
   Future<bool> hasPendingMonthEdits(DateTime month) async => false;
 
   Future<void> saveMonth({
@@ -589,6 +599,18 @@ class FeatureFlaggedAssetLiabilityRepository extends AssetLiabilityRepository {
     return load;
   }
 
+  @override
+  Future<AssetLiabilityMonthlyState?> loadRemoteMonth(
+    DateTime month,
+  ) async {
+    final remote = _remoteOrNull();
+    final userId = _userIdOrNull();
+    if (remote == null || userId == null) {
+      return null;
+    }
+    return remote.loadMonth(userId: userId, month: month);
+  }
+
   final Map<String, String> _verifiedMonthUsers = <String, String>{};
 
   @override
@@ -754,6 +776,8 @@ class FeatureFlaggedAssetLiabilityRepository extends AssetLiabilityRepository {
     final userId = _userIdOrNull();
     final monthKey = AssetLiabilityMonthlyStateStore.formatMonthKey(month);
     final key = '$userId:$monthKey';
+    // A read requested after this save must wait for it, not reuse an older read.
+    _inFlightMonthLoads.remove(key);
     return _runMonthMutation<void>(month, userId, () async {
       if (_userIdOrNull() != userId) return;
       final previousLocal = await localRepository.loadMonth(month);
@@ -1179,6 +1203,8 @@ class FeatureFlaggedAssetLiabilityRepository extends AssetLiabilityRepository {
   @override
   Future<AssetLiabilityManualSyncResult> syncMonth(DateTime month) {
     final userId = _userIdOrNull();
+    final monthKey = AssetLiabilityMonthlyStateStore.formatMonthKey(month);
+    _inFlightMonthLoads.remove('$userId:$monthKey');
     return _runMonthMutation<AssetLiabilityManualSyncResult>(month, userId, () {
       if (_userIdOrNull() != userId) {
         return Future.value(
@@ -2038,7 +2064,12 @@ class FeatureFlaggedAssetLiabilityRepository extends AssetLiabilityRepository {
           left.billingAccountName != right.billingAccountName ||
           left.postedAt != right.postedAt ||
           left.description != right.description ||
-          left.amount != right.amount) {
+          left.amount != right.amount ||
+          left.category != right.category ||
+          left.isProvisional != right.isProvisional ||
+          left.isConfiguredAdjustment != right.isConfiguredAdjustment ||
+          left.excludeFromStatementTotal != right.excludeFromStatementTotal ||
+          left.createdAt != right.createdAt) {
         return false;
       }
     }
@@ -2071,7 +2102,8 @@ class FeatureFlaggedAssetLiabilityRepository extends AssetLiabilityRepository {
           left.completionMemo != right.completionMemo ||
           left.canceled != right.canceled ||
           left.canceledAt != right.canceledAt ||
-          left.cancellationReason != right.cancellationReason) {
+          left.cancellationReason != right.cancellationReason ||
+          left.dedupeKey != right.dedupeKey) {
         return false;
       }
     }
