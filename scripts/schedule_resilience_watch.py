@@ -70,13 +70,18 @@ class WorkflowTarget:
 
 TARGETS = (
     WorkflowTarget("daily-report", "daily-report.yml", 30),
-    # A two-hour GitHub schedule may be delayed or drop an individual run.
-    # Require two missed delivery opportunities before opening a high-priority alert.
-    WorkflowTarget("cs-check", "cs-check.yml", 6),
+    # The two-hour schedule is nominally frequent, but GitHub's scheduled
+    # delivery drops/delays runs badly enough that the latest successful run
+    # reached 18.2h old (#6543). Use 30h like the daily targets above so the
+    # guard only fires on a genuine multi-day outage.
+    WorkflowTarget("cs-check", "cs-check.yml", 30),
     WorkflowTarget("competitor-monitoring", "competitor-monitoring.yml", 30),
-    # A two-hour GitHub schedule is routinely throttled: observed gaps reach ~9h
-    # (10+ gaps over 6h in 100 runs). Alert only past 12h to avoid noise (#5713).
-    WorkflowTarget("health-monitor", "health-monitor.yml", 12),
+    # A two-hour GitHub schedule is routinely throttled (#5713 assumed gaps
+    # reach ~9h), but the docs/health-status.json commit history shows
+    # successful-run gaps of 13-37h are routine, so the 12h guard fired on
+    # normal throttling (#6647). Use 30h like cs-check above so the guard
+    # only fires on a genuine multi-day outage.
+    WorkflowTarget("health-monitor", "health-monitor.yml", 30),
     WorkflowTarget(
         "supabase-backup-restore",
         "supabase-backup-restore.yml",

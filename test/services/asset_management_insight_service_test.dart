@@ -149,7 +149,7 @@ void main() {
       );
       expect(prompt, contains('新規利用分を全額返済する設定記録: ファミペイ'));
       expect(prompt, contains('残高一括返済やリボ/分割設定の即時解除を促さず'));
-      expect(prompt, contains('返済日は毎月25日'));
+      expect(prompt, contains('返済日は各カードの返済日'));
     });
 
     test('clears missing payment day item once an override is entered', () {

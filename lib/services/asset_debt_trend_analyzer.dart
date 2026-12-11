@@ -321,14 +321,14 @@ class AssetDebtTrendAnalyzer {
       case AssetDebtTrendCategory.negativeAmortization:
         return '既存残高の一括返済は求めません。翌月から最低返済額を利息を上回る'
             '${_yen(breakEven)}（24ヶ月で完済するなら${_yen(payoff24)}）以上にしてください。'
-            '新規利用分は別枠で全額上乗せし、給料日の25日に返済します。';
+            '新規利用分は別枠で全額上乗せし、カードの返済日に返済します。';
       case AssetDebtTrendCategory.balanceIncreasing:
-        return '翌月は最低返済額に新規利用分を全額上乗せし、給料日の25日に返済して'
+        return '翌月は最低返済額に新規利用分を全額上乗せし、カードの返済日に返済して'
             '残高を増やさないでください。既存残高は一括返済せず、'
             '24ヶ月で完済するなら最低返済部分は月${_yen(payoff24)}が目安です。';
       case AssetDebtTrendCategory.slowPayoff:
         return '返済額を月${_yen(payoff24)}まで引き上げると24ヶ月で完済でき、利息総額を大きく圧縮できます。'
-            '余力がある月は繰上返済を行い、新規利用分は25日に全額上乗せしてください。';
+            '余力がある月は繰上返済を行い、新規利用分は返済日に全額上乗せしてください。';
     }
   }
 

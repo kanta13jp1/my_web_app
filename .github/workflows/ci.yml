@@ -349,6 +349,7 @@ jobs:
         with:
           name: deprecated-api-gate-evidence
           path: .ci-logs/deprecated-api-gate
+          retention-days: 14
           if-no-files-found: error
 
       - name: Upload analyzer evidence
@@ -358,6 +359,7 @@ jobs:
         with:
           name: analyzer-evidence
           path: .ci-logs/analyzer
+          retention-days: 14
           if-no-files-found: error
 
       - name: Upload static analysis failure report
@@ -369,6 +371,7 @@ jobs:
           path: |
             .ci-logs/analyzer/
             flutter_*.log
+          retention-days: 14
           if-no-files-found: ignore
 
       - name: Setup Deno
@@ -402,6 +405,7 @@ jobs:
         with:
           name: impossible-task-degradation-report
           path: .ci-logs/impossible-task-degradation.json
+          retention-days: 14
           if-no-files-found: ignore
 
       - name: Deno lint (Edge Functions)
@@ -424,6 +428,7 @@ jobs:
         with:
           name: deno-lint-log
           path: .ci-logs/deno-lint.log
+          retention-days: 14
           if-no-files-found: ignore
 
       - name: Deno test (Edge Functions)
@@ -828,6 +833,7 @@ jobs:
             business-execution-results/
             business-execution-server.log
             business-execution-ready.json
+          retention-days: 14
           if-no-files-found: ignore
 
       - name: Job Summary
@@ -849,6 +855,7 @@ jobs:
         with:
           name: tested-source-context
           path: .ci-logs/ci-context
+          retention-days: 14
           if-no-files-found: error
 
 
@@ -984,6 +991,7 @@ jobs:
             coverage/lcov.info
             .ci-logs/vm-shard.json
             .ci-logs/vm-events.jsonl
+          retention-days: 14
           if-no-files-found: error
 
       - name: VM shard summary

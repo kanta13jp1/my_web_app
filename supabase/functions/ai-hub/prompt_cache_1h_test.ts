@@ -1,9 +1,12 @@
 import {
   assertEquals,
   assertExists,
+  assertStringIncludes,
 } from "https://deno.land/std@0.224.0/assert/mod.ts";
+import { buildAiSystemPrompt } from "../_shared/ai_character_preamble.ts";
 import {
   ANTHROPIC_EXTENDED_CACHE_TTL_BETA,
+  buildAnthropicCachedBodySync,
   buildAnthropicCachedMessagesRequest,
   extractAnthropicUsageMetrics,
   handlePromptCacheAction,
@@ -295,4 +298,74 @@ Deno.test("handlePromptCacheAction records metrics and aggregates latency & USD 
     },
   });
   assertEquals(elevatedRecord.status, 200);
+});
+
+Deno.test("dynamic context section splits out of cached 1h prefix so timestamps keep prefixDigest stable", async () => {
+  const promptA = buildAiSystemPrompt({
+    now: new Date("2026-12-07T09:00:00.123Z"),
+    outputFormat: "markdown",
+    applicationInstructions: "Keep answers grounded in workspace facts.",
+  });
+  const promptB = buildAiSystemPrompt({
+    now: new Date("2026-12-07T09:15:42.987Z"),
+    outputFormat: "markdown",
+    applicationInstructions: "Keep answers grounded in workspace facts.",
+  });
+
+  const planA = await buildAnthropicCachedMessagesRequest({
+    model: "claude-sonnet-4-6",
+    messages: [
+      { role: "system", content: promptA },
+      { role: "user", content: "Summarize today's changes." },
+    ],
+    cacheTtl: "1h",
+  });
+  const planB = await buildAnthropicCachedMessagesRequest({
+    model: "claude-sonnet-4-6",
+    messages: [
+      { role: "system", content: promptB },
+      { role: "user", content: "Summarize today's changes." },
+    ],
+    cacheTtl: "1h",
+  });
+
+  assertEquals(planA.prefixDigest, planB.prefixDigest);
+  assertEquals(planA.cachedBlockCount, 1);
+
+  const sysBlocksA = planA.body.system as Array<Record<string, unknown>>;
+  const sysBlocksB = planB.body.system as Array<Record<string, unknown>>;
+  assertEquals(sysBlocksA.length, 2);
+  assertEquals(sysBlocksB.length, 2);
+  assertEquals(sysBlocksA[0].text, sysBlocksB[0].text);
+  assertEquals(
+    String(sysBlocksA[0].text).includes("【動的コンテキスト】"),
+    false,
+  );
+  assertEquals(sysBlocksA[0].cache_control, { type: "ephemeral", ttl: "1h" });
+  assertEquals(
+    String(sysBlocksA[1].text).startsWith("【動的コンテキスト】"),
+    true,
+  );
+  assertStringIncludes(String(sysBlocksA[1].text), "2026-12-07T09:00:00.123Z");
+  assertStringIncludes(String(sysBlocksB[1].text), "2026-12-07T09:15:42.987Z");
+  assertEquals("cache_control" in sysBlocksA[1], false);
+  assertEquals("cache_control" in sysBlocksB[1], false);
+
+  const syncBody = buildAnthropicCachedBodySync({
+    model: "claude-haiku-4-5-20251001",
+    messages: [
+      { role: "system", content: promptA },
+      { role: "user", content: "Ping" },
+    ],
+    invariantBlocks: [
+      { doc_id: "doc-1", title: "Spec", content: "Invariant rule body" },
+    ],
+    cacheTtl: "1h",
+  });
+  const syncSys = syncBody.system as Array<Record<string, unknown>>;
+  assertEquals(syncSys.length, 3);
+  assertEquals("cache_control" in syncSys[0], false);
+  assertEquals(syncSys[1].cache_control, { type: "ephemeral", ttl: "1h" });
+  assertEquals(String(syncSys[2].text).startsWith("【動的コンテキスト】"), true);
+  assertEquals("cache_control" in syncSys[2], false);
 });
