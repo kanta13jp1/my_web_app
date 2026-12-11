@@ -29,7 +29,7 @@ enum AssetTriageStepKind {
   /// 今週: 期限超過の支払いを上から処理する。
   processOverdue,
 
-  /// 今週: カード新規利用分の25日返済ルールを直す。
+  /// 今週: カード新規利用分の返済日全額返済ルールを直す。
   disableRevolving,
 
   /// 今月: サブスク区分の固定費を名指しで解約候補として見直す。
@@ -110,7 +110,7 @@ class AssetTriagePlan {
 /// 資産管理レポートの計算結果から段階別トリアージ計画を組み立てる。
 ///
 /// 優先順位の設計原則: ①生活費 (健康) → ②本日期日 → ③止血 (新規利用停止)
-/// → ④期限超過の処理 → ⑤新規利用分の25日返済 → ⑥返済ペース → ⑦収支ギャップ。
+/// → ④期限超過の処理 → ⑤新規利用分の返済日全額返済 → ⑥返済ペース → ⑦収支ギャップ。
 /// 「増やさない」を「返す」より先に置く。
 class AssetTriageGuideService {
   const AssetTriageGuideService();
@@ -278,7 +278,7 @@ class AssetTriageGuideService {
       }.take(3).join('・');
       final newBorrowingNote = discipline.totalNewBorrowing > 0
           ? '今月すでに約${_yen(discipline.totalNewBorrowing)}の新規借入があります。'
-          : 'カード新規利用分の25日返済額が不足しています。';
+          : 'カード新規利用分の全額返済額が不足しています。';
       todaySteps.add(
         AssetTriageStep(
           kind: AssetTriageStepKind.stopNewCardUsage,
@@ -420,7 +420,7 @@ class AssetTriageGuideService {
       );
     }
 
-    // ⑤ カード新規利用分の25日返済ルールを是正する。
+    // ⑤ カード新規利用分の返済日全額返済ルールを是正する。
     final revolving = discipline?.revolvingCardViolations ??
         const <AssetDebtDisciplineViolation>[];
     if (revolving.isNotEmpty) {
@@ -429,9 +429,9 @@ class AssetTriageGuideService {
       weekSteps.add(
         AssetTriageStep(
           kind: AssetTriageStepKind.disableRevolving,
-          title: '新規利用分の25日返済を確保する',
+          title: '新規利用分の返済日全額返済を確保する',
           detail: '$namesは、最低返済額に当月の新規利用分を全額上乗せし、'
-              '給料日の25日に返済できる予定へ直してください。'
+              'カードの返済日に返済できる予定へ直してください。'
               '既存残高の一括返済は求めず、これ以上残高を増やさないことを優先します。',
         ),
       );
@@ -555,7 +555,9 @@ class AssetTriageGuideService {
         incomeNote = '年収${_yen(annualIncome)}の収入があることは大きな強みです。'
             'どの手続きが合うかも含めて、専門家と一緒に現実的な計画を立てましょう。';
       }
-      consultationNote = '借入合計 約${_yen(totalDebt)}は、任意整理などで利息を'
+      consultationNote = '借入合計 約${_yen(totalDebt)}'
+          '（通信費など毎月払いの固定費を除いた借入のみの合計で、'
+          '負債総額とは異なります）は、任意整理などで利息を'
           '止められる可能性がある水準です。無料で相談できます: '
           '法テラス 0570-078374（収入基準を満たせば弁護士相談が無料）/ '
           '消費者ホットライン 188（最寄りの消費生活センター）/ '

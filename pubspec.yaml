@@ -117,7 +117,7 @@ flutter:
     - assets/legal/
     - assets/sounds/
     - assets/data/
-    - docs/
+    - docs/README.md
     - docs/release-notes/
     - docs/roadmaps/
     - docs/user-docs/
