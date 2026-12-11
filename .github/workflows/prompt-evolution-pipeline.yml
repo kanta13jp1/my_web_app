@@ -154,6 +154,42 @@ jobs:
             echo "::error::RUN_ID must be a positive integer"
             exit 1
           fi
+
+          EXISTING_PR="$(python3 -B - << 'PY'
+          import json
+          import subprocess
+
+          proc = subprocess.run(
+              [
+                  "gh",
+                  "pr",
+                  "list",
+                  "--state",
+                  "open",
+                  "--base",
+                  "main",
+                  "--json",
+                  "number,headRefName",
+                  "--limit",
+                  "100",
+              ],
+              check=True,
+              capture_output=True,
+              text=True,
+          )
+          prs = json.loads(proc.stdout or "[]")
+          for pr in prs:
+              head = pr.get("headRefName") or ""
+              if head.startswith("auto/prompt-evolution-"):
+                  print(f"#{pr.get('number')} ({head})")
+                  break
+          PY
+          )"
+          if [ -n "${EXISTING_PR}" ]; then
+            echo "Open prompt evolution PR already exists (${EXISTING_PR}); skipping duplicate branch/push/PR."
+            exit 0
+          fi
+
           BRANCH="auto/prompt-evolution-${RUN_ID}"
           git switch -c "${BRANCH}"
           git commit -m "chore(eval): propose evolved prompt candidate (${RUN_ID})"

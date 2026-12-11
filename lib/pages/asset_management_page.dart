@@ -1,4 +1,6 @@
 import 'package:my_web_app/services/asset_debt_payment_day_override.dart';
+import 'package:my_web_app/services/monthly_debt_repayment_monitor_service.dart';
+import 'package:my_web_app/widgets/monthly_debt_repayment_monitor_card.dart';
 import '../services/asset_ai_history_diff_service.dart';
 import '../services/asset_emergency_defense_service.dart';
 import '../services/asset_high_interest_highlight_service.dart';
@@ -32,6 +34,7 @@ import '../models/asset_income_source_evidence.dart';
 import '../widgets/asset_income_reconciliation_section.dart';
 import '../services/asset_chart_axis_labels.dart';
 import '../services/asset_chart_tooltip.dart';
+import '../widgets/asset_goal_progress_chart.dart';
 import '../services/asset_month_end_snapshot_service.dart';
 import '../widgets/asset_month_end_snapshot_card.dart';
 import '../widgets/asset_payroll_deductions_section.dart';
@@ -153,6 +156,7 @@ import 'package:my_web_app/services/daily_todo_store.dart';
 import 'package:my_web_app/services/asset_triage_guide_service.dart';
 import 'package:my_web_app/services/asset_developer_issue_lookup_cache.dart';
 import 'package:my_web_app/services/asset_overdue_bulk_confirm_service.dart';
+import 'package:my_web_app/services/asset_paid_balance_movement_service.dart';
 import 'package:my_web_app/services/asset_cashflow_forecast_inputs.dart';
 import 'package:my_web_app/services/asset_cashflow_forecast_service.dart';
 import 'package:my_web_app/services/asset_account_shortfall_basis_service.dart';
@@ -733,6 +737,17 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
 
   // --- 今日18:00締切のためのチェックリスト ---
   final ScrollController _scrollController = ScrollController();
+  // 資産/負債 管理ボード内の3グループ (支払いと残高 / 明細と照合 /
+  // 履歴とレポート) の開閉コントローラ。ジャンプ系の導線から対象グループを
+  // プログラムで展開するために保持する。
+  final ExpansibleController _boardPaymentsGroupController =
+      ExpansibleController();
+  final ExpansibleController _boardDetailsGroupController =
+      ExpansibleController();
+  final ExpansibleController _boardHistoryGroupController =
+      ExpansibleController();
+  // 「要対応」カード (上部バナー7枠の集約) の開閉コントローラ。
+  final ExpansibleController _alertsCardController = ExpansibleController();
   final GlobalKey _keyPayrollDeductionsSection = GlobalKey();
   final GlobalKey _keyMonthEndRecordsSection = GlobalKey();
   static const double _paymentSourceSafetyBalance = 30000;
@@ -846,6 +861,14 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         ),
         AssetSyncDomain.debtOverrides:
             Map<String, int>.from(_debtPaymentDayOverrides),
+        AssetSyncDomain.inflow: AssetExpectedInflowStore.encodeMirrorRows(
+          items: _expectedInflows,
+          rules: _expectedInflowRules,
+        ),
+        AssetSyncDomain.monthlyState: monthlyStateSyncVerificationValue(
+          monthKey: _assetLiabilityStateMonthKey(_now),
+          state: _currentAssetLiabilityMonthlyState(),
+        ),
       };
 
   AssetSyncStatusSummary get _syncSummary {
@@ -1179,6 +1202,33 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   String? _loadedAssetLiabilityMonthKey;
   bool _assetLiabilityBootStateLoaded = false;
   bool _assetLiabilityMonthlyStateLoadFailed = false;
+
+  // 第3ラウンド監査 P1 (ロードゲート): 起動時は約25件の入力データが個別に
+  // 到着するたびにワークブックが再計算され、初回ロード後しばらく (約1分)
+  // 「確定前の値」が現在の事実として表示されていた。表示専用の主要数値
+  // (要約ストリップ / 管理ボードの合計表示 / アプリバーの未照合バッジ) は、
+  // 起動時ロードのうち合計へ効くものが全て settle するまでローディング
+  // 表示に差し替える。操作UIを含む「要対応」カードは対象外 (件数表示は
+  // ゲート対象の要約ストリップと重複するため)。
+  bool _initialLoadComplete = false;
+  int _initialLoadPendingCount = 0;
+
+  /// 起動時ロードを初回ロードゲートの追跡対象として登録する。
+  /// initState の同期実行中にだけ呼ぶこと (非同期コールバックが走り始める
+  /// 前に全件が登録されるため、カウンタが途中で 0 になることはない)。
+  /// ロード自体の成否は問わない (失敗時は従来どおり各ロード側の失敗表示・
+  /// フォールバックに従う)。エラーは握り潰さず、元の Future の契約どおり
+  /// 呼び出し側へ伝播させる。
+  Future<void> _trackInitialLoad(Future<void> future) {
+    _initialLoadPendingCount++;
+    return future.whenComplete(() {
+      _initialLoadPendingCount--;
+      if (_initialLoadPendingCount == 0 && mounted && !_initialLoadComplete) {
+        setState(() => _initialLoadComplete = true);
+      }
+    });
+  }
+
   int _assetManagementAiInputRevision = 0;
 
   // A quiet debounce window is not proof that financial state has restored.
@@ -1256,6 +1306,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     '[クレジットカード]',
     '[電子マネー]',
     '[その他]',
+    'ファミペイ',
   ];
   DateTime _selectedFlowDate = DateTime.now();
   DateTime _selectedFlowHistoryMonth = DateTime(
@@ -1767,9 +1818,9 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         SupabaseInvestmentAssetRepository(client: _supabase);
     _anomalyDetectionRepository = widget.anomalyDetectionRepository ??
         SupabaseAssetAnomalyDetectionRepository(client: _supabase);
-    unawaited(_loadMinimumSafetyBalance());
-    unawaited(_loadCreditorContactLogs());
-    unawaited(_loadDebtDangerSettings());
+    unawaited(_trackInitialLoad(_loadMinimumSafetyBalance()));
+    unawaited(_trackInitialLoad(_loadCreditorContactLogs()));
+    unawaited(_trackInitialLoad(_loadDebtDangerSettings()));
     unawaited(_loadAutoTransferAndTaxState());
     // 起動時の asset_pref_mirror 個別読み取りを 1 回のバッチ取得へ集約する
     // (端末跨ぎ同期の多数 REST が ERR_INSUFFICIENT_RESOURCES を誘発するのを緩和)。
@@ -1778,11 +1829,11 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     _bootPrefMirrorExpiryTimer = Timer(const Duration(seconds: 20), () {
       _bootPrefMirrorFuture = null;
     });
-    _loadDataFromSupabase();
-    unawaited(_loadAssetLiabilityBootState());
+    unawaited(_trackInitialLoad(_loadDataFromSupabase()));
+    unawaited(_trackInitialLoad(_loadAssetLiabilityBootState()));
     _loadWatchlistEntries();
     _loadAssetManagementUserProfile();
-    _loadPayslipFinanceData();
+    unawaited(_trackInitialLoad(_loadPayslipFinanceData()));
     _fetchRecentFlows();
     _fetchSubscriptions();
     _fetchMustTasks();
@@ -1791,10 +1842,10 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     unawaited(_loadAssetChatPrivacySettings());
     _loadMainAccount();
     unawaited(_loadHouseholdTrackerPublishing());
-    unawaited(_loadSalaryAmount());
-    unawaited(_loadRevolvingConfigs());
-    unawaited(_loadCardUsagePolicies());
-    unawaited(_loadReconciledDisciplineAccounts());
+    unawaited(_trackInitialLoad(_loadSalaryAmount()));
+    unawaited(_trackInitialLoad(_loadRevolvingConfigs()));
+    unawaited(_trackInitialLoad(_loadCardUsagePolicies()));
+    unawaited(_trackInitialLoad(_loadReconciledDisciplineAccounts()));
     unawaited(_loadCategoryBudgets());
     _externalPointsObservedOwnerId = _externalPointsOwnerId;
     _externalPointsAuthSubscription = _supabase.auth.onAuthStateChange.listen(
@@ -1812,7 +1863,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       },
     );
     unawaited(_loadExternalPoints());
-    unawaited(_loadRecurringFixedCosts());
+    unawaited(_trackInitialLoad(_loadRecurringFixedCosts()));
     // ドル建てサブスクの円換算に使う USD/JPY を取得し、最新レートで再計算する。
     unawaited(_loadUsdJpyRate());
     unawaited(_loadSubscriptionAudit());
@@ -1930,6 +1981,10 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     _existingDeveloperIssueLookupDebounce?.cancel();
     _annualRateEvidencePasteRegistration?.dispose();
     _scrollController.dispose();
+    _boardPaymentsGroupController.dispose();
+    _boardDetailsGroupController.dispose();
+    _boardHistoryGroupController.dispose();
+    _alertsCardController.dispose();
     super.dispose();
   }
 
@@ -1997,22 +2052,34 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   }
 
   void _jumpToCardStatementReconciliation() {
-    _scrollTo(_keyCardStatementReconciliation);
+    _expandBoardGroupAndScroll(
+      _boardDetailsGroupController,
+      _keyCardStatementReconciliation,
+    );
   }
 
   void _jumpToTransferSuggestionSection() {
-    _scrollTo(_keyTransferSuggestionSection);
+    _expandBoardGroupAndScroll(
+      _boardHistoryGroupController,
+      _keyTransferSuggestionSection,
+    );
   }
 
   void _jumpToDebtControlReviewSection() {
-    _scrollTo(_keyDebtControlReviewSection);
+    _expandBoardGroupAndScroll(
+      _boardDetailsGroupController,
+      _keyDebtControlReviewSection,
+    );
   }
 
   /// 残高不足バナーから「収入予定」セクションへ飛ぶ。入金先未設定の収入予定が
   /// 口座別資金繰りに反映されないことが不足表示の原因になり得るため、その場で
   /// 設定を直せるようにする。
   void _jumpToIncomePlanSection() {
-    _scrollTo(_keyIncomePlanSection);
+    _expandBoardGroupAndScroll(
+      _boardPaymentsGroupController,
+      _keyIncomePlanSection,
+    );
   }
 
   void _jumpToSubscriptionFixedCostSection() {
@@ -5775,8 +5842,10 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         _monthlyPaidAccountNames.remove(row.name.trim());
       }
     });
+    var persisted = false;
     try {
       await _persistAssetLiabilityMonthlyState();
+      persisted = true;
     } catch (e) {
       debugPrint('Error saving paid status: $e');
       if (!mounted) return;
@@ -5789,6 +5858,64 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('支払済み状態を保存できませんでした。')));
+    }
+    // row.paid は遷移前の構築値。未払い→支払済みの遷移時のみ残高を動かす。
+    if (persisted && paid && !row.paid) {
+      await _applyPaidBalanceMovements([row]);
+    }
+  }
+
+  /// 支払済みへの遷移に合わせて、負債残高と支払元残高を既存の残高記録
+  /// パス（[_recordAssetAmountForToday]）で動かす。
+  ///
+  /// 対象は直接支払いの行（請求先へ内包される行は請求先カード側の
+  /// 支払いで精算されるため対象外）のうち、この操作で未払い→支払済みに
+  /// 遷移したものだけ。どの残高をいくらへ動かすかは
+  /// [AssetPaidBalanceMovementService] が決める（本日更新済みの残高は
+  /// 支払い反映済みとみなして動かさない＝二重適用防止）。支払済みの
+  /// 取り消しでは残高を巻き戻さない。
+  Future<void> _applyPaidBalanceMovements(
+    List<AssetLiabilityDebtRow> transitionedRows,
+  ) async {
+    final targets = transitionedRows
+        .where((row) => row.isDirectCashflowTarget)
+        .toList(growable: false);
+    if (targets.isEmpty) return;
+    double? latestAmountOf(String accountName) {
+      final dateKey = _lastUpdatedDates[accountName];
+      return dateKey == null ? null : _assetData[dateKey]?[accountName];
+    }
+
+    final inputs = <AssetPaidBalanceMovementInput>[
+      for (final row in targets)
+        AssetPaidBalanceMovementInput(
+          liabilityAccountName: row.name,
+          paymentAmount: _actualPaymentAmounts[row.id] ??
+              row.actualPaymentAmount ??
+              row.scheduledPaymentAmount,
+          sourceAccountName: row.paymentSourceAccountName,
+          liabilityLatestAmount: latestAmountOf(row.name),
+          liabilityLatestDateKey: _lastUpdatedDates[row.name],
+          sourceLatestAmount: row.paymentSourceAccountName == null
+              ? null
+              : latestAmountOf(row.paymentSourceAccountName!),
+          sourceLatestDateKey: row.paymentSourceAccountName == null
+              ? null
+              : _lastUpdatedDates[row.paymentSourceAccountName!],
+        ),
+    ];
+    final movements = AssetPaidBalanceMovementService.planMovements(
+      inputs: inputs,
+      todayDateKey: _todayDateKey(),
+    );
+    for (final entry in movements.entries) {
+      if (!mounted) return;
+      await _recordAssetAmountForToday(
+        entry.key,
+        entry.value,
+        clearController: false,
+        notifyOnSuccess: false,
+      );
     }
   }
 
@@ -5854,8 +5981,10 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
             _actualPaymentAmounts[row.id]!.round().toString();
       }
     });
+    var persisted = false;
     try {
       await _persistAssetLiabilityMonthlyState();
+      persisted = true;
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -5875,6 +6004,14 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('引落済み状態を保存できませんでした。')));
+    }
+    if (persisted) {
+      await _applyPaidBalanceMovements(
+        targets
+            .where((entry) => !entry.value.paid)
+            .map((entry) => entry.value)
+            .toList(growable: false),
+      );
     }
   }
 
@@ -6053,8 +6190,10 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
             _actualPaymentAmounts[row.id]!.round().toString();
       }
     });
+    var persisted = false;
     try {
       await _persistAssetLiabilityMonthlyState();
+      persisted = true;
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -6074,6 +6213,11 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('支払済み状態を保存できませんでした。')));
+    }
+    if (persisted) {
+      await _applyPaidBalanceMovements(
+        rows.where((row) => !row.paid).toList(growable: false),
+      );
     }
   }
 
@@ -9085,6 +9229,75 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     );
   }
 
+  /// 対象キーのウィジェットがツリーに現れるまで数フレーム待ってから
+  /// [action] を実行する。折りたたみグループを展開した直後は、子ツリーの
+  /// マウントがスクロール試行より遅れることがあるための待ち合わせ。
+  void _whenBoardTargetMounted(
+    GlobalKey key,
+    VoidCallback action, {
+    int maxFrames = 10,
+  }) {
+    if (!mounted) return;
+    if (key.currentContext != null) {
+      action();
+      return;
+    }
+    if (maxFrames <= 0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _whenBoardTargetMounted(key, action, maxFrames: maxFrames - 1);
+    });
+  }
+
+  /// 管理ボード内のグループが畳まれている場合は展開してから対象へ
+  /// スクロールする。畳まれた ExpansionTile の子はツリーに無いため、
+  /// そのままでは _scrollTo が届かない。展開アニメーション (約200ms) の
+  /// 完了後にもう一度スクロールして位置を確定させる。
+  void _expandBoardGroupAndScroll(
+    ExpansibleController controller,
+    GlobalKey key,
+  ) {
+    if (controller.isExpanded) {
+      _scrollTo(key);
+      return;
+    }
+    controller.expand();
+    _whenBoardTargetMounted(key, () {
+      _scrollTo(key);
+      Future<void>.delayed(const Duration(milliseconds: 250), () {
+        if (!mounted) return;
+        _scrollTo(key);
+      });
+    });
+  }
+
+  /// 管理ボード内のグループ見出し (ExpansionTile)。中身の種類ごとに
+  /// 「支払いと残高」「明細と照合」「履歴とレポート」へ分け、普段見ない
+  /// グループは畳んでページの縦の長さを抑える。
+  Widget _buildBoardGroupTile({
+    required Key key,
+    required ExpansibleController controller,
+    required bool initiallyExpanded,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required List<Widget> children,
+  }) {
+    return ExpansionTile(
+      key: key,
+      controller: controller,
+      initiallyExpanded: initiallyExpanded,
+      leading: Icon(icon, color: const Color(0xFF0F766E)),
+      title: Text(
+        title,
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+      ),
+      subtitle:
+          Text(subtitle, style: const TextStyle(fontSize: 11, height: 1.4)),
+      childrenPadding: const EdgeInsets.fromLTRB(0, 4, 0, 8),
+      children: children,
+    );
+  }
+
   GlobalKey _sectionAnchorKey(AssetManagementSectionId id) {
     return _sectionAnchorKeys.putIfAbsent(id, () => GlobalKey());
   }
@@ -9206,15 +9419,19 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       );
     }
 
+    // 収入予定はボードの「支払いと残高」グループ内。グループが畳まれて
+    // いても候補に出し、タップ時に展開してからスクロールする。
     if (_isSectionShown(AssetManagementSectionId.workbookBoard) &&
-        _keyRecurringIncomeEditorButton.currentContext != null &&
         matches('定期収入 収入予定 毎月の収入 給料 給与 入金予定')) {
       entries.add(
         _AssetSectionSearchEntry(
           label: '定期収入・収入予定',
-          sublabel: '資産/負債 管理ボード → 収入予定へ移動',
+          sublabel: '資産・負債ボード → 収入予定へ移動',
           icon: Icons.event_repeat_outlined,
-          onTap: () => _scrollTo(_keyRecurringIncomeEditorButton),
+          onTap: () => _expandBoardGroupAndScroll(
+            _boardPaymentsGroupController,
+            _keyRecurringIncomeEditorButton,
+          ),
         ),
       );
     }
@@ -9243,31 +9460,36 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       );
     }
 
-    // The payroll card is nested in the workbook. Offer a jump only while
-    // its authenticated, visible destination is actually mounted.
+    // The payroll card is nested in the workbook's 「履歴とレポート」
+    // group. Offer the jump whenever the section is shown and the user is
+    // authenticated; tapping expands the group first, then scrolls.
     if (_isSectionShown(AssetManagementSectionId.workbookBoard) &&
         _supabase.auth.currentUser != null &&
-        _keyPayrollDeductionsSection.currentContext != null &&
         matches('給与控除 給与明細 給与明細の控除 税金 所得税 住民税 社会保険料 控除 手取り')) {
       entries.add(
         _AssetSectionSearchEntry(
           label: '給与明細・税金・社会保険料の控除',
-          sublabel: '資産/負債 管理ボード → 給与の内訳へ移動',
+          sublabel: '資産・負債ボード → 給与の内訳へ移動',
           icon: Icons.receipt_long_outlined,
-          onTap: () => _scrollTo(_keyPayrollDeductionsSection),
+          onTap: () => _expandBoardGroupAndScroll(
+            _boardHistoryGroupController,
+            _keyPayrollDeductionsSection,
+          ),
         ),
       );
     }
 
     if (_isSectionShown(AssetManagementSectionId.workbookBoard) &&
-        _keyMonthEndRecordsSection.currentContext != null &&
         matches('月末 月末記録 月末保存 月次スナップショット 過去の残高 記録')) {
       entries.add(
         _AssetSectionSearchEntry(
           label: '月末の残高記録',
-          sublabel: '資産/負債 管理ボード → 月末記録へ移動',
+          sublabel: '資産・負債ボード → 月末記録へ移動',
           icon: Icons.history_outlined,
-          onTap: () => _scrollTo(_keyMonthEndRecordsSection),
+          onTap: () => _expandBoardGroupAndScroll(
+            _boardHistoryGroupController,
+            _keyMonthEndRecordsSection,
+          ),
         ),
       );
     }
@@ -10362,6 +10584,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     double amount, {
     bool clearController = true,
     String? successMessage,
+    bool notifyOnSuccess = true,
   }) async {
     final userId = _supabase.auth.currentUser?.id;
     if (userId == null) return;
@@ -10399,6 +10622,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
               expectedUserId: userId,
               assetType: type,
               dateKey: today,
+              previousDateKey: previousDate,
               previousAmount: previousAmount,
               currentAmount: amount,
             );
@@ -10413,16 +10637,18 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       }
 
       if (!mounted || _supabase.auth.currentUser?.id != userId) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            autoRecorded
-                ? '✅ $type を記録し、減少分を使途不明金として自動追加しました'
-                : successMessage ?? '✅ $type を記録しました',
+      if (notifyOnSuccess) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              autoRecorded
+                  ? '✅ $type を記録し、減少分を使途不明金として自動追加しました'
+                  : successMessage ?? '✅ $type を記録しました',
+            ),
+            backgroundColor: const Color(0xFF047857),
           ),
-          backgroundColor: const Color(0xFF047857),
-        ),
-      );
+        );
+      }
       await _fetchTodayClosing();
     } catch (e) {
       debugPrint('Error saving $type: $e');
@@ -10751,6 +10977,13 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
               ? null
               : _assetData[_lastUpdatedDates[entry.key]]?[entry.key],
       };
+      // 前回記録日も金額と同じく更新前に退避する。setState 内の
+      // _updateLastUpdatedDates() 後では当日になってしまい、返済で
+      // 説明できる減少の判定区間が空になるため。
+      final previousDates = <String, String?>{
+        for (final entry in todayData.entries)
+          entry.key: _lastUpdatedDates[entry.key],
+      };
       await _supabase.from('cfo_assets').insert([
         for (final entry in todayData.entries)
           {
@@ -10781,6 +11014,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
           expectedUserId: userId,
           assetType: entry.key,
           dateKey: today,
+          previousDateKey: previousDates[entry.key],
           previousAmount: previousAmount,
           currentAmount: entry.value,
         );
@@ -11874,14 +12108,66 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     return false;
   }
 
+  /// この口座を支払元とする支払済みの返済で説明できる残高減少額。
+  ///
+  /// 残高減少がカード・ローン返済の引き落としなら、その減少は負債側で
+  /// 既に計上された返済であり、支出として自動記録すると二重計上になる。
+  /// 支払元名は計画サービスが口座 ID から解決した名前で照合する。
+  ///
+  /// 説明が効くのは、前回記録日より後・今回記録日までに支払日が来た
+  /// 返済だけにする。前回残高が既に返済を織り込んだ後の記録（同日の
+  /// 再記録や翌日以降の記録）の減少まで返済で相殺すると、本来の支出を
+  /// 記録し損ねるため。支払日が解決できない行は、前回記録が本日より
+  /// 前のときだけ含める。
+  double _paidPaymentAmountFromAccount(
+    String assetType, {
+    required String? previousDateKey,
+    required String dateKey,
+  }) {
+    if (previousDateKey == null) {
+      return 0;
+    }
+    final workbook = _buildCurrentAssetLiabilityWorkbook();
+    if (workbook == null) {
+      return 0;
+    }
+    bool isInDropWindow(AssetLiabilityDebtRow row) {
+      final paymentDate = row.paymentDate;
+      if (paymentDate == null) {
+        return previousDateKey != dateKey;
+      }
+      final paymentDateKey = _dateOnly(paymentDate);
+      return paymentDateKey.compareTo(previousDateKey) > 0 &&
+          paymentDateKey.compareTo(dateKey) <= 0;
+    }
+
+    return AssetUnknownExpenseRuleService.sumPaidPaymentsFromAccount(
+      accountName: assetType,
+      paidPayments: [
+        for (final row in workbook.debtMasterRows)
+          if (row.paid && isInDropWindow(row))
+            (
+              sourceAccountName: row.paymentSourceAccountName,
+              amount: row.effectivePaidPaymentAmount,
+            ),
+      ],
+    );
+  }
+
   Future<bool> _autoRecordUnknownExpenseFromAssetDrop({
     required String expectedUserId,
     required String assetType,
     required String dateKey,
+    required String? previousDateKey,
     required double previousAmount,
     required double currentAmount,
   }) async {
     final userId = _supabase.auth.currentUser?.id;
+    final explainedByPaidPayments = _paidPaymentAmountFromAccount(
+      assetType,
+      previousDateKey: previousDateKey,
+      dateKey: dateKey,
+    );
     if (!mounted ||
         userId != expectedUserId ||
         !AssetUnknownExpenseRuleService.shouldAutoRecordFromAssetDrop(
@@ -11889,6 +12175,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
           isManagedLiability: _isDebtMasterManagedAccount(assetType),
           previousAmount: previousAmount,
           currentAmount: currentAmount,
+          explainedByPaidPayments: explainedByPaidPayments,
         )) {
       return false;
     }
@@ -11908,7 +12195,11 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       return false;
     }
 
-    final amount = previousAmount - currentAmount;
+    final amount = AssetUnknownExpenseRuleService.unexplainedDropAmount(
+      previousAmount: previousAmount,
+      currentAmount: currentAmount,
+      explainedByPaidPayments: explainedByPaidPayments,
+    );
     final source = _flowSourceForAssetType(assetType);
     final occurredAt = DateTime.tryParse(dateKey) ?? DateTime.now();
     if (!mounted || _supabase.auth.currentUser?.id != expectedUserId) {
@@ -13392,19 +13683,196 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     );
   }
 
+  /// 要対応件数の内訳。要約ストリップと「要対応」カードで件数の定義を
+  /// 統一するため、期限超過＋宣言の未照合＋上部バナー7枠の実件数を
+  /// ここで一括して数える (各バナーの表示条件と同じサービス・述語を
+  /// 再利用するだけで、バナーのビルダー自体は変更しない)。
+  ///
+  /// 期限超過の定義はアラートセンターと同じものを使う
+  /// ([AssetAlertCenter.overdueCount] = リマインダー候補の status が
+  /// overdue のもの)。`workbook.overdueCashflowRows` (planner の
+  /// `row.overdue` フラグ) はカード原資の固定費・サブスクを資金繰り対象
+  /// から外すための定義で、未払いの事実とは別物。実際に期限超過の
+  /// サブスク (例: 振替元がカードの Claude) がアラートセンターに
+  /// 出ているのに要約だけ「期限超過 0件」になる不整合があったため、
+  /// 件数はアラートセンター側へ寄せる。
+  ({int overdueCount, int violationCount, int bannerCount, int total})
+      _alertTotals(
+    AssetLiabilityWorkbook? workbook,
+    AssetDebtDisciplineReport? disciplineReport,
+  ) {
+    final overdueCount =
+        workbook == null ? 0 : _buildAlertCenter(workbook).overdueCount;
+    final violationCount = disciplineReport?.allViolations.length ?? 0;
+    var bannerCount = 0;
+    if (workbook != null) {
+      if (workbook.hasAccountShortage) {
+        bannerCount += workbook.shortAccountSummaries.length;
+      }
+      final reserve = effectiveSafetyReserve(
+        minimumSafetyBalance: _minimumSafetyBalance,
+        safetyEnvelopeEnabled: _safetyEnvelopeEnabled,
+        safetyEnvelopeAmount: _safetyEnvelopeAmount,
+      );
+      bannerCount += AssetSafetyTransferSuggestionService.buildSuggestions(
+        workbook: workbook,
+        minimumSafetyBalance: reserve,
+      ).length;
+      if (_creditorContactLogs.isNotEmpty) {
+        bannerCount += AssetCreditorContactService.buildDueReminders(
+          rows: workbook.debtMasterRows,
+          baseDate: workbook.baseDate,
+          logs: _creditorContactLogs,
+        ).length;
+      }
+      if (!_debtDangerSettings.bannerDismissed) {
+        final assessment = AssetDebtDangerService.evaluate(
+          workbook: workbook,
+          monthlyIncome: _savingsPlanNetIncome()?.toDouble(),
+          monthlySnapshots: _effectiveDangerSnapshots(),
+          settings: _debtDangerSettings,
+        );
+        if (assessment.isAlertTriggered) bannerCount += 1;
+      }
+      if (workbook.hasPaymentSourceMissingRows) {
+        bannerCount += workbook.paymentSourceMissingRows.length;
+      }
+      final debtIds = workbook.debtMasterRows.map((row) => row.id).toSet();
+      bannerCount += const AssetAutoDebitConfirmationService()
+          .pendingConfirmationDetails(workbook)
+          .where((detail) => debtIds.contains(detail.row.accountId))
+          .length;
+      if (_salaryResetPending) bannerCount += 1;
+    }
+    return (
+      overdueCount: overdueCount,
+      violationCount: violationCount,
+      bannerCount: bannerCount,
+      total: overdueCount + violationCount + bannerCount,
+    );
+  }
+
+  /// 上部バナー7枠 (口座不足／安全圏振替提案／債権者連絡／債務危険相談／
+  /// 支払元未設定／自動引落確認／給与入金ナッジ) を1枚に集約する
+  /// 「要対応」カード。展開すると各バナーの従来UIがそのまま出る
+  /// (バナーのビルダーは変更しない)。バナーが1つも立っていない
+  /// ときはカード自体を出さない。
+  Widget _buildAlertsCard(
+    AssetLiabilityWorkbook? workbook,
+    ({
+      int overdueCount,
+      int violationCount,
+      int bannerCount,
+      int total
+    }) alertTotals,
+  ) {
+    if (workbook == null || alertTotals.bannerCount == 0) {
+      return const SizedBox.shrink();
+    }
+    return Card(
+      key: const Key('asset_alerts_card'),
+      elevation: 2,
+      child: ExpansionTile(
+        key: const Key('asset_alerts_card_tile'),
+        controller: _alertsCardController,
+        initiallyExpanded: false,
+        leading: const Icon(
+          Icons.warning_amber_rounded,
+          color: Color(0xFFB91C1C),
+        ),
+        title: Text(
+          '要対応 ${alertTotals.total}件',
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w800,
+            color: Color(0xFFB91C1C),
+            height: 1.4,
+          ),
+        ),
+        subtitle: Text(
+          '期限超過 ${alertTotals.overdueCount}件 / '
+          '借金しない宣言の未照合 ${alertTotals.violationCount}件 / '
+          'お知らせバナー ${alertTotals.bannerCount}件',
+          style: const TextStyle(fontSize: 12, height: 1.4),
+        ),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildAccountShortfallAlertBanner(workbook),
+                _buildSafetyBalanceTransferSuggestionsCard(workbook),
+                _buildCreditorContactAgreementBanner(workbook),
+                _buildDebtDangerConsultationBanner(workbook),
+                _buildPaymentSourceMissingBanner(workbook),
+                _buildAutoDebitConfirmationCard(workbook),
+                _buildSalaryDepositNudgeCard(workbook),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 初回ロード中のプレースホルダ (ロードゲート / 第3ラウンド P1)。
+  /// 合計が確定する前に暫定値を事実として見せないため、要約ストリップと
+  /// 管理ボードの表示位置に差し込む。体裁は要約ストリップのカードに
+  /// そろえ、ローディング表現はページ内の既存パターン
+  /// (CircularProgressIndicator + 読み込み中テキスト) に合わせる。
+  Widget _buildInitialLoadPlaceholder({Key? key}) {
+    return Card(
+      key: key,
+      elevation: 2,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            // 回転スピナーは使わない: 初回ロードの一部が長時間 settle
+            // しない場合でも、画面全体の pumpAndSettle や操作を止めない
+            // ため、静的なアイコン+文言だけの表示にする。
+            Icon(
+              Icons.hourglass_top,
+              size: 18,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                '資産データを読み込んでいます...',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.5,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// ページ最上部の要約ストリップ。合計・目標までの距離・直近の支払い・
   /// 要対応件数だけを出し、内訳は下の各カードに委ねる (合計の重複表示を
   /// ここへ一本化するための表示専用カード。計算は既存の workbook 値を再利用)。
   Widget _buildSummaryStrip(
     AssetLiabilityWorkbook workbook,
-    AssetDebtDisciplineReport? disciplineReport,
+    ({
+      int overdueCount,
+      int violationCount,
+      int bannerCount,
+      int total
+    }) alertTotals,
   ) {
     const goalNetWorth = 10000000.0;
     final goalGap = goalNetWorth - workbook.netWorth;
     final nextPayment = _nextUnpaidPaymentRow(workbook);
-    final overdueCount = workbook.overdueCashflowRows.length;
-    final violationCount = disciplineReport?.allViolations.length ?? 0;
-    final alertCount = overdueCount + violationCount;
+    final overdueCount = alertTotals.overdueCount;
+    final violationCount = alertTotals.violationCount;
+    final bannerCount = alertTotals.bannerCount;
+    final alertCount = alertTotals.total;
     return Card(
       key: const Key('asset_summary_strip'),
       elevation: 2,
@@ -13487,7 +13955,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                         : '直近の支払い: '
                             '${DateFormat('M月d日').format(nextPayment.paymentDate)} '
                             '${nextPayment.accountName} '
-                            '${_formatManagementYen(nextPayment.paymentAmount)}',
+                            '${_formatManagementYen(nextPayment.paymentAmount)}'
+                            '${nextPayment.paymentAmountEstimated ? '（推定）' : ''}',
                     style: const TextStyle(fontSize: 12.5, height: 1.5),
                   ),
                 ),
@@ -13512,7 +13981,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                   child: Text(
                     alertCount > 0
                         ? '要対応アラート: $alertCount件'
-                            '（期限超過 $overdueCount件 / 借金しない宣言の未照合 $violationCount件）'
+                            '（期限超過 $overdueCount件 / 借金しない宣言の未照合 $violationCount件 / お知らせバナー $bannerCount件）'
                         : '要対応アラート: なし',
                     style: TextStyle(
                       fontSize: 12.5,
@@ -13864,8 +14333,19 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   Widget build(BuildContext context) {
     final isCompact = _isCompact;
     final assetLiabilityWorkbook = _buildCurrentAssetLiabilityWorkbook();
+    if (assetLiabilityWorkbook != null) {
+      // レガシーキー移行のスケジューリングはデータ保守であり、表示の
+      // ロードゲート (第3ラウンド P1) の対象外。従来は管理ボードの build
+      // から呼ばれていたが、ボード表示を初回ロード完了まで差し替えても
+      // 移行が遅れないよう、build 直下で従来どおり毎フレーム評価する。
+      _scheduleAssetLiabilityStateIdMigration(assetLiabilityWorkbook);
+    }
     final currentDisciplineReport = _buildCurrentDisciplineReport(
       assetLiabilityWorkbook,
+    );
+    final alertTotals = _alertTotals(
+      assetLiabilityWorkbook,
+      currentDisciplineReport,
     );
     return Scaffold(
       appBar: AppBar(
@@ -13873,7 +14353,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         backgroundColor: const Color(0xFF1B5E20),
         foregroundColor: Colors.white,
         actions: [
-          if (assetLiabilityWorkbook != null &&
+          if (_initialLoadComplete &&
+              assetLiabilityWorkbook != null &&
               currentDisciplineReport != null &&
               currentDisciplineReport.hasViolations)
             Center(
@@ -13976,10 +14457,18 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (assetLiabilityWorkbook != null) ...[
-                    _buildSummaryStrip(
-                      assetLiabilityWorkbook,
-                      currentDisciplineReport,
-                    ),
+                    // ロードゲート (第3ラウンド P1): 初回ロードが完了する
+                    // までは暫定の合計を事実として見せず、ローディング
+                    // 表示に差し替える。
+                    if (_initialLoadComplete)
+                      _buildSummaryStrip(
+                        assetLiabilityWorkbook,
+                        alertTotals,
+                      )
+                    else
+                      _buildInitialLoadPlaceholder(
+                        key: const Key('asset_summary_loading'),
+                      ),
                     const SizedBox(height: 12),
                   ],
                   if ((widget.entryLabel?.trim().isNotEmpty ?? false) ||
@@ -13994,15 +14483,11 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                     initiallyExpanded: false,
                   ),
                   const SizedBox(height: 12),
-                  _buildAccountShortfallAlertBanner(assetLiabilityWorkbook),
-                  _buildSafetyBalanceTransferSuggestionsCard(
-                    assetLiabilityWorkbook,
-                  ),
-                  _buildCreditorContactAgreementBanner(assetLiabilityWorkbook),
-                  _buildDebtDangerConsultationBanner(assetLiabilityWorkbook),
-                  _buildPaymentSourceMissingBanner(assetLiabilityWorkbook),
-                  _buildAutoDebitConfirmationCard(assetLiabilityWorkbook),
-                  _buildSalaryDepositNudgeCard(assetLiabilityWorkbook),
+                  // 「要対応」カードはゲート対象外: 件数の表示自体は要約
+                  // ストリップのアラート行 (ゲート対象) と重複する一方、
+                  // カードの中身は一括引落確認などの操作UIであり、表示専用の
+                  // 合計と違って初回ロード完了まで操作を止めるべきではない。
+                  _buildAlertsCard(assetLiabilityWorkbook, alertTotals),
                   const SizedBox(height: 12),
                   _buildDiagnosticsSettingsGroup(
                     hasWorkbook: assetLiabilityWorkbook != null,
@@ -14183,7 +14668,13 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                           '口座と負債の残高・支払予定の全体像です。合計は一番上の「資産サマリー」にまとめ、ここでは内訳を確認します。',
                     ),
                     const SizedBox(height: 8),
-                    _buildAssetLiabilityWorkbookBoard(assetLiabilityWorkbook),
+                    // ロードゲート (第3ラウンド P1): ボード自体は操作 UI
+                    // (グループ・バナー・AI 節・ダイアログ起点) を含むため
+                    // 常時描画し、ゲートはボード内の概要チップ列だけに
+                    // 内側で適用する (合計の見出しは要約ストリップ側)。
+                    _buildAssetLiabilityWorkbookBoard(
+                      assetLiabilityWorkbook,
+                    ),
                     const SizedBox(height: 16),
                   ],
                   if (_isSectionShown(
@@ -14199,7 +14690,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                     _sectionAnchor(AssetManagementSectionId.flow),
                     _buildSectionGroupHeading(
                       icon: Icons.receipt_long_outlined,
-                      title: '記録の確認',
+                      title: '記録',
                       description: '日々の収支の記録と、やるべき必須タスクを確認します。',
                     ),
                     const SizedBox(height: 8),
@@ -15133,6 +15624,13 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       final tombstoneGeneration = MirrorTombstoneStore.mutationGeneration;
       var readSucceeded = false;
       var remote = <String, Map<String, dynamic>>{};
+      var inflowReadSucceeded = false;
+      var remoteInflowRows = <Map<String, dynamic>>[];
+      var inflowDeletedIds = <String>{};
+      final syncStateMonth = _assetLiabilityStateMonth(_now);
+      var monthlyReadSucceeded = false;
+      AssetLiabilityMonthlyState? remoteMonthlyState;
+      var monthlyPendingEdits = false;
       if (ownerId != null) {
         try {
           // Boot cache and key existence cannot acknowledge the current payload.
@@ -15150,12 +15648,43 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
               'watchlist_entries_deleted',
               'revolving_credit_configs_deleted',
               'debt_payment_day_override_deleted',
+              _inflowPrefsAggregatedKey,
             ],
           );
           remote = indexPrefMirrorRowsByKey(rows);
           readSucceeded = true;
         } catch (error) {
           debugPrint('sync verification read failed: $error');
+        }
+        try {
+          final inflowRows = await _supabase
+              .from('asset_expected_inflow_items')
+              .select()
+              .eq('user_id', ownerId);
+          remoteInflowRows = List<Map<String, dynamic>>.from(inflowRows);
+          inflowReadSucceeded = true;
+        } catch (error) {
+          debugPrint('sync verification inflow read failed: $error');
+        }
+        inflowDeletedIds = await _expectedInflowStore.loadDeletedIds();
+        try {
+          remoteMonthlyState = await _assetLiabilityRepository.loadRemoteMonth(
+            syncStateMonth,
+          );
+          monthlyReadSucceeded = true;
+        } catch (error) {
+          debugPrint('sync verification monthly read failed: $error');
+        }
+        try {
+          monthlyPendingEdits =
+              await _assetLiabilityRepository.hasPendingMonthEdits(
+            syncStateMonth,
+          );
+        } catch (error) {
+          // A journal that cannot be read cannot prove the edits are
+          // published; treat the month as having unpublished edits.
+          debugPrint('sync verification pending edits read failed: $error');
+          monthlyPendingEdits = true;
         }
       }
       final store = await SharedPreferences.getInstance();
@@ -15184,26 +15713,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         return !remoteIds.toSet().containsAll(localIds);
       }
 
-      AssetSyncSource prefSource(
-        String key, {
-        required bool hasLocal,
-        required Object? currentValue,
-        bool deletionPending = false,
-      }) {
-        final row = remote[key];
-        final result = verifyAssetPreferenceSync(
-          loggedIn: ownerId != null,
-          ownerMatches: true,
-          hasLocalData: hasLocal,
-          remoteReadSucceeded:
-              readSucceeded && (row == null || row['user_id'] == ownerId),
-          remoteRowExists: row != null && row['user_id'] == ownerId,
-          currentValue: currentValue,
-          remoteValue: row?['value'],
-          hasDirtyKeys: dirty[key]?.isNotEmpty ?? false,
-          hasPendingDeletion: deletionPending,
-          observationStable: observationStable && tombstoneObservationStable,
-        );
+      AssetSyncSource toSource(AssetSyncVerification result) {
         return switch (result) {
           AssetSyncVerification.unverified => AssetSyncSource.unverified,
           AssetSyncVerification.empty => AssetSyncSource.empty,
@@ -15212,10 +15722,97 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         };
       }
 
+      AssetSyncSource prefSource(
+        String key, {
+        required bool hasLocal,
+        required Object? currentValue,
+        bool deletionPending = false,
+      }) {
+        final row = remote[key];
+        return toSource(
+          verifyAssetPreferenceSync(
+            loggedIn: ownerId != null,
+            ownerMatches: true,
+            hasLocalData: hasLocal,
+            remoteReadSucceeded:
+                readSucceeded && (row == null || row['user_id'] == ownerId),
+            remoteRowExists: row != null && row['user_id'] == ownerId,
+            currentValue: currentValue,
+            remoteValue: row?['value'],
+            hasDirtyKeys: dirty[key]?.isNotEmpty ?? false,
+            hasPendingDeletion: deletionPending,
+            observationStable: observationStable && tombstoneObservationStable,
+          ),
+        );
+      }
+
       final loggedIn = ownerId != null;
-      AssetSyncSource withoutCurrentRemoteProof(bool hasLocal) => loggedIn
-          ? AssetSyncSource.unverified
-          : (hasLocal ? AssetSyncSource.localOnly : AssetSyncSource.empty);
+
+      // 入金予定は pref ではなく asset_expected_inflow_items テーブルが
+      // サーバコピー。ミラー行と同形へ正規化した現在値とサーバ行を比べる。
+      AssetSyncSource inflowSource() {
+        final localRows = AssetExpectedInflowStore.encodeMirrorRows(
+          items: _expectedInflows,
+          rules: _expectedInflowRules,
+        );
+        final remoteRows = AssetExpectedInflowStore.normalizeMirrorRows(
+          remoteInflowRows,
+          deletedIds: inflowDeletedIds,
+        );
+        var deletionPending = false;
+        if (loggedIn && readSucceeded && inflowDeletedIds.isNotEmpty) {
+          final remoteIds = AssetExpectedInflowStore.aggregatedInflowDeletedIds(
+            remote[_inflowPrefsAggregatedKey]?['value'],
+          );
+          deletionPending = !remoteIds.toSet().containsAll(inflowDeletedIds);
+        }
+        return toSource(
+          verifyAssetPreferenceSync(
+            loggedIn: loggedIn,
+            ownerMatches: true,
+            hasLocalData: localRows.isNotEmpty,
+            remoteReadSucceeded: inflowReadSucceeded,
+            remoteRowExists: remoteRows.isNotEmpty,
+            currentValue: localRows,
+            remoteValue: remoteRows,
+            hasPendingDeletion: deletionPending,
+            observationStable: observationStable && tombstoneObservationStable,
+          ),
+        );
+      }
+
+      // 月次stateは AssetLiabilityRepository のリモートストアがサーバコピー。
+      // 正規化 payload (識別子・編集時刻を除く) 同士を比べ、未公開の編集
+      // ジャーナルが残る月は未同期として扱う。
+      AssetSyncSource monthlyStateSource() {
+        final localState = _currentAssetLiabilityMonthlyState();
+        final remoteState = remoteMonthlyState;
+        final monthKey = AssetLiabilityMonthlyStateStore.formatMonthKey(
+          syncStateMonth,
+        );
+        return toSource(
+          verifyAssetPreferenceSync(
+            loggedIn: loggedIn,
+            ownerMatches: true,
+            hasLocalData: !localState.isEmpty,
+            remoteReadSucceeded: monthlyReadSucceeded,
+            remoteRowExists: remoteState != null,
+            currentValue: monthlyStateSyncVerificationValue(
+              monthKey: monthKey,
+              state: localState,
+            ),
+            remoteValue: remoteState == null
+                ? null
+                : monthlyStateSyncVerificationValue(
+                    monthKey: monthKey,
+                    state: remoteState,
+                  ),
+            hasDirtyKeys: monthlyPendingEdits,
+            observationStable: observationStable && tombstoneObservationStable,
+          ),
+        );
+      }
+
       final next = <AssetSyncDomain, AssetSyncSource>{
         AssetSyncDomain.mainAccount: prefSource(
           'main_account_id',
@@ -15255,13 +15852,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
             'debt_payment_day_override_deleted',
           ),
         ),
-        // Row existence / enabled writes / idle status do not prove equality.
-        AssetSyncDomain.inflow: withoutCurrentRemoteProof(
-          _expectedInflows.isNotEmpty || _expectedInflowRules.isNotEmpty,
-        ),
-        AssetSyncDomain.monthlyState: withoutCurrentRemoteProof(
-          !_currentAssetLiabilityMonthlyState().isEmpty,
-        ),
+        AssetSyncDomain.inflow: inflowSource(),
+        AssetSyncDomain.monthlyState: monthlyStateSource(),
       };
       setState(() {
         _syncSourcesOwnerId = ownerId;
@@ -20333,7 +20925,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       (id: AssetManagementSectionId.calendar, label: 'カレンダー'),
       (id: AssetManagementSectionId.monthlyDashboard, label: '月次ダッシュボード'),
       (id: AssetManagementSectionId.debtPlanner, label: '借金返済'),
-      (id: AssetManagementSectionId.workbookBoard, label: 'ワークブック'),
+      (id: AssetManagementSectionId.workbookBoard, label: '資産・負債ボード'),
       (id: AssetManagementSectionId.assetLiability, label: '資産・負債'),
       (id: AssetManagementSectionId.flow, label: '収支'),
       (id: AssetManagementSectionId.subscriptions, label: '固定費'),
@@ -21394,7 +21986,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         children: [
           Text(
             '「${row.name}」支払日 ${row.paymentDay ?? '-'}日 / '
-            '予定 ${_formatManagementYen(row.scheduledPaymentAmount)}',
+            '予定 ${_formatManagementYen(row.scheduledPaymentAmount)}'
+            '${row.paymentAmountEstimated ? '（推定）' : ''}',
             style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
@@ -21918,7 +22511,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
 
   String _autoDebitConfirmationSubtitle(AssetLiabilityCashflowRow row) {
     final buffer = StringBuffer(
-      '${row.paymentDay}日 / ${_formatManagementYen(row.paymentAmount)}',
+      '${row.paymentDay}日 / ${_formatManagementYen(row.paymentAmount)}'
+      '${row.paymentAmountEstimated ? '（推定）' : ''}',
     );
     final source = row.paymentSourceAccountName;
     if (source != null && source.isNotEmpty) {
@@ -22300,12 +22894,13 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   /// 統合アラートパネル (Issue #2475)。延滞・口座ショート・支払リマインダー(#2453)・
   /// 支払原資未設定・異常検知を重要度別に集約する。金額・重要度判定は純サービスで
   /// deterministic に行う。
-  /// アラートパネルの中身。データが無ければ null (グリッドから除外される)。
-  Widget? _assetAlertCenterPanelChild(AssetLiabilityWorkbook? workbook) {
-    if (workbook == null) {
-      return null;
-    }
-    final center = _assetAlertCenterService.build(
+  ///
+  /// アラートセンターの集約結果。パネル表示と要約ストリップの期限超過
+  /// 件数 ([_alertTotals]) が同じ結果を参照するための共通入口
+  /// (二重に組み立てると dismiss 状態や異常アラートの注入条件がずれて
+  /// 件数だけ食い違う事故になる)。
+  AssetAlertCenter _buildAlertCenter(AssetLiabilityWorkbook workbook) {
+    return _assetAlertCenterService.build(
       workbook: workbook,
       now: _now,
       dismissedIds: _assetAlertDismissedIds,
@@ -22313,6 +22908,14 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         for (final anomaly in _activeAssetAnomalies) anomaly.toAlert(),
       ],
     );
+  }
+
+  /// アラートパネルの中身。データが無ければ null (グリッドから除外される)。
+  Widget? _assetAlertCenterPanelChild(AssetLiabilityWorkbook? workbook) {
+    if (workbook == null) {
+      return null;
+    }
+    final center = _buildAlertCenter(workbook);
     // 表示するアラートも dismiss 済みも無ければカードを出さない。
     if (!center.hasAlerts && center.dismissedCount == 0) {
       return null;
@@ -23688,6 +24291,36 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   // 各カードUIコンポーネント
   // -------------------------
 
+  /// 現在の給料日サイクルに属する「給料らしい」入金予定の金額。
+  /// 具体エントリを優先し、無ければ繰り返しルールの金額を返す。
+  /// 収入の証跡照合とは別系統の記録の有無を示すためだけに使う。
+  double? _salaryLikeExpectedInflowAmountForCycle(DateTime reference) {
+    bool salaryLike(String label) =>
+        label.contains('給料') || label.contains('給与');
+    final start = AssetLiabilityMonthlyStateStore.salaryCycleStart(
+      reference,
+      salaryDay: _salaryDay,
+    );
+    final endExclusive =
+        AssetLiabilityMonthlyStateStore.salaryCycleEndExclusive(
+      reference,
+      salaryDay: _salaryDay,
+    );
+    for (final entry in _expectedInflows) {
+      if (!salaryLike(entry.label) || entry.amount <= 0) continue;
+      if (!entry.date.isBefore(start) && entry.date.isBefore(endExclusive)) {
+        return entry.amount;
+      }
+    }
+    for (final rule in _expectedInflowRules) {
+      if (rule.amount <= 0) continue;
+      if (rule.dayOfMonth == _salaryDay || salaryLike(rule.label)) {
+        return rule.amount;
+      }
+    }
+    return null;
+  }
+
   Widget _buildMonthlyFlowFirstCard() {
     final cycleRangeLabel = _salaryCycleRangeLabel(_now);
     final flows = _flowsForCycle(_now);
@@ -23716,6 +24349,15 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     final netText = net == null
         ? '未計算'
         : '${NumberFormat('#,###').format(net.abs())}円 ${net >= 0 ? '黒字' : '赤字'}';
+    // 収入が未計算でも、別系統の入金予定に給料の記録があれば参照を示す。
+    // 金額は入金予定の記録からそのまま取る（推定や固定値は使わない）。
+    final salaryInflowAmount = totalIncome == null
+        ? _salaryLikeExpectedInflowAmountForCycle(_now)
+        : null;
+    final salaryInflowNote = salaryInflowAmount == null
+        ? null
+        : 'なお、入金予定（収入の照合とは別系統）には給料 '
+            '¥${NumberFormat('#,###').format(salaryInflowAmount)} の記録があります。';
     final statusText = totalIncome == null
         ? _incomeEvidenceReason(evidence)
         : hasNoData
@@ -23778,6 +24420,18 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
+                      if (salaryInflowNote != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          salaryInflowNote,
+                          style: TextStyle(
+                            fontSize: 12,
+                            height: 1.4,
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -25018,6 +25672,11 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   }
 
   Widget _buildMonthlyFlowPrimaryActionBar() {
+    // 遷移先の収支の記録 (flow) は standard ティアのため、ミニマムモード
+    // では非表示になる。その場合は飛び先が無いボタンを出さない。
+    if (!_isSectionShown(AssetManagementSectionId.flow)) {
+      return const SizedBox.shrink();
+    }
     return Align(
       alignment: Alignment.centerRight,
       child: FilledButton.icon(
@@ -26939,7 +27598,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     if (workbook == null) {
       return const SizedBox.shrink();
     }
-    _scheduleAssetLiabilityStateIdMigration(workbook);
+    // レガシーキー移行のスケジューリングは build 直下へ移した (表示の
+    // ロードゲート対象外とするため)。ここでは残高履歴の同期だけを行う。
     _scheduleAssetDebtTrendHistorySync(workbook);
     final currentMonthKey = AssetAccountBalanceHistoryStore.formatMonthKey(
       workbook.baseDate,
@@ -26987,7 +27647,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    '資産/負債 管理ボード',
+                    '資産・負債ボード',
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
@@ -27007,155 +27667,195 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
               ),
             ),
             const SizedBox(height: 12),
-            _buildDisciplineViolationMonthlyBanner(
-              insightReport.disciplineReport,
-              workbook: workbook,
-            ),
-            _buildAssetLiabilitySyncPanel(),
-            const SizedBox(height: 12),
-            _buildAssetManagementAiAssistantSection(insightReport),
-            const SizedBox(height: 12),
-            Container(key: _keyDailyTodo, child: _buildDailyTodoCard()),
-            const SizedBox(height: 12),
-            _buildDrinkChallengeCard(workbook),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+            _buildBoardGroupTile(
+              key: const Key('asset_board_group_payments'),
+              controller: _boardPaymentsGroupController,
+              initiallyExpanded: true,
+              icon: Icons.payments_outlined,
+              title: '支払いと残高',
+              subtitle: '今日のTODO・概要チップ・支払予定と資金繰り・負債一覧・返済シミュレーション',
               children: [
-                _buildOverviewStatChip(
-                  label: '手元現金',
-                  value: _formatManagementYen(workbook.cashLikeTotal),
-                  color: const Color(0xFF0D9488),
-                ),
-                _buildOverviewStatChip(
-                  label: '証券',
-                  value: _formatManagementYen(workbook.securitiesTotal),
-                  color: const Color(0xFF2563EB),
-                ),
-                // 資産合計・負債合計・純資産はページ最上部の「資産サマリー」に
-                // 一本化したため、ここのチップからは外した (合計の重複表示削減)。
-                // このボード固有の数値 (手元現金・証券・支払予定など) は残す。
-                _buildOverviewStatChip(
-                  label: '負債倍率',
-                  value: workbook.debtToAssetRatio.isInfinite
-                      ? '算出不可'
-                      : '${workbook.debtToAssetRatio.toStringAsFixed(1)}倍',
-                  color: const Color(0xFFFF6B35),
-                ),
-                _buildOverviewStatChip(
-                  label: '推定最低支払額',
-                  value: _formatManagementYen(
-                    workbook.monthlyMinimumPaymentEstimateTotal,
+                Container(key: _keyDailyTodo, child: _buildDailyTodoCard()),
+                const SizedBox(height: 12),
+                // 概要チップ列は初回ロード完了まで暫定値を見せず読み込み
+                // 表示にする (ボード構造自体は常時描画する)。
+                if (_initialLoadComplete)
+                  Wrap(
+                    key: const Key('asset_board_overview_chips'),
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _buildOverviewStatChip(
+                        label: '手元現金',
+                        value: _formatManagementYen(workbook.cashLikeTotal),
+                        color: const Color(0xFF0D9488),
+                      ),
+                      _buildOverviewStatChip(
+                        label: '証券',
+                        value: _formatManagementYen(workbook.securitiesTotal),
+                        color: const Color(0xFF2563EB),
+                      ),
+                      // 資産合計・負債合計・純資産はページ最上部の「資産サマリー」に
+                      // 一本化したため、ここのチップからは外した (合計の重複表示削減)。
+                      // このボード固有の数値 (手元現金・証券・支払予定など) は残す。
+                      _buildOverviewStatChip(
+                        label: '負債倍率',
+                        value: workbook.debtToAssetRatio.isInfinite
+                            ? '算出不可'
+                            : '${workbook.debtToAssetRatio.toStringAsFixed(1)}倍',
+                        color: const Color(0xFFFF6B35),
+                      ),
+                      _buildOverviewStatChip(
+                        label: '推定最低支払額',
+                        value: _formatManagementYen(
+                          workbook.monthlyMinimumPaymentEstimateTotal,
+                        ),
+                        color: const Color(0xFF7C3AED),
+                      ),
+                      _buildOverviewStatChip(
+                        label: '今月支払予定額',
+                        value: _formatManagementYen(
+                          workbook.monthlyScheduledPaymentTotal,
+                        ),
+                        color: const Color(0xFF4F46E5),
+                      ),
+                      _buildOverviewStatChip(
+                        label: '未払い予定額',
+                        value: _formatManagementYen(
+                          workbook.monthlyUnpaidPaymentTotal,
+                        ),
+                        color: const Color(0xFFD97706),
+                      ),
+                      _buildOverviewStatChip(
+                        label: '未入金予定額',
+                        value: _formatManagementYen(
+                          workbook.monthlyUnreceivedIncomeTotal,
+                        ),
+                        color: const Color(0xFF0D9488),
+                      ),
+                      _buildOverviewStatChip(
+                        label: '支払後手元',
+                        value: _formatManagementYen(
+                          workbook.cashAfterScheduledPayments,
+                        ),
+                        color: warningColor,
+                      ),
+                    ],
+                  )
+                else
+                  _buildInitialLoadPlaceholder(
+                    key: const Key('asset_board_loading'),
                   ),
-                  color: const Color(0xFF7C3AED),
+                const SizedBox(height: 8),
+                _buildAssetWorkbookEstimateNotice(workbook),
+                if (workbook.debtMasterRows.any(
+                  (row) => row.includedInBillingAccount,
+                )) ...[
+                  const SizedBox(height: 8),
+                  _buildAssetWorkbookCardBillingNotice(workbook),
+                ],
+                if (workbook.hasOverduePayments) ...[
+                  const SizedBox(height: 8),
+                  _buildAssetWorkbookOverdueWarning(workbook),
+                ],
+                const SizedBox(height: 12),
+                _buildAssetWorkbookWarning(workbook),
+                const SizedBox(height: 16),
+                _buildAssetPaymentReminderPanel(workbook),
+                const SizedBox(height: 16),
+                _buildAssetWorkbookPaymentList(workbook),
+                const SizedBox(height: 16),
+                _buildIncomePlanSection(workbook),
+                const SizedBox(height: 16),
+                _buildAssetCashflowTable(workbook),
+                const SizedBox(height: 16),
+                _buildAccountCashflowSection(workbook),
+                const SizedBox(height: 16),
+                _buildAssetWorkbookDebtTable(workbook),
+                const SizedBox(height: 16),
+                _buildAssetWorkbookPriorityList(workbook),
+                const SizedBox(height: 16),
+                _buildAssetRepaymentSimulationPanel(workbook),
+              ],
+            ),
+            const SizedBox(height: 8),
+            _buildBoardGroupTile(
+              key: const Key('asset_board_group_details'),
+              controller: _boardDetailsGroupController,
+              initiallyExpanded: false,
+              icon: Icons.fact_check_outlined,
+              title: '明細と照合',
+              subtitle: '借金しない宣言の照合・同期・カード明細の照合・原資未設定の確認',
+              children: [
+                _buildDisciplineViolationMonthlyBanner(
+                  insightReport.disciplineReport,
+                  workbook: workbook,
                 ),
-                _buildOverviewStatChip(
-                  label: '今月支払予定額',
-                  value: _formatManagementYen(
-                    workbook.monthlyScheduledPaymentTotal,
-                  ),
-                  color: const Color(0xFF4F46E5),
-                ),
-                _buildOverviewStatChip(
-                  label: '未払い予定額',
-                  value: _formatManagementYen(
-                    workbook.monthlyUnpaidPaymentTotal,
-                  ),
-                  color: const Color(0xFFD97706),
-                ),
-                _buildOverviewStatChip(
-                  label: '未入金予定額',
-                  value: _formatManagementYen(
-                    workbook.monthlyUnreceivedIncomeTotal,
-                  ),
-                  color: const Color(0xFF0D9488),
-                ),
-                _buildOverviewStatChip(
-                  label: '支払後手元',
-                  value: _formatManagementYen(
-                    workbook.cashAfterScheduledPayments,
-                  ),
-                  color: warningColor,
+                const SizedBox(height: 12),
+                _buildAssetLiabilitySyncPanel(),
+                const SizedBox(height: 16),
+                _buildCardBillingReviewSection(workbook),
+                const SizedBox(height: 16),
+                KeyedSubtree(
+                  key: _keyDebtControlReviewSection,
+                  child: _buildDebtControlReviewSection(workbook),
                 ),
               ],
             ),
             const SizedBox(height: 8),
-            _buildAssetWorkbookEstimateNotice(workbook),
-            if (workbook.debtMasterRows.any(
-              (row) => row.includedInBillingAccount,
-            )) ...[
-              const SizedBox(height: 8),
-              _buildAssetWorkbookCardBillingNotice(workbook),
-            ],
-            const SizedBox(height: 16),
-            _buildCardBillingReviewSection(workbook),
-            if (workbook.hasOverduePayments) ...[
-              const SizedBox(height: 8),
-              _buildAssetWorkbookOverdueWarning(workbook),
-            ],
-            const SizedBox(height: 12),
-            _buildAssetWorkbookWarning(workbook),
-            const SizedBox(height: 16),
-            KeyedSubtree(
-              key: _keyDebtControlReviewSection,
-              child: _buildDebtControlReviewSection(workbook),
+            _buildBoardGroupTile(
+              key: const Key('asset_board_group_history'),
+              controller: _boardHistoryGroupController,
+              initiallyExpanded: false,
+              icon: Icons.history_outlined,
+              title: '履歴とレポート',
+              subtitle: 'AIアシスタント・完済チャレンジ・月次スナップショットとレポート・給与・振替提案',
+              children: [
+                _buildAssetManagementAiAssistantSection(insightReport),
+                const SizedBox(height: 12),
+                _buildDrinkChallengeCard(workbook),
+                const SizedBox(height: 16),
+                _buildMonthlySnapshotSection(workbook),
+                const SizedBox(height: 16),
+                KeyedSubtree(
+                  key: _keyMonthEndRecordsSection,
+                  child: AssetMonthEndSnapshotCard(
+                    key:
+                        ValueKey('month-end-${_supabase.auth.currentUser?.id}'),
+                    service: AssetMonthEndSnapshotService(_supabase),
+                    monthKeys: _recentMonthEndSnapshotKeys(),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                AssetPayrollSnapshotConnection(
+                  key: ValueKey(
+                      'payroll-snapshot-owner-${_supabase.auth.currentUser?.id}'),
+                  ownerId: _supabase.auth.currentUser?.id,
+                  initialMonth: _now,
+                  createStore: (owner) => SupabasePayrollSnapshotStore(
+                    _supabase,
+                    owner,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                KeyedSubtree(
+                  key: _keyPayrollDeductionsSection,
+                  child: AssetPayrollDeductionsSection(
+                    key: ValueKey(
+                        'payroll-deductions-${_supabase.auth.currentUser?.id}'),
+                    client: _supabase,
+                    initialYear: _now.year,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                _buildMonthlyReportSection(),
+                const SizedBox(height: 16),
+                KeyedSubtree(
+                  key: _keyTransferSuggestionSection,
+                  child: _buildTransferSuggestionSection(workbook),
+                ),
+              ],
             ),
-            const SizedBox(height: 16),
-            _buildAssetPaymentReminderPanel(workbook),
-            const SizedBox(height: 16),
-            _buildAssetWorkbookPaymentList(workbook),
-            const SizedBox(height: 16),
-            _buildIncomePlanSection(workbook),
-            const SizedBox(height: 16),
-            _buildAssetCashflowTable(workbook),
-            const SizedBox(height: 16),
-            _buildAccountCashflowSection(workbook),
-            const SizedBox(height: 16),
-            _buildMonthlySnapshotSection(workbook),
-            const SizedBox(height: 16),
-            KeyedSubtree(
-              key: _keyMonthEndRecordsSection,
-              child: AssetMonthEndSnapshotCard(
-                key: ValueKey('month-end-${_supabase.auth.currentUser?.id}'),
-                service: AssetMonthEndSnapshotService(_supabase),
-                monthKeys: _recentMonthEndSnapshotKeys(),
-              ),
-            ),
-            const SizedBox(height: 16),
-            AssetPayrollSnapshotConnection(
-              key: ValueKey(
-                  'payroll-snapshot-owner-${_supabase.auth.currentUser?.id}'),
-              ownerId: _supabase.auth.currentUser?.id,
-              initialMonth: _now,
-              createStore: (owner) => SupabasePayrollSnapshotStore(
-                _supabase,
-                owner,
-              ),
-            ),
-            const SizedBox(height: 16),
-            KeyedSubtree(
-              key: _keyPayrollDeductionsSection,
-              child: AssetPayrollDeductionsSection(
-                key: ValueKey(
-                    'payroll-deductions-${_supabase.auth.currentUser?.id}'),
-                client: _supabase,
-                initialYear: _now.year,
-              ),
-            ),
-            const SizedBox(height: 16),
-            _buildMonthlyReportSection(),
-            const SizedBox(height: 16),
-            KeyedSubtree(
-              key: _keyTransferSuggestionSection,
-              child: _buildTransferSuggestionSection(workbook),
-            ),
-            const SizedBox(height: 16),
-            _buildAssetWorkbookDebtTable(workbook),
-            const SizedBox(height: 16),
-            _buildAssetWorkbookPriorityList(workbook),
-            const SizedBox(height: 16),
-            _buildAssetRepaymentSimulationPanel(workbook),
           ],
         ),
       ),
@@ -28380,6 +29080,18 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
             _buildAssetManagementEmergencyAdviceList(report.emergencyAdvices),
             const SizedBox(height: 12),
           ],
+          MonthlyDebtRepaymentMonitorCard(
+            summary: const MonthlyDebtRepaymentMonitorService().build(
+              workbook: report.workbook,
+              priorBalancesByAccountId: _assetDebtTrendPriorBalances,
+              recentFlows: _recentFlows,
+              now: _now,
+            ),
+            isSavingSnapshot: _isSavingAssetLiabilitySnapshot,
+            onSaveSnapshot: () =>
+                _saveCurrentAssetLiabilitySnapshot(report.workbook),
+          ),
+          const SizedBox(height: 12),
           _buildAssetManagementMonthlyDebtTrendList(
             report.debtTrendInsights,
             report.workbook,
@@ -30043,6 +30755,16 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                       fontSize: 11,
                       color: Color(0xFF1E40AF),
                       height: 1.5,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    '※「借入合計」は通信費など毎月払いの固定費を除いた'
+                    '借入のみの合計で、負債総額とは異なります。',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: Color(0xFF1E40AF),
+                      height: 1.4,
                     ),
                   ),
                 ],
@@ -36756,7 +37478,13 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     final options = _paymentSourceAccountOptions(workbook);
     final monthlySelected = _paymentSourceAccountIds[row.accountId];
     final defaultSelected = _defaultPaymentSourceAccountIds[row.accountId];
-    final selected = monthlySelected ?? defaultSelected;
+    // 生の設定マップは口座 ID キーしか見ないため、名称キー等で保存された
+    // 設定は planner が解決済みでもここでは「未設定」に落ちていた
+    // (auPAYカード: アラート側は「支払元: じぶん銀行」、この表だけ未設定)。
+    // 兄弟の _buildPaymentSourceDebtDropdown と同じく、最終 fallback に
+    // workbook の解決済み支払元 (設定された実値) を使う。
+    final selected =
+        monthlySelected ?? defaultSelected ?? row.paymentSourceAccountId;
     final validSelected =
         selected != null && options.any((account) => account.id == selected);
     final isDefaultSelected =
@@ -39175,6 +39903,29 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   }
 
   void _jumpToDebtMasterCard(String accountId) {
+    // 負債テーブルはボードの「支払いと残高」グループ内にある。畳まれて
+    // いると行がツリーに無いため、先に展開し、行がマウントされてから
+    // 既存のスクロール処理へ進む。
+    if (!_boardPaymentsGroupController.isExpanded) {
+      _boardPaymentsGroupController.expand();
+      final rowKey = _debtMasterCardKeys[accountId];
+      if (rowKey != null) {
+        _whenBoardTargetMounted(
+          rowKey,
+          () => _scrollToDebtMasterCard(accountId),
+        );
+      } else {
+        Future<void>.delayed(const Duration(milliseconds: 250), () {
+          if (!mounted) return;
+          _scrollToDebtMasterCard(accountId);
+        });
+      }
+      return;
+    }
+    _scrollToDebtMasterCard(accountId);
+  }
+
+  void _scrollToDebtMasterCard(String accountId) {
     if (_debtMasterReviewFilter != _DebtMasterReviewFilter.all) {
       setState(() {
         _debtMasterReviewFilter = _DebtMasterReviewFilter.all;
@@ -40124,7 +40875,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
           ),
           const SizedBox(height: 6),
           const Text(
-            '返済日: 各カードの返済日（未確認の場合は毎月25日）／明細を取り込むと新規利用額を自動反映。'
+            '返済日: 毎月25日（負債マスタの「支払日」で当月分を確定した月はその日）／明細を取り込むと新規利用額を自動反映。'
             '利用限度額は返済額ではなく与信枠不足の確認だけに使用',
             style: TextStyle(fontSize: 11, height: 1.4),
           ),
@@ -41001,7 +41752,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '①資産・②負債の全容把握',
+                        '資産・負債',
                         style: TextStyle(
                           fontSize: 19,
                           fontWeight: FontWeight.w800,
@@ -41026,6 +41777,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
             _buildAssetSnapshotPanel(),
             const SizedBox(height: 16),
             _buildAssetTrendOverviewPanel(),
+            const SizedBox(height: 16),
+            AssetGoalProgressChart(dailyRecords: _assetData),
             const SizedBox(height: 16),
             _buildAssetWatchlistSection(),
             const SizedBox(height: 16),
@@ -41217,8 +41970,19 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     final dateLabel = parsedDate == null
         ? '未記録'
         : DateFormat('yyyy/MM/dd').format(parsedDate);
+    // 前回比の比較日 (直前の記録日)。記録間隔は一定ではないため、金額だけでは
+    // いつの記録との差か誤読される (ラウンド3監査 P6)。パースできない場合は
+    // 記録日キー (yyyy-MM-dd) をそのまま使う。
+    final parsedPreviousDate =
+        previous == null ? null : DateTime.tryParse(previous.date);
+    final previousDateLabel = previous == null
+        ? null
+        : (parsedPreviousDate == null
+            ? previous.date
+            : DateFormat('yyyy/MM/dd').format(parsedPreviousDate));
 
     return Container(
+      key: const Key('asset_snapshot_panel'),
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -41249,111 +42013,32 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
             ],
           ),
           const SizedBox(height: 12),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              _buildAssetMetricTile(
-                label: '総資産',
-                value: latest == null ? '--' : _formatYen(latest.assets),
-                color: const Color(0xFF0D9488),
-                icon: Icons.savings_outlined,
-              ),
-              _buildAssetMetricTile(
-                label: '総負債',
-                value: latest == null ? '--' : _formatYen(latest.liabilities),
-                color: const Color(0xFFDC2626),
-                icon: Icons.credit_card,
-              ),
-              _buildAssetMetricTile(
-                label: '純資産',
-                value: latest == null ? '--' : _formatYen(latest.netWorth),
-                color: latest != null && latest.netWorth < 0
+          // 総資産・総負債・純資産の合計表示はページ最上部の要約ストリップ
+          // 「資産サマリー」に一本化したため、このパネルには固有情報である
+          // 純資産の前回比だけを残す (合計の重複表示の解消)。
+          if (netDelta != null)
+            Text(
+              '純資産の前回比（$previousDateLabel時点） '
+              '${_formatSignedYen(netDelta)}',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: netDelta < 0
                     ? const Color(0xFFDC2626)
                     : const Color(0xFF2563EB),
-                icon: Icons.account_balance_wallet_outlined,
-                supporting: netDelta == null
-                    ? null
-                    : '前回比 ${_formatSignedYen(netDelta)}',
+                height: 1.4,
               ),
-            ],
-          ),
+            )
+          else
+            const Text(
+              '合計はページ上部の「資産サマリー」で確認できます。',
+              style: TextStyle(
+                fontSize: 11,
+                color: Color(0xFF64748B),
+                height: 1.5,
+              ),
+            ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildAssetMetricTile({
-    required String label,
-    required String value,
-    required Color color,
-    required IconData icon,
-    String? supporting,
-  }) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: 170),
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: color.withValues(alpha: 0.20)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.10),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(icon, size: 18, color: color),
-            ),
-            const SizedBox(width: 10),
-            Flexible(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    label,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFF64748B),
-                      fontWeight: FontWeight.w700,
-                      height: 1.4,
-                    ),
-                  ),
-                  Text(
-                    value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 16,
-                      color: color,
-                      fontWeight: FontWeight.w900,
-                      height: 1.4,
-                    ),
-                  ),
-                  if (supporting != null)
-                    Text(
-                      supporting,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 10,
-                        color: Color(0xFF64748B),
-                        fontWeight: FontWeight.w600,
-                        height: 1.4,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -42305,7 +42990,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                 Icon(Icons.receipt_long, color: Color(0xFF6366F1)),
                 SizedBox(width: 8),
                 Text(
-                  '④収支の記録',
+                  '収支の記録',
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
@@ -42908,7 +43593,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                           SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              '③固定費をすべて把握',
+                              '固定費',
                               style: TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.bold,
@@ -42983,7 +43668,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                               ),
                               SizedBox(width: 8),
                               Text(
-                                '③固定費をすべて把握',
+                                '固定費',
                                 style: TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.bold,
@@ -43290,7 +43975,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         elevation: 2,
         child: ListTile(
           leading: Icon(Icons.assignment_late, color: Color(0xFFFF6B35)),
-          title: Text('⑤必須タスク'),
+          title: Text('必須タスク'),
           subtitle: Text('必須タスクを表示・管理するにはログインしてください。'),
         ),
       );
@@ -43308,7 +43993,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    '⑤必須タスク',
+                    '必須タスク',
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,

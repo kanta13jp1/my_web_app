@@ -94,6 +94,51 @@ void main() {
     await tester.pump();
   });
 
+  testWidgets('summary strip marks an estimated next payment as 推定', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 2400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final now = DateTime(2026, 12, 6);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AssetManagementPage(
+          debugNow: now,
+          debugInitialAssetData: <String, Map<String, double>>{
+            DateFormat('yyyy-MM-dd').format(now): const <String, double>{
+              'テスト銀行': 300000,
+              // 手入力もリボ設定も無い消費者金融は残高×4%の推定額が
+              // 「直近の支払い」に出る。推定であることを明示すること。
+              'アコムカードローン': -100000,
+            },
+          },
+          debugInitialRecentFlows: const [],
+        ),
+      ),
+    );
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+
+    final nextPayment = find.byKey(const Key('asset_summary_next_payment'));
+    expect(nextPayment, findsOneWidget);
+    expect(
+      find.descendant(
+        of: nextPayment,
+        matching: find.textContaining('アコムカードローン'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: nextPayment, matching: find.textContaining('（推定）')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
   testWidgets('workbook board no longer duplicates the totals chips', (
     tester,
   ) async {

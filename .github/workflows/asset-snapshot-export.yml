@@ -98,7 +98,10 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add asset-snapshots
+                    # The company vault's .gitignore ignores *.json (credential guard)
+          # and every snapshot file is .json, so without -f nothing is ever
+          # staged and this step silently commits nothing.
+          git add -f asset-snapshots
           if git diff --cached --quiet; then
             echo "No snapshot changes to commit."
             exit 0
