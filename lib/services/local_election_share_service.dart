@@ -30,6 +30,13 @@ typedef LocalElectionPreviousMemoLoader = Future<PublicMemo?> Function({
   required String currentSnapshotDate,
 });
 
+typedef LocalElectionPreviousMemoHistoryLoader = Future<List<PublicMemo>>
+    Function({
+  required String userId,
+  required int currentNoteId,
+  required String currentSnapshotDate,
+});
+
 class LocalElectionShareDraft {
   final int noteId;
   final String title;
@@ -115,9 +122,12 @@ class LocalElectionShareService {
   final LocalElectionMemoPublisher? _publishMemo;
   final LocalElectionMemoLoader? _loadMemo;
   final LocalElectionPreviousMemoLoader? _loadPreviousMemo;
+  final LocalElectionPreviousMemoHistoryLoader? _loadPreviousMemoHistory;
   final OfficialEndorsementRepository _officialEndorsementRepository;
   final DateFormat _dateOnlyFormat = DateFormat('yyyy/MM/dd', 'ja_JP');
   final Map<int, PublicMemo?> _previousMemoCache = <int, PublicMemo?>{};
+  final Map<int, List<PublicMemo>> _previousMemoHistoryCache =
+      <int, List<PublicMemo>>{};
 
   OfficialEndorsementSnapshot _officialEndorsements(
     LocalElectionRealitySnapshot? snapshot,
@@ -138,11 +148,13 @@ class LocalElectionShareService {
     LocalElectionMemoPublisher? publishMemo,
     LocalElectionMemoLoader? loadMemo,
     LocalElectionPreviousMemoLoader? loadPreviousMemo,
+    LocalElectionPreviousMemoHistoryLoader? loadPreviousMemoHistory,
     OfficialEndorsementRepository officialEndorsementRepository =
         const OfficialEndorsementRepository(),
   })  : _publishMemo = publishMemo,
         _loadMemo = loadMemo,
         _loadPreviousMemo = loadPreviousMemo,
+        _loadPreviousMemoHistory = loadPreviousMemoHistory,
         _officialEndorsementRepository = officialEndorsementRepository;
 
   Future<PublicMemo?> publishSnapshot({
@@ -150,6 +162,7 @@ class LocalElectionShareService {
     required List<LocalElectionLegislatorProfile> members,
     LocalElectionPlanDashboard? plan,
     PublicMemo? previousMemo,
+    List<PublicMemo>? previousMemos,
   }) async {
     final userId = _supabase.auth.currentUser?.id;
     if (userId == null) {
@@ -157,6 +170,16 @@ class LocalElectionShareService {
     }
 
     final noteId = buildSyntheticNoteId(snapshot);
+    List<PublicMemo>? resolvedPreviousMemos = previousMemos ??
+        (_previousMemoHistoryCache.containsKey(noteId)
+            ? _previousMemoHistoryCache[noteId]
+            : null);
+    if (resolvedPreviousMemos == null &&
+        (_loadPreviousMemoHistory != null ||
+            (_loadPreviousMemo == null && previousMemo == null))) {
+      resolvedPreviousMemos =
+          await loadPreviousPublishedSnapshotHistory(snapshot);
+    }
     final resolvedPreviousMemo = previousMemo ??
         (_previousMemoCache.containsKey(noteId)
             ? _previousMemoCache[noteId]
@@ -166,6 +189,7 @@ class LocalElectionShareService {
       members: members,
       plan: plan,
       previousMemo: resolvedPreviousMemo,
+      previousMemos: resolvedPreviousMemos,
     );
     final publishMemo = _publishMemo;
     if (publishMemo == null) {
@@ -185,6 +209,61 @@ class LocalElectionShareService {
     LocalElectionRealitySnapshot snapshot,
   ) {
     return _previousMemoCache[buildSyntheticNoteId(snapshot)];
+  }
+
+  List<PublicMemo>? cachedPreviousPublishedSnapshotHistory(
+    LocalElectionRealitySnapshot snapshot,
+  ) {
+    return _previousMemoHistoryCache[buildSyntheticNoteId(snapshot)];
+  }
+
+  Future<List<PublicMemo>> loadPreviousPublishedSnapshotHistory(
+    LocalElectionRealitySnapshot snapshot,
+  ) async {
+    final userId = _supabase.auth.currentUser?.id;
+    final noteId = buildSyntheticNoteId(snapshot);
+    final currentSnapshotDate =
+        _dateOnlyFormat.format(snapshot.fetchedAt.toLocal());
+    try {
+      final loadHistory = _loadPreviousMemoHistory;
+      List<PublicMemo> history;
+      if (loadHistory != null) {
+        if (userId == null) {
+          return const <PublicMemo>[];
+        }
+        history = await loadHistory(
+          userId: userId,
+          currentNoteId: noteId,
+          currentSnapshotDate: currentSnapshotDate,
+        );
+      } else {
+        final memoService = PublicMemoService(_supabase);
+        history = userId != null
+            ? await memoService.listPreviousGeneratedPublicMemos(
+                userId: userId,
+                metadataType: metadataType,
+                excludeSourceKey: generatedMemoSourceKey(noteId),
+                beforeSnapshotDate: currentSnapshotDate,
+                category: publicCategory,
+              )
+            : const <PublicMemo>[];
+        if (history.isEmpty) {
+          history = await memoService.listPreviousGeneratedPublicMemos(
+            metadataType: metadataType,
+            excludeSourceKey: generatedMemoSourceKey(noteId),
+            beforeSnapshotDate: currentSnapshotDate,
+            category: publicCategory,
+          );
+        }
+      }
+      _previousMemoHistoryCache[noteId] = history;
+      if (_previousMemoCache[noteId] == null && history.isNotEmpty) {
+        _previousMemoCache[noteId] = history.last;
+      }
+      return history;
+    } catch (_) {
+      return const <PublicMemo>[];
+    }
   }
 
   Future<PublicMemo?> loadPreviousPublishedSnapshot(
@@ -234,7 +313,12 @@ class LocalElectionShareService {
   Future<PublicMemo?> loadPublishedSnapshot(
     LocalElectionRealitySnapshot snapshot,
   ) async {
-    await loadPreviousPublishedSnapshot(snapshot);
+    if (_loadPreviousMemoHistory != null || _loadPreviousMemo == null) {
+      await loadPreviousPublishedSnapshotHistory(snapshot);
+    }
+    if (cachedPreviousPublishedSnapshot(snapshot) == null) {
+      await loadPreviousPublishedSnapshot(snapshot);
+    }
     final userId = _supabase.auth.currentUser?.id;
     if (userId == null) {
       return null;
@@ -287,16 +371,48 @@ class LocalElectionShareService {
     return loadMemo(noteId: _planDashboardNoteId, userId: userId);
   }
 
+  List<PublicMemo> _resolveHistorySource({
+    required LocalElectionRealitySnapshot snapshot,
+    PublicMemo? resolvedPreviousMemo,
+    List<PublicMemo>? previousMemos,
+  }) {
+    final baseList = previousMemos ??
+        _previousMemoHistoryCache[buildSyntheticNoteId(snapshot)];
+    if (baseList == null || baseList.isEmpty) {
+      return resolvedPreviousMemo == null
+          ? const <PublicMemo>[]
+          : <PublicMemo>[resolvedPreviousMemo];
+    }
+    if (resolvedPreviousMemo == null) {
+      return baseList;
+    }
+    final prevDate = resolvePublicMemoSnapshotDate(resolvedPreviousMemo);
+    final alreadyIncluded = baseList.any(
+      (item) => resolvePublicMemoSnapshotDate(item) == prevDate,
+    );
+    if (alreadyIncluded) {
+      return baseList;
+    }
+    return <PublicMemo>[...baseList, resolvedPreviousMemo];
+  }
+
   LocalElectionShareDraft buildDraft({
     required LocalElectionRealitySnapshot snapshot,
     required List<LocalElectionLegislatorProfile> members,
     LocalElectionPlanDashboard? plan,
     PublicMemo? previousMemo,
+    List<PublicMemo>? previousMemos,
   }) {
     final resolvedMembers = _sortedMembers(members);
     final prefectures = _prefecturesForDisplay(snapshot);
-    final title =
-        '国民民主党 地方議員集計 ${_dateOnlyFormat.format(snapshot.fetchedAt.toLocal())}';
+    final currentDateLabel =
+        _dateOnlyFormat.format(snapshot.fetchedAt.toLocal());
+    final title = '国民民主党 地方議員集計 $currentDateLabel';
+    final historySource = _resolveHistorySource(
+      snapshot: snapshot,
+      resolvedPreviousMemo: previousMemo,
+      previousMemos: previousMemos,
+    );
     final rosterDiff = previousMemo == null
         ? null
         : computeLocalElectionRosterDiff(
@@ -305,6 +421,10 @@ class LocalElectionShareService {
             currentMembers: resolvedMembers,
             currentPrefectures: prefectures,
           );
+    final rosterHistory = computeLocalElectionRosterHistory(
+      previousMemos: historySource,
+      currentDateLabel: currentDateLabel,
+    );
 
     return LocalElectionShareDraft(
       noteId: buildSyntheticNoteId(snapshot),
@@ -316,6 +436,7 @@ class LocalElectionShareService {
         members: resolvedMembers,
         plan: plan,
         rosterDiff: rosterDiff,
+        rosterHistory: rosterHistory,
       ),
       metadata: _buildMetadata(
         snapshot: snapshot,
@@ -477,14 +598,21 @@ class LocalElectionShareService {
     required LocalElectionRealitySnapshot snapshot,
     LocalElectionPlanDashboard? plan,
     PublicMemo? previousMemo,
+    List<PublicMemo>? previousMemos,
   }) {
     final members = _sortedMembers(snapshot.members);
     final prefectures = snapshot.prefectures.isEmpty
         ? const <LocalElectionPrefectureReality>[]
         : _prefecturesForDisplay(snapshot);
     final endorsementTotals = _officialEndorsements(snapshot);
-    final resolvedPreviousMemo =
-        previousMemo ?? _previousMemoCache[buildSyntheticNoteId(snapshot)];
+    final noteId = buildSyntheticNoteId(snapshot);
+    final resolvedPreviousMemos =
+        previousMemos ?? _previousMemoHistoryCache[noteId];
+    final resolvedPreviousMemo = previousMemo ??
+        _previousMemoCache[noteId] ??
+        (resolvedPreviousMemos != null && resolvedPreviousMemos.isNotEmpty
+            ? resolvedPreviousMemos.last
+            : null);
     final rosterDiff = resolvedPreviousMemo == null || members.isEmpty
         ? null
         : computeLocalElectionRosterDiff(
@@ -493,6 +621,18 @@ class LocalElectionShareService {
             currentMembers: members,
             currentPrefectures: _prefecturesForDisplay(snapshot),
           );
+    final historySource = _resolveHistorySource(
+      snapshot: snapshot,
+      resolvedPreviousMemo: resolvedPreviousMemo,
+      previousMemos: resolvedPreviousMemos,
+    );
+    final rosterHistory = computeLocalElectionRosterHistory(
+      previousMemos: historySource,
+      currentDateLabel: _dateOnlyFormat.format(snapshot.fetchedAt.toLocal()),
+    );
+    final rosterHistoryText = formatLocalElectionRosterHistorySection(
+      rosterHistory,
+    );
     final posts = <LocalElectionTallyXThreadPost>[
       LocalElectionTallyXThreadPost(
         label: '集計本文',
@@ -534,6 +674,23 @@ class LocalElectionShareService {
           LocalElectionTallyXThreadPost(
             label: label,
             text: diffChunks[i],
+          ),
+        );
+      }
+    }
+
+    if (rosterHistoryText.isNotEmpty) {
+      final historyChunks = _splitTextByWeightedBudget(
+        rosterHistoryText,
+        budget: _tallyThreadLongPostBudget,
+      );
+      for (var i = 0; i < historyChunks.length; i++) {
+        final label =
+            historyChunks.length == 1 ? '過去の増減履歴' : '過去の増減履歴 ${i + 1}';
+        posts.add(
+          LocalElectionTallyXThreadPost(
+            label: label,
+            text: historyChunks[i],
           ),
         );
       }
@@ -617,11 +774,13 @@ class LocalElectionShareService {
     required LocalElectionRealitySnapshot snapshot,
     LocalElectionPlanDashboard? plan,
     PublicMemo? previousMemo,
+    List<PublicMemo>? previousMemos,
   }) {
     final posts = buildTallyXThreadPosts(
       snapshot: snapshot,
       plan: plan,
       previousMemo: previousMemo,
+      previousMemos: previousMemos,
     );
     return posts.map((post) => post.text).toList(growable: false);
   }
@@ -736,16 +895,24 @@ class LocalElectionShareService {
     required List<LocalElectionLegislatorProfile> members,
     LocalElectionPlanDashboard? plan,
     PublicMemo? previousMemo,
+    List<PublicMemo>? previousMemos,
     String publicUrl = '',
     int maxWeightedChars = 24000,
   }) {
-    final resolvedPreviousMemo =
-        previousMemo ?? _previousMemoCache[buildSyntheticNoteId(snapshot)];
+    final noteId = buildSyntheticNoteId(snapshot);
+    final resolvedPreviousMemos =
+        previousMemos ?? _previousMemoHistoryCache[noteId];
+    final resolvedPreviousMemo = previousMemo ??
+        _previousMemoCache[noteId] ??
+        (resolvedPreviousMemos != null && resolvedPreviousMemos.isNotEmpty
+            ? resolvedPreviousMemos.last
+            : null);
     final draft = buildDraft(
       snapshot: snapshot,
       members: members,
       plan: plan,
       previousMemo: resolvedPreviousMemo,
+      previousMemos: resolvedPreviousMemos,
     );
     final suffix =
         publicUrl.isEmpty ? '' : '\n\n全都道府県の内訳と現職名簿の公開ノート:\n$publicUrl';
@@ -1043,16 +1210,8 @@ class LocalElectionShareService {
           '国民民主党は全選挙に候補者を擁立しています！';
     }
 
-    const prefOrder = _allPrefectures;
     final sortedPrefs = byPref.keys.toList()
-      ..sort((a, b) {
-        final ai = prefOrder.indexOf(a);
-        final bi = prefOrder.indexOf(b);
-        if (ai == -1 && bi == -1) return a.compareTo(b);
-        if (ai == -1) return 1;
-        if (bi == -1) return -1;
-        return ai.compareTo(bi);
-      });
+      ..sort(compareLocalElectionPrefectures);
 
     // Build tweet 1 — include ALL prefecture blocks (no 280-char truncation).
     // The dialog's char counter alerts the user if manual splitting is needed.
@@ -1124,6 +1283,8 @@ class LocalElectionShareService {
     required List<LocalElectionLegislatorProfile> members,
     LocalElectionPlanDashboard? plan,
     LocalElectionRosterDiff? rosterDiff,
+    List<LocalElectionRosterHistoryStep> rosterHistory =
+        const <LocalElectionRosterHistoryStep>[],
   }) {
     final endorsementTotals = _officialEndorsements(snapshot);
     final dpjOfficialEndorsementTotal = endorsementTotals.totalCount;
@@ -1187,6 +1348,13 @@ class LocalElectionShareService {
       buffer
         ..writeln()
         ..writeln(formatLocalElectionRosterDiffSection(rosterDiff));
+    }
+    final rosterHistoryText =
+        formatLocalElectionRosterHistorySection(rosterHistory);
+    if (rosterHistoryText.isNotEmpty) {
+      buffer
+        ..writeln()
+        ..writeln(rosterHistoryText);
     }
 
     if (snapshot.aiSummary.trim().isNotEmpty) {
@@ -1540,13 +1708,9 @@ class LocalElectionShareService {
           );
     }).toList();
 
-    completed.sort((a, b) {
-      final countCompare = b.currentMembers.compareTo(a.currentMembers);
-      if (countCompare != 0) {
-        return countCompare;
-      }
-      return a.prefecture.compareTo(b.prefecture);
-    });
+    completed.sort(
+      (a, b) => compareLocalElectionPrefectures(a.prefecture, b.prefecture),
+    );
 
     return completed;
   }
@@ -1568,7 +1732,10 @@ class LocalElectionShareService {
     }
 
     sorted.sort((left, right) {
-      final prefectureCompare = left.prefecture.compareTo(right.prefecture);
+      final prefectureCompare = compareLocalElectionPrefectures(
+        left.prefecture,
+        right.prefecture,
+      );
       if (prefectureCompare != 0) {
         return prefectureCompare;
       }
