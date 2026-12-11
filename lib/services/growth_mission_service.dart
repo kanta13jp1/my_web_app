@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 import '../models/referral_code.dart';
 import '../models/site_statistics.dart';
 import 'app_share_service.dart';
+import 'blog_engagement_service.dart';
 import 'growth_acquisition_service.dart';
 
 class GrowthBenchmarks {
@@ -1787,6 +1788,10 @@ class GrowthPresenceNavigatorObserver extends NavigatorObserver
     _runSafely(
       _service.applyPendingReferralIfPossible(),
       'applyPendingReferralIfPossible',
+    );
+    _runSafely(
+      BlogEngagementService().claimPendingAttribution(),
+      'claimPendingBlogAttribution',
     );
     _syncPresenceImmediately();
     _startTimersIfNeeded(syncNow: false);

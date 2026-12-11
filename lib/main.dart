@@ -29,6 +29,7 @@ import 'package:my_web_app/pages/abstinence_guard_page.dart';
 import 'package:my_web_app/pages/self_touch_tracker_page.dart';
 import 'package:my_web_app/pages/agent_org_page.dart';
 import 'package:my_web_app/pages/agent_board_page.dart';
+import 'package:my_web_app/pages/deadline_weight_page.dart';
 import 'package:my_web_app/pages/autonomous_ops_console_page.dart';
 import 'package:my_web_app/pages/micro_mentor_dashboard_page.dart';
 import 'package:my_web_app/pages/ai_company_builder_page.dart';
@@ -90,6 +91,7 @@ import 'package:my_web_app/pages/feature_requests_page.dart';
 import 'package:my_web_app/pages/profile_settings_page.dart';
 import 'package:my_web_app/pages/account_deletion_page.dart';
 import 'package:my_web_app/pages/public_profile_page.dart';
+import 'package:my_web_app/pages/blog_analytics_page.dart';
 import 'package:my_web_app/pages/blog_page.dart';
 import 'package:my_web_app/pages/blog_compose_page.dart';
 import 'package:my_web_app/pages/public_blog_post_page.dart';
@@ -646,6 +648,11 @@ Route<dynamic> generateAppRoute(
         builder: (_) => const AgentBoardPage(),
         settings: const RouteSettings(name: '/agent-board'),
       );
+    case '/deadline-weight':
+      return MaterialPageRoute(
+        builder: (_) => const DeadlineWeightPage(),
+        settings: const RouteSettings(name: '/deadline-weight'),
+      );
     case '/ai-company-builder':
       return MaterialPageRoute(
         builder: (_) => const AiCompanyBuilderPage(),
@@ -823,6 +830,11 @@ Route<dynamic> generateAppRoute(
     case '/blog/compose':
       return MaterialPageRoute(
         builder: (_) => const BlogComposePage(),
+        settings: settings,
+      );
+    case '/blog/analytics':
+      return MaterialPageRoute(
+        builder: (_) => const BlogAnalyticsPage(),
         settings: settings,
       );
     case '/blog/post':
@@ -2191,7 +2203,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               // 時計とビルド番号はログイン後の業務用クロームに限定する。
               // 公開LPに内部ステータス風の帯を出すと、未完成・デバッグ中に
               // 見えるうえ、狭幅ではラベルが切れて信頼を損なう。
-              showClockBar: supabase.auth.currentSession != null,
+              // 公開ブログはログイン中でも読み物の画面として扱い、帯を出さない。
+              showClockBar: supabase.auth.currentSession != null &&
+                  !isPublicReadingRoute(currentPage.routePath),
               child: UniversalAiShareShell(
                 navigatorKey: _navigatorKey,
                 child: MaintenanceShell(
