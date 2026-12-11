@@ -6541,10 +6541,14 @@ async function callProviderForHorsePrediction(
 
     if (!res.ok) {
       const errText = await res.text().catch(() => "");
-      const isQuota = res.status === 429 ||
-        /quota|rate.?limit|RESOURCE_EXHAUSTED|insufficient_quota/i.test(
-          errText,
-        );
+      const isGuardrailBlocked = res.status === 422 ||
+        /guardrail_blocked/i.test(errText);
+      const isQuota = !isGuardrailBlocked && (
+        res.status === 429 ||
+        res.status === 402 ||
+        /quota|rate.?limit|RESOURCE_EXHAUSTED|insufficient_quota|credit balance|payment.?required/i
+          .test(errText)
+      );
       return {
         success: false,
         error: {
