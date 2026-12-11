@@ -3,6 +3,15 @@ name: AI Context Snapshot
 on:
   push:
     branches: [main]
+    paths:
+      - ".github/workflows/ai-context-snapshot.yml"
+      - "scripts/generate_context_bundle*.py"
+      - "README.md"
+      - "project_tree.txt"
+      - "TEST_COVERAGE.md"
+      - "pubspec.yaml"
+      - "USER_MANUAL.md"
+      - "DETAILED_DESIGN.md"
   pull_request:
     branches: [main]
     paths:
@@ -14,6 +23,7 @@ on:
       - "pubspec.yaml"
       - "USER_MANUAL.md"
       - "DETAILED_DESIGN.md"
+  workflow_dispatch:
 
 concurrency:
   group: ai-context-snapshot-${{ github.ref }}
