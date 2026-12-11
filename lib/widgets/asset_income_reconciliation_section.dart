@@ -70,7 +70,17 @@ class AssetIncomeReconciliationSection extends StatelessWidget {
       return '取得範囲に上限があるため収入は未計算です。対象範囲を確認してください。';
     }
     if (problems.contains(IncomeEvidenceProblem.ownerMismatch)) {
-      return '収入記録の本人範囲を確認できないため未計算です。元の記録を確認してください。';
+      // 出典種別と件数までを示し、直すべき出典が分かるようにする。
+      // 確認できない記録自体の ID・金額は出さない。
+      final counts = projection.ownerMismatchCountsByKind;
+      final detail = [
+        for (final kind in IncomeSourceKind.values)
+          if ((counts[kind] ?? 0) > 0) '${sourceLabels[kind]} ${counts[kind]}件',
+      ];
+      final detailText =
+          detail.isEmpty ? '' : '本人範囲を確認できない記録: ${detail.join('、')}。';
+      return '収入記録の本人範囲を確認できないため未計算です。'
+          '$detailText元の記録を確認してください。';
     }
     if (projection.records.isEmpty && problems.isEmpty) {
       return '根拠となる収入記録がないため未計算です。0円と確定した値ではありません。';

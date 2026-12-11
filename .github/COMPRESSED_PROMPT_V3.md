@@ -27,7 +27,7 @@ Flutter Web + Supabase で **21競合を統合するAIライフマネジメン�
 | 機能 | 対応インスタンス | 使い所 |
 | --- | --- | --- |
 | **Opus 4.7 `/effort xhigh`** 🆕 | 全インスタンス | Adaptive Thinking の新 effortレベル (high と max の間)。アーキテクチャ設計・競合戦略で使用 |
-| **`/ultrareview`** 🆕 | 全インスタンス | 並列マルチエージェントによる包括的コードレビュー。EF実装後・PR作成前の必須チェックに推奨 (`gh pr review` 代替) |
+| **高リスクPRの検証記録** | 全インスタンス | PR本文にセキュリティ・切り戻し・移行・公開後の確認・監視・実施した検証を記載し、必須のAI Review Gateを通す。 |
 | **`/less-permission-prompts`** 🆕 | PowerShell版 | トランスクリプトスキャン→`.claude/settings.json` 自動許可リスト提案 |
 | **PowerShell tool** 🆕 | PowerShell版 | `CLAUDE_CODE_USE_POWERSHELL_TOOL=1` でオプトイン (段階ロールアウト) |
 | **Windows SessionStart hook 修正** 🆕 | Windowsアプリ版 | `CLAUDE_ENV_FILE` と SessionStart hook が Windows で正常動作 |
