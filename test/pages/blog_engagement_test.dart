@@ -89,31 +89,34 @@ Widget _app(FakeEngagementApi api) {
     initialRoute: '/blog/post',
     onGenerateRoute: (settings) => MaterialPageRoute<void>(
       settings: settings,
-      builder: (_) => PublicBlogPostPage(
-        postId: _postId,
-        currentUserIdProvider: () => api.userId,
-        engagementApi: api,
-        relatedLoader: () async => [
-          {
-            'id': 'other-1',
-            'title': '関連する別の記事',
-            'tags': ['集中力'],
-          },
-          {
-            'id': 'other-2',
-            'title': 'タグ違いの記事',
-            'tags': ['家計'],
-          },
-        ],
-        postLoader: (_) async => {
-          'id': _postId,
-          'title': '通知を3段に分ける',
-          'posted_at': '2026-11-28T22:00:00Z',
-          'status': 'posted',
-          'tags': ['集中力'],
-          'content': '本文です。',
-        },
-      ),
+      // 体験導線は `/?lp_intent=trial...` へ遷移する。
+      builder: (_) => (settings.name?.startsWith('/?') ?? false)
+          ? const Scaffold(body: Text('トップ体験画面'))
+          : PublicBlogPostPage(
+              postId: _postId,
+              currentUserIdProvider: () => api.userId,
+              engagementApi: api,
+              relatedLoader: () async => [
+                {
+                  'id': 'other-1',
+                  'title': '関連する別の記事',
+                  'tags': ['集中力'],
+                },
+                {
+                  'id': 'other-2',
+                  'title': 'タグ違いの記事',
+                  'tags': ['家計'],
+                },
+              ],
+              postLoader: (_) async => {
+                'id': _postId,
+                'title': '通知を3段に分ける',
+                'posted_at': '2026-11-28T22:00:00Z',
+                'status': 'posted',
+                'tags': ['集中力'],
+                'content': '本文です。',
+              },
+            ),
     ),
   );
 }
