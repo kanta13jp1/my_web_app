@@ -22,6 +22,11 @@ import {
 } from "../_shared/external_fetch.ts";
 import { buildOwnSiteBlogPostUrl } from "./blog_canonical.ts";
 import {
+  checkDevtoDuplicate,
+  devtoDuplicateCheckFailedPayload,
+  devtoDuplicatePayload,
+} from "./devto_duplicate_guard.ts";
+import {
   isQiitaAccessEnabled,
   resolveBlogPublishPlatforms,
 } from "./blog_publish_policy.ts";
@@ -31,10 +36,7 @@ import {
   buildUpstreamErrorPayload,
   summarizePlatformFailures,
 } from "./upstream_error.ts";
-import {
-  actionPolicy,
-  authorizeAction,
-} from "./action_auth.ts";
+import { actionPolicy, authorizeAction } from "./action_auth.ts";
 import { summarizeStripeAccountReadiness } from "./stripe_account_readiness.ts";
 import { summarizeDailyBillingMetrics } from "./daily_billing_metrics.ts";
 import {
@@ -1200,6 +1202,37 @@ async function devtoFetch(
     },
     { traceId },
   );
+}
+
+// dev.to へ POST する前の重複照合。重複・照合不能なら results.devto に入れる停止理由を返し、
+// 公開してよい場合だけ null を返す (devto_duplicate_guard.ts 参照)。
+async function devtoDuplicateBlock(
+  apiKey: string,
+  candidate: { title: string; canonicalUrl?: string | null },
+  traceId: string,
+): Promise<Record<string, unknown> | null> {
+  try {
+    const guard = await checkDevtoDuplicate(
+      (page, perPage) =>
+        devtoFetch(
+          `/articles/me/all?per_page=${perPage}&page=${page}`,
+          apiKey,
+          {},
+          `${traceId}.duplicate_guard`,
+        ),
+      candidate,
+    );
+    if (guard.status === "clear") return null;
+    console.warn(
+      `[${traceId}] dev.to duplicate blocked: existing id=${guard.match.article.id} matched_by=${
+        guard.match.matchedBy.join(",")
+      }`,
+    );
+    return devtoDuplicatePayload(guard.match);
+  } catch (e) {
+    console.error(`[${traceId}] dev.to duplicate check failed:`, e);
+    return devtoDuplicateCheckFailedPayload(e);
+  }
 }
 
 // 上流 4xx/5xx を統一 502 応答へ (単一 upstream action 用 / 方針は upstream_error.ts)
@@ -2431,7 +2464,16 @@ export async function handleScheduleHubRequest(
           results.qiita = { ok: qr.ok, status: qr.status };
         }
 
-        if (devtoKey && body.platform === "devto") {
+        const publishDevtoBlock = devtoKey && body.platform === "devto"
+          ? await devtoDuplicateBlock(
+            devtoKey,
+            { title: String(body.title ?? "") },
+            "schedule-hub.blog.publish.devto",
+          )
+          : null;
+        if (publishDevtoBlock) {
+          results.devto = publishDevtoBlock;
+        } else if (devtoKey && body.platform === "devto") {
           const dr = await devtoFetch("/articles", devtoKey, {
             method: "POST",
             headers: {
@@ -2517,7 +2559,16 @@ export async function handleScheduleHubRequest(
           results.qiita = { ok: false, error: "QIITA_ACCESS_TOKEN not set" };
         }
 
-        if (platforms.includes("devto") && devtoKey) {
+        const autoDevtoBlock = platforms.includes("devto") && devtoKey
+          ? await devtoDuplicateBlock(
+            devtoKey,
+            { title },
+            "schedule-hub.blog.auto_publish.devto",
+          )
+          : null;
+        if (autoDevtoBlock) {
+          results.devto = autoDevtoBlock;
+        } else if (platforms.includes("devto") && devtoKey) {
           try {
             const cleanTags = rawTags.slice(0, 4).map((t: string) =>
               t.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 30)
@@ -2685,6 +2736,10 @@ export async function handleScheduleHubRequest(
         const ppPlatforms = ppPlatformResolution.platforms;
         const ppResults: Record<string, unknown> = {};
 
+        if (ppPlatforms.includes("app")) {
+          ppResults.app = { ok: true, url: buildOwnSiteBlogPostUrl(postId) };
+        }
+
         if (ppPlatforms.includes("qiita") && qiitaToken) {
           try {
             const tagObjects = ppRawTags
@@ -2724,7 +2779,16 @@ export async function handleScheduleHubRequest(
           ppResults.qiita = { ok: false, error: "QIITA_ACCESS_TOKEN not set" };
         }
 
-        if (ppPlatforms.includes("devto") && devtoKey) {
+        const ppDevtoBlock = ppPlatforms.includes("devto") && devtoKey
+          ? await devtoDuplicateBlock(
+            devtoKey,
+            { title: ppTitle, canonicalUrl: buildOwnSiteBlogPostUrl(postId) },
+            "schedule-hub.blog.publish_post.devto",
+          )
+          : null;
+        if (ppDevtoBlock) {
+          ppResults.devto = ppDevtoBlock;
+        } else if (ppPlatforms.includes("devto") && devtoKey) {
           try {
             const cleanTags = ppRawTags
               .slice(0, 4)

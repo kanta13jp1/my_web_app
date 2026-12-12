@@ -62,6 +62,11 @@ on:
       - .github/actions/prepare-guitar-pro-lab/**
       - web/labs/guitar-pro-studio/**
       - test/e2e/guitar_pro_studio.spec.ts
+      - test/ui/features/beatles_guitar_tabs/**
+      - test/fixtures/guitar_pro_tab_host_app.dart
+      - test/e2e/guitar_pro_tab_host.spec.ts
+      - .github/workflows/ci.yml
+      - .github/workflows/deploy-prod.yml
   workflow_dispatch:
     inputs:
       expected_head_sha:
@@ -296,6 +301,7 @@ jobs:
             playwright-report/
             test-results/
             checklist-server.log
+          retention-days: 14
           if-no-files-found: ignore
 
   ai-search-pending-e2e:
@@ -355,6 +361,7 @@ jobs:
             playwright-report/
             test-results/
             search-server.log
+          retention-days: 14
           if-no-files-found: ignore
 
   agent-policy-preview-e2e:
@@ -414,6 +421,7 @@ jobs:
             playwright-report/
             test-results/
             agent-policy-server.log
+          retention-days: 14
           if-no-files-found: ignore
 
   slide-number-check-e2e:
@@ -473,6 +481,7 @@ jobs:
             playwright-report/
             test-results/
             slide-number-server.log
+          retention-days: 14
           if-no-files-found: ignore
 
   asset-balance-history-e2e:
@@ -532,6 +541,7 @@ jobs:
             playwright-report/
             test-results/
             history-server.log
+          retention-days: 14
           if-no-files-found: ignore
 
   savings-life-plan-e2e:
@@ -591,6 +601,7 @@ jobs:
             playwright-report/
             test-results/
             savings-server.log
+          retention-days: 14
           if-no-files-found: ignore
 
   diet-debates-browser:
@@ -1099,6 +1110,7 @@ jobs:
             playwright-report/
             test-results/
             search-server.log
+          retention-days: 14
           if-no-files-found: ignore
 
   guitar-chord-lyrics-e2e:
@@ -1163,31 +1175,44 @@ jobs:
             playwright-report/
             test-results/
             guitar-server.log
+          retention-days: 14
           if-no-files-found: ignore
 
   guitar-pro-studio-e2e:
     name: Guitar Pro Studio E2E
     if: github.event_name == 'pull_request' || inputs.profile == 'full'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
       - name: Checkout source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Prepare same-origin Guitar Pro SMuFL lab
+      - name: Set up repository-pinned Flutter SDK
+        uses: ./.github/actions/setup-flutter-sdk
+        with:
+          flutter-version: '3.38.x'
+
+      - name: Build Flutter Web host fixture for Beatles Guitar Studio
+        run: |
+          flutter pub get
+          flutter build web --release --no-web-resources-cdn --pwa-strategy=none --target=test/fixtures/guitar_pro_tab_host_app.dart \
+            --dart-define=ENVIRONMENT=visual-test \
+            --dart-define=SUPABASE_URL=http://127.0.0.1:54321 \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_visual_regression_fixture
+
+      - name: Prepare same-origin Guitar Pro SMuFL lab inside build/web
         uses: ./.github/actions/prepare-guitar-pro-lab
         with:
-          web-root: build/guitar-pro-preview
-          standalone: "true"
+          web-root: build/web
 
       - name: Verify deterministic double-build hashes
         shell: bash
         run: |
           set -euo pipefail
           node scripts/build_guitar_pro_lab.mjs build/guitar-pro-verify --standalone
-          diff -u build/guitar-pro-preview/labs/guitar-pro-studio/engine-build.json \
+          diff -u build/web/labs/guitar-pro-studio/engine-build.json \
             build/guitar-pro-verify/labs/guitar-pro-studio/engine-build.json
 
       - name: Install Japanese system fonts and Playwright Chromium
@@ -1196,18 +1221,21 @@ jobs:
           sudo apt-get install -y --no-install-recommends fonts-noto-cjk
           npx --no-install playwright install --with-deps chromium
 
-      - name: Run Guitar Pro Studio E2E
+      - name: Run Guitar Pro Studio and Flutter Host E2E
         shell: bash
         run: |
           set -euo pipefail
-          python3 scripts/serve_spa.py build/guitar-pro-preview --port 7359 > guitar-pro-server.log 2>&1 &
+          python3 scripts/serve_spa.py build/web --port 7359 > guitar-pro-server.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" || true' EXIT
           for _ in {1..20}; do
             if curl --fail --silent http://127.0.0.1:7359/labs/guitar-pro-studio/index.html > /dev/null; then break; fi
             sleep 1
           done
-          E2E_BASE_URL=http://127.0.0.1:7359 npx playwright test test/e2e/guitar_pro_studio.spec.ts --project=chromium --project=mobile-chrome --workers=1 --retries=0
+          E2E_BASE_URL=http://127.0.0.1:7359 npx playwright test \
+            test/e2e/guitar_pro_studio.spec.ts \
+            test/e2e/guitar_pro_tab_host.spec.ts \
+            --project=chromium --project=mobile-chrome --workers=1 --retries=0
 
       - name: Upload Guitar Pro Studio E2E report
         if: always()
@@ -1218,4 +1246,5 @@ jobs:
             playwright-report/
             test-results/
             guitar-pro-server.log
+          retention-days: 14
           if-no-files-found: ignore

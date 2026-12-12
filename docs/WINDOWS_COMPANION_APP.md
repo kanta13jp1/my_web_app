@@ -11,11 +11,22 @@ flutter pub get
 flutter build windows --release --no-tree-shake-icons --target lib/windows_companion_main.dart
 ```
 
-The executable is created under:
+The executable is created under `build\windows\x64\runner\Release\` using the
+`BINARY_NAME` defined in `windows/CMakeLists.txt` (`JibunSpreadsheet.exe`):
 
 ```text
-build\windows\x64\runner\Release\my_web_app.exe
+build\windows\x64\runner\Release\JibunSpreadsheet.exe
 ```
+
+Validate Windows packaging metadata and MSIX executable alignment before releasing:
+
+```powershell
+python scripts/check_windows_distribution_readiness.py --json
+python -m unittest discover -s test/scripts -p test_windows_distribution_readiness.py
+```
+
+`New-WindowsCompanionMsix.ps1` auto-detects `JibunSpreadsheet.exe` (falling back
+to `my_web_app.exe` when present), or accepts `-ExecutableName` explicitly.
 
 ## Portable Package
 
@@ -92,3 +103,11 @@ https://github.com/kanta13jp1/my_web_app/releases/download/windows-companion-lat
 - Release ZIPs include the smart cleanup PowerShell scripts under `scripts\SmartCleanup`.
 - Cleanup must follow: scan, review CSV, approve rows, apply approved rows, save result logs.
 - Approved cleanup should move files to the Recycle Bin, not permanently delete them.
+
+## WinGet and Microsoft Store Distribution
+
+1. **GitHub Releases + WinGet (`winget-pkgs`)**:
+   - After `windows-companion-build.yml` publishes `.msix` / `.zip` assets, use the SHA-256 printed by `New-WindowsCompanionMsix.ps1` to submit or update a package manifest in `microsoft/winget-pkgs`.
+2. **Microsoft Store (Partner Center)**:
+   - Register an individual developer account in Partner Center (free individual registration with ID verification) so Microsoft Store handles code signing on distribution and eliminates self-signed SmartScreen trust barriers.
+   - Use GitHub Releases download counts alongside Partner Center analytics (store views, acquisitions, ratings, and crash reports) for post-release monitoring.

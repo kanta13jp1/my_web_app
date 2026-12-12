@@ -11,6 +11,11 @@ import {
   type MemoReactionAction,
 } from "./memo_reactions.ts";
 import {
+  type BlogEngageAction,
+  createSupabaseBlogEngageStore,
+  handleBlogEngageAction,
+} from "./blog_engagement.ts";
+import {
   notifySlackWithDiscordFailover,
   sendDiscordWebhook,
 } from "./notification_channels.ts";
@@ -382,7 +387,7 @@ async function analyzeFeatureRequestAttachment(params: {
 
   try {
     const resp = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?key=${geminiKey}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -399,8 +404,7 @@ async function analyzeFeatureRequestAttachment(params: {
             ],
           }],
           generationConfig: {
-            temperature: 0.25,
-            maxOutputTokens: 1200,
+            thinkingConfig: { thinkingLevel: "LOW" },
           },
         }),
       },
@@ -421,7 +425,7 @@ async function analyzeFeatureRequestAttachment(params: {
     return normalizeFeatureRequestAnalysis(parsed, {
       ...fallback,
       confidence: "medium",
-      generated_by: "gemini-2.5-flash",
+      generated_by: "gemini-4-hydrogen",
     });
   } catch (e) {
     return {
@@ -500,20 +504,19 @@ async function buildProactiveAiReview(input: {
   "summary": "全体状況を1-2文で要約",
   "root_cause": "主な原因仮説",
   "next_actions": ["次の一手1", "次の一手2", "次の一手3"],
-  "generated_by": "gemini-2.5-flash"
+  "generated_by": "gemini-4-hydrogen"
 }`;
 
   try {
     const resp = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?key=${geminiKey}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: {
-            temperature: 0.2,
-            maxOutputTokens: 900,
+            thinkingConfig: { thinkingLevel: "LOW" },
           },
         }),
       },
@@ -537,7 +540,7 @@ async function buildProactiveAiReview(input: {
         500,
       ),
       next_actions: nextActions.slice(0, 4),
-      generated_by: "gemini-2.5-flash",
+      generated_by: "gemini-4-hydrogen",
     };
   } catch {
     return { ...fallback, generated_by: "heuristic:exception" };
@@ -1203,6 +1206,24 @@ export async function handleCoreHubRequest(
           );
         }
         return publicText(renderBlogHtml(row), "text/html; charset=utf-8");
+      }
+
+      // ---- Public blog engagement (anonymous / IP は HMAC で匿名化) ----
+      // いいねのトグル・状態取得と、閲覧/シェア/CTA クリックの計測。
+      // テーブルは RLS ポリシーなしで、ここ（service role）からのみ書き込む。
+      case "blog.engage.state":
+      case "blog.engage.like":
+      case "blog.engage.track":
+      case "blog.engage.impressions": {
+        const result = await handleBlogEngageAction({
+          action: action as BlogEngageAction,
+          body,
+          headers: req.headers,
+          store: createSupabaseBlogEngageStore(admin),
+          hashSecret: serviceRoleKey,
+          selfHost: "my-web-app-b67f4.web.app",
+        });
+        return json(result.payload, result.status);
       }
 
       case "blog.public.list": {
@@ -2635,9 +2656,9 @@ export async function handleCoreHubRequest(
           overdue_wbs_tasks: overdueTasks.length,
           stale_wbs_tasks: staleTasks.length,
           user_tasks: userTasks.length,
-          linked_issue_tasks: tasks.filter((task) =>
-            Number(task.github_issue_number ?? 0) > 0
-          ).length,
+          linked_issue_tasks:
+            tasks.filter((task) => Number(task.github_issue_number ?? 0) > 0)
+              .length,
           latest_action_errors: latestErrors.length,
           recorded_action_runs: runs.length,
           hub_data_rows: hubRes.count ?? null,
@@ -2730,15 +2751,14 @@ description: ${pageDescription}
 
           try {
             const resp = await fetch(
-              `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${geminiKey}`,
+              `https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?key=${geminiKey}`,
               {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                   contents: [{ parts: [{ text: prompt }] }],
                   generationConfig: {
-                    temperature: 0.7,
-                    maxOutputTokens: 300,
+                    thinkingConfig: { thinkingLevel: "LOW" },
                   },
                 }),
               },

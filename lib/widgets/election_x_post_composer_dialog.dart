@@ -5,20 +5,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../models/local_election_plan.dart';
 import '../models/local_election_reality.dart';
 import '../models/public_memo.dart';
 import '../services/local_election_share_service.dart';
 import '../services/public_memo_service.dart';
 
-/// Composer dialog to preview/edit and post an upcoming-election thread to X.
+/// Composer dialog for a local-election thread on X.
 ///
 /// Shows weekend-specific tabs (今週末 / 2〜28週後) with election-count
 /// badges. Selecting a tab regenerates the thread preview.
 class ElectionXPostComposerDialog extends StatefulWidget {
   final LocalElectionRealitySnapshot snapshot;
+  final LocalElectionPlanDashboard? plan;
   final PublicMemo? publishedMemo;
+  final PublicMemo? previousMemo;
+  final List<PublicMemo>? previousMemos;
   final LocalElectionShareService shareService;
   final bool canApiPost;
+  final bool isTally;
 
   /// Optional window index to pre-select (0 = 今週末, 1 = 2週後 …).
   /// When null the dialog auto-selects the first window that has elections.
@@ -28,8 +33,12 @@ class ElectionXPostComposerDialog extends StatefulWidget {
     super.key,
     required this.snapshot,
     required this.shareService,
+    this.plan,
     this.canApiPost = false,
+    this.isTally = false,
     this.publishedMemo,
+    this.previousMemo,
+    this.previousMemos,
     this.initialWindowIndex,
   });
 
@@ -37,17 +46,25 @@ class ElectionXPostComposerDialog extends StatefulWidget {
     BuildContext context, {
     required LocalElectionRealitySnapshot snapshot,
     required LocalElectionShareService shareService,
+    LocalElectionPlanDashboard? plan,
     PublicMemo? publishedMemo,
+    PublicMemo? previousMemo,
+    List<PublicMemo>? previousMemos,
     int? initialWindowIndex,
     bool canApiPost = false,
+    bool isTally = false,
   }) {
     return showDialog<void>(
       context: context,
       builder: (_) => ElectionXPostComposerDialog(
         snapshot: snapshot,
         shareService: shareService,
+        plan: plan,
         canApiPost: canApiPost,
+        isTally: isTally,
         publishedMemo: publishedMemo,
+        previousMemo: previousMemo,
+        previousMemos: previousMemos,
         initialWindowIndex: initialWindowIndex,
       ),
     );
@@ -65,6 +82,7 @@ class _ElectionXPostComposerDialogState
 
   List<TextEditingController> _controllers = [];
   int _selectedIndex = 0;
+  List<String> _tallyPostLabels = const [];
   final ScrollController _weekendScrollController = ScrollController();
 
   // Cached election counts per window
@@ -73,6 +91,18 @@ class _ElectionXPostComposerDialogState
   @override
   void initState() {
     super.initState();
+    if (widget.isTally) {
+      final posts = widget.shareService.buildTallyXThreadPosts(
+        snapshot: widget.snapshot,
+        plan: widget.plan,
+        previousMemo: widget.previousMemo,
+        previousMemos: widget.previousMemos,
+      );
+      _tallyPostLabels = posts.map((post) => post.label).toList();
+      _controllers =
+          posts.map((post) => TextEditingController(text: post.text)).toList();
+      return;
+    }
     final windows = LocalElectionShareService.availableWindows;
     _electionCounts = windows
         .map(
@@ -134,7 +164,13 @@ class _ElectionXPostComposerDialogState
           mainAxisSize: MainAxisSize.min,
           children: [
             _buildHeader(),
-            _buildWeekendSelector(),
+            if (widget.isTally)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: Text(_tallyGuideText()),
+              )
+            else
+              _buildWeekendSelector(),
             Flexible(child: _buildTweetList()),
             _buildFooter(),
           ],
@@ -154,10 +190,10 @@ class _ElectionXPostComposerDialogState
         children: [
           const Icon(Icons.alternate_email, color: _xBlue, size: 20),
           const SizedBox(width: 8),
-          const Expanded(
+          Expanded(
             child: Text(
-              '地方選挙 X スレッド投稿',
-              style: TextStyle(
+              widget.isTally ? '地方議員集計のXスレッド' : '地方選挙 X スレッド投稿',
+              style: const TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.bold,
                 color: _xBlue,
@@ -237,8 +273,10 @@ class _ElectionXPostComposerDialogState
   }
 
   Widget _buildTweetList() {
-    if (_controllers.isEmpty ||
-        (_controllers.length == 1 && _controllers[0].text.endsWith('ありません。'))) {
+    if (!widget.isTally &&
+        (_controllers.isEmpty ||
+            (_controllers.length == 1 &&
+                _controllers[0].text.endsWith('ありません。')))) {
       return const Padding(
         padding: EdgeInsets.all(24),
         child: Center(
@@ -279,8 +317,12 @@ class _ElectionXPostComposerDialogState
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: controller,
       builder: (context, value, _) {
-        final len = value.text.length;
+        final len = widget.isTally
+            ? LocalElectionShareService.xWeightedLength(value.text)
+            : value.text.length;
         final isOver = len > _maxTweetLen;
+        final needsLongPost = widget.isTally && index >= 2 && isOver;
+        final showWarning = isOver && !needsLongPost;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -296,23 +338,25 @@ class _ElectionXPostComposerDialogState
                   ),
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  'ツイート ${index + 1}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                    height: 1.5,
+                Expanded(
+                  child: Text(
+                    _postLabel(index),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                      height: 1.5,
+                    ),
                   ),
                 ),
-                const Spacer(),
                 Text(
-                  '$len / $_maxTweetLen',
+                  needsLongPost ? '長文投稿' : '$len / $_maxTweetLen',
                   style: TextStyle(
                     fontSize: 12,
-                    color: isOver
+                    color: showWarning
                         ? Colors.red
                         : Theme.of(context).colorScheme.onSurfaceVariant,
-                    fontWeight: isOver ? FontWeight.bold : FontWeight.normal,
+                    fontWeight:
+                        showWarning ? FontWeight.bold : FontWeight.normal,
                     height: 1.5,
                   ),
                 ),
@@ -322,18 +366,19 @@ class _ElectionXPostComposerDialogState
                   tooltip: 'コピー',
                   onTap: () => _copy(index),
                 ),
-                _SmallIconButton(
-                  icon: Icons.open_in_new,
-                  tooltip: 'Xで投稿',
-                  onTap: () => _openXIntent(index),
-                ),
+                if (!widget.isTally)
+                  _SmallIconButton(
+                    icon: Icons.open_in_new,
+                    tooltip: 'Xで投稿',
+                    onTap: () => _openXIntent(index),
+                  ),
               ],
             ),
             const SizedBox(height: 6),
             Container(
               decoration: BoxDecoration(
                 border: Border.all(
-                  color: isOver
+                  color: showWarning
                       ? Colors.red
                       : Theme.of(context).colorScheme.surfaceContainerHighest,
                 ),
@@ -341,7 +386,7 @@ class _ElectionXPostComposerDialogState
               ),
               child: TextField(
                 controller: controller,
-                maxLines: null,
+                maxLines: widget.isTally ? 8 : null,
                 style: const TextStyle(fontSize: 13, height: 1.5),
                 decoration: const InputDecoration(
                   border: InputBorder.none,
@@ -353,6 +398,30 @@ class _ElectionXPostComposerDialogState
         );
       },
     );
+  }
+
+  String _tallyGuideText() {
+    final extras = <String>[
+      if (_tallyPostLabels.any((label) => label.startsWith('前回からの差分')))
+        '前回からの差分',
+      if (_tallyPostLabels.any((label) => label.startsWith('過去の増減履歴')))
+        '過去の増減履歴',
+      if (_tallyPostLabels.any((label) => label.startsWith('県連別地方議員数')))
+        '県連別地方議員数',
+      if (_tallyPostLabels.any((label) => label.startsWith('名簿'))) '名簿',
+    ];
+    if (extras.isEmpty) {
+      return '本文をXで投稿し、案内をコピーして最初の返信に貼り付けます。';
+    }
+    return '本文をXで投稿し、案内をコピーして最初の返信に貼り付けます。'
+        '${extras.join('・')}は案内から順番に返信でつなげます。'
+        '長い投稿にはXの長文投稿が必要です。';
+  }
+
+  String _postLabel(int index) {
+    if (!widget.isTally) return 'ツイート ${index + 1}';
+    if (index < _tallyPostLabels.length) return _tallyPostLabels[index];
+    return '名簿 ${index - 1}';
   }
 
   bool _apiPosting = false;
@@ -453,11 +522,11 @@ class _ElectionXPostComposerDialogState
             child: FilledButton.icon(
               style: FilledButton.styleFrom(backgroundColor: _xBlue),
               icon: const Icon(Icons.send, size: 15),
-              label: const Text('1つ目を投稿'),
+              label: Text(widget.isTally ? 'Xで本文を開く' : '1つ目を投稿'),
               onPressed: _controllers.isNotEmpty ? () => _openXIntent(0) : null,
             ),
           ),
-          if (widget.canApiPost) ...[
+          if (widget.canApiPost && !widget.isTally) ...[
             const SizedBox(width: 8),
             Expanded(
               child: FilledButton.icon(
@@ -487,7 +556,7 @@ class _ElectionXPostComposerDialogState
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('ツイート${index + 1}をコピーしました'),
+        content: Text('${_postLabel(index)}をコピーしました'),
         duration: const Duration(seconds: 2),
       ),
     );

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../models/shop_login_continuation.dart';
 import '../services/growth_acquisition_service.dart';
 import '../services/growth_mission_service.dart';
 import '../services/landing_conversion_analytics.dart';
@@ -20,6 +21,7 @@ import '../utils/route_document_title.dart';
 import '../widgets/live_growth_banner.dart';
 import '../widgets/landing_story_journey.dart';
 
+import 'landing_brand_definition_section.dart';
 import 'landing_comparison_links_section.dart';
 import 'landing_faq_section.dart';
 
@@ -37,6 +39,7 @@ class LandingPage extends StatefulWidget {
   final bool? analyticsEnabled;
   final bool? googleLoginEnabled;
   final Uri? landingUri;
+  final Uri? shopLoginUri;
   final bool showUnverifiedMarketingForQa;
 
   const LandingPage({
@@ -52,6 +55,7 @@ class LandingPage extends StatefulWidget {
     this.analyticsEnabled,
     this.googleLoginEnabled,
     this.landingUri,
+    this.shopLoginUri,
     this.showUnverifiedMarketingForQa = false,
   })  : adapter = adapter ?? const SupabaseLandingPageAdapter(),
         growthService = growthService ?? const GrowthMissionService(),
@@ -100,6 +104,7 @@ class _LandingPageState extends State<LandingPage> with RouteAware {
   final GlobalKey _trialResultKey = GlobalKey();
 
   StreamSubscription<AuthState>? _authSubscription;
+  bool _authSessionAvailable = false;
   Timer? _magicLinkCooldownTimer;
 
   bool _isLoading = false;
@@ -137,6 +142,9 @@ class _LandingPageState extends State<LandingPage> with RouteAware {
   bool _showMobileStickyCta = false;
 
   Uri? get _landingUri => widget.landingUri ?? (kIsWeb ? Uri.base : null);
+  // Routing context is separate from the original browser URI, whose fragment
+  // may contain an OAuth error that existing login handling must still display.
+  Uri? get _shopLoginUri => widget.shopLoginUri ?? _landingUri;
   GrowthAcquisitionService get _acquisitionService => widget.acquisitionService;
   bool get _googleLoginEnabled =>
       widget.googleLoginEnabled ?? _googleLoginFeatureEnabled;
@@ -169,6 +177,9 @@ class _LandingPageState extends State<LandingPage> with RouteAware {
   @override
   void initState() {
     super.initState();
+    if (ShopLoginContinuation.productUri(_shopLoginUri) != null) {
+      _isSignUp = false;
+    }
     _pageScrollController.addListener(_updateMobileStickyVisibility);
     _trialPromptFocusNode.addListener(_handleTrialPromptFocusChanged);
     final startupFailure =
@@ -184,7 +195,16 @@ class _LandingPageState extends State<LandingPage> with RouteAware {
     _authSubscription = widget.adapter.authStateChanges().listen(
       (data) {
         if (!mounted) return;
-        if (data.event == AuthChangeEvent.signedIn && data.session != null) {
+        _authSessionAvailable =
+            data.event != AuthChangeEvent.signedOut && data.session != null;
+        final isShopCallback = data.event == AuthChangeEvent.initialSession &&
+            ShopLoginContinuation.productUri(_shopLoginUri) != null;
+        if ((data.event == AuthChangeEvent.signedIn || isShopCallback) &&
+            data.session != null) {
+          if (isShopCallback) {
+            _goToAuthenticatedEntry();
+            return;
+          }
           unawaited(
             widget.signupCompletionService.completeIfPending(
               signupUserId: data.session?.user.id,
@@ -386,7 +406,12 @@ class _LandingPageState extends State<LandingPage> with RouteAware {
 
   String? get _webRedirectUrl {
     if (!kIsWeb) return null;
-    return Uri.base.resolve('/').toString();
+    return (ShopLoginContinuation.callbackUri(
+              base: Uri.base,
+              loginLocation: _shopLoginUri,
+            ) ??
+            Uri.base.resolve('/'))
+        .toString();
   }
 
   bool get _isFirstUserGrowthTraffic {
@@ -407,7 +432,25 @@ class _LandingPageState extends State<LandingPage> with RouteAware {
   }
 
   void _goToAuthenticatedEntry() {
-    Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
+    // A hidden landing route may also receive the auth event. It must not
+    // override the active product/login route's destination.
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    final destination =
+        ShopLoginContinuation.productUri(_shopLoginUri)?.toString() ?? '/';
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Auth can change again before this frame; a queued successful sign-in
+      // must not navigate after a later sign-out/cancellation.
+      if (!mounted ||
+          !_authSessionAvailable ||
+          !(ModalRoute.of(context)?.isCurrent ?? true)) {
+        return;
+      }
+      Navigator.of(context).pushNamedAndRemoveUntil(
+        destination,
+        (route) => false,
+      );
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   Future<void> _bootstrapReferralInvite() async {
@@ -1595,88 +1638,7 @@ class _LandingPageState extends State<LandingPage> with RouteAware {
   }
 
   Widget _buildBrandDefinitionSection() {
-    const principles = <String>[
-      '自分が人生のCEOとして決める',
-      '時間・お金・スキルを資産として育てる',
-      '他人ではなく昨日の自分をKPIにする',
-    ];
-
-    return Container(
-      key: const Key('landing_brand_definition'),
-      padding: const EdgeInsets.fromLTRB(22, 20, 22, 18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFFDCE7F2)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Semantics(
-            key: const Key('landing_brand_definition_heading'),
-            header: true,
-            child: const Text(
-              '自分株式会社とは',
-              style: TextStyle(
-                color: Color(0xFF172033),
-                fontSize: 24,
-                fontWeight: FontWeight.w800,
-                height: 1.4,
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          const Text(
-            '自分株式会社は、自分自身を一つの会社に見立て、人生のCEOとして仕事・学習・お金・健康を経営する考え方をAIで実践できるライフマネジメントアプリです。AIが状況を整理し、今日やる1件まで具体化します。',
-            style: TextStyle(
-              color: Color(0xFF475569),
-              fontSize: 15,
-              fontWeight: FontWeight.w500,
-              height: 1.7,
-            ),
-          ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              for (final principle in principles)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEEF5FB),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    principle,
-                    style: const TextStyle(
-                      color: Color(0xFF26364A),
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      height: 1.45,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          TextButton.icon(
-            key: const Key('landing_brand_philosophy_link'),
-            onPressed: () => Navigator.of(context).pushNamed('/philosophy'),
-            icon: const Icon(Icons.arrow_forward, size: 17),
-            label: const Text('9つの基本理念を見る'),
-            style: TextButton.styleFrom(
-              foregroundColor: const Color(0xFF1F7AE0),
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-              textStyle: const TextStyle(fontWeight: FontWeight.w800),
-            ),
-          ),
-        ],
-      ),
-    );
+    return const LandingBrandDefinitionSection();
   }
 
   Widget _buildConversionSequence() {

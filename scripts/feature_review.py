@@ -316,6 +316,27 @@ def image_block_for_screenshot(path_value: str | None) -> dict[str, Any] | None:
     }
 
 
+NON_RETRYABLE_CLAUDE_STATUS_CODES = frozenset({400, 401, 402})
+
+
+def _extract_http_status_code(error: Exception) -> int | None:
+    for candidate in (
+        getattr(error, "status_code", None),
+        getattr(error, "code", None),
+        getattr(getattr(error, "response", None), "status_code", None),
+    ):
+        if isinstance(candidate, int) and not isinstance(candidate, bool):
+            return candidate
+    match = re.search(
+        r"\b(?:error\s+code|status(?:\s+code)?|http)\s*[:=]?\s*(400|401|402)\b",
+        str(error),
+        re.IGNORECASE,
+    )
+    if match:
+        return int(match.group(1))
+    return None
+
+
 def claude_review(
     signals: dict[str, Any],
     feature_config: dict[str, Any],
@@ -383,6 +404,13 @@ def claude_review(
             return normalize_findings(findings, feature_config, max_findings)
         except Exception as error:  # noqa: BLE001
             log(f"[WARN] Claude review attempt {attempt}/{retry_count} failed: {error}")
+            status_code = _extract_http_status_code(error)
+            if status_code in NON_RETRYABLE_CLAUDE_STATUS_CODES:
+                log(
+                    f"[WARN] Non-retryable HTTP {status_code} from Claude; "
+                    "falling back to heuristic review immediately."
+                )
+                break
             if attempt < retry_count:
                 time.sleep(min(8, 2 ** attempt))
 

@@ -258,11 +258,18 @@ class AssetSalarySpendingEntries {
           ),
       for (final plan in monthlyIncomePlans)
         if (plan.received && belongs(_dateKey(plan.date)))
-          // Legacy local plans carry no owner provenance. Do not relabel them.
+          // Plans carry no owner column of their own, so attribute them to
+          // the projection's owner — the same captured-owner basis the other
+          // sources use. The plan list handed in here is the signed-in
+          // session's own working set: the remote store loads and saves it
+          // scoped by user_id, and the local store is this device's monthly
+          // state, which every other feature already treats as the current
+          // user's plans. When signed out, ownerId is empty, the plans stay
+          // owner-mismatched, and the total remains withheld.
           IncomeSourceRecord(
             kind: IncomeSourceKind.receivedPlan,
             id: plan.id,
-            ownerId: '',
+            ownerId: ownerId,
             currency: 'JPY',
             date: _dateKey(plan.date),
             datePrecision: IncomeDatePrecision.day,

@@ -4,10 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../features/horse_racing/horse_racing_bet_type_learning_section.dart';
 import '../features/horse_racing/horse_racing_data_gateway.dart';
 import '../features/horse_racing/horse_racing_decision_support.dart';
 import '../features/horse_racing/horse_racing_performance_view_model.dart';
+import '../features/horse_racing/horse_racing_tab_and_ticket_helper.dart';
+import '../features/horse_racing/horse_racing_today_action_bar.dart';
 import '../widgets/home_back_button.dart';
+import '../widgets/horse_racing_venue_header.dart';
 import 'horse_provider_leaderboard_page.dart';
 import 'horseracing_race_detail_page.dart';
 
@@ -114,12 +118,7 @@ class _HorseRacingPredictorPageState extends State<HorseRacingPredictorPage>
   }
 
   String _routeForTab(int index) {
-    return switch (index) {
-      1 => '/horse-racing/history',
-      2 => '/horse-racing/analysis',
-      3 => '/horse-racing/bets',
-      _ => '/horse-racing',
-    };
+    return HorseRacingTabRouteHelper.routeForTabIndex(index);
   }
 
   void _syncTabRoute() {
@@ -375,11 +374,6 @@ class _HorseRacingPredictorPageState extends State<HorseRacingPredictorPage>
     return List<dynamic>.from(value);
   }
 
-  num? _numValue(dynamic value) {
-    if (value is num) return value;
-    return num.tryParse(value?.toString() ?? '');
-  }
-
   bool _hasPrediction(Map<String, dynamic> race) =>
       _firstMap(race['horse_predictions']) != null;
 
@@ -458,6 +452,7 @@ class _HorseRacingPredictorPageState extends State<HorseRacingPredictorPage>
       backgroundColor: const Color(0xFF0A0A0A),
       appBar: AppBar(
         backgroundColor: const Color(0xFF1A1A1A),
+        foregroundColor: Colors.white,
         leading: const HomeBackButton(),
         title: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -486,6 +481,8 @@ class _HorseRacingPredictorPageState extends State<HorseRacingPredictorPage>
         bottom: TabBar(
           controller: _tabController,
           indicatorColor: const Color(0xFFFF6B35),
+          labelColor: Colors.white,
+          unselectedLabelColor: Colors.white70,
           tabs: const [
             Tab(icon: Icon(Icons.today), text: '今日のレース'),
             Tab(icon: Icon(Icons.history), text: '予想履歴'),
@@ -609,6 +606,15 @@ class _HorseRacingPredictorPageState extends State<HorseRacingPredictorPage>
   }
 
   Widget _buildTodayTab() {
+    final total = _todayRaces.length;
+    final predicted = _todayRaces.where(_hasPrediction).length;
+    final entriesReady =
+        _todayRaces.where((race) => _entriesOf(race).length >= 3).length;
+    final next = _nextRace();
+    final nextLabel = next == null
+        ? '次走なし'
+        : '${next['venue'] ?? ''} ${next['race_number'] ?? '?'}R ${next['post_time'] ?? ''}';
+
     return ListView(
       padding: EdgeInsets.zero,
       children: [
@@ -638,7 +644,15 @@ class _HorseRacingPredictorPageState extends State<HorseRacingPredictorPage>
             ),
           ),
         ),
-        _buildTodayActionBar(),
+        HorseRacingTodayActionBar(
+          totalRaces: total,
+          predictedRaces: predicted,
+          entriesReadyRaces: entriesReady,
+          nextRaceLabel: nextLabel,
+          isPredicting: _isPredicting,
+          predictionStatus: _predictionStatus,
+          onGeneratePredictions: _runAiPredictions,
+        ),
         if (_todayRaces.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
@@ -683,77 +697,6 @@ class _HorseRacingPredictorPageState extends State<HorseRacingPredictorPage>
         else
           _buildTodayRacesList(shrinkWrap: true),
       ],
-    );
-  }
-
-  Widget _buildTodayActionBar() {
-    final total = _todayRaces.length;
-    final predicted = _todayRaces.where(_hasPrediction).length;
-    final entriesReady =
-        _todayRaces.where((race) => _entriesOf(race).length >= 3).length;
-    final next = _nextRace();
-    final nextLabel = next == null
-        ? '次走なし'
-        : '${next['venue'] ?? ''} ${next['race_number'] ?? '?'}R ${next['post_time'] ?? ''}';
-
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFF141414),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: const Color(0xFFFF6B35).withValues(alpha: 0.3),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _summaryChip('レース', '$total件', Icons.event_available),
-              _summaryChip('AI予想', '$predicted/$total', Icons.psychology),
-              _summaryChip('出走馬あり', '$entriesReady件', Icons.list_alt),
-              _summaryChip('次走', nextLabel, Icons.schedule),
-              FilledButton.icon(
-                onPressed: _isPredicting || total == 0
-                    ? null
-                    : () => _runAiPredictions(),
-                icon: _isPredicting
-                    ? const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.auto_awesome, size: 16),
-                label: Text(_isPredicting ? 'AI予想中' : '今日のAI予想を今すぐ生成'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFFFF6B35),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (_predictionStatus != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              _predictionStatus!,
-              style: const TextStyle(
-                color: Color(0xFFFFB199),
-                fontSize: 12,
-                height: 1.5,
-              ),
-            ),
-          ],
-        ],
-      ),
     );
   }
 
@@ -904,93 +847,9 @@ class _HorseRacingPredictorPageState extends State<HorseRacingPredictorPage>
   }
 
   Widget _buildVenueHeader(String venue, int raceCount) {
-    const narVenues = {
-      '金沢',
-      '園田',
-      '姫路',
-      '水沢',
-      '門別',
-      '盛岡',
-      '浦和',
-      '船橋',
-      '大井',
-      '川崎',
-      '笠松',
-      '名古屋',
-      '高知',
-      '佐賀',
-      '帯広',
-      '不明',
-    };
-    const overseasVenues = {'シャンティン', 'シャティン', 'Sha Tin', '沙田'};
-    final isOverseas = overseasVenues.contains(venue);
-    final isJra = !isOverseas && !narVenues.contains(venue);
-    final color = isOverseas
-        ? const Color(0xFF059669)
-        : isJra
-            ? const Color(0xFF2563EB)
-            : const Color(0xFF7C3AED);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            isOverseas
-                ? Icons.flight_takeoff
-                : isJra
-                    ? Icons.stadium
-                    : Icons.location_on,
-            color: color,
-            size: 16,
-          ),
-          const SizedBox(width: 8),
-          Text(
-            venue,
-            style: TextStyle(
-              color: color,
-              fontWeight: FontWeight.bold,
-              fontSize: 14,
-              height: 1.5,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(4),
-            ),
-            child: Text(
-              isOverseas
-                  ? '海外'
-                  : isJra
-                      ? 'JRA'
-                      : '地方',
-              style: TextStyle(
-                color: color,
-                fontSize: 10,
-                fontWeight: FontWeight.bold,
-                height: 1.5,
-              ),
-            ),
-          ),
-          const Spacer(),
-          Text(
-            '$raceCount R',
-            style: TextStyle(
-              color: color.withValues(alpha: 0.8),
-              fontSize: 12,
-              height: 1.5,
-            ),
-          ),
-        ],
-      ),
+    return HorseRacingVenueHeader(
+      venue: venue,
+      raceCount: raceCount,
     );
   }
 
@@ -2386,16 +2245,20 @@ class _HorseRacingPredictorPageState extends State<HorseRacingPredictorPage>
         useRootNavigator: true,
         builder: (dialogContext) => StatefulBuilder(
           builder: (dialogContext, setDialogState) {
-            final total = drafts.fold<int>(
-              0,
-              (sum, draft) => sum + _toIntValue(draft.amountCtrl.text),
-            );
             final recordedToday = _recordedStakeForDate(_selectedDate);
             final isSkipRecord =
                 drafts.any((draft) => draft.betType == '購入しない') &&
                     drafts.every((draft) => draft.betType == '購入しない');
-            final exceedsBudget =
-                !isSkipRecord && recordedToday + total > _dailyBudgetYen;
+            final ticketCheck = HorseRacingTicketValidationResult.evaluate(
+              lineAmounts: drafts
+                  .map((draft) => _toIntValue(draft.amountCtrl.text))
+                  .toList(growable: false),
+              isSkipRecord: isSkipRecord,
+              recordedToday: recordedToday,
+              dailyBudgetYen: _dailyBudgetYen,
+            );
+            final total = ticketCheck.totalAmount;
+            final exceedsBudget = ticketCheck.exceedsBudget;
 
             return AlertDialog(
               title: const Text('購入馬券を記録'),
@@ -3321,381 +3184,16 @@ class _HorseRacingPredictorPageState extends State<HorseRacingPredictorPage>
             ),
           ),
           const SizedBox(height: 8),
-          _buildBetTypeLearningSection(betTypeAccuracy, learning, performance),
+          HorseRacingBetTypeLearningSection(
+            betTypeAccuracy: betTypeAccuracy,
+            learning: learning,
+            performance: performance,
+            isPredicting: _isPredicting,
+            onRefreshAccuracyLearning: _refreshAccuracyLearning,
+            onRunLearningBackfill: _runLearningBackfill,
+          ),
           const SizedBox(height: 12),
           ..._systemInfoRows(),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBetTypeLearningSection(
-    List<Map<String, dynamic>> betTypeAccuracy,
-    Map<String, dynamic> learning,
-    HorseRacingPerformanceViewModel performance,
-  ) {
-    final dailyAccuracy = _mapList(learning['daily_accuracy']);
-    final backfillStatus = _mapList(learning['backfill_status']);
-    final placeRow =
-        betTypeAccuracy.where((r) => r['bet_type'] == '複勝').firstOrNull;
-    final wideRow =
-        betTypeAccuracy.where((r) => r['bet_type'] == 'ワイド').firstOrNull;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFF111827),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  '券種別学習AI',
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    height: 1.5,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              TextButton.icon(
-                onPressed: _isPredicting ? null : _refreshAccuracyLearning,
-                icon: const Icon(Icons.model_training, size: 16),
-                label: const Text('結果分析を更新'),
-              ),
-              TextButton.icon(
-                onPressed: _isPredicting ? null : _runLearningBackfill,
-                icon: const Icon(Icons.history, size: 16),
-                label: const Text('過去21日を学習'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          if (betTypeAccuracy.isEmpty)
-            const Text(
-              '結果取得後に、購入しない判断・単勝・複勝・枠連・馬連・ワイド・馬単・3連複・3連単の的中率を自動集計します。',
-              style: TextStyle(
-                color: Color(0xFF9CA3AF),
-                fontSize: 12,
-                height: 1.5,
-              ),
-            )
-          else ...[
-            if (placeRow != null || wideRow != null) ...[
-              Row(
-                children: [
-                  if (placeRow != null)
-                    Expanded(
-                      child: _statCard(
-                        '複勝命中率',
-                        '${(placeRow['hit_rate_pct'] as num?)?.toStringAsFixed(1) ?? '-'}%',
-                        Icons.trending_up,
-                        const Color(0xFF10B981),
-                      ),
-                    ),
-                  if (placeRow != null && wideRow != null)
-                    const SizedBox(width: 8),
-                  if (wideRow != null)
-                    Expanded(
-                      child: _statCard(
-                        'ワイド命中率',
-                        '${(wideRow['hit_rate_pct'] as num?)?.toStringAsFixed(1) ?? '-'}%',
-                        Icons.expand,
-                        const Color(0xFF8B5CF6),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 8),
-            ],
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final row in betTypeAccuracy)
-                  _buildBetTypeAccuracyCard(
-                    row,
-                    performance.betTypes
-                        .where(
-                          (item) => item.betType == row['bet_type']?.toString(),
-                        )
-                        .firstOrNull,
-                  ),
-              ],
-            ),
-          ],
-          if (learning.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(
-              performance.rankingOnHold
-                  ? '参考指標: データ不足のため券種ランキングと購入推奨を保留中'
-                  : '参考指標: ${learning['best_low_risk_bet_type'] ?? '集計中'} の統計を継続観測中（購入推奨ではありません）',
-              style: const TextStyle(
-                color: Color(0xFF9CA3AF),
-                fontSize: 11,
-                height: 1.5,
-              ),
-            ),
-            if (dailyAccuracy.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              _buildDailyLearningTrend(dailyAccuracy),
-            ],
-            if (backfillStatus.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              _buildBackfillCoverage(backfillStatus),
-            ],
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDailyLearningTrend(List<Map<String, dynamic>> rows) {
-    final visibleRows = rows.take(10).toList();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          '日次学習推移',
-          style: TextStyle(
-            color: Colors.white70,
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-            height: 1.5,
-          ),
-        ),
-        const SizedBox(height: 6),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (final row in visibleRows) ...[
-                _buildDailyLearningCard(row),
-                const SizedBox(width: 8),
-              ],
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildDailyLearningCard(Map<String, dynamic> row) {
-    final date = row['race_date']?.toString() ?? '-';
-    final races = _numValue(row['evaluated_races'])?.toInt() ?? 0;
-    final score = _numValue(row['avg_learning_score'])?.toDouble() ?? 0;
-    final place = _numValue(row['place_hit_rate_pct'])?.toDouble();
-    final wide = _numValue(row['wide_hit_rate_pct'])?.toDouble();
-    final skip = _numValue(row['skip_accuracy_pct'])?.toDouble();
-    final placeLabel = place == null ? '-' : '${place.toStringAsFixed(0)}%';
-    final wideLabel = wide == null ? '-' : '${wide.toStringAsFixed(0)}%';
-    final skipLabel = skip == null ? '-' : '${skip.toStringAsFixed(0)}%';
-    return Container(
-      width: 154,
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0B1220),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: const Color(0xFF2563EB).withValues(alpha: 0.3),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            date,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              height: 1.4,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '学習スコア ${score.toStringAsFixed(2)}',
-            style: const TextStyle(
-              color: Color(0xFF93C5FD),
-              fontSize: 11,
-              height: 1.4,
-            ),
-          ),
-          Text(
-            '$racesレース評価',
-            style: const TextStyle(
-              color: Color(0xFF9CA3AF),
-              fontSize: 10,
-              height: 1.4,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '複勝 $placeLabel / ワイド $wideLabel',
-            style: const TextStyle(
-              color: Color(0xFFCBD5E1),
-              fontSize: 10,
-              height: 1.4,
-            ),
-          ),
-          Text(
-            '見送り $skipLabel',
-            style: const TextStyle(
-              color: Color(0xFFCBD5E1),
-              fontSize: 10,
-              height: 1.4,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBackfillCoverage(List<Map<String, dynamic>> rows) {
-    final visibleRows = rows.take(6).toList();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          '過去レース学習データ',
-          style: TextStyle(
-            color: Colors.white70,
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-            height: 1.5,
-          ),
-        ),
-        const SizedBox(height: 6),
-        for (final row in visibleRows) _buildBackfillCoverageRow(row),
-      ],
-    );
-  }
-
-  Widget _buildBackfillCoverageRow(Map<String, dynamic> row) {
-    final date = row['race_date']?.toString() ?? '-';
-    final source = row['source']?.toString() ?? '-';
-    final races = _numValue(row['races'])?.toInt() ?? 0;
-    final results = _numValue(row['races_with_results'])?.toInt() ?? 0;
-    final predicted = _numValue(row['baseline_predictions'])?.toInt() ?? 0;
-    final evaluated = _numValue(row['baseline_evaluated_races'])?.toInt() ?? 0;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 130,
-            child: Text(
-              '$date / $source',
-              style: const TextStyle(
-                color: Colors.white70,
-                fontSize: 11,
-                height: 1.4,
-              ),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              '結果$results/$races  予想$predicted  評価$evaluated',
-              style: const TextStyle(
-                color: Color(0xFF9CA3AF),
-                fontSize: 11,
-                height: 1.4,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBetTypeAccuracyCard(
-    Map<String, dynamic> row,
-    HorseRacingBetTypeEvidence? evidence,
-  ) {
-    final betType = row['bet_type']?.toString() ?? '-';
-    final total = (row['total_predictions'] as num?)?.toInt() ?? 0;
-    final hits = (row['hits'] as num?)?.toInt() ?? 0;
-    final rate = (row['hit_rate_pct'] as num?)?.toDouble() ?? 0;
-    final roiLabel = evidence?.roiPercent == null
-        ? '算出不可'
-        : '${evidence!.roiPercent!.toStringAsFixed(1)}%';
-    final color = rate >= 50
-        ? const Color(0xFF4CAF50)
-        : rate >= 25
-            ? const Color(0xFFFFC107)
-            : const Color(0xFFFF6B35);
-    return Container(
-      width: 184,
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withValues(alpha: 0.25)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            betType,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              height: 1.4,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '${rate.toStringAsFixed(1)}%',
-            style: TextStyle(
-              color: color,
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              height: 1.2,
-            ),
-          ),
-          Text(
-            '$hits / $total 的中（母数 $total）',
-            style: const TextStyle(
-              color: Color(0xFF9CA3AF),
-              fontSize: 10,
-              height: 1.4,
-            ),
-          ),
-          Text(
-            '95%信頼区間 ${evidence?.confidenceInterval?.label ?? '算出不可'}',
-            style: const TextStyle(
-              color: Color(0xFF9CA3AF),
-              fontSize: 10,
-              height: 1.4,
-            ),
-          ),
-          Text(
-            '投下 ${_yen(evidence?.stakeYen ?? 0)} / '
-            'ROI $roiLabel',
-            style: const TextStyle(
-              color: Color(0xFF9CA3AF),
-              fontSize: 10,
-              height: 1.4,
-            ),
-          ),
         ],
       ),
     );

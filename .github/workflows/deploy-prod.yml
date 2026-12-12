@@ -264,6 +264,7 @@ jobs:
         with:
           name: production-testcontainers-smoke-logs
           path: .testcontainers-logs/
+          retention-days: 14
           if-no-files-found: ignore
           include-hidden-files: true
 
@@ -294,6 +295,7 @@ jobs:
         with:
           name: supabase-migration-logs
           path: .deploy-logs/
+          retention-days: 14
           if-no-files-found: ignore
 
       - name: Cleanup consolidated Edge Functions
@@ -896,6 +898,12 @@ jobs:
       - name: Package verified Sea Shelter 3D assets
         if: steps.changes.outputs.web == 'true'
         uses: ./.github/actions/prepare-sea-shelter-arena
+        with:
+          web-root: build/web
+
+      - name: Package verified Guitar Pro Studio assets
+        if: steps.changes.outputs.web == 'true'
+        uses: ./.github/actions/prepare-guitar-pro-lab
         with:
           web-root: build/web
 
