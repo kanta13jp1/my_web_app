@@ -81,8 +81,11 @@ class DpjFirstEndorsement {
 
 class DpjPrefectureAnnouncedTarget {
   final String prefecture;
-  final int minCount;
-  final int maxCount;
+
+  /// 県連の数値目標。公表・報道で数字を確認できない県は null にし、
+  /// 項目のみ掲載する（数字を捏造しない）。
+  final int? minCount;
+  final int? maxCount;
   final DpjAnnouncedTargetKind kind;
 
   /// 県連公式発表・報道で数字とその定義を確認できたか。
@@ -94,7 +97,7 @@ class DpjPrefectureAnnouncedTarget {
 
   const DpjPrefectureAnnouncedTarget({
     required this.prefecture,
-    required this.minCount,
+    this.minCount,
     int? maxCount,
     required this.kind,
     this.verified = false,
@@ -102,9 +105,18 @@ class DpjPrefectureAnnouncedTarget {
     this.firstEndorsement,
   }) : maxCount = maxCount ?? minCount;
 
-  bool get isRange => maxCount > minCount;
+  bool get hasCount => minCount != null;
 
-  String get countLabel => isRange ? '$minCount〜$maxCount人' : '$minCount人';
+  bool get isRange =>
+      minCount != null && maxCount != null && maxCount! > minCount!;
+
+  String get countLabel {
+    final min = minCount;
+    if (min == null) {
+      return '目標数値は未公表';
+    }
+    return isRange ? '$min〜$maxCount人' : '$min人';
+  }
 
   String get kindLabel => dpjAnnouncedTargetKindLabel(kind);
 }
@@ -147,10 +159,20 @@ const List<DpjPrefectureAnnouncedTarget> dpjPrefectureAnnouncedTargets =
     kind: DpjAnnouncedTargetKind.unconfirmed,
   ),
   DpjPrefectureAnnouncedTarget(
+    prefecture: '岩手',
+    kind: DpjAnnouncedTargetKind.unconfirmed,
+    note: '数値目標の公表は未確認（2026-12-12 検索時点）',
+  ),
+  DpjPrefectureAnnouncedTarget(
     prefecture: '宮城',
     minCount: 10,
     kind: DpjAnnouncedTargetKind.unconfirmed,
     note: '仙台3・県議5との情報あり',
+  ),
+  DpjPrefectureAnnouncedTarget(
+    prefecture: '山形',
+    kind: DpjAnnouncedTargetKind.unconfirmed,
+    note: '数値目標は未確認。統一地方選へ公募で擁立方針（2026年5月県連大会）',
   ),
   DpjPrefectureAnnouncedTarget(
     prefecture: '群馬',
