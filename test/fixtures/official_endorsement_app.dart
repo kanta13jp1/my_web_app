@@ -6,6 +6,7 @@ import 'package:my_web_app/models/election_intelligence.dart';
 import 'package:my_web_app/services/local_election_reality_service.dart';
 import 'package:my_web_app/ui/features/election_victory/view_models/official_endorsement_view_model.dart';
 import 'package:my_web_app/ui/features/election_victory/widgets/official_endorsement_summary_card.dart';
+import 'package:my_web_app/ui/features/election_victory/widgets/kokumin_candidate_counter_card.dart';
 import 'package:my_web_app/ui/features/election_victory/widgets/kokumin_representative_announcement_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -104,6 +105,7 @@ class _FixtureState extends State<_Fixture> {
   var _input = '旧キャッシュ（合成412件・検証情報なし）';
   var _openedCandidateSource = '';
   var _openedAnnouncementSource = '';
+  var _openedCounterSource = '';
 
   Future<void> _reloadCache() async {
     final cached = await _service.loadCachedSnapshot(prefs: widget.prefs);
@@ -213,6 +215,14 @@ class _FixtureState extends State<_Fixture> {
                       ),
                       if (_openedAnnouncementSource.isNotEmpty)
                         Text('捕捉した発表出典URL: $_openedAnnouncementSource'),
+                      const SizedBox(height: 12),
+                      KokuminCandidateCounterCard(
+                        onOpenSource: (url) {
+                          setState(() => _openedCounterSource = url);
+                        },
+                      ),
+                      if (_openedCounterSource.isNotEmpty)
+                        Text('捕捉した候補者出典URL: $_openedCounterSource'),
                       const SizedBox(height: 12),
                       ListenableBuilder(
                         listenable: widget.model,

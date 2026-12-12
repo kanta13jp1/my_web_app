@@ -321,7 +321,9 @@ class _ElectionXPostComposerDialogState
             ? LocalElectionShareService.xWeightedLength(value.text)
             : value.text.length;
         final isOver = len > _maxTweetLen;
-        final needsLongPost = widget.isTally && index >= 2 && isOver;
+        // 集計スレッドは集計本文も含め全ポストが長文投稿になり得る
+        // （集計本文は候補者カウンタ行の追加で 280 を超える）。
+        final needsLongPost = widget.isTally && isOver;
         final showWarning = isOver && !needsLongPost;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,

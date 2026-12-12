@@ -1,0 +1,106 @@
+import 'package:flutter/material.dart';
+
+import '../../../../data/kokumin_local_candidate_counter.dart';
+import '../../../../data/kokumin_source_verification.dart';
+
+/// The party page's candidate-database counter (公認・推薦・内定込み).
+///
+/// This is a separate indicator from the 公認-only official-list snapshot in
+/// the endorsement summary card: the scope (endorsed + recommended +
+/// provisional) and the as-of date differ, and the labels keep the two
+/// from being read as the same figure.
+class KokuminCandidateCounterCard extends StatelessWidget {
+  const KokuminCandidateCounterCard({
+    super.key,
+    this.counter = kokuminLocalCandidateCounterLatest,
+    required this.onOpenSource,
+  });
+
+  final KokuminLocalCandidateCounter counter;
+  final ValueChanged<String> onOpenSource;
+
+  @override
+  Widget build(BuildContext context) {
+    const accent = Color(0xFF7C3AED);
+    final asOf = counter.sourceAsOf.replaceAll('-', '/');
+    final latestDecision = counter.latestDecisionOn?.replaceAll('-', '/');
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: accent.withValues(alpha: 0.18)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '候補者・予定候補者（党公式ページ集計）',
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: accent,
+                ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _fact('候補者・予定候補者 ${counter.totalCount}人'),
+              _fact('現職 ${counter.incumbentCount}人'),
+              _fact('新人 ${counter.newcomerCount}人'),
+              _fact('元職 ${counter.formerCount}人'),
+              if (latestDecision != null) _fact('最新決定 $latestDecision'),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '党公式ページの候補者データベースの集計で、公認・推薦・内定を含みます。'
+            '公認のみを集計した公式一覧の「公認掲載」とは、集計範囲と時点が異なる別の指標です。',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '基準日（$asOf）時点の固定値です。最新の状況は出典をご確認ください。',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            kokuminSourceVerificationLabel(
+              sourceUrl: counter.sourceUrl,
+              sourceDate: counter.sourceAsOf,
+            ),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => onOpenSource(counter.sourceUrl),
+            icon: const Icon(Icons.open_in_new, size: 16),
+            label: const Text('党公式の地方自治体選挙情報を開く'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _fact(String label) {
+    const accent = Color(0xFF7C3AED);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          color: accent,
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          height: 1.3,
+        ),
+      ),
+    );
+  }
+}

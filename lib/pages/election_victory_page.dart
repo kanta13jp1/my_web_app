@@ -25,6 +25,7 @@ import '../services/local_election_share_service.dart';
 import '../services/public_memo_service.dart';
 import '../ui/features/election_victory/view_models/official_endorsement_view_model.dart';
 import '../ui/features/election_victory/widgets/official_endorsement_summary_card.dart';
+import '../ui/features/election_victory/widgets/kokumin_candidate_counter_card.dart';
 import '../ui/features/election_victory/widgets/kokumin_representative_announcement_card.dart';
 import 'landing_page.dart';
 import '../widgets/election_japan_map.dart';
@@ -5029,6 +5030,8 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
             ),
             const SizedBox(height: 12),
             KokuminRepresentativeAnnouncementCard(onOpenSource: _openUrl),
+            const SizedBox(height: 12),
+            KokuminCandidateCounterCard(onOpenSource: _openUrl),
             if (dpjOfficialEndorsementPrefectureCount > 0) ...[
               const SizedBox(height: 12),
               _buildOfficialEndorsementSummary(),

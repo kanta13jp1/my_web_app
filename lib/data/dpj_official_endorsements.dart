@@ -6,10 +6,10 @@ import '../models/election_intelligence.dart';
 
 const String dpjOfficialEndorsementSourceUrl =
     'https://new-kokumin.jp/local-election-list';
-const String dpjOfficialEndorsementSourceAsOf = '2026-11-18';
+const String dpjOfficialEndorsementSourceAsOf = '2026-11-27';
 const String dpjOfficialEndorsementSourceDocumentSha256 =
-    'cf5caad9b1faa9df6bb3c1b2aa6ed25799c0a3818c1c8b06831229a8dc6bad7a';
-const int dpjOfficialRecommendationEntryCount = 23;
+    '5529a6395a8a00622486b89ba2ee3e5d2dee761d6bc19d8341141e6cc0f33156';
+const int dpjOfficialRecommendationEntryCount = 25;
 
 const List<OfficialEndorsementPrefecture> dpjOfficialEndorsements =
     <OfficialEndorsementPrefecture>[
@@ -33,11 +33,11 @@ const List<OfficialEndorsementPrefecture> dpjOfficialEndorsements =
   ),
   OfficialEndorsementPrefecture(
     prefecture: '秋田',
-    totalCount: 3,
+    totalCount: 4,
     incumbentCount: 1,
     newcomerCount: 2,
-    formerCount: 0,
-    prefecturalCount: 3,
+    formerCount: 1,
+    prefecturalCount: 4,
     municipalCount: 0,
   ),
   OfficialEndorsementPrefecture(
@@ -96,11 +96,11 @@ const List<OfficialEndorsementPrefecture> dpjOfficialEndorsements =
   ),
   OfficialEndorsementPrefecture(
     prefecture: '千葉',
-    totalCount: 24,
+    totalCount: 25,
     incumbentCount: 2,
-    newcomerCount: 22,
+    newcomerCount: 23,
     formerCount: 0,
-    prefecturalCount: 6,
+    prefecturalCount: 7,
     municipalCount: 18,
   ),
   OfficialEndorsementPrefecture(
@@ -266,15 +266,6 @@ const List<OfficialEndorsementPrefecture> dpjOfficialEndorsements =
     municipalCount: 1,
   ),
   OfficialEndorsementPrefecture(
-    prefecture: '鳥取',
-    totalCount: 1,
-    incumbentCount: 0,
-    newcomerCount: 1,
-    formerCount: 0,
-    prefecturalCount: 0,
-    municipalCount: 1,
-  ),
-  OfficialEndorsementPrefecture(
     prefecture: '島根',
     totalCount: 1,
     incumbentCount: 1,
@@ -312,11 +303,11 @@ const List<OfficialEndorsementPrefecture> dpjOfficialEndorsements =
   ),
   OfficialEndorsementPrefecture(
     prefecture: '徳島',
-    totalCount: 2,
+    totalCount: 4,
     incumbentCount: 0,
-    newcomerCount: 2,
+    newcomerCount: 4,
     formerCount: 0,
-    prefecturalCount: 2,
+    prefecturalCount: 4,
     municipalCount: 0,
   ),
   OfficialEndorsementPrefecture(
@@ -348,12 +339,12 @@ const List<OfficialEndorsementPrefecture> dpjOfficialEndorsements =
   ),
   OfficialEndorsementPrefecture(
     prefecture: '福岡',
-    totalCount: 23,
+    totalCount: 21,
     incumbentCount: 2,
-    newcomerCount: 21,
+    newcomerCount: 19,
     formerCount: 0,
-    prefecturalCount: 9,
-    municipalCount: 14,
+    prefecturalCount: 8,
+    municipalCount: 13,
   ),
   OfficialEndorsementPrefecture(
     prefecture: '佐賀',
@@ -411,13 +402,13 @@ const List<OfficialEndorsementPrefecture> dpjOfficialEndorsements =
   ),
 ];
 
-const int dpjOfficialEndorsementTotal = 462;
+const int dpjOfficialEndorsementTotal = 463;
 const int dpjOfficialEndorsementIncumbentTotal = 183;
 const int dpjOfficialEndorsementNewcomerTotal = 267;
-const int dpjOfficialEndorsementFormerTotal = 12;
-const int dpjOfficialEndorsementPrefectureCount = 44;
-const int dpjOfficialEndorsementPrefecturalTotal = 129;
-const int dpjOfficialEndorsementMunicipalTotal = 333;
+const int dpjOfficialEndorsementFormerTotal = 13;
+const int dpjOfficialEndorsementPrefectureCount = 43;
+const int dpjOfficialEndorsementPrefecturalTotal = 132;
+const int dpjOfficialEndorsementMunicipalTotal = 331;
 
 OfficialEndorsementPrefecture? dpjOfficialEndorsementFor(
   String prefecture,

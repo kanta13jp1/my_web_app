@@ -6,6 +6,7 @@ const newerSourceUrl = 'https://example.invalid/official-endorsements-newer';
 const originalAnnouncementUrl = 'https://x.com/tamakiyuichiro/status/2124507662427856990';
 const milestoneAnnouncementUrl = 'https://x.com/tamakiyuichiro/status/2124504534995341736';
 const officialAnnouncementSite = 'https://tamakinet.jp/';
+const counterSourceUrl = 'https://new-kokumin.jp/election-local';
 const cacheKey = 'election_intelligence_snapshot_v6_local';
 
 type Diagnostics = {
@@ -89,24 +90,24 @@ async function clickButton(page: Page, name: string, direction = 1): Promise<voi
 
 async function baselineCard(page: Page): Promise<void> {
   await reveal(page, label(page, /^合成データ専用・localhost画面試験$/), -1);
-  await reveal(page, label(page, /^公認掲載 462件$/));
+  await reveal(page, label(page, /^公認掲載 463件$/));
   for (const text of [
     /^掲載内の現職 183件$/,
     /^掲載内の新人 267件$/,
-    /^掲載内の元職 12件$/,
-    /^掲載地域 44\/47都道府県$/,
-    /^都道府県議 129件$/,
-    /^市区町村議 333件$/,
-    /推薦23件は公認の集計から除いています。推薦件数の集計対象には首長選挙も含まれます。/,
+    /^掲載内の元職 13件$/,
+    /^掲載地域 43\/47都道府県$/,
+    /^都道府県議 132件$/,
+    /^市区町村議 331件$/,
+    /推薦25件は公認の集計から除いています。推薦件数の集計対象には首長選挙も含まれます。/,
   ]) {
     await reveal(page, label(page, text));
   }
   await expect(label(page, /^公認掲載 412件$/)).toHaveCount(0);
   await reveal(page, page.getByRole('button', {
-    name: /都道府県別の公認掲載件数[\s\S]*\D44都道府県(?:\D|$)/,
+    name: /都道府県別の公認掲載件数[\s\S]*\D43都道府県(?:\D|$)/,
   }));
   const source = page.getByRole('button', {
-    name: '党公式の公認予定候補一覧を開く(2026/11/18現在)', exact: true,
+    name: '党公式の公認予定候補一覧を開く(2026/11/27現在)', exact: true,
   });
   await reveal(page, source);
 }
@@ -131,6 +132,29 @@ async function announcementCard(page: Page): Promise<void> {
   }
 }
 
+async function counterCard(page: Page): Promise<void> {
+  await reveal(page, label(page, /^合成データ専用・localhost画面試験$/), -1);
+  for (const text of [
+    /^候補者・予定候補者（党公式ページ集計）$/,
+    /^候補者・予定候補者 532人$/,
+    /^現職 198人$/,
+    /^新人 320人$/,
+    /^元職 14人$/,
+    /^最新決定 2026\/12\/09$/,
+    /公認・推薦・内定を含みます。公認のみを集計した公式一覧の「公認掲載」とは、集計範囲と時点が異なる別の指標です。/,
+    /^基準日（2026\/12\/11）時点の固定値です。最新の状況は出典をご確認ください。$/,
+    /^出典確認日: 2026\/12\/12$/,
+  ]) {
+    await reveal(page, label(page, text));
+  }
+}
+
+async function captureCounter(page: Page): Promise<void> {
+  await clickButton(page, '党公式の地方自治体選挙情報を開く');
+  await reveal(page, exactText(page, '捕捉した候補者出典URL: ' + counterSourceUrl));
+  expect(new URL(page.url()).origin).toBe(origin);
+}
+
 async function captureAnnouncement(page: Page, button: string, url: string): Promise<void> {
   await clickButton(page, button);
   await reveal(page, exactText(page, '捕捉した発表出典URL: ' + url));
@@ -153,7 +177,7 @@ async function legacyStorage(page: Page): Promise<{ key: string; raw: string }> 
   return { key: rows[0][0], raw: rows[0][1] };
 }
 
-test('旧412件キャッシュを読み、実カードの462件・出典・地域を再読込後も維持する', async ({ page }, info) => {
+test('旧412件キャッシュを読み、実カードの463件・出典・地域を再読込後も維持する', async ({ page }, info) => {
   const stored = await legacyStorage(page);
   await announcementCard(page);
   await captureAnnouncement(page, '党代表の元投稿を開く', originalAnnouncementUrl);
@@ -162,8 +186,11 @@ test('旧412件キャッシュを読み、実カードの462件・出典・地�
   await announcementCard(page);
   await captureAnnouncement(page, '党代表公式サイトの掲載を開く', officialAnnouncementSite);
   await page.screenshot({ path: info.outputPath('representative-announcement.png') });
+  await counterCard(page);
+  await captureCounter(page);
+  await page.screenshot({ path: info.outputPath('candidate-counter.png') });
   await baselineCard(page);
-  await reveal(page, label(page, /^公認掲載 462件$/), -1);
+  await reveal(page, label(page, /^公認掲載 463件$/), -1);
   await page.screenshot({ path: info.outputPath('legacy-cache-summary.png') });
 
   const regions = page.getByRole('button', { name: /都道府県別の公認掲載件数/ });
@@ -181,7 +208,7 @@ test('旧412件キャッシュを読み、実カードの462件・出典・地�
   await reveal(page, regions, -1);
   await regions.click();
 
-  await captureCandidate(page, '2026/11/18', sourceUrl);
+  await captureCandidate(page, '2026/11/27', sourceUrl);
   await page.screenshot({ path: info.outputPath('captured-source.png') });
 
   await clickButton(page, 'キャッシュを再読込', -1);
@@ -194,7 +221,8 @@ test('旧412件キャッシュを読み、実カードの462件・出典・地�
   expect(await legacyStorage(page)).toEqual(stored);
   await announcementCard(page);
   await baselineCard(page);
-  await reveal(page, label(page, /^公認掲載 462件$/), -1);
+  await counterCard(page);
+  await reveal(page, label(page, /^公認掲載 463件$/), -1);
   await page.screenshot({ path: info.outputPath('reloaded-legacy-cache.png') });
 });
 
@@ -202,7 +230,7 @@ test('検証済みでも古いEdgeは退け、新しい完全な合成Edgeへカ
   await clickButton(page, '旧Edgeを反映');
   await expect(label(page, /^入力: 旧Edge（合成412件・検証済み・2026-10-21）$/)).toBeVisible();
   await baselineCard(page);
-  await reveal(page, label(page, /^公認掲載 462件$/), -1);
+  await reveal(page, label(page, /^公認掲載 463件$/), -1);
   await page.screenshot({ path: info.outputPath('verified-stale-edge.png') });
 
   await announcementCard(page);
@@ -232,7 +260,9 @@ test('検証済みでも古いEdgeは退け、新しい完全な合成Edgeへカ
   await clickButton(page, 'キャッシュを再読込', -1);
   await expect(label(page, /^キャッシュ読取: 2回（合成412件）$/)).toBeVisible();
   await baselineCard(page);
-  await captureCandidate(page, '2026/11/18', sourceUrl);
+  await captureCandidate(page, '2026/11/27', sourceUrl);
   await announcementCard(page);
+  await counterCard(page);
+  await captureCounter(page);
   await legacyStorage(page);
 });
