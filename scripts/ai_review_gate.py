@@ -323,6 +323,12 @@ def review(directory):
                 'for the AI data handling map table rendered from assets/legal/ai_data_handling_map.md after PR #6497, '
                 'missing glyphs or tofu, clipped or overlapping cells, header/AppBar contrast, and overall layout integrity. '
             )
+        elif state['pr'] == 5631:
+            image_guidance = (
+                'Actually inspect both updated landing page Playwright visual regression baselines (desktop 1440x1000 and mobile 393x727) '
+                'for the refined story and editorial layout, hero trial card text readability and contrast, the desktop sample CTA height, '
+                'missing glyphs or tofu, clipped or overlapping content, and alignment with the Flutter code diff. '
+            )
         else:
             image_guidance = 'Actually inspect all three character cells, transparency, visual content and code integration. '
         rules += (
