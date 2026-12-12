@@ -100,6 +100,7 @@ class _BlogAnalyticsPageState extends State<BlogAnalyticsPage> {
       backgroundColor: BlogReadingTheme.background,
       appBar: BlogTopBar(
         showBack: true,
+        contentMaxWidth: 1080,
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh, size: 20),

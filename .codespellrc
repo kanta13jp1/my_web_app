@@ -1,0 +1,3 @@
+[codespell]
+ignore-words-list = freee,bloc,infp,ameba,progate,csae,ines,shttp,mor,optiona,checkin,regist,stings
+skip = docs/ai-tool-changelog/*,docs/cross-instance-prs/drafts/*

@@ -92,6 +92,7 @@ class GateTests(unittest.TestCase):
                 '.gitattributes',
                 '.githooks/pre-push',
                 '.cursorignore',
+                '.codespellrc',
                 'my_web_app.code-workspace',
                 '.cursor/rules/flutter_supabase_cross_stack.mdc',
                 'android/app/src/main/AndroidManifest.xml',

@@ -12155,6 +12155,62 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     );
   }
 
+  /// この口座を入出金元とする記録済みの支出・振替で説明できる残高減少額。
+  ///
+  /// 残高記録の間に家計簿へ記録された支出や、他口座への振替・ATM 出金は
+  /// 残高減少の内訳として既に記録があるため、残高差分をそのまま自動記録
+  /// すると二重計上になる（実例: 2026-11-04 三井住友銀行大塚支店の
+  /// -¥422,516 は、記録済みの家賃・手数料・振替 ¥254,100 を差し引かない
+  /// 生の残高差分だった）。説明が効くのは、前回記録日より後・今回記録日
+  /// までのフローだけにする（[_paidPaymentAmountFromAccount] と同じ
+  /// ウィンドウ規則）。自動記録された使途不明金フロー自体は差分の穴埋め
+  /// であり実績ではないため、説明には数えない。読み込み済みフロー
+  /// （[_flowsIncludingHistoryCache]）の範囲でのベストエフォートであり、
+  /// 未読込期間のフローは差し引かれない（過大記録は減る方向にだけ効く）。
+  double _recordedFlowOutflowAmountFromAccount(
+    String assetType, {
+    required String? previousDateKey,
+    required String dateKey,
+  }) {
+    if (previousDateKey == null) {
+      return 0;
+    }
+    final prevKey = previousDateKey;
+    bool isInDropWindow(Map<String, dynamic> flow) {
+      final occurredAt =
+          DateTime.tryParse(flow['occurred_at']?.toString() ?? '')?.toLocal();
+      if (occurredAt == null) {
+        return false;
+      }
+      final flowDateKey = _dateOnly(occurredAt);
+      return flowDateKey.compareTo(prevKey) > 0 &&
+          flowDateKey.compareTo(dateKey) <= 0;
+    }
+
+    return AssetUnknownExpenseRuleService.sumRecordedOutflowsFromAccount(
+      accountName: assetType,
+      recordedOutflows: [
+        for (final flow in _flowsIncludingHistoryCache)
+          if ((flow['action_type']?.toString() == 'expense' ||
+                  flow['action_type']?.toString() == 'transfer') &&
+              _extractAutoAssetDeltaKey(
+                    flow['description']?.toString() ?? '',
+                  ) ==
+                  null &&
+              isInDropWindow(flow))
+            (
+              sourceAccountName: AssetFlowDescriptionService.sourceLabel(
+                _parseFlowDescription(
+                  flow['description']?.toString() ?? '',
+                  actionType: flow['action_type']?.toString(),
+                ).source,
+              ),
+              amount: (flow['amount'] as num?)?.toDouble() ?? 0,
+            ),
+      ],
+    );
+  }
+
   Future<bool> _autoRecordUnknownExpenseFromAssetDrop({
     required String expectedUserId,
     required String assetType,
@@ -12169,6 +12225,11 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       previousDateKey: previousDateKey,
       dateKey: dateKey,
     );
+    final explainedByRecordedFlows = _recordedFlowOutflowAmountFromAccount(
+      assetType,
+      previousDateKey: previousDateKey,
+      dateKey: dateKey,
+    );
     if (!mounted ||
         userId != expectedUserId ||
         !AssetUnknownExpenseRuleService.shouldAutoRecordFromAssetDrop(
@@ -12177,6 +12238,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
           previousAmount: previousAmount,
           currentAmount: currentAmount,
           explainedByPaidPayments: explainedByPaidPayments,
+          explainedByRecordedFlows: explainedByRecordedFlows,
         )) {
       return false;
     }
@@ -12200,6 +12262,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       previousAmount: previousAmount,
       currentAmount: currentAmount,
       explainedByPaidPayments: explainedByPaidPayments,
+      explainedByRecordedFlows: explainedByRecordedFlows,
     );
     final source = _flowSourceForAssetType(assetType);
     final occurredAt = DateTime.tryParse(dateKey) ?? DateTime.now();
