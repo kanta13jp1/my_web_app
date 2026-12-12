@@ -68,7 +68,9 @@ class InvestmentCsvImportPlan {
 }
 
 /// Parses holdings snapshots exported by Rakuten Securities and SBI
-/// Securities, then creates a deterministic import plan keyed by ticker.
+/// Securities, then creates a deterministic import plan keyed by ticker
+/// and account type, so tokutei and NISA rows of the same ticker are
+/// never merged into one holding.
 class InvestmentCsvImportService {
   const InvestmentCsvImportService();
 
@@ -104,6 +106,7 @@ class InvestmentCsvImportService {
     '市場',
   ];
   static const _dateHeaders = <String>['取得日', '買付日', '約定日'];
+  static const _accountTypeHeaders = <String>['口座区分', '口座種別', '特定・NISA'];
 
   static bool looksLikeCsv(String text) {
     try {
@@ -139,8 +142,9 @@ class InvestmentCsvImportService {
     final currentPriceIndex = _optionalIndex(header, _currentPriceHeaders);
     final typeIndex = _optionalIndex(header, _typeHeaders);
     final dateIndex = _optionalIndex(header, _dateHeaders);
+    final accountTypeIndex = _optionalIndex(header, _accountTypeHeaders);
 
-    final parsedByTicker = <String, InvestmentCsvRow>{};
+    final parsedByKey = <String, InvestmentCsvRow>{};
     final issues = <InvestmentCsvIssue>[];
     for (var index = 1; index < rows.length; index += 1) {
       final row = rows[index];
@@ -167,13 +171,17 @@ class InvestmentCsvImportService {
           assetType: _assetType(typeText),
           ticker: ticker,
           displayName: nameIndex == null ? null : _cell(row, nameIndex),
+          accountType: accountTypeIndex == null
+              ? InvestmentAccountType.tokutei
+              : _accountType(_cell(row, accountTypeIndex)),
           quantity: quantity,
           buyPriceJpy: buyPrice,
           buyDate: dateIndex == null ? null : _parseDate(_cell(row, dateIndex)),
           currentPriceJpy: currentPrice,
         );
-        final existing = parsedByTicker[draft.normalizedTicker];
-        parsedByTicker[draft.normalizedTicker] = existing == null
+        final key = _holdingKey(draft.normalizedTicker, draft.accountType);
+        final existing = parsedByKey[key];
+        parsedByKey[key] = existing == null
             ? InvestmentCsvRow(lineNumber: lineNumber, draft: draft)
             : InvestmentCsvRow(
                 lineNumber: existing.lineNumber,
@@ -197,11 +205,14 @@ class InvestmentCsvImportService {
       }
     }
 
-    final parsedRows = parsedByTicker.values.toList()
-      ..sort(
-        (left, right) =>
-            left.draft.normalizedTicker.compareTo(right.draft.normalizedTicker),
-      );
+    final parsedRows = parsedByKey.values.toList()
+      ..sort((left, right) {
+        final tickerOrder =
+            left.draft.normalizedTicker.compareTo(right.draft.normalizedTicker);
+        if (tickerOrder != 0) return tickerOrder;
+        return left.draft.accountType.storageKey
+            .compareTo(right.draft.accountType.storageKey);
+      });
     return InvestmentCsvParseResult(
       broker: broker,
       rows: List<InvestmentCsvRow>.unmodifiable(parsedRows),
@@ -215,12 +226,12 @@ class InvestmentCsvImportService {
     required Iterable<InvestmentAsset> existingAssets,
     required InvestmentCsvDuplicatePolicy duplicatePolicy,
   }) {
-    final existingByTicker = <String, InvestmentAsset>{};
+    final existingByKey = <String, InvestmentAsset>{};
     final sortedExisting = existingAssets.toList()
       ..sort((left, right) => left.id.compareTo(right.id));
     for (final asset in sortedExisting) {
-      existingByTicker.putIfAbsent(
-        asset.ticker.trim().toUpperCase(),
+      existingByKey.putIfAbsent(
+        _holdingKey(asset.ticker.trim().toUpperCase(), asset.accountType),
         () => asset,
       );
     }
@@ -229,7 +240,8 @@ class InvestmentCsvImportService {
     final updates = <InvestmentCsvUpdate>[];
     var skippedDuplicates = 0;
     for (final row in parsed.rows) {
-      final existing = existingByTicker[row.draft.normalizedTicker];
+      final existing = existingByKey[
+          _holdingKey(row.draft.normalizedTicker, row.draft.accountType)];
       if (existing == null) {
         creates.add(row.draft);
       } else if (duplicatePolicy == InvestmentCsvDuplicatePolicy.update) {
@@ -265,11 +277,14 @@ class InvestmentCsvImportService {
       displayName: (imported.displayName?.trim().isNotEmpty ?? false)
           ? imported.displayName
           : existing.displayName,
+      accountType: existing.accountType,
       quantity: imported.quantity,
       buyPriceJpy: imported.buyPriceJpy,
       buyDate: imported.buyDate ?? existing.buyDate,
       currentPriceJpy: importedCurrentPrice ?? existing.currentPriceJpy,
       lastPricedAt: importedCurrentPrice == null ? existing.lastPricedAt : null,
+      annualDividendPerShareJpy: imported.annualDividendPerShareJpy ??
+          existing.annualDividendPerShareJpy,
     );
   }
 
@@ -288,11 +303,28 @@ class InvestmentCsvImportService {
       displayName: (right.displayName?.trim().isNotEmpty ?? false)
           ? right.displayName
           : left.displayName,
+      accountType: left.accountType,
       quantity: quantity,
       buyPriceJpy: acquisitionCost / quantity,
       buyDate: _earlier(left.buyDate, right.buyDate),
       currentPriceJpy: right.currentPriceJpy ?? left.currentPriceJpy,
+      annualDividendPerShareJpy:
+          left.annualDividendPerShareJpy ?? right.annualDividendPerShareJpy,
     );
+  }
+
+  static String _holdingKey(String ticker, InvestmentAccountType accountType) =>
+      '$ticker|${accountType.storageKey}';
+
+  static InvestmentAccountType _accountType(String value) {
+    final normalized = _toHalfWidth(value).toUpperCase();
+    if (normalized.contains('NISA')) {
+      return InvestmentAccountType.nisa;
+    }
+    if (normalized.contains('一般')) {
+      return InvestmentAccountType.ippan;
+    }
+    return InvestmentAccountType.tokutei;
   }
 
   static DateTime? _earlier(DateTime? left, DateTime? right) {

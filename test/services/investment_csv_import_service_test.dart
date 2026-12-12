@@ -126,6 +126,53 @@ AAPL Apple,3,16000
       isFalse,
     );
   });
+
+  test('keeps tokutei and NISA rows of the same ticker separate', () {
+    const csv = '''
+銘柄コード,銘柄名,商品種類,口座区分,保有数量[株/口],平均取得価額[円],現在値[円]
+6835,アライドHD,国内株式,特定,1,"5,000","5,200"
+6835,アライドHD,国内株式,NISA,7,"4,800","5,200"
+''';
+
+    final result = service.parse(csv);
+
+    expect(result.issues, isEmpty);
+    expect(result.rows, hasLength(2));
+    final tokutei = result.rows.singleWhere(
+      (row) => row.draft.accountType == InvestmentAccountType.tokutei,
+    );
+    expect(tokutei.draft.quantity, 1);
+    expect(tokutei.mergedRowCount, 1);
+    final nisa = result.rows.singleWhere(
+      (row) => row.draft.accountType == InvestmentAccountType.nisa,
+    );
+    expect(nisa.draft.quantity, 7);
+    expect(nisa.mergedRowCount, 1);
+  });
+
+  test('builds plans against split holdings by account type', () {
+    final parsed = service.parse('''
+銘柄コード,銘柄名,商品種類,口座区分,保有数量[株/口],平均取得価額[円],現在値[円]
+6835,アライドHD,国内株式,特定,2,"5,100","5,200"
+6835,アライドHD,国内株式,NISA,7,"4,800","5,200"
+''');
+    final existing = <InvestmentAsset>[
+      _asset(id: 'asset-tokutei', ticker: '6835', quantity: 1),
+    ];
+
+    final plan = service.buildPlan(
+      parsed: parsed,
+      existingAssets: existing,
+      duplicatePolicy: InvestmentCsvDuplicatePolicy.update,
+    );
+
+    expect(plan.updates.single.asset.id, 'asset-tokutei');
+    expect(plan.updates.single.draft.quantity, 2);
+    expect(
+        plan.updates.single.draft.accountType, InvestmentAccountType.tokutei);
+    expect(plan.creates.single.accountType, InvestmentAccountType.nisa);
+    expect(plan.creates.single.quantity, 7);
+  });
 }
 
 InvestmentAsset _asset({
@@ -134,6 +181,7 @@ InvestmentAsset _asset({
   required double quantity,
   String? displayName,
   InvestmentAssetType assetType = InvestmentAssetType.stock,
+  InvestmentAccountType accountType = InvestmentAccountType.tokutei,
   DateTime? buyDate,
   double? currentPriceJpy,
   DateTime? lastPricedAt,
@@ -144,6 +192,7 @@ InvestmentAsset _asset({
     assetType: assetType,
     ticker: ticker,
     displayName: displayName,
+    accountType: accountType,
     quantity: quantity,
     buyPriceJpy: 10000,
     buyDate: buyDate,
