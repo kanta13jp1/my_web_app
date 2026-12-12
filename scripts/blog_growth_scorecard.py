@@ -35,6 +35,8 @@ WEIGHTS: dict[str, float] = {
     "sales_jpy": 0.25,
     "paid_conversions": 0.15,
 }
+REQUIRED_GROWTH_METRICS = tuple(key for key in WEIGHTS if key != "paid_conversions")
+
 LABELS: dict[str, str] = {
     "impressions": "インプレッション",
     "page_views": "ページビュー",
@@ -90,6 +92,18 @@ def growth_rate(today: float, yesterday: float) -> float:
     return (today - yesterday) / max(yesterday, 1)
 
 
+def pending_metrics(metrics: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Required metrics that have yet to beat yesterday, weakest first."""
+    return sorted(
+        (
+            metric for metric in metrics
+            if metric["key"] in REQUIRED_GROWTH_METRICS
+            and metric["today"] <= metric["yesterday"]
+        ),
+        key=lambda metric: (metric["contribution"], -metric["weight"]),
+    )
+
+
 def score(today: dict[str, Any], yesterday: dict[str, Any]) -> dict[str, Any]:
     """重み付き合計スコアと、最も足を引っ張っている指標を返す。"""
     metrics = []
@@ -109,17 +123,17 @@ def score(today: dict[str, Any], yesterday: dict[str, Any]) -> dict[str, Any]:
             "weight": weight,
             "contribution": round(contribution, 4),
         })
-    # 不足が大きい順。同点なら重みの大きい指標を優先する。
-    weakest = min(metrics, key=lambda m: (m["contribution"], -m["weight"]))
-    achieved = total > 0
+    pending = pending_metrics(metrics)
+    weakest = pending[0]["key"] if pending else None
+    achieved = not pending
     return {
         "score": round(total, 4),
         "achieved": achieved,
         "metrics": metrics,
-        "weakest": weakest["key"],
+        "weakest": weakest,
         "next_action": None if achieved else {
-            "metric": weakest["key"],
-            **PLAYBOOK[weakest["key"]],
+            "metric": weakest,
+            **PLAYBOOK[weakest],
         },
     }
 
@@ -171,7 +185,11 @@ def rpc_fetcher(base_url: str, key: str) -> Fetch:
 def build_scorecard(fetch: Fetch, day: date) -> dict[str, Any]:
     def daily(d: date) -> dict[str, Any]:
         rows = fetch("blog_growth_daily", {"p_day": d.isoformat()})
-        return rows[0] if rows else {}
+        values = rows[0] if rows else {}
+        missing = [key for key in REQUIRED_GROWTH_METRICS if values.get(key) is None]
+        if missing:
+            raise ValueError(f"Incomplete blog growth metrics for {d}: {', '.join(missing)}")
+        return values
 
     today_row = daily(day)
     yesterday_row = daily(day - timedelta(days=1))
@@ -190,7 +208,7 @@ def to_markdown(card: dict[str, Any]) -> str:
     lines = [
         f"## ブログ成長スコア {card['day']}（比較: {card['compared_with']}）",
         "",
-        f"- 合計スコア: **{card['score']:+.3f}** → "
+        f"- 参考スコア: **{card['score']:+.3f}**。5指標の判定は"
         + ("前日超え（本日の改善は停止）" if card["achieved"] else "未達（改善を続行）"),
         "",
         "| 指標 | 当日 | 前日 | 伸び率 | 重み | 寄与 |",

@@ -40,13 +40,13 @@ git stash pop
 ```json
 {
   "source": ".github/COMPRESSED_PROMPT_V3.md",
-  "v3_checksum": "7a8b6c3690976910",
+  "v3_checksum": "f66f32589c63353c",
   "v3_lines": 1058,
   "metrics": {
-    "migrations": 2125,
-    "edge_functions": 35,
-    "workflows": 224,
-    "features": 18
+    "migrations": 2159,
+    "edge_functions": 37,
+    "workflows": 248,
+    "features": 46
   },
   "ci_analyze_gate": "strict-zero-errors-zero-warnings",
   "pre_push_rebase_guard": ".githooks/pre-push"

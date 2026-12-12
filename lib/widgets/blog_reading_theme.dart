@@ -108,7 +108,15 @@ class BlogTopBar extends StatelessWidget implements PreferredSizeWidget {
   final List<Widget> actions;
   final bool showBack;
 
-  const BlogTopBar({super.key, this.actions = const [], this.showBack = false});
+  /// AI体験ボタンを押した直後（遷移前）に呼ぶ。記事ページの計測に使う。
+  final VoidCallback? onTrialTap;
+
+  const BlogTopBar({
+    super.key,
+    this.actions = const [],
+    this.showBack = false,
+    this.onTrialTap,
+  });
 
   @override
   Size get preferredSize => const Size.fromHeight(60);
@@ -174,7 +182,7 @@ class BlogTopBar extends StatelessWidget implements PreferredSizeWidget {
               const Spacer(),
               ...actions,
               const SizedBox(width: 4),
-              BlogTrialButton(compact: compact),
+              BlogTrialButton(compact: compact, onTap: onTrialTap),
             ],
           ),
         ),
@@ -183,15 +191,28 @@ class BlogTopBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
+/// ブログの体験導線の遷移先。
+///
+/// トップへ戻すだけだと LP の冒頭（ヒーロー）に着地し、体験入力欄まで
+/// 自分でスクロールする必要があった。`lp_intent=trial` で体験セクションへ
+/// 直接スクロールさせ、UTM で LP 側の計測にもブログ経由と分かるようにする。
+const String blogTrialRoute = '/?lp_intent=trial'
+    '&utm_source=blog&utm_medium=cta&utm_campaign=blog_trial';
+
 /// 「無料で1件AI体験」導線ボタン。狭幅では短いラベルにする。
 class BlogTrialButton extends StatelessWidget {
   final bool compact;
-  const BlogTrialButton({super.key, this.compact = false});
+  final VoidCallback? onTap;
+  const BlogTrialButton({super.key, this.compact = false, this.onTap});
 
   @override
   Widget build(BuildContext context) {
     return FilledButton.icon(
-      onPressed: () => Navigator.pushNamed(context, '/'),
+      key: const Key('blog_top_trial_button'),
+      onPressed: () {
+        onTap?.call();
+        Navigator.pushNamed(context, blogTrialRoute);
+      },
       style: FilledButton.styleFrom(
         backgroundColor: BlogReadingTheme.ink,
         foregroundColor: Colors.white,

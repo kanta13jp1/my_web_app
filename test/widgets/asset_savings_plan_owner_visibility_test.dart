@@ -138,6 +138,14 @@ void main() {
     Navigator.of(tester.element(find.byType(BottomSheet))).pop();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
+    // 「カスタマイズ」は表示モード切替の中にあり、切替は「診断・設定」
+    // グループ (初期折りたたみ) へ移ったため、先にグループを展開する。
+    final diagnosticsTile =
+        find.byKey(const Key('asset_diagnostics_settings_group'));
+    await tester.ensureVisible(diagnosticsTile);
+    await tester.tap(diagnosticsTile);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.ensureVisible(find.text('カスタマイズ'));
     await tester.tap(find.text('カスタマイズ'));
     await tester.pump();

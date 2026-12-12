@@ -208,6 +208,13 @@ following logged compensating controls are mandatory.
 
 The workflow pins Supabase CLI 2.115.0 because its local Auth schema matches the production
 `auth.custom_oauth_providers.custom_claims_allowlist` column observed during the first drill.
+Production Auth moved past the pinned CLI again after that release: upstream migration
+`20261116120000` added `client_auth_method` (text NOT NULL default 'client_secret') and
+`client_assertion_audience` (text) to `auth.custom_oauth_providers`, and the production data
+export already carries both columns. Before applying the dump, the workflow therefore also
+verifies and applies `scripts/sql/supabase_auth_custom_oauth_20261116.sql` (SHA-256
+`0a003a5647ece2c3c4d4222a776717ef6f6a1456af0d148acaa1a2fe9371a8ae`) to the ephemeral target as
+`supabase_auth_admin`, in the same way as the other Auth compatibility DDL.
 Production Storage moved to v1.71.0 after that CLI release. Before applying the dump, the workflow
 therefore verifies and applies the exact upstream additive migration
 `scripts/sql/supabase_storage_v1_71_0_0062.sql` (SHA-256

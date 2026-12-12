@@ -33,6 +33,14 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pump(const Duration(milliseconds: 300));
+      // 同期バナーは「診断・設定」グループ (初期折りたたみ) の中へ移ったため、
+      // 先にグループを展開してからバナーをタップする。
+      final diagnosticsTile =
+          find.byKey(const Key('asset_diagnostics_settings_group'));
+      await tester.ensureVisible(diagnosticsTile);
+      await tester.tap(diagnosticsTile);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       await tester.tap(find.byKey(const Key('asset_sync_status_chip')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));

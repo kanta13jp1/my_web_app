@@ -89,31 +89,34 @@ Widget _app(FakeEngagementApi api) {
     initialRoute: '/blog/post',
     onGenerateRoute: (settings) => MaterialPageRoute<void>(
       settings: settings,
-      builder: (_) => PublicBlogPostPage(
-        postId: _postId,
-        currentUserIdProvider: () => api.userId,
-        engagementApi: api,
-        relatedLoader: () async => [
-          {
-            'id': 'other-1',
-            'title': '関連する別の記事',
-            'tags': ['集中力'],
-          },
-          {
-            'id': 'other-2',
-            'title': 'タグ違いの記事',
-            'tags': ['家計'],
-          },
-        ],
-        postLoader: (_) async => {
-          'id': _postId,
-          'title': '通知を3段に分ける',
-          'posted_at': '2026-11-28T22:00:00Z',
-          'status': 'posted',
-          'tags': ['集中力'],
-          'content': '本文です。',
-        },
-      ),
+      // 体験導線は `/?lp_intent=trial...` へ遷移する。
+      builder: (_) => (settings.name?.startsWith('/?') ?? false)
+          ? const Scaffold(body: Text('トップ体験画面'))
+          : PublicBlogPostPage(
+              postId: _postId,
+              currentUserIdProvider: () => api.userId,
+              engagementApi: api,
+              relatedLoader: () async => [
+                {
+                  'id': 'other-1',
+                  'title': '関連する別の記事',
+                  'tags': ['集中力'],
+                },
+                {
+                  'id': 'other-2',
+                  'title': 'タグ違いの記事',
+                  'tags': ['家計'],
+                },
+              ],
+              postLoader: (_) async => {
+                'id': _postId,
+                'title': '通知を3段に分ける',
+                'posted_at': '2026-11-28T22:00:00Z',
+                'status': 'posted',
+                'tags': ['集中力'],
+                'content': '本文です。',
+              },
+            ),
     ),
   );
 }
@@ -125,13 +128,16 @@ void main() {
 
   setUp(() {
     final binding = TestWidgetsFlutterBinding.ensureInitialized();
-    binding.platformDispatcher.views.first.physicalSize =
-        const Size(1200, 2400);
+    binding.platformDispatcher.views.first.physicalSize = const Size(
+      1200,
+      2400,
+    );
     binding.platformDispatcher.views.first.devicePixelRatio = 1.0;
   });
 
-  testWidgets('tracks a view, toggles like and shows related posts',
-      (tester) async {
+  testWidgets('tracks a view, toggles like and shows related posts', (
+    tester,
+  ) async {
     final api = FakeEngagementApi();
     await tester.pumpWidget(_app(api));
     await tester.pumpAndSettle();
@@ -146,8 +152,9 @@ void main() {
     expect(find.text('5'), findsWidgets);
   });
 
-  testWidgets('top and bottom action bars share one like state',
-      (tester) async {
+  testWidgets('top and bottom action bars share one like state', (
+    tester,
+  ) async {
     final api = FakeEngagementApi();
     await tester.pumpWidget(_app(api));
     await tester.pumpAndSettle();
@@ -161,8 +168,9 @@ void main() {
     expect(find.text('5 いいね'), findsOneWidget);
   });
 
-  testWidgets('anonymous readers are asked to log in to bookmark or comment',
-      (tester) async {
+  testWidgets('anonymous readers are asked to log in to bookmark or comment', (
+    tester,
+  ) async {
     final api = FakeEngagementApi();
     await tester.pumpWidget(_app(api));
     await tester.pumpAndSettle();
@@ -176,37 +184,40 @@ void main() {
     expect(api.bookmarks, isEmpty);
   });
 
-  testWidgets('logged-in readers can bookmark, comment and delete own comment',
-      (tester) async {
-    final api = FakeEngagementApi(userId: 'user-1');
-    await tester.pumpWidget(_app(api));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'logged-in readers can bookmark, comment and delete own comment',
+    (tester) async {
+      final api = FakeEngagementApi(userId: 'user-1');
+      await tester.pumpWidget(_app(api));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('blog_bookmark_button')).first);
-    await tester.pumpAndSettle();
-    expect(api.bookmarks, {_postId});
+      await tester.tap(find.byKey(const Key('blog_bookmark_button')).first);
+      await tester.pumpAndSettle();
+      expect(api.bookmarks, {_postId});
 
-    await tester.enterText(
-      find.byKey(const Key('blog_comment_field')),
-      '参考になりました',
-    );
-    await tester.pump();
-    await tester.ensureVisible(find.byKey(const Key('blog_comment_submit')));
-    await tester.tap(find.byKey(const Key('blog_comment_submit')));
-    await tester.pumpAndSettle();
-    expect(find.text('参考になりました'), findsOneWidget);
-    expect(find.text('コメント 1'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('blog_comment_field')),
+        '参考になりました',
+      );
+      await tester.pump();
+      await tester.ensureVisible(find.byKey(const Key('blog_comment_submit')));
+      await tester.tap(find.byKey(const Key('blog_comment_submit')));
+      await tester.pumpAndSettle();
+      expect(find.text('参考になりました'), findsOneWidget);
+      expect(find.text('コメント 1'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('コメントを削除'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('削除する'));
-    await tester.pumpAndSettle();
-    expect(api.comments, isEmpty);
-    expect(find.text('コメント 0'), findsOneWidget);
-  });
+      await tester.tap(find.byTooltip('コメントを削除'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('削除する'));
+      await tester.pumpAndSettle();
+      expect(api.comments, isEmpty);
+      expect(find.text('コメント 0'), findsOneWidget);
+    },
+  );
 
-  testWidgets('copy-link share records the channel and CTA click is tracked',
-      (tester) async {
+  testWidgets('copy-link share records the channel and CTA click is tracked', (
+    tester,
+  ) async {
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       SystemChannels.platform,
       (call) async => null,
@@ -222,8 +233,8 @@ void main() {
     expect(api.tracked, contains('share:copy'));
     expect(find.text('リンクをコピーしました'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('無料で1件AI体験を試す'));
-    await tester.tap(find.text('無料で1件AI体験を試す'));
+    await tester.ensureVisible(find.text('無料で1件AI体験を試す').first);
+    await tester.tap(find.text('無料で1件AI体験を試す').first);
     await tester.pumpAndSettle();
     expect(api.tracked, contains('cta_click'));
     expect(find.text('トップ体験画面'), findsOneWidget);
@@ -265,6 +276,30 @@ void main() {
     },
   );
 
+  testWidgets('top bar trial button is tracked as a CTA click', (tester) async {
+    final api = FakeEngagementApi();
+    await tester.pumpWidget(_app(api));
+    await tester.pumpAndSettle();
+    expect(api.tracked, isNot(contains('cta_click')));
+
+    await tester.tap(find.byKey(const Key('blog_top_trial_button')));
+    await tester.pumpAndSettle();
+    expect(api.tracked, contains('cta_click'));
+    expect(find.text('トップ体験画面'), findsOneWidget);
+  });
+
+  testWidgets('trial CTA sits right after the article, above the bottom bar',
+      (tester) async {
+    final api = FakeEngagementApi();
+    await tester.pumpWidget(_app(api));
+    await tester.pumpAndSettle();
+
+    final ctaTop = tester.getTopLeft(find.text('無料で1件AI体験を試す').first).dy;
+    final barTop =
+        tester.getTopLeft(find.byKey(const Key('blog_action_bar_bottom'))).dy;
+    expect(ctaTop, lessThan(barTop));
+  });
+
   test('share intents encode title and url for each channel', () {
     final uri = blogShareIntentUri(
       'x',
@@ -273,7 +308,16 @@ void main() {
     )!;
     expect(uri.host, 'x.com');
     expect(uri.queryParameters['text'], '通知 & 集中');
-    expect(uri.queryParameters['url'], contains(_postId));
+    final sharedArticle = Uri.parse(uri.queryParameters['url']!);
+    expect(sharedArticle.path, '/blog/post');
+    expect(sharedArticle.queryParameters, {'id': _postId, 'card': '1'});
+
+    final facebook = blogShareIntentUri(
+      'facebook',
+      url: blogPostPublicUrl(_postId),
+      title: '通知 & 集中',
+    )!;
+    expect(facebook.queryParameters['u'], blogPostPublicUrl(_postId));
     expect(blogShareIntentUri('copy', url: 'u', title: 't'), isNull);
   });
 
@@ -303,8 +347,9 @@ void main() {
   });
 
   group('BlogAnalyticsPage', () {
-    testWidgets('shows KPIs, daily bars and per-post rows for admins',
-        (tester) async {
+    testWidgets('shows KPIs, daily bars and per-post rows for admins', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
           home: BlogAnalyticsPage(

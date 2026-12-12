@@ -257,6 +257,25 @@ class _BlogPageState extends State<BlogPage> {
               height: 1.8,
             ),
           ),
+          const SizedBox(height: 16),
+          // 説明文だけでは押せないため、同じ文言のボタンを置いて体験へつなぐ。
+          FilledButton.icon(
+            key: const Key('blog_header_trial_cta'),
+            onPressed: () => Navigator.pushNamed(context, '/'),
+            style: FilledButton.styleFrom(
+              backgroundColor: BlogReadingTheme.accent,
+              foregroundColor: Colors.white,
+              minimumSize: const Size(48, 48),
+              shape: const StadiumBorder(),
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+              textStyle: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            icon: const Icon(Icons.auto_awesome, size: 18),
+            label: const Text('無料で1件AI体験を試す'),
+          ),
         ],
       ),
     );
@@ -431,6 +450,15 @@ class _BlogPageState extends State<BlogPage> {
               );
             },
           ),
+        ),
+      ),
+      // 一覧を最後まで見た読者は記事選びに迷っていることが多いため、
+      // 一覧の末尾にも無料体験の導線を置く（ヘッダーのボタンと同じ遷移先）。
+      _centeredSliver(
+        gutter,
+        const Padding(
+          padding: EdgeInsets.only(top: 24, bottom: 40),
+          child: BlogListFooterCta(),
         ),
       ),
     ];
@@ -611,5 +639,65 @@ class _BlogListItem extends StatelessWidget {
     if (value >= 1000000) return '${(value / 1000000).toStringAsFixed(1)}M';
     if (value >= 1000) return '${(value / 1000).toStringAsFixed(0)}K';
     return '$value';
+  }
+}
+
+/// ブログ一覧の末尾に置く無料体験の導線。
+class BlogListFooterCta extends StatelessWidget {
+  const BlogListFooterCta({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('blog_list_footer_cta'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: BlogReadingTheme.soft,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: BlogReadingTheme.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            '読むだけで終わらせず、1件だけ試してみませんか？',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: BlogReadingTheme.ink,
+              height: 1.5,
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            '登録不要・無料で1件、記事の内容をアプリで1分体験できます。',
+            style: TextStyle(
+              fontSize: 13,
+              color: BlogReadingTheme.sub,
+              height: 1.7,
+            ),
+          ),
+          const SizedBox(height: 14),
+          FilledButton.icon(
+            key: const Key('blog_list_footer_trial_button'),
+            onPressed: () => Navigator.pushNamed(context, '/'),
+            style: FilledButton.styleFrom(
+              backgroundColor: BlogReadingTheme.accent,
+              foregroundColor: Colors.white,
+              minimumSize: const Size(48, 48),
+              shape: const StadiumBorder(),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              textStyle: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            icon: const Icon(Icons.auto_awesome, size: 18),
+            label: const Text('無料で1件AI体験を試す'),
+          ),
+        ],
+      ),
+    );
   }
 }
