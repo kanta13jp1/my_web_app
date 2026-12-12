@@ -19,11 +19,12 @@ jobs:
       pull-requests: read
     name: Check Codex merge backlog
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          fetch-tags: false
 
       - name: Upsert Codex backlog issue
         env:
@@ -33,22 +34,14 @@ jobs:
           LEGACY_ISSUE_TITLE: "[ops] Codex worktree merge backlog"
         run: |
           set -euo pipefail
+          work_dir=$(mktemp -d)
+          cleanup_work_dir() { rm -rf "$work_dir"; }
+          trap cleanup_work_dir EXIT
+
           git fetch origin \
             '+refs/heads/main:refs/remotes/origin/main' \
             '+refs/heads/codex/*:refs/remotes/origin/codex/*' \
             --no-tags
-
-          stale_branches=$(git for-each-ref --format='%(refname:short)' \
-            refs/remotes/origin/codex \
-            | while IFS= read -r branch; do
-              count=$(git rev-list origin/main.."$branch" --count 2>/dev/null || echo 0)
-              if [ "$count" -gt 0 ]; then
-                age_days=$(( ($(date +%s) - $(git log -1 --format=%ct "$branch")) / 86400 ))
-                if [ "$age_days" -ge 7 ]; then
-                  echo "- \`$branch\` ($count commits, ${age_days}d old)"
-                fi
-              fi
-            done)
 
           conflicted_prs=$(gh pr list --state open --limit 100 \
             --json number,title,headRefName,isDraft,url \
@@ -97,47 +90,22 @@ jobs:
               echo "  $url"
             done)
 
-          open_pr_heads=$(gh pr list --state open --limit 100 \
+          open_pr_heads_file="$work_dir/open-pr-heads.txt"
+          stale_file="$work_dir/stale-branches.txt"
+          cleanup_file="$work_dir/cleanup-branches.txt"
+
+          gh pr list --state open --limit 100 \
             --json headRefName \
-            --jq '.[].headRefName')
+            --jq '.[].headRefName' > "$open_pr_heads_file"
 
-          cleanup_branches=$(git for-each-ref --format='%(refname:short)' \
-            refs/remotes/origin/codex \
-            | while IFS= read -r branch; do
-              head=${branch#origin/}
-              if printf '%s\n' "$open_pr_heads" | grep -Fxq "$head"; then
-                continue
-              fi
+          python3 scripts/codex_backlog_branches.py \
+            --repo "$GITHUB_REPOSITORY" \
+            --open-pr-heads-file "$open_pr_heads_file" \
+            --stale-out "$stale_file" \
+            --cleanup-out "$cleanup_file"
 
-              count=$(git rev-list origin/main.."$branch" --count 2>/dev/null || echo 0)
-              if [ "$count" -le 0 ]; then
-                continue
-              fi
-
-              cherry=$(git cherry -v origin/main "$branch" 2>/dev/null || true)
-              plus_count=$(printf '%s\n' "$cherry" | grep -c '^+' || true)
-              minus_count=$(printf '%s\n' "$cherry" | grep -c '^-' || true)
-              closed_pr=$(gh pr list --state closed --head "$head" --limit 1 \
-                --json number,title,url,mergedAt \
-                --jq '.[0] | if . then "#\(.number) \(.title) - \(.url)" else "" end' \
-                2>/dev/null || true)
-
-              reason=""
-              if [ "$plus_count" -eq 0 ] && [ "$minus_count" -gt 0 ]; then
-                reason="patch-equivalent to main"
-              elif [ -n "$closed_pr" ]; then
-                reason="closed PR branch still present"
-              fi
-
-              if [ -n "$reason" ]; then
-                age_days=$(( ($(date +%s) - $(git log -1 --format=%ct "$branch")) / 86400 ))
-                line="- \`$branch\` ($count commits, ${age_days}d old): $reason"
-                if [ -n "$closed_pr" ]; then
-                  line="$line; $closed_pr"
-                fi
-                echo "$line"
-              fi
-            done)
+          stale_branches=$(cat "$stale_file")
+          cleanup_branches=$(cat "$cleanup_file")
 
           existing=""
           if gh issue view "$CANONICAL_ISSUE_NUMBER" --json number >/dev/null 2>&1; then
@@ -173,7 +141,7 @@ jobs:
             exit 0
           fi
 
-          body_file=$(mktemp)
+          body_file="$work_dir/issue-body.md"
           {
             echo "Codex backlog detected by \`codex-backlog-check.yml\`."
             echo

@@ -108,10 +108,16 @@ best-effort delete される(Phase 2)。読みは集約行が無い場合のみ�
 
 - **pref 系** (`main_account_id` / `watchlist_entries` / `revolving_credit_configs` /
   `debt_payment_day_overrides`): boot/保存時に `asset_pref_mirror` を 1 回 select し、
-  当該 pref_key 行があれば synced。
-- **入金** (`inflow`): `asset_expected_inflow_items` の存在で判定。
-- **月次state** (`monthlyState`): `AssetLiabilityRepository.supabaseWritesEnabled` ＋
-  `_assetLiabilitySyncStatus` から判定。
+  現在値と行の payload が一致すれば synced (`verifyAssetPreferenceSync`)。
+- **入金** (`inflow`): `asset_expected_inflow_items` の自ユーザ行を select し、
+  ミラー行と同形へ正規化した現在値 (単発 + ルール) と一致すれば synced。
+  削除トゥームストーン (`asset_inflow_prefs_v1.deleted_ids`) がサーバ未反映なら
+  未同期 (localOnly)。
+- **月次state** (`monthlyState`): `AssetLiabilityRepository.loadRemoteMonth` で
+  サーバの月次state を読み、正規化 payload (識別子・編集時刻を除く
+  `toSyncVerificationJson`) が現在値と一致すれば synced。未公開の編集
+  ジャーナル (`hasPendingMonthEdits`) が残る月は未同期 (localOnly)。
+  リモート同期が無効な構成では端末のみ (localOnly) として扱う。
 - **未ログイン時**: 何も同期されないため、データのある領域はすべて localOnly。
 
 UI = 全体ステータスバナー (`Key('asset_sync_status_chip')`) ＋ 未同期バッジ列

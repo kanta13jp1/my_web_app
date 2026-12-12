@@ -12,6 +12,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
+REQUIRED_ANDROID_PERMISSIONS = ("android.permission.INTERNET",)
+FORBIDDEN_PHASE0_ANDROID_PERMISSIONS = (
+    "android.permission.READ_MEDIA_IMAGES",
+    "android.permission.READ_MEDIA_VIDEO",
+    "android.permission.READ_EXTERNAL_STORAGE",
+    "android.permission.SCHEDULE_EXACT_ALARM",
+    "android.permission.CAMERA",
+    "android.permission.RECORD_AUDIO",
+)
 MOJIBAKE_MARKERS = ("繧", "縺", "譁", "荳", "蜈", "逕", "�", "", "\ufffd")
 
 
@@ -29,8 +38,8 @@ def extract_quoted_assignment(content: str, key: str) -> str | None:
     return match.group(1) if match else None
 
 
-def check_android(failures: list[str]) -> None:
-    build_gradle = read_text(ROOT / "android/app/build.gradle")
+def check_android(failures: list[str], root: Path = ROOT) -> None:
+    build_gradle = read_text(root / "android/app/build.gradle")
     namespace = extract_quoted_assignment(build_gradle, "namespace")
     application_id = extract_quoted_assignment(build_gradle, "applicationId")
 
@@ -53,8 +62,9 @@ def check_android(failures: list[str]) -> None:
         failures,
     )
 
-    manifest = ET.parse(ROOT / "android/app/src/main/AndroidManifest.xml")
-    application = manifest.getroot().find("application")
+    manifest = ET.parse(root / "android/app/src/main/AndroidManifest.xml")
+    manifest_root = manifest.getroot()
+    application = manifest_root.find("application")
     label = application.get(f"{ANDROID_NS}label") if application is not None else None
     fail_if(not label, "Android application label is missing.", failures)
     fail_if(
@@ -63,16 +73,34 @@ def check_android(failures: list[str]) -> None:
         failures,
     )
 
+    permissions = {
+        perm.get(f"{ANDROID_NS}name")
+        for perm in manifest_root.findall("uses-permission")
+        if perm.get(f"{ANDROID_NS}name")
+    }
+    for required in REQUIRED_ANDROID_PERMISSIONS:
+        fail_if(
+            required not in permissions,
+            f"Android manifest is missing required permission: {required}",
+            failures,
+        )
+    for forbidden in FORBIDDEN_PHASE0_ANDROID_PERMISSIONS:
+        fail_if(
+            forbidden in permissions,
+            f"Android manifest declares restricted Phase 0 permission: {forbidden}",
+            failures,
+        )
+
     if application_id:
         activity_path = (
-            ROOT
+            root
             / "android/app/src/main/kotlin"
             / Path(*application_id.split("."))
             / "MainActivity.kt"
         )
         fail_if(
             not activity_path.exists(),
-            f"Android MainActivity package path is missing: {activity_path.relative_to(ROOT)}",
+            f"Android MainActivity package path is missing: {activity_path.relative_to(root)}",
             failures,
         )
 

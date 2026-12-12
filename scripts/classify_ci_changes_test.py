@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import re
 import unittest
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -242,6 +243,9 @@ class ClassifyCiChangesTest(unittest.TestCase):
             "test/scripts/test_prerender_seo_routes.py",
             "test/web/seo_shell_handoff.test.cjs",
             "test/web/generate_ogp_cards.test.mjs",
+            "tools/web_clipper/popup.js",
+            "tools/web_clipper/lib/clip_formatter.mjs",
+            "tools/web_clipper/test/clipper.test.mjs",
             ".github/workflows/ci.yml",
             "scripts/classify_ci_changes.py",
             "scripts/classify_ci_changes_test.py",
@@ -249,16 +253,71 @@ class ClassifyCiChangesTest(unittest.TestCase):
             with self.subTest(included=path):
                 self.assertTrue(classify([path])["web_seo_assets"])
 
+        clipper_result = classify(["tools/web_clipper/lib/clip_formatter.mjs"])
+        self.assertTrue(clipper_result["web_seo_assets"])
+        self.assertFalse(clipper_result["flutter"])
+        self.assertFalse(clipper_result["web"])
+        self.assertFalse(clipper_result["deployable"])
+
         for path in (
             "lib/pages/reading_page.dart",
             "supabase/functions/ai-hub/index.ts",
             "supabase/migrations/20261101000000_test.sql",
             "docs/README.md",
             "assets/data/tiger_remediation_status.json",
+            "tools/web_clipper_other/helper.js",
             ".github/workflows/dependency-license-audit.yml",
         ):
             with self.subTest(excluded=path):
                 self.assertFalse(classify([path])["web_seo_assets"])
+
+    def test_web_seo_assets_covers_every_test_in_ci_step(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        marker = "      - name: Verify web font subsetting and SEO shell handoff tests\n"
+        self.assertIn(marker, workflow)
+        step_block = workflow.split(marker, 1)[1].split("\n      - name: ", 1)[0]
+        self.assertIn(
+            "if: steps.changes.outputs.web_seo_assets == 'true'",
+            step_block,
+        )
+
+        invoked_tests: list[str] = []
+        for directory, pattern in re.findall(
+            r"-s\s+(\S+)\s+-p\s+['\"]([^'\"]+)['\"]",
+            step_block,
+        ):
+            invoked_tests.append(f"{directory.rstrip('/')}/{pattern}")
+        for node_test in re.findall(r"node\s+--test\s+(\S+)", step_block):
+            invoked_tests.append(node_test.strip("'\""))
+
+        self.assertGreaterEqual(
+            len(invoked_tests),
+            5,
+            f"Expected >= 5 tests inside web_seo_assets step, got: {invoked_tests}",
+        )
+        for test_path in invoked_tests:
+            with self.subTest(ci_step_test=test_path):
+                self.assertTrue(
+                    classify([test_path])["web_seo_assets"],
+                    f"{test_path} is run under web_seo_assets in ci.yml but not matched by classify_ci_changes.py",
+                )
+
+    def test_high_risk_review_deps_covers_ci_lock_requirement_file(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        marker = "      - name: Verify high-risk security review dependency lock\n"
+        self.assertIn(marker, workflow)
+        step_block = workflow.split(marker, 1)[1].split("\n      - name: ", 1)[0]
+        self.assertIn(
+            "if: steps.changes.outputs.high_risk_review_deps == 'true'",
+            step_block,
+        )
+        req_files = re.findall(r"-r\s+(\S+)", step_block)
+        self.assertGreaterEqual(len(req_files), 1)
+        for req_path in req_files:
+            with self.subTest(requirement_file=req_path):
+                self.assertTrue(classify([req_path])["high_risk_review_deps"])
 
     def test_high_risk_review_deps_scope_matches_only_lock_and_review_inputs(
         self,

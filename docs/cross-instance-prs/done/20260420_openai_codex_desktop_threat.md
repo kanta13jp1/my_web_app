@@ -16,7 +16,7 @@ related: 20260420_claude_cowork_threat.md (Anthropic 側同軸脅威)
 **OpenAI Codex Desktop App** が 2026-04-17 に大型アップデート:
 
 ### 機能拡張
-- **Computer Use (macOS)**: sandbox VM 内で mouse/keyboard 制御・**ユーザ作業妨害なし** (forground app は奪わない)
+- **Computer Use (macOS)**: sandbox VM 内で mouse/keyboard 制御・**ユーザ作業妨害なし** (foreground app は奪わない)
 - **Multiple agents parallel**: 同一 Mac で複数 agent 同時実行 可能
 - **Memory preview**: 過去対話 + personal preferences + corrections を記憶
 - **90+ plugins**: Atlassian Rovo / CircleCI / GitLab Issues / Microsoft tools / MCP servers 統合

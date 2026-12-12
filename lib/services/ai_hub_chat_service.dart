@@ -356,10 +356,17 @@ class AiHubChatService {
       throw _buildAiHubFailureException(data);
     } catch (error) {
       final message = error.toString();
-      if (RegExp(
-        r'429|quota|rate.?limit',
-        caseSensitive: false,
-      ).hasMatch(message)) {
+      final isGuardrailBlocked = error is AiComplianceGuardrailException ||
+          RegExp(
+            r'\b422\b|guardrailBlocked|guardrail_blocked',
+            caseSensitive: false,
+          ).hasMatch(message);
+      if (!isGuardrailBlocked &&
+          RegExp(
+            r'\b(?:429|402)\b|quota|rate.?limit|'
+            r'paidPlanRequired|credit balance is too low|insufficient_quota',
+            caseSensitive: false,
+          ).hasMatch(message)) {
         AiHubChatQuotaGuard.markQuotaExceeded(resolved);
       }
       if (error is AiHubChatException) {
