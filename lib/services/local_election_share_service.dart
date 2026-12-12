@@ -3,6 +3,7 @@
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../data/kokumin_local_candidate_counter.dart';
 import '../data/kokumin_source_verification.dart';
 import '../data/repositories/official_endorsement_repository.dart';
 import '../models/election_intelligence.dart';
@@ -599,7 +600,14 @@ class LocalElectionShareService {
     LocalElectionPlanDashboard? plan,
     PublicMemo? previousMemo,
     List<PublicMemo>? previousMemos,
+    KokuminLocalCandidateCounter? candidateCounter,
   }) {
+    // 候補者・予定候補者カウンタ（党公式ページ集計）は、公認のみの公式一覧
+    // 集計とは定義も時点も異なる別指標。呼び出し側が hub 解決済みの値を
+    // 渡せばそれを使い、無ければ resolver の審査済みベースラインに
+    // フォールバックする（数値を生成文面へ直書きしない）。
+    final resolvedCandidateCounter =
+        candidateCounter ?? resolveKokuminLocalCandidateCounter(null);
     final members = _sortedMembers(snapshot.members);
     final prefectures = snapshot.prefectures.isEmpty
         ? const <LocalElectionPrefectureReality>[]
@@ -645,10 +653,16 @@ class LocalElectionShareService {
             now: snapshot.fetchedAt.toLocal(),
           ),
           if (endorsementTotals.totalCount > 0)
-            '公認予定候補: ${endorsementTotals.totalCount}件'
+            '公認予定候補（公認のみ）: ${endorsementTotals.totalCount}件'
                 '(現職${endorsementTotals.incumbentCount}/'
                 '新人${endorsementTotals.newcomerCount}/'
                 '元職${endorsementTotals.formerCount})',
+          if (resolvedCandidateCounter.totalCount > 0)
+            '候補者・予定候補者: ${resolvedCandidateCounter.totalCount}人'
+                '(現職${resolvedCandidateCounter.incumbentCount}/'
+                '新人${resolvedCandidateCounter.newcomerCount}/'
+                '元職${resolvedCandidateCounter.formerCount})'
+                ' ※党公式ページ集計（公認・推薦・内定を含む）',
           if (members.isNotEmpty) '現職地方議員名簿: ${members.length}人',
           if (rosterDiff != null)
             formatLocalElectionRosterDiffSummaryLine(rosterDiff),
@@ -702,6 +716,7 @@ class LocalElectionShareService {
           snapshot: snapshot,
           prefectures: prefectures,
           endorsementTotals: endorsementTotals,
+          candidateCounter: resolvedCandidateCounter,
           plan: plan,
         ),
         budget: _tallyThreadLongPostBudget,
@@ -775,12 +790,14 @@ class LocalElectionShareService {
     LocalElectionPlanDashboard? plan,
     PublicMemo? previousMemo,
     List<PublicMemo>? previousMemos,
+    KokuminLocalCandidateCounter? candidateCounter,
   }) {
     final posts = buildTallyXThreadPosts(
       snapshot: snapshot,
       plan: plan,
       previousMemo: previousMemo,
       previousMemos: previousMemos,
+      candidateCounter: candidateCounter,
     );
     return posts.map((post) => post.text).toList(growable: false);
   }
@@ -789,6 +806,7 @@ class LocalElectionShareService {
     required LocalElectionRealitySnapshot snapshot,
     required List<LocalElectionPrefectureReality> prefectures,
     required OfficialEndorsementSnapshot endorsementTotals,
+    required KokuminLocalCandidateCounter candidateCounter,
     LocalElectionPlanDashboard? plan,
   }) {
     final dateLabel = _dateOnlyFormat.format(snapshot.fetchedAt.toLocal());
@@ -820,7 +838,7 @@ class LocalElectionShareService {
     if (endorsementTotals.totalCount > 0) {
       buffer
         ..writeln(
-          '公認予定候補: ${endorsementTotals.totalCount}件'
+          '公認予定候補（公認のみ）: ${endorsementTotals.totalCount}件'
           '(現職${endorsementTotals.incumbentCount} / '
           '新人${endorsementTotals.newcomerCount} / '
           '元職${endorsementTotals.formerCount}) '
@@ -829,6 +847,17 @@ class LocalElectionShareService {
           '（推薦${endorsementTotals.recommendationCount}件を除く）',
         )
         ..writeln(_officialSourceVerificationLabel(endorsementTotals));
+    }
+
+    if (candidateCounter.totalCount > 0) {
+      buffer.writeln(
+        '候補者・予定候補者: ${candidateCounter.totalCount}人'
+        '(現職${candidateCounter.incumbentCount} / '
+        '新人${candidateCounter.newcomerCount} / '
+        '元職${candidateCounter.formerCount}) '
+        '※党公式ページ集計（公認・推薦・内定を含む）、'
+        '${candidateCounter.sourceAsOf.replaceAll('-', '/')}現在',
+      );
     }
 
     final ldpTotal = plan?.totalLdpLocalMembers ?? 0;

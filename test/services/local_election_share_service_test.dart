@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_web_app/data/dpj_official_endorsements.dart';
+import 'package:my_web_app/data/kokumin_local_candidate_counter.dart';
 import 'package:my_web_app/data/kokumin_representative_announcement.dart';
 import 'package:my_web_app/data/repositories/official_endorsement_repository.dart';
 import 'package:my_web_app/models/local_election_plan.dart';
@@ -410,10 +411,16 @@ void main() {
       expect(posts.first, contains('国民民主党 地方議員集計'));
       expect(posts.first, contains('公式地方議員数: 333人'));
       expect(posts.first, contains('次回統一地方選(2027/04/11目安)まであと'));
-      expect(posts.first, contains('公認予定候補:'));
+      expect(posts.first, contains('公認予定候補（公認のみ）: 463件'));
+      expect(
+        posts.first,
+        contains('候補者・予定候補者: 532人(現職198/新人320/元職14)'),
+      );
+      expect(posts.first, contains('※党公式ページ集計（公認・推薦・内定を含む）'));
+      // 集計本文は候補者カウンタ行を含むため長文投稿前提（上限はスレッド予算）。
       expect(
         LocalElectionShareService.xWeightedLength(posts.first),
-        lessThanOrEqualTo(280),
+        lessThanOrEqualTo(4000),
       );
       expect(posts.first, isNot(contains('https://')));
       expect(
@@ -431,7 +438,8 @@ void main() {
       expect(posts[2], contains('全都道府県内訳'));
       expect(posts[2], contains('東京都 地方議員 43人'));
       expect(posts[2], contains('香川県 地方議員 23人'));
-      expect(posts[2], contains('公認予定候補:'));
+      expect(posts[2], contains('公認予定候補（公認のみ）:'));
+      expect(posts[2], contains('候補者・予定候補者: 532人'));
       expect(posts[2], contains('出典確認日:'));
       expect(posts[2], isNot(contains('https://')));
       for (final member in snapshot.members) {
@@ -439,6 +447,37 @@ void main() {
         expect(posts[3], contains(member.name));
       }
       expect(posts[3], isNot(contains('https://')));
+    },
+  );
+
+  test(
+    'tally X thread renders the injected candidate counter instead of the baseline',
+    () {
+      final snapshot = buildSnapshot();
+      const customCounter = KokuminLocalCandidateCounter(
+        sourceUrl: 'https://new-kokumin.jp/election-local',
+        sourceAsOf: '2026-12-20',
+        totalCount: 600,
+        incumbentCount: 200,
+        newcomerCount: 380,
+        formerCount: 20,
+        candidateRecordCount: 600,
+        latestDecisionOn: '2026-12-18',
+      );
+
+      final posts = service.buildTallyXThread(
+        snapshot: snapshot,
+        candidateCounter: customCounter,
+      );
+
+      // 生成文面は注入されたカウンタ値に従う（ベースライン 532 の直書きではない）。
+      expect(
+        posts.first,
+        contains('候補者・予定候補者: 600人(現職200/新人380/元職20)'),
+      );
+      expect(posts.first, isNot(contains('候補者・予定候補者: 532人')));
+      expect(posts[2], contains('候補者・予定候補者: 600人'));
+      expect(posts[2], contains('2026/12/20現在'));
     },
   );
 
@@ -1406,14 +1445,15 @@ void main() {
 
       expect(posts, hasLength(5));
       expect(posts.first, contains('次回統一地方選(2027/04/11目安)まであと'));
-      expect(posts.first, contains('公認予定候補:'));
+      expect(posts.first, contains('公認予定候補（公認のみ）:'));
+      expect(posts.first, contains('候補者・予定候補者: 532人'));
       expect(
         posts.first,
         contains('前回（2026/03/21）比: 1 → 2（+1 / 追加1人・名簿掲載なし0人）'),
       );
       expect(
         LocalElectionShareService.xWeightedLength(posts.first),
-        lessThanOrEqualTo(280),
+        lessThanOrEqualTo(4000),
       );
       expect(
         posts[1],
@@ -1458,10 +1498,11 @@ void main() {
 
       expect(posts.first.label, '集計本文');
       expect(posts.first.text, contains('次回統一地方選(2027/04/11目安)まであと'));
-      expect(posts.first.text, contains('公認予定候補:'));
+      expect(posts.first.text, contains('公認予定候補（公認のみ）:'));
+      expect(posts.first.text, contains('候補者・予定候補者: 532人'));
       expect(
         LocalElectionShareService.xWeightedLength(posts.first.text),
-        lessThanOrEqualTo(280),
+        lessThanOrEqualTo(4000),
       );
 
       final breakdown = posts.where((p) => p.label == '県連別地方議員数').toList();
@@ -1472,7 +1513,9 @@ void main() {
       );
       expect(breakdown.first.text, contains('県連別地方議員数・集計詳細（2026/03/28）'));
       expect(breakdown.first.text, contains('議員在籍県数: 3県'));
-      expect(breakdown.first.text, contains('公認予定候補:'));
+      expect(breakdown.first.text, contains('公認予定候補（公認のみ）:'));
+      expect(breakdown.first.text, contains('候補者・予定候補者: 532人'));
+      expect(breakdown.first.text, contains('2026/12/11現在'));
       expect(breakdown.first.text, contains('出典確認日:'));
       expect(breakdown.first.text, contains('自民地方議員参考合計:'));
       expect(breakdown.first.text, contains('東京都 地方議員 43人 立憲参考 83人'));
