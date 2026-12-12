@@ -1657,12 +1657,12 @@ class _LandingPageState extends State<LandingPage> with RouteAware {
   }
 
   Widget? _buildMobileStickyCta(double screenWidth) {
+    final hasTrialResult = _trialAction != null && _hypothesisEnabled('h04');
     if (screenWidth >= 720 ||
         !_hypothesisEnabled('h09') ||
-        !_showMobileStickyCta) {
+        (!_showMobileStickyCta && !hasTrialResult)) {
       return null;
     }
-    final hasTrialResult = _trialAction != null && _hypothesisEnabled('h04');
     return SafeArea(
       top: false,
       child: Container(

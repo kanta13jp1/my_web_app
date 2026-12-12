@@ -170,7 +170,7 @@ test.describe('LP first-user acquisition', () => {
     ).toBeVisible();
     await expect(
       page.getByRole('button', {
-        name: '無料登録して提案を引き継ぐ',
+        name: 'メールで登録して引き継ぐ',
         exact: true,
       }),
     ).toBeVisible();

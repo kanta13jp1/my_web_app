@@ -118,7 +118,12 @@ class _LandingStoryJourneyState extends State<LandingStoryJourney> {
 
   double _stageHeight(Size viewport, double availableWidth) {
     if (viewport.height < 560) {
-      return (viewport.height - 84).clamp(240.0, 480.0);
+      // Short viewports must fit between the header and, on narrow
+      // screens, the 68px mobile sticky CTA bar. Reserving only the
+      // header leaves the bottom-anchored final chapter actions clipped
+      // behind that bar (only ~20px of the button stayed visible).
+      final reserved = viewport.width < 720 ? 152.0 : 84.0;
+      return (viewport.height - reserved).clamp(220.0, 480.0);
     }
     final compact = availableWidth < _compactBreakpoint;
     final target = viewport.height * (compact ? 0.72 : 0.78);
