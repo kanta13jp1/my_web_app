@@ -35,6 +35,10 @@ import {
   INOCHINOTO_MEMBER_PAGE_URL,
 } from "./inochinoto_tracker.ts";
 import {
+  fetchKokuminAnnouncementSnapshot,
+  persistKokuminAnnouncementSnapshot,
+} from "./kokumin_announcement_tracker.ts";
+import {
   buildElectionIntelligenceSnapshot,
   type ElectionModeId,
   type ElectionModeRegistry,
@@ -515,13 +519,18 @@ interface InochinotoSnapshotRequest {
   action: "inochinotoSnapshot" | "inochinotoSnapshotAndQueue";
 }
 
+interface KokuminAnnouncementSnapshotRequest {
+  action: "kokuminAnnouncementSnapshot" | "kokuminAnnouncementSnapshotAndQueue";
+}
+
 type ParsedRequest =
   | SnapshotRequest
   | MemberDetailRequest
   | KomeitoSnapshotRequest
   | IshinSnapshotRequest
   | ReiwaSnapshotRequest
-  | InochinotoSnapshotRequest;
+  | InochinotoSnapshotRequest
+  | KokuminAnnouncementSnapshotRequest;
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -718,6 +727,49 @@ serve(async (req) => {
               candidatesCreated: inochinotoPersistence.candidatesCreated,
               snapshotId: inochinotoPersistence.snapshotRow.id,
               candidateIds: inochinotoPersistence.candidateRows.map((row) => row.id),
+            },
+          }
+          : {}),
+      });
+    }
+    if (
+      parsedRequest.action === "kokuminAnnouncementSnapshot" ||
+      parsedRequest.action === "kokuminAnnouncementSnapshotAndQueue"
+    ) {
+      if (parsedRequest.action === "kokuminAnnouncementSnapshotAndQueue") {
+        requireServiceRole(req);
+      }
+      const kokuminAnnouncementSnapshot =
+        await fetchKokuminAnnouncementSnapshot(fetchText);
+      const kokuminAnnouncementPersistence =
+        parsedRequest.action === "kokuminAnnouncementSnapshotAndQueue"
+          ? await persistKokuminAnnouncementSnapshot(
+            createLocalElectionHubStore(),
+            kokuminAnnouncementSnapshot,
+            new Date().toISOString(),
+          )
+          : null;
+      return jsonResponse({
+        success: true,
+        snapshot: kokuminAnnouncementSnapshot,
+        ...(kokuminAnnouncementPersistence
+          ? {
+            persistence: {
+              dataset: kokuminAnnouncementPersistence.dataset,
+              datasetVersion: kokuminAnnouncementPersistence.datasetVersion,
+              snapshotHash: kokuminAnnouncementPersistence.snapshotHash,
+              previousSnapshotId:
+                kokuminAnnouncementPersistence.previousSnapshotId,
+              previousSnapshotHash:
+                kokuminAnnouncementPersistence.previousSnapshotHash,
+              baselineCreated: kokuminAnnouncementPersistence.baselineCreated,
+              snapshotCreated: kokuminAnnouncementPersistence.snapshotCreated,
+              deduplicated: kokuminAnnouncementPersistence.deduplicated,
+              hasChanges: kokuminAnnouncementPersistence.hasChanges,
+              incumbentDelta: kokuminAnnouncementPersistence.incumbentDelta,
+              newcomerNominationDelta:
+                kokuminAnnouncementPersistence.newcomerNominationDelta,
+              snapshotId: kokuminAnnouncementPersistence.snapshotRow.id,
             },
           }
           : {}),
@@ -1177,6 +1229,18 @@ async function parseRequest(req: Request): Promise<ParsedRequest> {
   ) {
     return { action: "inochinotoSnapshotAndQueue" };
   }
+  if (
+    requestedAction === "kokuminAnnouncementSnapshot" ||
+    requestedAction === "kokumin_announcement_snapshot"
+  ) {
+    return { action: "kokuminAnnouncementSnapshot" };
+  }
+  if (
+    requestedAction === "kokuminAnnouncementSnapshotAndQueue" ||
+    requestedAction === "kokumin_announcement_snapshot_and_queue"
+  ) {
+    return { action: "kokuminAnnouncementSnapshotAndQueue" };
+  }
 
   if (req.method === "GET") {
     const url = new URL(req.url);
@@ -1204,6 +1268,12 @@ async function parseRequest(req: Request): Promise<ParsedRequest> {
       queryAction === "inochinoto_snapshot"
     ) {
       return { action: "inochinotoSnapshot" };
+    }
+    if (
+      queryAction === "kokuminAnnouncementSnapshot" ||
+      queryAction === "kokumin_announcement_snapshot"
+    ) {
+      return { action: "kokuminAnnouncementSnapshot" };
     }
     return {
       action: "snapshot",
