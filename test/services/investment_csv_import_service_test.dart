@@ -169,7 +169,9 @@ AAPL Apple,3,16000
     expect(plan.updates.single.asset.id, 'asset-tokutei');
     expect(plan.updates.single.draft.quantity, 2);
     expect(
-        plan.updates.single.draft.accountType, InvestmentAccountType.tokutei);
+      plan.updates.single.draft.accountType,
+      InvestmentAccountType.tokutei,
+    );
     expect(plan.creates.single.accountType, InvestmentAccountType.nisa);
     expect(plan.creates.single.quantity, 7);
   });

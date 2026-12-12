@@ -68,7 +68,9 @@ void main() {
       expect(block, contains('ticker text not null'));
       expect(block, contains("side text not null default 'buy'"));
       expect(
-          block, contains("order_kind text not null default 'petit_market'"));
+        block,
+        contains("order_kind text not null default 'petit_market'"),
+      );
       expect(block, contains('quantity numeric(28, 8) not null'));
       expect(
         block,
@@ -112,12 +114,15 @@ void main() {
       expect(
         sql,
         contains(
-            'alter table public.investment_orders enable row level security;'),
+          'alter table public.investment_orders enable row level security;',
+        ),
       );
 
       for (final operation in ['select', 'insert', 'update', 'delete']) {
         expect(
-            sql, contains('create policy investment_orders_${operation}_own'));
+          sql,
+          contains('create policy investment_orders_${operation}_own'),
+        );
         expect(sql, contains('for $operation\nto authenticated'));
       }
 
@@ -196,7 +201,8 @@ void main() {
         expect(
           sql,
           contains(
-              'create policy investment_account_summaries_${operation}_own'),
+            'create policy investment_account_summaries_${operation}_own',
+          ),
         );
         expect(sql, contains('for $operation\nto authenticated'));
       }
