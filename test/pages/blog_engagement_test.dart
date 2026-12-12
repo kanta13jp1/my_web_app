@@ -240,6 +240,42 @@ void main() {
     expect(find.text('トップ体験画面'), findsOneWidget);
   });
 
+  testWidgets(
+    'clipboard denial exposes the article link without counting a share',
+    (tester) async {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          expect(call.arguments, {'text': blogPostPublicUrl(_postId)});
+          throw PlatformException(code: 'clipboard-denied');
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      final api = FakeEngagementApi();
+      await tester.pumpWidget(_app(api));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('blog_share_button')).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('リンクをコピー'));
+      await tester.pumpAndSettle();
+
+      expect(api.tracked, isNot(contains('share:copy')));
+      expect(find.text('リンクをコピーしました'), findsNothing);
+      expect(find.text('リンクを選択してコピー'), findsOneWidget);
+      expect(
+        find.widgetWithText(SelectableText, blogPostPublicUrl(_postId)),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('閉じる'));
+      await tester.pumpAndSettle();
+      expect(find.text('リンクを選択してコピー'), findsNothing);
+    },
+  );
+
   testWidgets('top bar trial button is tracked as a CTA click', (tester) async {
     final api = FakeEngagementApi();
     await tester.pumpWidget(_app(api));

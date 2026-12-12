@@ -2,11 +2,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:my_web_app/data/dpj_prefecture_announced_targets.dart';
 
 void main() {
-  test('27県分の目標が掲載されている', () {
-    expect(dpjPrefectureAnnouncedTargets, hasLength(27));
+  test('29県分が掲載されている', () {
+    expect(dpjPrefectureAnnouncedTargets, hasLength(29));
     final prefectures =
         dpjPrefectureAnnouncedTargets.map((item) => item.prefecture).toSet();
-    expect(prefectures, hasLength(27));
+    expect(prefectures, hasLength(29));
+  });
+
+  test('岩手・山形は数値なし（項目のみ）で掲載される', () {
+    for (final name in ['岩手', '山形']) {
+      final item = dpjPrefectureAnnouncedTargets.firstWhere(
+        (item) => item.prefecture == name,
+      );
+      expect(item.minCount, isNull, reason: name);
+      expect(item.hasCount, isFalse, reason: name);
+      expect(item.countLabel, '目標数値は未公表', reason: name);
+      expect(item.kind, DpjAnnouncedTargetKind.unconfirmed, reason: name);
+      expect(item.verified, isFalse, reason: name);
+    }
   });
 
   test('表題は「目標当選人数」を使わない', () {
@@ -65,8 +78,8 @@ void main() {
     final unconfirmed = dpjPrefectureAnnouncedTargets
         .where((item) => item.kind == DpjAnnouncedTargetKind.unconfirmed)
         .toList();
-    expect(unconfirmed, hasLength(21));
-    expect(dpjAnnouncedTargetUnconfirmedCount, 21);
+    expect(unconfirmed, hasLength(23));
+    expect(dpjAnnouncedTargetUnconfirmedCount, 23);
     expect(unconfirmed.every((item) => !item.verified), isTrue);
     expect(
       unconfirmed.every((item) => item.kindLabel == '種別未確認'),

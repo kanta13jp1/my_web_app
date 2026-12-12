@@ -250,4 +250,48 @@ void main() {
     expect(find.text('最後の本文です。'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('shows a mid-article trial CTA only for long posts',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      buildApp(
+        loader: (_) async => {
+          'id': 'post-long',
+          'title': '長い記事',
+          'posted_at': '2026-11-27T00:00:00Z',
+          'status': 'posted',
+          'content': '導入です。\n\n## 手順1\n\n一つ目。\n\n## 手順2\n\n二つ目。',
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('この手順、AIで1件だけ試せます（無料）'), findsOneWidget);
+    expect(find.text('無料で1件AI体験を試す'), findsOneWidget);
+    await tester.ensureVisible(find.text('いま試す'));
+    await tester.tap(find.text('いま試す'));
+    await tester.pumpAndSettle();
+    expect(find.text('トップ体験画面'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(
+      buildApp(
+        postId: 'post-short',
+        loader: (_) async => {
+          'id': 'post-short',
+          'title': '短い記事',
+          'posted_at': '2026-11-27T00:00:00Z',
+          'status': 'posted',
+          'content': '本文だけです。',
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('この手順、AIで1件だけ試せます（無料）'), findsNothing);
+  });
 }
