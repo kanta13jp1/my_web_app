@@ -257,6 +257,25 @@ class _BlogPageState extends State<BlogPage> {
               height: 1.8,
             ),
           ),
+          const SizedBox(height: 16),
+          // 説明文だけでは押せないため、同じ文言のボタンを置いて体験へつなぐ。
+          FilledButton.icon(
+            key: const Key('blog_header_trial_cta'),
+            onPressed: () => Navigator.pushNamed(context, '/'),
+            style: FilledButton.styleFrom(
+              backgroundColor: BlogReadingTheme.accent,
+              foregroundColor: Colors.white,
+              minimumSize: const Size(48, 48),
+              shape: const StadiumBorder(),
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+              textStyle: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            icon: const Icon(Icons.auto_awesome, size: 18),
+            label: const Text('無料で1件AI体験を試す'),
+          ),
         ],
       ),
     );
