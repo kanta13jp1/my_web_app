@@ -43,6 +43,14 @@ String? kokuminSourceVerifiedOn({
       sourceDocumentSha256.isEmpty) {
     return '2026-11-12';
   }
+  // Original post identity and facts read in the official-site embedded feed.
+  // Source review date: 2026-12-12 JST; no direct X-post read is claimed.
+  // - status/2131208698785874335 (2026-12-11): 現職 426名・新人、元職の候補者 335名
+  if (sourceUrl == 'https://x.com/tamakiyuichiro/status/2131208698785874335' &&
+      sourceDate == '2026-12-11' &&
+      sourceDocumentSha256.isEmpty) {
+    return '2026-12-12';
+  }
   return null;
 }
 
