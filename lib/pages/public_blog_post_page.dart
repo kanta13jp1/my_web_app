@@ -327,7 +327,8 @@ class _PostBodyState extends State<_PostBody> {
                   maxWidth: BlogReadingTheme.articleMaxWidth + gutter * 2,
                 ),
                 child: Padding(
-                  padding: EdgeInsets.fromLTRB(gutter, compact ? 28 : 48, gutter, 64),
+                  padding: EdgeInsets.fromLTRB(
+                      gutter, compact ? 28 : 48, gutter, 64),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -421,7 +422,8 @@ class _PostBodyState extends State<_PostBody> {
                       else
                         const Text(
                           'コンテンツがありません',
-                          style: TextStyle(color: BlogReadingTheme.sub, height: 1.5),
+                          style: TextStyle(
+                              color: BlogReadingTheme.sub, height: 1.5),
                         ),
                       // 読了直後に体験導線を見せる（スキ・共有バーより前に置く）。
                       const SizedBox(height: 36),
@@ -475,7 +477,8 @@ class _PostBodyState extends State<_PostBody> {
                             postId: postId,
                             api: widget.api,
                             onCountChanged: (count) {
-                              if (mounted) setState(() => _commentCount = count);
+                              if (mounted)
+                                setState(() => _commentCount = count);
                             },
                           ),
                         ),
