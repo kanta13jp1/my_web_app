@@ -245,3 +245,32 @@ class BlogTrialButton extends StatelessWidget {
     );
   }
 }
+
+/// 記事ページ上端に固定する読書進捗バー（Medium / Substack 型）。
+///
+/// [progress] は 0.0〜1.0（範囲外は丸める）。土台の線の上に
+/// [BlogReadingTheme.accent] の帯が進捗分だけ伸びる。
+class BlogReadingProgressBar extends StatelessWidget {
+  final double progress;
+
+  const BlogReadingProgressBar({super.key, required this.progress});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('blog_reading_progress_bar'),
+      height: 3,
+      color: BlogReadingTheme.line,
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: FractionallySizedBox(
+          widthFactor: progress.clamp(0.0, 1.0),
+          child: Container(
+            key: const Key('blog_reading_progress_fill'),
+            color: BlogReadingTheme.accent,
+          ),
+        ),
+      ),
+    );
+  }
+}

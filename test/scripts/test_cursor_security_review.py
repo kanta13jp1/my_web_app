@@ -44,6 +44,24 @@ class CursorSecurityReviewTests(unittest.TestCase):
         self.assertIn("flutter-cleartext-http-endpoint", rule_ids)
         self.assertIn("supabase-edge-missing-tracing-header", rule_ids)
 
+    def test_ooxml_namespace_uris_are_not_flagged_as_cleartext_endpoints(self) -> None:
+        # ECMA-376 / ISO 29500 OOXML namespace URIs are XML identifiers, not
+        # network endpoints; the cleartext rule must not flag them (#5635).
+        sample_diff = "\n".join(
+            [
+                "diff --git a/lib/domain/use_cases/spreadsheet_xlsx_codec.dart b/lib/domain/use_cases/spreadsheet_xlsx_codec.dart",
+                "+++ b/lib/domain/use_cases/spreadsheet_xlsx_codec.dart",
+                "@@ -16,0 +17,4 @@",
+                "+const mainNs = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';",
+                "+const relNs = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';",
+                "+const pkgRelNs = 'http://schemas.openxmlformats.org/package/2006/relationships';",
+                "+const typesXml = '<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">';",
+            ]
+        )
+        findings = csr.scan_diff_security_findings(sample_diff, self.policy)
+        rule_ids = {f.rule_id for f in findings}
+        self.assertNotIn("flutter-cleartext-http-endpoint", rule_ids)
+
     def test_inline_pr_review_payload_never_auto_approves_or_auto_merges(self) -> None:
         findings = [
             csr.SecurityFinding(
