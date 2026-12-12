@@ -46,6 +46,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     if: github.event_name == 'pull_request'
+    outputs:
+      playwright_evidence_changed: ${{ steps.playwright_evidence_scope.outputs.playwright_evidence_changed }}
     permissions:
       checks: read
       contents: read
@@ -95,6 +97,13 @@ jobs:
             echo "docs_only=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Classify Playwright evidence scope
+        id: playwright_evidence_scope
+        run: >
+          python scripts/classify_playwright_evidence_scope.py
+          --changed-files .ci-logs/changed-files.txt
+          --github-output "$GITHUB_OUTPUT"
+
       - name: Check hook bypass markers
         if: steps.docs_check.outputs.docs_only != 'true'
         run: >
@@ -110,6 +119,10 @@ jobs:
         run: |
           python scripts/check_design_accessibility_audit_test.py
           python scripts/check_design_audit_advisory_test.py
+
+      - name: Test Playwright evidence scope policy
+        if: steps.docs_check.outputs.docs_only != 'true'
+        run: python scripts/classify_playwright_evidence_scope_test.py
 
       - name: Guard Dependabot pub updates
         if: steps.docs_check.outputs.docs_only != 'true' && github.event.pull_request.user.login == 'dependabot[bot]'
@@ -149,8 +162,13 @@ jobs:
           echo "Audit evidence is missing, incomplete, or the audit could not run. This is not an accessibility pass. See the audit step log; other required gates remain enforced." >> "$GITHUB_STEP_SUMMARY"
 
   playwright-evidence-contract:
-    needs: deployment-scope
-    if: always() && needs.deployment-scope.outputs.skip != 'true'
+    needs:
+      - deployment-scope
+      - pr-e2e-declaration
+    if: >-
+      always() && needs.deployment-scope.outputs.skip != 'true' && !cancelled() &&
+      (github.event_name != 'pull_request' ||
+      needs.pr-e2e-declaration.outputs.playwright_evidence_changed != 'false')
     name: Playwright evidence contract
     runs-on: ubuntu-latest
     timeout-minutes: 10

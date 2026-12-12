@@ -314,6 +314,44 @@ class CicdEfficiencyTest(unittest.TestCase):
         self.assertIn("seo_shell_handoff.test.cjs", font_seo_step)
         self.assertIn("generate_ogp_cards.test.mjs", font_seo_step)
 
+    def test_ai_context_snapshot_scopes_push_and_pr_paths_to_bundle_inputs(self) -> None:
+        """Ensure push and pull_request triggers match generate_context_bundle.INPUTS."""
+        import ast
+
+        workflow = self.read(".github/workflows/ai-context-snapshot.yml")
+        push_block = workflow.split("  push:", 1)[1].split("  pull_request:", 1)[0]
+        pr_block = workflow.split("  pull_request:", 1)[1].split("  workflow_dispatch:", 1)[0]
+
+        def extract_paths(block: str) -> list[str]:
+            self.assertIn("    paths:", block)
+            paths_part = block.split("    paths:", 1)[1]
+            return re.findall(r'^      - "([^"]+)"$', paths_part, flags=re.MULTILINE)
+
+        push_paths = extract_paths(push_block)
+        pr_paths = extract_paths(pr_block)
+        self.assertTrue(push_paths)
+        self.assertEqual(push_paths, pr_paths)
+
+        bundle_ast = ast.parse(self.read("scripts/generate_context_bundle.py"))
+        inputs_value = None
+        for node in bundle_ast.body:
+            if isinstance(node, ast.Assign):
+                for target in node.targets:
+                    if isinstance(target, ast.Name) and target.id == "INPUTS":
+                        inputs_value = ast.literal_eval(node.value)
+        self.assertIsNotNone(inputs_value)
+        for required_path in (
+            ".github/workflows/ai-context-snapshot.yml",
+            "scripts/generate_context_bundle*.py",
+            *inputs_value,
+        ):
+            self.assertIn(required_path, push_paths)
+            self.assertIn(required_path, pr_paths)
+
+        self.assertIn("  workflow_dispatch:", workflow)
+        self.assertIn("permissions: {}", workflow)
+        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", workflow)
+
 
 SHELL_SHA256 = {
     'Deploy to Firebase Hosting (Production)': 'f6114d733c4fa1b54834278237892a33c6a9eced9376ead99eca582af273016f',
