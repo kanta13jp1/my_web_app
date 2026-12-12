@@ -17,6 +17,30 @@ enum InvestmentAssetType {
   }
 }
 
+enum InvestmentAccountType {
+  tokutei('tokutei', '特定'),
+  nisa('nisa', 'NISA'),
+  ippan('ippan', '一般');
+
+  const InvestmentAccountType(this.storageKey, this.label);
+
+  final String storageKey;
+  final String label;
+
+  static InvestmentAccountType fromStorageKey(String value) {
+    return values.firstWhere(
+      (type) => type.storageKey == value,
+      orElse: () =>
+          throw FormatException('Unsupported investment account type: $value'),
+    );
+  }
+}
+
+/// Prices and account snapshots older than this are treated as stale.
+/// The 7-day threshold matches the asset-report staleness flag used for
+/// accounts that have not been updated for 7 or more days.
+const int investmentStalenessThresholdDays = 7;
+
 enum InvestmentTickerValidationError { empty, invalidFormat }
 
 String normalizeInvestmentTicker(String value) => value.trim().toUpperCase();
@@ -49,11 +73,13 @@ class InvestmentAsset {
     required this.assetType,
     required this.ticker,
     this.displayName,
+    this.accountType = InvestmentAccountType.tokutei,
     required this.quantity,
     required this.buyPriceJpy,
     required this.buyDate,
     required this.currentPriceJpy,
     required this.lastPricedAt,
+    this.annualDividendPerShareJpy,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -63,11 +89,13 @@ class InvestmentAsset {
   final InvestmentAssetType assetType;
   final String ticker;
   final String? displayName;
+  final InvestmentAccountType accountType;
   final double quantity;
   final double buyPriceJpy;
   final DateTime? buyDate;
   final double? currentPriceJpy;
   final DateTime? lastPricedAt;
+  final double? annualDividendPerShareJpy;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -80,11 +108,15 @@ class InvestmentAsset {
       ),
       ticker: _requiredString(row, 'ticker'),
       displayName: _optionalName(row['display_name']),
+      accountType: _accountType(row['account_type']),
       quantity: _requiredDouble(row, 'quantity'),
       buyPriceJpy: _requiredDouble(row, 'buy_price_jpy'),
       buyDate: _nullableDate(row['buy_date']),
       currentPriceJpy: _nullableDouble(row['current_price_jpy']),
       lastPricedAt: _nullableDate(row['last_priced_at']),
+      annualDividendPerShareJpy: _nullableDouble(
+        row['annual_dividend_per_share_jpy'],
+      ),
       createdAt: _requiredDate(row, 'created_at'),
       updatedAt: _requiredDate(row, 'updated_at'),
     );
@@ -101,11 +133,13 @@ class InvestmentAsset {
       ticker: ticker,
       existingTicker: ticker,
       displayName: displayName,
+      accountType: accountType,
       quantity: quantity,
       buyPriceJpy: buyPriceJpy,
       buyDate: buyDate,
       currentPriceJpy: currentPriceJpy,
       lastPricedAt: lastPricedAt,
+      annualDividendPerShareJpy: annualDividendPerShareJpy,
     );
   }
 }
@@ -116,22 +150,26 @@ class InvestmentAssetDraft {
     required this.ticker,
     this.displayName,
     this.existingTicker,
+    this.accountType = InvestmentAccountType.tokutei,
     required this.quantity,
     required this.buyPriceJpy,
     this.buyDate,
     this.currentPriceJpy,
     this.lastPricedAt,
+    this.annualDividendPerShareJpy,
   });
 
   final InvestmentAssetType assetType;
   final String ticker;
   final String? displayName;
   final String? existingTicker;
+  final InvestmentAccountType accountType;
   final double quantity;
   final double buyPriceJpy;
   final DateTime? buyDate;
   final double? currentPriceJpy;
   final DateTime? lastPricedAt;
+  final double? annualDividendPerShareJpy;
 
   String get normalizedTicker => normalizeInvestmentTicker(ticker);
 
@@ -146,11 +184,13 @@ class InvestmentAssetDraft {
       'asset_type': assetType.storageKey,
       'ticker': normalizedTicker,
       'display_name': _optionalName(displayName),
+      'account_type': accountType.storageKey,
       'quantity': quantity,
       'buy_price_jpy': buyPriceJpy,
       'buy_date': _dateOnly(buyDate),
       'current_price_jpy': currentPriceJpy,
       'last_priced_at': lastPricedAt?.toUtc().toIso8601String(),
+      'annual_dividend_per_share_jpy': annualDividendPerShareJpy,
     };
   }
 
@@ -194,6 +234,14 @@ class InvestmentAssetDraft {
     if (lastPricedAt != null && currentPrice == null) {
       throw ArgumentError(
         'currentPriceJpy is required when lastPricedAt is set',
+      );
+    }
+    final dividend = annualDividendPerShareJpy;
+    if (dividend != null && (!dividend.isFinite || dividend < 0)) {
+      throw ArgumentError.value(
+        dividend,
+        'annualDividendPerShareJpy',
+        'must be non-negative',
       );
     }
   }
@@ -254,4 +302,14 @@ String? _dateOnly(DateTime? value) {
 String? _optionalName(Object? value) {
   final name = value?.toString().trim() ?? '';
   return name.isEmpty ? null : name;
+}
+
+InvestmentAccountType _accountType(Object? value) {
+  final key = value?.toString().trim() ?? '';
+  if (key.isEmpty) {
+    // Rows written before the account_type column existed read as tokutei,
+    // matching the column default in the migration.
+    return InvestmentAccountType.tokutei;
+  }
+  return InvestmentAccountType.fromStorageKey(key);
 }
