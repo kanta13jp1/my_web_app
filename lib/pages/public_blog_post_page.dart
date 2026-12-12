@@ -403,9 +403,7 @@ class _PostBodyState extends State<_PostBody> {
                           ),
                         ),
                       ),
-                      if (excerpt != null &&
-                          excerpt.trim().isNotEmpty &&
-                          !compact) ...[
+                      if (excerpt != null && excerpt.trim().isNotEmpty) ...[
                         const SizedBox(height: 14),
                         Text(
                           stripBlogFrontmatter(excerpt).trim(),
@@ -414,6 +412,13 @@ class _PostBodyState extends State<_PostBody> {
                             color: BlogReadingTheme.sub,
                             height: 1.8,
                           ),
+                          // 狭幅でもリード文は出す（Medium / Substack 型）。
+                          // ただし本文の開始位置が下がりすぎないよう
+                          // 3行までに抑える。
+                          maxLines: compact ? 3 : null,
+                          overflow: compact
+                              ? TextOverflow.ellipsis
+                              : TextOverflow.clip,
                         ),
                       ],
                       const SizedBox(height: 20),

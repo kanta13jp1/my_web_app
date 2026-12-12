@@ -34,25 +34,28 @@ class BlogReadingTheme {
     );
     return base.copyWith(
       h1: TextStyle(
-        fontSize: compact ? 22 : 24,
+        fontSize: compact ? 24 : 28,
         fontWeight: FontWeight.w800,
         color: ink,
         height: 1.5,
       ),
+      // 見出しは「まず区分、次に題名」の視覚階層を作る要。H2 は本文との
+      // サイズ差と上の余白を広げ、区間の切れ目が一目で分かるようにする
+      // （Zenn / note の見出しリズム）。
       h2: TextStyle(
-        fontSize: compact ? 20 : 22,
+        fontSize: compact ? 21 : 24,
         fontWeight: FontWeight.w800,
         color: ink,
         height: 1.5,
       ),
-      h2Padding: const EdgeInsets.only(top: 28, bottom: 4),
+      h2Padding: const EdgeInsets.only(top: 40, bottom: 8),
       h3: TextStyle(
         fontSize: compact ? 17 : 18,
         fontWeight: FontWeight.w700,
         color: ink,
         height: 1.6,
       ),
-      h3Padding: const EdgeInsets.only(top: 16),
+      h3Padding: const EdgeInsets.only(top: 24),
       h4: const TextStyle(
         fontSize: 16,
         fontWeight: FontWeight.w700,
@@ -63,7 +66,7 @@ class BlogReadingTheme {
       pPadding: const EdgeInsets.only(bottom: 4),
       listBullet: TextStyle(fontSize: bodySize, color: body, height: 1.95),
       listIndent: 22,
-      blockSpacing: 14,
+      blockSpacing: 16,
       tableBody: const TextStyle(fontSize: 14, color: body, height: 1.6),
       blockquote: TextStyle(fontSize: bodySize, color: sub, height: 1.9),
       blockquoteDecoration: const BoxDecoration(
