@@ -861,6 +861,14 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         ),
         AssetSyncDomain.debtOverrides:
             Map<String, int>.from(_debtPaymentDayOverrides),
+        AssetSyncDomain.inflow: AssetExpectedInflowStore.encodeMirrorRows(
+          items: _expectedInflows,
+          rules: _expectedInflowRules,
+        ),
+        AssetSyncDomain.monthlyState: monthlyStateSyncVerificationValue(
+          monthKey: _assetLiabilityStateMonthKey(_now),
+          state: _currentAssetLiabilityMonthlyState(),
+        ),
       };
 
   AssetSyncStatusSummary get _syncSummary {
@@ -1200,8 +1208,9 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   // 「確定前の値」が現在の事実として表示されていた。表示専用の主要数値
   // (要約ストリップ / 管理ボードの合計表示 / アプリバーの未照合バッジ) は、
   // 起動時ロードのうち合計へ効くものが全て settle するまでローディング
-  // 表示に差し替える。操作UIを含む「要対応」カードは対象外 (件数表示は
-  // ゲート対象の要約ストリップと重複するため)。
+  // 表示に差し替える。操作UIを含む「要対応」カード自体は対象外だが、
+  // カード見出しの件数は未確定値がそのまま出るため、件数表示だけは
+  // 本ゲートの対象とし、カード内で読み込み表示に差し替える。
   bool _initialLoadComplete = false;
   int _initialLoadPendingCount = 0;
 
@@ -1298,6 +1307,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     '[クレジットカード]',
     '[電子マネー]',
     '[その他]',
+    'ファミペイ',
   ];
   DateTime _selectedFlowDate = DateTime.now();
   DateTime _selectedFlowHistoryMonth = DateTime(
@@ -12145,6 +12155,62 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     );
   }
 
+  /// この口座を入出金元とする記録済みの支出・振替で説明できる残高減少額。
+  ///
+  /// 残高記録の間に家計簿へ記録された支出や、他口座への振替・ATM 出金は
+  /// 残高減少の内訳として既に記録があるため、残高差分をそのまま自動記録
+  /// すると二重計上になる（実例: 2026-11-04 三井住友銀行大塚支店の
+  /// -¥422,516 は、記録済みの家賃・手数料・振替 ¥254,100 を差し引かない
+  /// 生の残高差分だった）。説明が効くのは、前回記録日より後・今回記録日
+  /// までのフローだけにする（[_paidPaymentAmountFromAccount] と同じ
+  /// ウィンドウ規則）。自動記録された使途不明金フロー自体は差分の穴埋め
+  /// であり実績ではないため、説明には数えない。読み込み済みフロー
+  /// （[_flowsIncludingHistoryCache]）の範囲でのベストエフォートであり、
+  /// 未読込期間のフローは差し引かれない（過大記録は減る方向にだけ効く）。
+  double _recordedFlowOutflowAmountFromAccount(
+    String assetType, {
+    required String? previousDateKey,
+    required String dateKey,
+  }) {
+    if (previousDateKey == null) {
+      return 0;
+    }
+    final prevKey = previousDateKey;
+    bool isInDropWindow(Map<String, dynamic> flow) {
+      final occurredAt =
+          DateTime.tryParse(flow['occurred_at']?.toString() ?? '')?.toLocal();
+      if (occurredAt == null) {
+        return false;
+      }
+      final flowDateKey = _dateOnly(occurredAt);
+      return flowDateKey.compareTo(prevKey) > 0 &&
+          flowDateKey.compareTo(dateKey) <= 0;
+    }
+
+    return AssetUnknownExpenseRuleService.sumRecordedOutflowsFromAccount(
+      accountName: assetType,
+      recordedOutflows: [
+        for (final flow in _flowsIncludingHistoryCache)
+          if ((flow['action_type']?.toString() == 'expense' ||
+                  flow['action_type']?.toString() == 'transfer') &&
+              _extractAutoAssetDeltaKey(
+                    flow['description']?.toString() ?? '',
+                  ) ==
+                  null &&
+              isInDropWindow(flow))
+            (
+              sourceAccountName: AssetFlowDescriptionService.sourceLabel(
+                _parseFlowDescription(
+                  flow['description']?.toString() ?? '',
+                  actionType: flow['action_type']?.toString(),
+                ).source,
+              ),
+              amount: (flow['amount'] as num?)?.toDouble() ?? 0,
+            ),
+      ],
+    );
+  }
+
   Future<bool> _autoRecordUnknownExpenseFromAssetDrop({
     required String expectedUserId,
     required String assetType,
@@ -12159,6 +12225,11 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       previousDateKey: previousDateKey,
       dateKey: dateKey,
     );
+    final explainedByRecordedFlows = _recordedFlowOutflowAmountFromAccount(
+      assetType,
+      previousDateKey: previousDateKey,
+      dateKey: dateKey,
+    );
     if (!mounted ||
         userId != expectedUserId ||
         !AssetUnknownExpenseRuleService.shouldAutoRecordFromAssetDrop(
@@ -12167,6 +12238,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
           previousAmount: previousAmount,
           currentAmount: currentAmount,
           explainedByPaidPayments: explainedByPaidPayments,
+          explainedByRecordedFlows: explainedByRecordedFlows,
         )) {
       return false;
     }
@@ -12190,6 +12262,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       previousAmount: previousAmount,
       currentAmount: currentAmount,
       explainedByPaidPayments: explainedByPaidPayments,
+      explainedByRecordedFlows: explainedByRecordedFlows,
     );
     final source = _flowSourceForAssetType(assetType);
     final occurredAt = DateTime.tryParse(dateKey) ?? DateTime.now();
@@ -13772,7 +13845,10 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
           color: Color(0xFFB91C1C),
         ),
         title: Text(
-          '要対応 ${alertTotals.total}件',
+          // 初回ロード中は件数が未確定 (支払い済み情報が未着の間は
+          // 期限超過などが過大に出る) ため、確定するまで件数は見せない。
+          // カード自体と中身の操作 UI は従来どおりロード中も出す。
+          _initialLoadComplete ? '要対応 ${alertTotals.total}件' : '要対応',
           style: const TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w800,
@@ -13781,9 +13857,11 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
           ),
         ),
         subtitle: Text(
-          '期限超過 ${alertTotals.overdueCount}件 / '
-          '借金しない宣言の未照合 ${alertTotals.violationCount}件 / '
-          'お知らせバナー ${alertTotals.bannerCount}件',
+          _initialLoadComplete
+              ? '期限超過 ${alertTotals.overdueCount}件 / '
+                  '借金しない宣言の未照合 ${alertTotals.violationCount}件 / '
+                  'お知らせバナー ${alertTotals.bannerCount}件'
+              : '資産データを読み込んでいます...',
           style: const TextStyle(fontSize: 12, height: 1.4),
         ),
         children: [
@@ -14474,10 +14552,11 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                     initiallyExpanded: false,
                   ),
                   const SizedBox(height: 12),
-                  // 「要対応」カードはゲート対象外: 件数の表示自体は要約
-                  // ストリップのアラート行 (ゲート対象) と重複する一方、
-                  // カードの中身は一括引落確認などの操作UIであり、表示専用の
-                  // 合計と違って初回ロード完了まで操作を止めるべきではない。
+                  // 「要対応」カードの中身 (一括引落確認などの操作UI) は
+                  // ゲート対象外: 表示専用の合計と違って初回ロード完了まで
+                  // 操作を止めるべきではない。一方、カード見出しの件数は
+                  // 未確定の間は過大に出るため、件数表示だけはゲート対象
+                  // として _buildAlertsCard 内で読み込み表示に差し替える。
                   _buildAlertsCard(assetLiabilityWorkbook, alertTotals),
                   const SizedBox(height: 12),
                   _buildDiagnosticsSettingsGroup(
@@ -15615,6 +15694,13 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       final tombstoneGeneration = MirrorTombstoneStore.mutationGeneration;
       var readSucceeded = false;
       var remote = <String, Map<String, dynamic>>{};
+      var inflowReadSucceeded = false;
+      var remoteInflowRows = <Map<String, dynamic>>[];
+      var inflowDeletedIds = <String>{};
+      final syncStateMonth = _assetLiabilityStateMonth(_now);
+      var monthlyReadSucceeded = false;
+      AssetLiabilityMonthlyState? remoteMonthlyState;
+      var monthlyPendingEdits = false;
       if (ownerId != null) {
         try {
           // Boot cache and key existence cannot acknowledge the current payload.
@@ -15632,12 +15718,43 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
               'watchlist_entries_deleted',
               'revolving_credit_configs_deleted',
               'debt_payment_day_override_deleted',
+              _inflowPrefsAggregatedKey,
             ],
           );
           remote = indexPrefMirrorRowsByKey(rows);
           readSucceeded = true;
         } catch (error) {
           debugPrint('sync verification read failed: $error');
+        }
+        try {
+          final inflowRows = await _supabase
+              .from('asset_expected_inflow_items')
+              .select()
+              .eq('user_id', ownerId);
+          remoteInflowRows = List<Map<String, dynamic>>.from(inflowRows);
+          inflowReadSucceeded = true;
+        } catch (error) {
+          debugPrint('sync verification inflow read failed: $error');
+        }
+        inflowDeletedIds = await _expectedInflowStore.loadDeletedIds();
+        try {
+          remoteMonthlyState = await _assetLiabilityRepository.loadRemoteMonth(
+            syncStateMonth,
+          );
+          monthlyReadSucceeded = true;
+        } catch (error) {
+          debugPrint('sync verification monthly read failed: $error');
+        }
+        try {
+          monthlyPendingEdits =
+              await _assetLiabilityRepository.hasPendingMonthEdits(
+            syncStateMonth,
+          );
+        } catch (error) {
+          // A journal that cannot be read cannot prove the edits are
+          // published; treat the month as having unpublished edits.
+          debugPrint('sync verification pending edits read failed: $error');
+          monthlyPendingEdits = true;
         }
       }
       final store = await SharedPreferences.getInstance();
@@ -15666,26 +15783,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         return !remoteIds.toSet().containsAll(localIds);
       }
 
-      AssetSyncSource prefSource(
-        String key, {
-        required bool hasLocal,
-        required Object? currentValue,
-        bool deletionPending = false,
-      }) {
-        final row = remote[key];
-        final result = verifyAssetPreferenceSync(
-          loggedIn: ownerId != null,
-          ownerMatches: true,
-          hasLocalData: hasLocal,
-          remoteReadSucceeded:
-              readSucceeded && (row == null || row['user_id'] == ownerId),
-          remoteRowExists: row != null && row['user_id'] == ownerId,
-          currentValue: currentValue,
-          remoteValue: row?['value'],
-          hasDirtyKeys: dirty[key]?.isNotEmpty ?? false,
-          hasPendingDeletion: deletionPending,
-          observationStable: observationStable && tombstoneObservationStable,
-        );
+      AssetSyncSource toSource(AssetSyncVerification result) {
         return switch (result) {
           AssetSyncVerification.unverified => AssetSyncSource.unverified,
           AssetSyncVerification.empty => AssetSyncSource.empty,
@@ -15694,10 +15792,97 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         };
       }
 
+      AssetSyncSource prefSource(
+        String key, {
+        required bool hasLocal,
+        required Object? currentValue,
+        bool deletionPending = false,
+      }) {
+        final row = remote[key];
+        return toSource(
+          verifyAssetPreferenceSync(
+            loggedIn: ownerId != null,
+            ownerMatches: true,
+            hasLocalData: hasLocal,
+            remoteReadSucceeded:
+                readSucceeded && (row == null || row['user_id'] == ownerId),
+            remoteRowExists: row != null && row['user_id'] == ownerId,
+            currentValue: currentValue,
+            remoteValue: row?['value'],
+            hasDirtyKeys: dirty[key]?.isNotEmpty ?? false,
+            hasPendingDeletion: deletionPending,
+            observationStable: observationStable && tombstoneObservationStable,
+          ),
+        );
+      }
+
       final loggedIn = ownerId != null;
-      AssetSyncSource withoutCurrentRemoteProof(bool hasLocal) => loggedIn
-          ? AssetSyncSource.unverified
-          : (hasLocal ? AssetSyncSource.localOnly : AssetSyncSource.empty);
+
+      // 入金予定は pref ではなく asset_expected_inflow_items テーブルが
+      // サーバコピー。ミラー行と同形へ正規化した現在値とサーバ行を比べる。
+      AssetSyncSource inflowSource() {
+        final localRows = AssetExpectedInflowStore.encodeMirrorRows(
+          items: _expectedInflows,
+          rules: _expectedInflowRules,
+        );
+        final remoteRows = AssetExpectedInflowStore.normalizeMirrorRows(
+          remoteInflowRows,
+          deletedIds: inflowDeletedIds,
+        );
+        var deletionPending = false;
+        if (loggedIn && readSucceeded && inflowDeletedIds.isNotEmpty) {
+          final remoteIds = AssetExpectedInflowStore.aggregatedInflowDeletedIds(
+            remote[_inflowPrefsAggregatedKey]?['value'],
+          );
+          deletionPending = !remoteIds.toSet().containsAll(inflowDeletedIds);
+        }
+        return toSource(
+          verifyAssetPreferenceSync(
+            loggedIn: loggedIn,
+            ownerMatches: true,
+            hasLocalData: localRows.isNotEmpty,
+            remoteReadSucceeded: inflowReadSucceeded,
+            remoteRowExists: remoteRows.isNotEmpty,
+            currentValue: localRows,
+            remoteValue: remoteRows,
+            hasPendingDeletion: deletionPending,
+            observationStable: observationStable && tombstoneObservationStable,
+          ),
+        );
+      }
+
+      // 月次stateは AssetLiabilityRepository のリモートストアがサーバコピー。
+      // 正規化 payload (識別子・編集時刻を除く) 同士を比べ、未公開の編集
+      // ジャーナルが残る月は未同期として扱う。
+      AssetSyncSource monthlyStateSource() {
+        final localState = _currentAssetLiabilityMonthlyState();
+        final remoteState = remoteMonthlyState;
+        final monthKey = AssetLiabilityMonthlyStateStore.formatMonthKey(
+          syncStateMonth,
+        );
+        return toSource(
+          verifyAssetPreferenceSync(
+            loggedIn: loggedIn,
+            ownerMatches: true,
+            hasLocalData: !localState.isEmpty,
+            remoteReadSucceeded: monthlyReadSucceeded,
+            remoteRowExists: remoteState != null,
+            currentValue: monthlyStateSyncVerificationValue(
+              monthKey: monthKey,
+              state: localState,
+            ),
+            remoteValue: remoteState == null
+                ? null
+                : monthlyStateSyncVerificationValue(
+                    monthKey: monthKey,
+                    state: remoteState,
+                  ),
+            hasDirtyKeys: monthlyPendingEdits,
+            observationStable: observationStable && tombstoneObservationStable,
+          ),
+        );
+      }
+
       final next = <AssetSyncDomain, AssetSyncSource>{
         AssetSyncDomain.mainAccount: prefSource(
           'main_account_id',
@@ -15737,13 +15922,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
             'debt_payment_day_override_deleted',
           ),
         ),
-        // Row existence / enabled writes / idle status do not prove equality.
-        AssetSyncDomain.inflow: withoutCurrentRemoteProof(
-          _expectedInflows.isNotEmpty || _expectedInflowRules.isNotEmpty,
-        ),
-        AssetSyncDomain.monthlyState: withoutCurrentRemoteProof(
-          !_currentAssetLiabilityMonthlyState().isEmpty,
-        ),
+        AssetSyncDomain.inflow: inflowSource(),
+        AssetSyncDomain.monthlyState: monthlyStateSource(),
       };
       setState(() {
         _syncSourcesOwnerId = ownerId;

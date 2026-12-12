@@ -564,6 +564,9 @@ Route<dynamic> generateAppRoute(
               )
             : LandingPage(
                 signupCompletionService: signupCompletionService,
+                // アプリ内遷移 (例: ブログの体験導線 `/?lp_intent=trial`) の
+                // クエリを LP に渡す。クエリが無ければ従来どおり Uri.base。
+                landingUri: uri.hasQuery ? uri : null,
               ),
       );
     case '/login':

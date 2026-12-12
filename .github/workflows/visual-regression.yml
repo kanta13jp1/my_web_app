@@ -15,7 +15,16 @@ on:
       - package-lock.json
       - playwright.config.ts
       - scripts/flutter_spa_server.py
+      - scripts/classify_visual_regression_scope.py
+      - scripts/classify_visual_regression_scope_test.py
       - test/e2e/**
+      - test/fixtures/chat_replay_app.dart
+      - test/fixtures/inbox_adaptive_app.dart
+      - test/pages/chat_replay_page_test.dart
+      - test/pages/asset_chat_history_page_test.dart
+      - test/web/jwenv_hosting.test.mjs
+      - test/web/jwenv_validation.test.mjs
+      - test/hiragana/**
   workflow_dispatch:
     inputs:
       update_snapshots:
@@ -47,6 +56,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: 2
 
       - name: Set up repository-pinned Flutter SDK
         uses: ./.github/actions/setup-flutter-sdk
@@ -67,7 +77,23 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
 
+      - name: Classify isolated visual-regression suites
+        id: suite_scope
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          python3 -B scripts/classify_visual_regression_scope.py \
+            --event-name "$EVENT_NAME" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Test visual-regression scope classifier
+        shell: bash
+        run: python3 -B scripts/classify_visual_regression_scope_test.py
+
       - name: Verify saved chat presentation without requests
+        if: steps.suite_scope.outputs.chat_replay != 'false'
         shell: bash
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: playwright-report/chat-replay-results.json
@@ -119,6 +145,7 @@ jobs:
           exit 1
 
       - name: Verify model-free Jwenv input checks
+        if: steps.suite_scope.outputs.jwenv != 'false'
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: playwright-report/jwenv-results.json
           PLAYWRIGHT_TEST_OUTPUT_DIR: jwenv-results
@@ -158,6 +185,7 @@ jobs:
             --project=chromium --project=mobile-chrome --workers=1 --retries=0
 
       - name: Verify hiragana tracing and recovery
+        if: steps.suite_scope.outputs.hiragana != 'false'
         shell: bash
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: playwright-report/hiragana-results.json
@@ -167,6 +195,7 @@ jobs:
           npx playwright test test/e2e/hiragana_garden.spec.ts --project=chromium --project=mobile-chrome --workers=1 --retries=0
 
       - name: Verify Blur Studio controls and fallbacks
+        if: steps.suite_scope.outputs.blur_studio != 'false'
         shell: bash
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: playwright-report/blur-studio-results.json
@@ -175,6 +204,7 @@ jobs:
             --project=chromium --project=mobile-chrome --workers=1 --retries=0
 
       - name: Verify shared JSON download consumers
+        if: steps.suite_scope.outputs.lab_json_download != 'false'
         shell: bash
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: playwright-report/lab-json-download-results.json
@@ -183,6 +213,7 @@ jobs:
             --project=chromium --project=mobile-chrome --workers=1 --retries=0
 
       - name: Verify generated API reference usability
+        if: steps.suite_scope.outputs.lab_api_reference != 'false'
         shell: bash
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: playwright-report/lab-api-reference-results.json
@@ -192,6 +223,7 @@ jobs:
             --project=chromium --project=mobile-chrome --workers=1 --retries=0
 
       - name: Verify Inbox platform dismissal and save recovery
+        if: steps.suite_scope.outputs.inbox_adaptive != 'false'
         shell: bash
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: playwright-report/inbox-adaptive-results.json
@@ -218,6 +250,14 @@ jobs:
       - name: Write visual comparison summary
         if: always()
         shell: bash
+        env:
+          SUITE_CHAT_REPLAY: ${{ steps.suite_scope.outputs.chat_replay }}
+          SUITE_INBOX_ADAPTIVE: ${{ steps.suite_scope.outputs.inbox_adaptive }}
+          SUITE_JWENV: ${{ steps.suite_scope.outputs.jwenv }}
+          SUITE_HIRAGANA: ${{ steps.suite_scope.outputs.hiragana }}
+          SUITE_BLUR_STUDIO: ${{ steps.suite_scope.outputs.blur_studio }}
+          SUITE_LAB_JSON_DOWNLOAD: ${{ steps.suite_scope.outputs.lab_json_download }}
+          SUITE_LAB_API_REFERENCE: ${{ steps.suite_scope.outputs.lab_api_reference }}
         run: |
           {
             echo '## Flutter visual regression'
@@ -227,6 +267,7 @@ jobs:
             echo '- surfaces: landing, privacy, terms'
             echo '- viewports: desktop Chromium and mobile Chromium'
             echo '- threshold: maxDiffPixelRatio = 0.002'
+            echo "- isolated suites: chat_replay=\`${SUITE_CHAT_REPLAY:-true}\`, inbox_adaptive=\`${SUITE_INBOX_ADAPTIVE:-true}\`, jwenv=\`${SUITE_JWENV:-true}\`, hiragana=\`${SUITE_HIRAGANA:-true}\`, blur_studio=\`${SUITE_BLUR_STUDIO:-true}\`, lab_json_download=\`${SUITE_LAB_JSON_DOWNLOAD:-true}\`, lab_api_reference=\`${SUITE_LAB_API_REFERENCE:-true}\`"
             echo '- production smoke remains separate in `e2e-smoke.yml` / `minimal-e2e-gate.yml`'
             echo "- actual / expected / diff evidence: [workflow artifacts](https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}#artifacts)"
           } >> "$GITHUB_STEP_SUMMARY"

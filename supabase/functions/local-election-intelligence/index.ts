@@ -30,6 +30,11 @@ import {
   REIWA_MEMBER_PAGE_URL,
 } from "./reiwa_tracker.ts";
 import {
+  INOCHINOTO_MEMBER_PAGE_URL,
+  parseInochinotoMemberPageHtml,
+  persistInochinotoSnapshot,
+} from "./inochinoto_tracker.ts";
+import {
   buildCdpMemberSnapshot,
   CDP_DATASET,
   parseCdpSnapshotRecord,
@@ -512,6 +517,10 @@ interface ReiwaSnapshotRequest {
   action: "reiwaSnapshot" | "reiwaSnapshotAndQueue";
 }
 
+interface InochinotoSnapshotRequest {
+  action: "inochinotoSnapshot" | "inochinotoSnapshotAndQueue";
+}
+
 interface CdpSnapshotRequest {
   action: "cdpSnapshot" | "cdpSnapshotAndQueue";
   snapshotPayload?: unknown;
@@ -523,6 +532,7 @@ type ParsedRequest =
   | KomeitoSnapshotRequest
   | IshinSnapshotRequest
   | ReiwaSnapshotRequest
+  | InochinotoSnapshotRequest
   | CdpSnapshotRequest;
 
 serve(async (req) => {
@@ -670,6 +680,58 @@ serve(async (req) => {
               candidatesCreated: reiwaPersistence.candidatesCreated,
               snapshotId: reiwaPersistence.snapshotRow.id,
               candidateIds: reiwaPersistence.candidateRows.map((row) => row.id),
+            },
+          }
+          : {}),
+      });
+    }
+    if (
+      parsedRequest.action === "inochinotoSnapshot" ||
+      parsedRequest.action === "inochinotoSnapshotAndQueue"
+    ) {
+      if (parsedRequest.action === "inochinotoSnapshotAndQueue") {
+        requireServiceRole(req);
+      }
+      const html = await fetchText(INOCHINOTO_MEMBER_PAGE_URL);
+      const inochinotoSnapshot = parseInochinotoMemberPageHtml(
+        html,
+        INOCHINOTO_MEMBER_PAGE_URL,
+      );
+      if (!inochinotoSnapshot) {
+        throw new HttpError(
+          503,
+          "Inochinoto official member directory could not be parsed.",
+        );
+      }
+      const inochinotoPersistence =
+        parsedRequest.action === "inochinotoSnapshotAndQueue"
+          ? await persistInochinotoSnapshot(
+            createLocalElectionHubStore(),
+            inochinotoSnapshot,
+            new Date().toISOString(),
+          )
+          : null;
+      return jsonResponse({
+        success: true,
+        snapshot: inochinotoSnapshot,
+        ...(inochinotoPersistence
+          ? {
+            persistence: {
+              dataset: inochinotoPersistence.dataset,
+              datasetVersion: inochinotoPersistence.datasetVersion,
+              snapshotHash: inochinotoPersistence.snapshotHash,
+              previousSnapshotId: inochinotoPersistence.previousSnapshotId,
+              previousSnapshotHash: inochinotoPersistence.previousSnapshotHash,
+              baselineCreated: inochinotoPersistence.baselineCreated,
+              snapshotCreated: inochinotoPersistence.snapshotCreated,
+              deduplicated: inochinotoPersistence.deduplicated,
+              hasChanges: inochinotoPersistence.hasChanges,
+              candidateCount: inochinotoPersistence.candidateCount,
+              candidatesCreated: inochinotoPersistence.candidatesCreated,
+              snapshotId: inochinotoPersistence.snapshotRow.id,
+              candidateIds: inochinotoPersistence.candidateRows.map((row) =>
+                row.id
+              ),
             },
           }
           : {}),
@@ -1191,6 +1253,18 @@ async function parseRequest(req: Request): Promise<ParsedRequest> {
     return { action: "reiwaSnapshotAndQueue" };
   }
   if (
+    requestedAction === "inochinotoSnapshot" ||
+    requestedAction === "inochinoto_snapshot"
+  ) {
+    return { action: "inochinotoSnapshot" };
+  }
+  if (
+    requestedAction === "inochinotoSnapshotAndQueue" ||
+    requestedAction === "inochinoto_snapshot_and_queue"
+  ) {
+    return { action: "inochinotoSnapshotAndQueue" };
+  }
+  if (
     requestedAction === "cdpSnapshot" ||
     requestedAction === "cdp_snapshot"
   ) {
@@ -1229,6 +1303,12 @@ async function parseRequest(req: Request): Promise<ParsedRequest> {
       queryAction === "reiwa_snapshot"
     ) {
       return { action: "reiwaSnapshot" };
+    }
+    if (
+      queryAction === "inochinotoSnapshot" ||
+      queryAction === "inochinoto_snapshot"
+    ) {
+      return { action: "inochinotoSnapshot" };
     }
     if (
       queryAction === "cdpSnapshot" ||

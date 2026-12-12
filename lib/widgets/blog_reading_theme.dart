@@ -191,6 +191,14 @@ class BlogTopBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
+/// ブログの体験導線の遷移先。
+///
+/// トップへ戻すだけだと LP の冒頭（ヒーロー）に着地し、体験入力欄まで
+/// 自分でスクロールする必要があった。`lp_intent=trial` で体験セクションへ
+/// 直接スクロールさせ、UTM で LP 側の計測にもブログ経由と分かるようにする。
+const String blogTrialRoute = '/?lp_intent=trial'
+    '&utm_source=blog&utm_medium=cta&utm_campaign=blog_trial';
+
 /// 「無料で1件AI体験」導線ボタン。狭幅では短いラベルにする。
 class BlogTrialButton extends StatelessWidget {
   final bool compact;
@@ -203,7 +211,7 @@ class BlogTrialButton extends StatelessWidget {
       key: const Key('blog_top_trial_button'),
       onPressed: () {
         onTap?.call();
-        Navigator.pushNamed(context, '/');
+        Navigator.pushNamed(context, blogTrialRoute);
       },
       style: FilledButton.styleFrom(
         backgroundColor: BlogReadingTheme.ink,

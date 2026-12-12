@@ -123,16 +123,47 @@ class AssetUnknownExpenseRuleService {
     return total;
   }
 
-  /// 支払済みの返済で説明できる分を差し引いた「未説明の減少額」。
+  /// 記録済みの支出・振替のうち、入出金元が [accountName] に一致するものの
+  /// 合計額。
+  ///
+  /// 残高減少が「家計簿に記録済みの支出や、他口座への振替・ATM 出金」で
+  /// 説明できる額を数える。呼び出し側は対象期間（前回記録日より後・今回
+  /// 記録日まで）の支出・振替フローだけを [recordedOutflows] に渡す
+  /// （名前の照合規則は [sumPaidPaymentsFromAccount] と同じ）。
+  static double sumRecordedOutflowsFromAccount({
+    required String accountName,
+    required Iterable<({String? sourceAccountName, double amount})>
+        recordedOutflows,
+  }) {
+    final target = accountName.trim();
+    if (target.isEmpty) {
+      return 0;
+    }
+    var total = 0.0;
+    for (final flow in recordedOutflows) {
+      if (flow.amount > 0 && flow.sourceAccountName?.trim() == target) {
+        total += flow.amount;
+      }
+    }
+    return total;
+  }
+
+  /// 支払済みの返済と記録済みの支出・振替で説明できる分を差し引いた
+  /// 「未説明の減少額」。
   ///
   /// 残高減少のうち [explainedByPaidPayments] は負債側で既に計上された
-  /// 返済であり、支出として自動記録すると二重計上になる。負にはならない。
+  /// 返済、[explainedByRecordedFlows] は家計簿に記録済みの支出・振替であり、
+  /// どちらも支出として自動記録すると二重計上になる。負にはならない。
   static double unexplainedDropAmount({
     required double previousAmount,
     required double currentAmount,
     double explainedByPaidPayments = 0,
+    double explainedByRecordedFlows = 0,
   }) {
-    final drop = previousAmount - currentAmount - explainedByPaidPayments;
+    final drop = previousAmount -
+        currentAmount -
+        explainedByPaidPayments -
+        explainedByRecordedFlows;
     return drop > 0 ? drop : 0;
   }
 
@@ -154,17 +185,24 @@ class AssetUnknownExpenseRuleService {
   /// 説明できる減少額（[sumPaidPaymentsFromAccount] で集計）。減少が返済で
   /// 全て説明できる場合は自動記録せず、一部だけ説明できる場合は未説明分
   /// のみが記録対象になる（記録額は [unexplainedDropAmount] で算出する）。
+  ///
+  /// [explainedByRecordedFlows] は、この口座を入出金元とする記録済みの
+  /// 支出・振替で説明できる減少額（[sumRecordedOutflowsFromAccount] で
+  /// 集計）。返済と同じく、減少が記録済み流出で全て説明できる場合は
+  /// 自動記録せず、一部だけ説明できる場合は未説明分のみが記録対象になる。
   static bool shouldAutoRecordFromAssetDrop({
     required String assetType,
     required double previousAmount,
     required double currentAmount,
     bool isManagedLiability = false,
     double explainedByPaidPayments = 0,
+    double explainedByRecordedFlows = 0,
   }) {
     final drop = unexplainedDropAmount(
       previousAmount: previousAmount,
       currentAmount: currentAmount,
       explainedByPaidPayments: explainedByPaidPayments,
+      explainedByRecordedFlows: explainedByRecordedFlows,
     );
     if (drop < 1) {
       return false;

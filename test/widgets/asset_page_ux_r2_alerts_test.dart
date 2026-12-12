@@ -62,6 +62,26 @@ void main() {
     }
   }
 
+  Future<void> pumpPageFirstFrame(WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 3200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AssetManagementPage(
+          debugCalendarNow: DateTime(2026, 7, 10),
+          debugInitialAssetData: const <String, Map<String, double>>{
+            '2026-07-10': <String, double>{
+              '財布(現金)': 1000,
+              '三井住友銀行大塚支店': 500000,
+              'PayPay': -20000,
+            },
+          },
+          debugInitialRecentFlows: const [],
+        ),
+      ),
+    );
+  }
+
   Future<void> unmount(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 2));
@@ -110,6 +130,29 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('支払原資口座が未設定の支払い'), findsOneWidget);
+
+    await unmount(tester);
+  });
+
+  testWidgets('初回ロード中は要対応カードに未確定の件数を出さず、完了後に件数が出る', (tester) async {
+    await pumpPageFirstFrame(tester);
+
+    // 初回ロードが settle する前は、件数つきの見出しを出さない
+    // (支払い済み情報が未着の間は期限超過が過大に出るため)。
+    expect(find.textContaining(RegExp(r'要対応 \d+件')), findsNothing);
+    // カード自体は操作 UI を含むためロード中も表示し、見出しは件数なし、
+    // サブタイトルは読み込み表示になる。
+    final tile = find.byKey(const Key('asset_alerts_card_tile'));
+    expect(tile, findsOneWidget);
+    final tileWidget = tester.widget<ExpansionTile>(tile);
+    expect((tileWidget.title as Text).data, '要対応');
+    expect((tileWidget.subtitle as Text).data, '資産データを読み込んでいます...');
+
+    // 初回ロードを settle させると、従来どおり件数つきの見出しになる。
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.textContaining(RegExp(r'要対応 \d+件')), findsOneWidget);
 
     await unmount(tester);
   });
