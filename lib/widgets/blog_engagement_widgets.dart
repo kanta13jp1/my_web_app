@@ -220,27 +220,66 @@ class _BlogActionBarState extends State<BlogActionBar> {
   }
 
   Future<void> _share(String channel) async {
-    final url = blogPostPublicUrl(widget.postId);
-    final messenger = ScaffoldMessenger.of(context);
-    unawaitedTrack(widget.api, widget.postId, 'share', channel: channel);
-    if (channel == 'copy') {
-      await Clipboard.setData(ClipboardData(text: url));
-      messenger
+    final postId = widget.postId;
+    final title = widget.title;
+    final api = widget.api;
+    final url = blogPostPublicUrl(postId);
+    var completed = false;
+    try {
+      switch (channel) {
+        case 'copy':
+          await Clipboard.setData(ClipboardData(text: url));
+          completed = true;
+        case 'native':
+          final box = context.findRenderObject();
+          final result = await SharePlus.instance.share(
+            ShareParams(
+              text: '$title\n$url',
+              subject: title,
+              sharePositionOrigin: box is RenderBox && box.hasSize
+                  ? box.localToGlobal(Offset.zero) & box.size
+                  : null,
+            ),
+          );
+          if (result.status == ShareResultStatus.dismissed) return;
+          completed = result.status == ShareResultStatus.success;
+        default:
+          final uri = blogShareIntentUri(channel, url: url, title: title);
+          if (uri == null) return;
+          completed = await launchUrl(
+            uri,
+            mode: LaunchMode.externalApplication,
+          );
+      }
+    } on Exception {
+      // 端末やブラウザーがコピー・共有を拒否しても、公開URLは表示できる。
+    }
+    if (!completed) {
+      if (mounted) await _showShareLink(url);
+      return;
+    }
+    // 外部サービスは投稿完了を返さないため、投稿画面を開く要求を計測する。
+    unawaitedTrack(api, postId, 'share', channel: channel);
+    if (channel == 'copy' && mounted) {
+      ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(const SnackBar(content: Text('リンクをコピーしました')));
-      return;
-    }
-    if (channel == 'native') {
-      await SharePlus.instance.share(
-        ShareParams(text: '${widget.title}\n$url', subject: widget.title),
-      );
-      return;
-    }
-    final uri = blogShareIntentUri(channel, url: url, title: widget.title);
-    if (uri != null) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
     }
   }
+
+  Future<void> _showShareLink(String url) => showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('リンクを選択してコピー'),
+          content: SingleChildScrollView(child: SelectableText(url)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('閉じる'),
+            ),
+          ],
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {

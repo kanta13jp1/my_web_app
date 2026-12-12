@@ -74,14 +74,21 @@ class _PublicBlogPostPageState extends State<PublicBlogPostPage> {
     if (_postId == null) {
       return const Scaffold(
         backgroundColor: BlogReadingTheme.background,
-        appBar: BlogTopBar(showBack: true),
+        appBar: BlogTopBar(
+          showBack: true,
+          contentMaxWidth: BlogReadingTheme.articleMaxWidth,
+        ),
         body: Center(child: Text('記事が見つかりません')),
       );
     }
 
     return Scaffold(
       backgroundColor: BlogReadingTheme.background,
-      appBar: BlogTopBar(showBack: true, onTrialTap: _onTopTrialTap),
+      appBar: BlogTopBar(
+        showBack: true,
+        contentMaxWidth: BlogReadingTheme.articleMaxWidth,
+        onTrialTap: _onTopTrialTap,
+      ),
       body: FutureBuilder<Map<String, dynamic>?>(
         future: _future,
         builder: (context, snap) {
@@ -166,9 +173,16 @@ class _PostBodyState extends State<_PostBody> {
   /// 目次を表示する H2 の最小数。短い記事では目次を出さない。
   static const int _minTocEntries = 3;
 
+  /// 途中の体験導線を出す最小の区切り数（短い記事では末尾の導線だけにする）。
+  static const int _minInlineCtaSections = 3;
+
   late List<BlogSection> _sections;
   late List<GlobalKey> _sectionKeys;
   final GlobalKey _commentsKey = GlobalKey();
+
+  /// 読書進捗バーの進捗（0.0〜1.0）。スクロール通知で更新し、バーだけを
+  /// 再描画するため ValueNotifier で持つ（本文全体は再構築しない）。
+  final ValueNotifier<double> _readProgress = ValueNotifier<double>(0);
   int _commentCount = 0;
   BlogPostReaction? _reaction;
   List<Map<String, dynamic>> _related = const [];
@@ -186,6 +200,7 @@ class _PostBodyState extends State<_PostBody> {
   void didUpdateWidget(covariant _PostBody oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.post != widget.post) {
+      _readProgress.value = 0;
       _prepareSections();
       _onPostShown();
     }
@@ -194,7 +209,21 @@ class _PostBodyState extends State<_PostBody> {
   @override
   void dispose() {
     _reaction?.dispose();
+    _readProgress.dispose();
     super.dispose();
+  }
+
+  /// スクロール量から読書進捗を更新する。通知は消費せず false を返す
+  /// （目次ジャンプ等の既存のスクロール処理に影響させない）。
+  bool _handleScrollNotification(ScrollNotification notification) {
+    if (notification.metrics.axis != Axis.vertical) {
+      return false;
+    }
+    final maxExtent = notification.metrics.maxScrollExtent;
+    final progress =
+        maxExtent <= 0 ? 0.0 : notification.metrics.pixels / maxExtent;
+    _readProgress.value = progress.clamp(0.0, 1.0);
+    return false;
   }
 
   void _onPostShown() {
@@ -297,196 +326,229 @@ class _PostBodyState extends State<_PostBody> {
       compact: compact,
     );
 
-    return SingleChildScrollView(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: BlogReadingTheme.articleMaxWidth + gutter * 2,
-          ),
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(gutter, compact ? 28 : 48, gutter, 64),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (kicker.isNotEmpty)
-                  Text(
-                    kicker,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: BlogReadingTheme.accent,
-                      letterSpacing: 0.6,
-                    ),
-                  ),
-                const SizedBox(height: 10),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: compact ? 26 : 36,
-                      fontWeight: FontWeight.w800,
-                      color: BlogReadingTheme.ink,
-                      height: 1.35,
-                      letterSpacing: -0.3,
-                    ),
-                  ),
+    return Stack(
+      children: [
+        NotificationListener<ScrollNotification>(
+          onNotification: _handleScrollNotification,
+          child: SingleChildScrollView(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: BlogReadingTheme.articleMaxWidth + gutter * 2,
                 ),
-                if (excerpt != null &&
-                    excerpt.trim().isNotEmpty &&
-                    !compact) ...[
-                  const SizedBox(height: 14),
-                  Text(
-                    stripBlogFrontmatter(excerpt).trim(),
-                    style: const TextStyle(
-                      fontSize: 17,
-                      color: BlogReadingTheme.sub,
-                      height: 1.8,
-                    ),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    gutter,
+                    compact ? 28 : 48,
+                    gutter,
+                    64,
                   ),
-                ],
-                const SizedBox(height: 20),
-                _Byline(
-                  dateLabel: dateLabel,
-                  minutes: minutes,
-                  isDraft: post['status'] == 'draft',
-                ),
-                _EditButton(
-                  postId: postId,
-                  createdBy: post['created_by']?.toString(),
-                  currentUserIdProvider: widget.currentUserIdProvider,
-                ),
-                if (isPublished) ...[
-                  const SizedBox(height: 8),
-                  BlogActionBar(
-                    key: const Key('blog_action_bar_top'),
-                    postId: postId,
-                    title: title,
-                    api: widget.api,
-                    reaction: _reaction,
-                    commentCount: _commentCount,
-                    onCommentsTap: _scrollToComments,
-                  ),
-                ],
-                if (tocEntries.length >= _minTocEntries)
-                  _TableOfContents(
-                    entries: [
-                      for (final i in tocEntries)
-                        (index: i, label: _sections[i].heading!),
-                    ],
-                    onTap: _jumpTo,
-                  )
-                else
-                  const SizedBox(height: 28),
-                if (content.trim().isNotEmpty)
-                  SelectionArea(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (var i = 0; i < _sections.length; i++)
-                          KeyedSubtree(
-                            key: _sectionKeys[i],
-                            child: MarkdownPreview(
-                              data: _sections[i].markdown,
-                              selectable: false,
-                              styleOverride: markdownStyle,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (kicker.isNotEmpty)
+                        Text(
+                          kicker,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: BlogReadingTheme.accent,
+                            letterSpacing: 0.6,
+                          ),
+                        ),
+                      const SizedBox(height: 10),
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: compact ? 26 : 36,
+                            fontWeight: FontWeight.w800,
+                            color: BlogReadingTheme.ink,
+                            height: 1.35,
+                            letterSpacing: -0.3,
+                          ),
+                        ),
+                      ),
+                      if (excerpt != null &&
+                          excerpt.trim().isNotEmpty &&
+                          !compact) ...[
+                        const SizedBox(height: 14),
+                        Text(
+                          stripBlogFrontmatter(excerpt).trim(),
+                          style: const TextStyle(
+                            fontSize: 17,
+                            color: BlogReadingTheme.sub,
+                            height: 1.8,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 20),
+                      _Byline(
+                        dateLabel: dateLabel,
+                        minutes: minutes,
+                        isDraft: post['status'] == 'draft',
+                      ),
+                      _EditButton(
+                        postId: postId,
+                        createdBy: post['created_by']?.toString(),
+                        currentUserIdProvider: widget.currentUserIdProvider,
+                      ),
+                      if (isPublished) ...[
+                        const SizedBox(height: 8),
+                        BlogActionBar(
+                          key: const Key('blog_action_bar_top'),
+                          postId: postId,
+                          title: title,
+                          api: widget.api,
+                          reaction: _reaction,
+                          commentCount: _commentCount,
+                          onCommentsTap: _scrollToComments,
+                        ),
+                      ],
+                      if (tocEntries.length >= _minTocEntries)
+                        _TableOfContents(
+                          entries: [
+                            for (final i in tocEntries)
+                              (index: i, label: _sections[i].heading!),
+                          ],
+                          onTap: _jumpTo,
+                        )
+                      else
+                        const SizedBox(height: 28),
+                      if (content.trim().isNotEmpty)
+                        SelectionArea(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (var i = 0; i < _sections.length; i++) ...[
+                                KeyedSubtree(
+                                  key: _sectionKeys[i],
+                                  child: MarkdownPreview(
+                                    data: _sections[i].markdown,
+                                    selectable: false,
+                                    styleOverride: markdownStyle,
+                                  ),
+                                ),
+                                // 長い記事は末尾まで読まれにくいため、
+                                // 1つ目の区切りの直後にも小さな体験導線を置く。
+                                if (i == 0 &&
+                                    _sections.length >= _minInlineCtaSections)
+                                  _InlineTrialCta(onTap: onTrialTap),
+                              ],
+                            ],
+                          ),
+                        )
+                      else
+                        const Text(
+                          'コンテンツがありません',
+                          style: TextStyle(
+                            color: BlogReadingTheme.sub,
+                            height: 1.5,
+                          ),
+                        ),
+                      // 読了直後に体験導線を見せる（スキ・共有バーより前に置く）。
+                      const SizedBox(height: 36),
+                      _TrialCta(onTap: onTrialTap),
+                      if (externalUrl != null && externalUrl.isNotEmpty) ...[
+                        const SizedBox(height: 32),
+                        const Divider(color: BlogReadingTheme.line),
+                        const SizedBox(height: 12),
+                        const Text(
+                          '外部記事リンク',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: BlogReadingTheme.sub,
+                            height: 1.5,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        InkWell(
+                          onTap: () async {
+                            final uri = Uri.tryParse(externalUrl);
+                            if (uri != null) await launchUrl(uri);
+                          },
+                          child: Text(
+                            externalUrl,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: Color(0xFF1D4ED8),
+                              decoration: TextDecoration.underline,
+                              height: 1.5,
                             ),
                           ),
+                        ),
                       ],
-                    ),
-                  )
-                else
-                  const Text(
-                    'コンテンツがありません',
-                    style: TextStyle(color: BlogReadingTheme.sub, height: 1.5),
-                  ),
-                // 読了直後に体験導線を見せる（スキ・共有バーより前に置く）。
-                const SizedBox(height: 36),
-                _TrialCta(onTap: onTrialTap),
-                if (externalUrl != null && externalUrl.isNotEmpty) ...[
-                  const SizedBox(height: 32),
-                  const Divider(color: BlogReadingTheme.line),
-                  const SizedBox(height: 12),
-                  const Text(
-                    '外部記事リンク',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: BlogReadingTheme.sub,
-                      height: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  InkWell(
-                    onTap: () async {
-                      final uri = Uri.tryParse(externalUrl);
-                      if (uri != null) await launchUrl(uri);
-                    },
-                    child: Text(
-                      externalUrl,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: Color(0xFF1D4ED8),
-                        decoration: TextDecoration.underline,
-                        height: 1.5,
+                      if (isPublished) ...[
+                        const SizedBox(height: 36),
+                        BlogActionBar(
+                          key: const Key('blog_action_bar_bottom'),
+                          postId: postId,
+                          title: title,
+                          api: widget.api,
+                          reaction: _reaction,
+                          showLabels: !compact,
+                        ),
+                      ],
+                      if (isPublished) ...[
+                        const SizedBox(height: 40),
+                        KeyedSubtree(
+                          key: _commentsKey,
+                          child: BlogCommentsSection(
+                            postId: postId,
+                            api: widget.api,
+                            onCountChanged: (count) {
+                              if (mounted) {
+                                setState(() => _commentCount = count);
+                              }
+                            },
+                          ),
+                        ),
+                      ],
+                      if (_related.isNotEmpty) ...[
+                        const SizedBox(height: 40),
+                        BlogRelatedPosts(posts: _related),
+                        // コメント・関連記事まで読み進めた読者は本文下の導線から
+                        // 離れているため、ページ末尾でもう一度体験導線を見せる。
+                        const SizedBox(height: 32),
+                        _TrialCta(
+                          key: const Key('blog_trial_cta_footer'),
+                          onTap: onTrialTap,
+                        ),
+                      ],
+                      const SizedBox(height: 24),
+                      TextButton.icon(
+                        onPressed: () => Navigator.pushNamedAndRemoveUntil(
+                          context,
+                          '/blog',
+                          (route) => false,
+                        ),
+                        style: TextButton.styleFrom(
+                          foregroundColor: BlogReadingTheme.sub,
+                          minimumSize: const Size(48, 48),
+                        ),
+                        icon: const Icon(Icons.arrow_back, size: 16),
+                        label: const Text('記事一覧へ'),
                       ),
-                    ),
+                    ],
                   ),
-                ],
-                if (isPublished) ...[
-                  const SizedBox(height: 36),
-                  BlogActionBar(
-                    key: const Key('blog_action_bar_bottom'),
-                    postId: postId,
-                    title: title,
-                    api: widget.api,
-                    reaction: _reaction,
-                    showLabels: !compact,
-                  ),
-                ],
-                if (isPublished) ...[
-                  const SizedBox(height: 40),
-                  KeyedSubtree(
-                    key: _commentsKey,
-                    child: BlogCommentsSection(
-                      postId: postId,
-                      api: widget.api,
-                      onCountChanged: (count) {
-                        if (mounted) setState(() => _commentCount = count);
-                      },
-                    ),
-                  ),
-                ],
-                if (_related.isNotEmpty) ...[
-                  const SizedBox(height: 40),
-                  BlogRelatedPosts(posts: _related),
-                  // コメント・関連記事まで読み進めた読者は本文下の導線から
-                  // 離れているため、ページ末尾でもう一度体験導線を見せる。
-                  const SizedBox(height: 32),
-                  _TrialCta(
-                    key: const Key('blog_trial_cta_footer'),
-                    onTap: onTrialTap,
-                  ),
-                ],
-                const SizedBox(height: 24),
-                TextButton.icon(
-                  onPressed: () => Navigator.pushNamedAndRemoveUntil(
-                    context,
-                    '/blog',
-                    (route) => false,
-                  ),
-                  style: TextButton.styleFrom(
-                    foregroundColor: BlogReadingTheme.sub,
-                    minimumSize: const Size(48, 48),
-                  ),
-                  icon: const Icon(Icons.arrow_back, size: 16),
-                  label: const Text('記事一覧へ'),
                 ),
-              ],
+              ),
             ),
           ),
         ),
-      ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: ValueListenableBuilder<double>(
+            valueListenable: _readProgress,
+            builder: (context, progress, _) =>
+                BlogReadingProgressBar(progress: progress),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -632,6 +694,60 @@ class _TableOfContents extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// 記事の途中に置く小さな体験導線。末尾の [_TrialCta] と同じ遷移・計測を使う。
+class _InlineTrialCta extends StatelessWidget {
+  final VoidCallback? onTap;
+  const _InlineTrialCta({this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 20),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFF7ED),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: BlogReadingTheme.line),
+        ),
+        child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            const Text(
+              'この手順、AIで1件だけ試せます（無料）',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: BlogReadingTheme.ink,
+                height: 1.6,
+              ),
+            ),
+            TextButton.icon(
+              onPressed: () {
+                onTap?.call();
+                Navigator.pushNamed(context, '/');
+              },
+              style: TextButton.styleFrom(
+                foregroundColor: BlogReadingTheme.accent,
+                minimumSize: const Size(48, 48),
+                textStyle: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              icon: const Icon(Icons.auto_awesome, size: 16),
+              label: const Text('いま試す'),
+            ),
+          ],
+        ),
       ),
     );
   }
