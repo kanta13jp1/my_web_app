@@ -6,6 +6,15 @@ String? kokuminSourceVerifiedOn({
   required String sourceDate,
   String sourceDocumentSha256 = '',
 }) {
+  // Official local-election page read directly on 2026-12-12 JST; the page's
+  // own as-of label is 2026-12-11. Its embedded candidate dataset (532
+  // records) and its dashboard counter agreed exactly
+  // (現職 198 / 新人 320 / 元職 14), so no document digest applies.
+  if (sourceUrl == 'https://new-kokumin.jp/election-local' &&
+      sourceDate == '2026-12-11' &&
+      sourceDocumentSha256.isEmpty) {
+    return '2026-12-12';
+  }
   // Public PDF review on 2026-12-12 JST; document dated 2026-11-27.
   if (sourceUrl == 'https://new-kokumin.jp/local-election-list' &&
       sourceDate == '2026-11-27' &&
