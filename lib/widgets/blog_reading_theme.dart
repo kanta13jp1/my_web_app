@@ -165,7 +165,7 @@ class BlogTopBar extends StatelessWidget implements PreferredSizeWidget {
                       )
                     else if (!compact)
                       const SizedBox(width: 4),
-                    Flexible(
+                    Expanded(
                       child: Semantics(
                         header: true,
                         child: Text.rich(
