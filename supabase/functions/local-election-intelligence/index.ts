@@ -39,6 +39,10 @@ import {
   persistKokuminAnnouncementSnapshot,
 } from "./kokumin_announcement_tracker.ts";
 import {
+  fetchKokuminCandidateCounterSnapshot,
+  persistKokuminCandidateCounterSnapshot,
+} from "./kokumin_candidate_counter_tracker.ts";
+import {
   buildCdpMemberSnapshot,
   CDP_DATASET,
   parseCdpSnapshotRecord,
@@ -529,6 +533,12 @@ interface KokuminAnnouncementSnapshotRequest {
   action: "kokuminAnnouncementSnapshot" | "kokuminAnnouncementSnapshotAndQueue";
 }
 
+interface KokuminCandidateCounterSnapshotRequest {
+  action:
+    | "kokuminCandidateCounterSnapshot"
+    | "kokuminCandidateCounterSnapshotAndQueue";
+}
+
 interface CdpSnapshotRequest {
   action: "cdpSnapshot" | "cdpSnapshotAndQueue";
   snapshotPayload?: unknown;
@@ -542,6 +552,7 @@ type ParsedRequest =
   | ReiwaSnapshotRequest
   | InochinotoSnapshotRequest
   | KokuminAnnouncementSnapshotRequest
+  | KokuminCandidateCounterSnapshotRequest
   | CdpSnapshotRequest;
 
 serve(async (req) => {
@@ -857,6 +868,56 @@ serve(async (req) => {
               newcomerNominationDelta:
                 kokuminAnnouncementPersistence.newcomerNominationDelta,
               snapshotId: kokuminAnnouncementPersistence.snapshotRow.id,
+            },
+          }
+          : {}),
+      });
+    }
+    if (
+      parsedRequest.action === "kokuminCandidateCounterSnapshot" ||
+      parsedRequest.action === "kokuminCandidateCounterSnapshotAndQueue"
+    ) {
+      if (
+        parsedRequest.action === "kokuminCandidateCounterSnapshotAndQueue"
+      ) {
+        requireServiceRole(req);
+      }
+      const kokuminCandidateCounterSnapshot =
+        await fetchKokuminCandidateCounterSnapshot(fetchText);
+      const kokuminCandidateCounterPersistence =
+        parsedRequest.action === "kokuminCandidateCounterSnapshotAndQueue"
+          ? await persistKokuminCandidateCounterSnapshot(
+            createLocalElectionHubStore(),
+            kokuminCandidateCounterSnapshot,
+            new Date().toISOString(),
+          )
+          : null;
+      return jsonResponse({
+        success: true,
+        snapshot: kokuminCandidateCounterSnapshot,
+        ...(kokuminCandidateCounterPersistence
+          ? {
+            persistence: {
+              dataset: kokuminCandidateCounterPersistence.dataset,
+              datasetVersion: kokuminCandidateCounterPersistence.datasetVersion,
+              snapshotHash: kokuminCandidateCounterPersistence.snapshotHash,
+              previousSnapshotId:
+                kokuminCandidateCounterPersistence.previousSnapshotId,
+              previousSnapshotHash:
+                kokuminCandidateCounterPersistence.previousSnapshotHash,
+              baselineCreated:
+                kokuminCandidateCounterPersistence.baselineCreated,
+              snapshotCreated:
+                kokuminCandidateCounterPersistence.snapshotCreated,
+              deduplicated: kokuminCandidateCounterPersistence.deduplicated,
+              hasChanges: kokuminCandidateCounterPersistence.hasChanges,
+              totalDelta: kokuminCandidateCounterPersistence.totalDelta,
+              incumbentDelta:
+                kokuminCandidateCounterPersistence.incumbentDelta,
+              newcomerDelta:
+                kokuminCandidateCounterPersistence.newcomerDelta,
+              formerDelta: kokuminCandidateCounterPersistence.formerDelta,
+              snapshotId: kokuminCandidateCounterPersistence.snapshotRow.id,
             },
           }
           : {}),
@@ -1329,6 +1390,18 @@ async function parseRequest(req: Request): Promise<ParsedRequest> {
     return { action: "kokuminAnnouncementSnapshotAndQueue" };
   }
   if (
+    requestedAction === "kokuminCandidateCounterSnapshot" ||
+    requestedAction === "kokumin_candidate_counter_snapshot"
+  ) {
+    return { action: "kokuminCandidateCounterSnapshot" };
+  }
+  if (
+    requestedAction === "kokuminCandidateCounterSnapshotAndQueue" ||
+    requestedAction === "kokumin_candidate_counter_snapshot_and_queue"
+  ) {
+    return { action: "kokuminCandidateCounterSnapshotAndQueue" };
+  }
+  if (
     requestedAction === "cdpSnapshot" ||
     requestedAction === "cdp_snapshot"
   ) {
@@ -1379,6 +1452,12 @@ async function parseRequest(req: Request): Promise<ParsedRequest> {
       queryAction === "kokumin_announcement_snapshot"
     ) {
       return { action: "kokuminAnnouncementSnapshot" };
+    }
+    if (
+      queryAction === "kokuminCandidateCounterSnapshot" ||
+      queryAction === "kokumin_candidate_counter_snapshot"
+    ) {
+      return { action: "kokuminCandidateCounterSnapshot" };
     }
     if (
       queryAction === "cdpSnapshot" ||
