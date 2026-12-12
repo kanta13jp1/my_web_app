@@ -35,8 +35,9 @@ class SupabaseInvestmentAssetRepository implements InvestmentAssetRepository {
   static const int _assetPageSize = 1000;
   static const int _historyPageSize = 1000;
   static const String selectColumns =
-      'id,user_id,asset_type,ticker,display_name,quantity,buy_price_jpy,buy_date,'
-      'current_price_jpy,last_priced_at,created_at,updated_at';
+      'id,user_id,asset_type,ticker,display_name,account_type,quantity,'
+      'buy_price_jpy,buy_date,current_price_jpy,last_priced_at,'
+      'annual_dividend_per_share_jpy,created_at,updated_at';
 
   final SupabaseClient _client;
 

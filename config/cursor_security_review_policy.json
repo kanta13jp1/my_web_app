@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "issue": 2693,
-  "updated_at": "2026-12-12",
+  "updated_at": "2026-12-13",
   "description": "Cursor SDK automated PR security review and CI failure autofix proposal policy (#2693).",
   "sdk": {
     "package_name": "@cursor/sdk",
@@ -78,10 +78,10 @@
       "severity": "high",
       "blocking": true,
       "path_regex": "^lib/.*\\.dart$",
-      "line_regex": "http://(?!(?:localhost|127\\.0\\.0\\.1|10\\.0\\.2\\.2|0\\.0\\.0\\.0|schemas\\.openxmlformats\\.org|schemas\\.microsoft\\.com|www\\.w3\\.org)(?:[:/]|$))[A-Za-z0-9.-]+",
+      "line_regex": "http://(?!(?:(?:localhost|127\\.0\\.0\\.1|10\\.0\\.2\\.2|0\\.0\\.0\\.0|schemas\\.openxmlformats\\.org|schemas\\.microsoft\\.com|www\\.w3\\.org)(?:[:/]|$)|purl\\.org/dc/|ndl\\.go\\.jp/dcndl/))[A-Za-z0-9.-]+",
       "cwe": "CWE-319",
       "title": "Cleartext HTTP endpoint in Flutter application code",
-      "recommendation": "Use HTTPS endpoints exclusively to protect user authentication headers and financial/session payloads in transit. URIs under schemas.openxmlformats.org, schemas.microsoft.com and www.w3.org are XML namespace identifiers defined by ECMA-376 / ISO 29500 and W3C specifications (identifiers, never fetched as network endpoints) and are exempt from this rule."
+      "recommendation": "Use HTTPS endpoints exclusively to protect user authentication headers and financial/session payloads in transit. URIs under schemas.openxmlformats.org, schemas.microsoft.com and www.w3.org are XML namespace identifiers defined by ECMA-376 / ISO 29500 and W3C specifications (identifiers, never fetched as network endpoints) and are exempt from this rule. URIs under purl.org/dc/ and ndl.go.jp/dcndl/ are Dublin Core / DC-NDL metadata namespace identifiers (also never fetched as network endpoints) and are exempt on a path basis only, because purl.org is a general-purpose redirect service and ndl.go.jp is the National Diet Library's production domain; other paths on those hosts are still flagged."
     },
     {
       "id": "flutter-insecure-webview-or-js-eval",

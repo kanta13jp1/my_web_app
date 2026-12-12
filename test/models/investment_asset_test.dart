@@ -42,11 +42,13 @@ void main() {
         'asset_type': 'crypto',
         'ticker': 'BTC-JPY',
         'display_name': null,
+        'account_type': 'tokutei',
         'quantity': 0.125,
         'buy_price_jpy': 10000000,
         'buy_date': '2026-05-01',
         'current_price_jpy': null,
         'last_priced_at': null,
+        'annual_dividend_per_share_jpy': null,
       });
     });
 
