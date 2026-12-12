@@ -26,8 +26,7 @@ void main() {
     await pumpTopBar(tester, width: 1200);
     // Column = 720 + gutter 24*2 = 768, centered in 1200:
     // right edge = (1200 + 768) / 2 - 24 = 960.
-    final rect =
-        tester.getRect(find.byKey(const Key('blog_top_trial_button')));
+    final rect = tester.getRect(find.byKey(const Key('blog_top_trial_button')));
     expect(rect.right, closeTo(960, 0.5));
   });
 
@@ -39,16 +38,14 @@ void main() {
       contentMaxWidth: BlogReadingTheme.articleMaxWidth,
     );
     // Column = 680 + 48 = 728: right edge = (1200 + 728) / 2 - 24 = 940.
-    final rect =
-        tester.getRect(find.byKey(const Key('blog_top_trial_button')));
+    final rect = tester.getRect(find.byKey(const Key('blog_top_trial_button')));
     expect(rect.right, closeTo(940, 0.5));
   });
 
   testWidgets('narrow window: bar spans the full width minus the gutter',
       (tester) async {
     await pumpTopBar(tester, width: 500);
-    final rect =
-        tester.getRect(find.byKey(const Key('blog_top_trial_button')));
+    final rect = tester.getRect(find.byKey(const Key('blog_top_trial_button')));
     expect(rect.right, closeTo(500 - 16, 0.5));
   });
 }
