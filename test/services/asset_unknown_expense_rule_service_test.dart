@@ -384,4 +384,96 @@ void main() {
       );
     });
   });
+
+  group('記録済み支出・振替で説明できる減少の二重計上防止', () {
+    test('入出金元が一致する記録済み流出だけを合計する', () {
+      final total =
+          AssetUnknownExpenseRuleService.sumRecordedOutflowsFromAccount(
+        accountName: '三井住友銀行大塚支店',
+        recordedOutflows: [
+          (sourceAccountName: '三井住友銀行大塚支店', amount: 63000.0),
+          (sourceAccountName: 'じぶん銀行', amount: 60000.0),
+          (sourceAccountName: null, amount: 9000.0),
+          (sourceAccountName: ' 三井住友銀行大塚支店 ', amount: 1100.0),
+          (sourceAccountName: '三井住友銀行大塚支店', amount: 0.0),
+        ],
+      );
+      expect(total, 64100);
+    });
+
+    test('記録済み流出で一部だけ説明できる場合は未説明分のみ記録対象 (実発生ケース)', () {
+      // 実際に起きた不具合: 三井住友銀行大塚支店 425,452 → 2,936 の減少
+      // 422,516 円がそのまま使途不明金として自動記録されたが、その間の
+      // 家賃・手数料・振替 254,100 円は家計簿に記録済みだった。
+      expect(
+        AssetUnknownExpenseRuleService.unexplainedDropAmount(
+          previousAmount: 425452,
+          currentAmount: 2936,
+          explainedByRecordedFlows: 254100,
+        ),
+        168416,
+      );
+      expect(
+        AssetUnknownExpenseRuleService.shouldAutoRecordFromAssetDrop(
+          assetType: '三井住友銀行大塚支店',
+          previousAmount: 425452,
+          currentAmount: 2936,
+          explainedByRecordedFlows: 254100,
+        ),
+        isTrue,
+      );
+    });
+
+    test('記録済み流出で全て説明できる場合は記録しない', () {
+      expect(
+        AssetUnknownExpenseRuleService.shouldAutoRecordFromAssetDrop(
+          assetType: '三井住友銀行大塚支店',
+          previousAmount: 100000,
+          currentAmount: 40000,
+          explainedByRecordedFlows: 60000,
+        ),
+        isFalse,
+      );
+      expect(
+        AssetUnknownExpenseRuleService.unexplainedDropAmount(
+          previousAmount: 100000,
+          currentAmount: 40000,
+          explainedByRecordedFlows: 60000,
+        ),
+        0,
+      );
+    });
+
+    test('支払済み返済と記録済み流出は合算して差し引く', () {
+      expect(
+        AssetUnknownExpenseRuleService.unexplainedDropAmount(
+          previousAmount: 100000,
+          currentAmount: 20000,
+          explainedByPaidPayments: 40000,
+          explainedByRecordedFlows: 40000,
+        ),
+        0,
+      );
+      expect(
+        AssetUnknownExpenseRuleService.shouldAutoRecordFromAssetDrop(
+          assetType: 'じぶん銀行',
+          previousAmount: 100000,
+          currentAmount: 20000,
+          explainedByPaidPayments: 40000,
+          explainedByRecordedFlows: 40000,
+        ),
+        isFalse,
+      );
+      // 合算しても説明しきれない分は記録対象のまま。
+      expect(
+        AssetUnknownExpenseRuleService.unexplainedDropAmount(
+          previousAmount: 100000,
+          currentAmount: 20000,
+          explainedByPaidPayments: 30000,
+          explainedByRecordedFlows: 40000,
+        ),
+        10000,
+      );
+    });
+  });
 }
