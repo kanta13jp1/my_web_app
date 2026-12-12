@@ -183,6 +183,15 @@ class _PostBodyState extends State<_PostBody> {
   /// 読書進捗バーの進捗（0.0〜1.0）。スクロール通知で更新し、バーだけを
   /// 再描画するため ValueNotifier で持つ（本文全体は再構築しない）。
   final ValueNotifier<double> _readProgress = ValueNotifier<double>(0);
+
+  /// 目次で「今読んでいる見出し」を指すセクション番号（[_sections] の添字）。
+  /// 見出しがまだ判定線に届いていない場合は -1。進捗バーと同じく
+  /// ValueNotifier で持ち、目次だけを再描画する。
+  final ValueNotifier<int> _activeSection = ValueNotifier<int>(-1);
+
+  /// スクロールスパイの判定線（画面上端からの論理ピクセル）。上部バー
+  /// （60px）の下に余白を見た位置を、読み進めた見出しの境界にする。
+  static const double _scrollSpyLine = 160;
   int _commentCount = 0;
   BlogPostReaction? _reaction;
   List<Map<String, dynamic>> _related = const [];
@@ -201,6 +210,7 @@ class _PostBodyState extends State<_PostBody> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.post != widget.post) {
       _readProgress.value = 0;
+      _activeSection.value = -1;
       _prepareSections();
       _onPostShown();
     }
@@ -210,6 +220,7 @@ class _PostBodyState extends State<_PostBody> {
   void dispose() {
     _reaction?.dispose();
     _readProgress.dispose();
+    _activeSection.dispose();
     super.dispose();
   }
 
@@ -223,7 +234,29 @@ class _PostBodyState extends State<_PostBody> {
     final progress =
         maxExtent <= 0 ? 0.0 : notification.metrics.pixels / maxExtent;
     _readProgress.value = progress.clamp(0.0, 1.0);
+    _updateActiveSection();
     return false;
+  }
+
+  /// 各セクションの上端位置から、判定線を最後に通過した見出しを
+  /// 「今読んでいる見出し」として目次に伝える（Zenn / note 型の
+  /// スクロールスパイ）。見出しのない先頭区間だけが上に来ている間は
+  /// -1 のままにし、目次のどれも強調しない。
+  void _updateActiveSection() {
+    var active = -1;
+    for (var i = 0; i < _sections.length; i++) {
+      if (_sections[i].heading == null) continue;
+      final renderObject = _sectionKeys[i].currentContext?.findRenderObject();
+      if (renderObject is! RenderBox || !renderObject.hasSize) continue;
+      if (renderObject.localToGlobal(Offset.zero).dy <= _scrollSpyLine) {
+        active = i;
+      } else {
+        break;
+      }
+    }
+    if (active != _activeSection.value) {
+      _activeSection.value = active;
+    }
   }
 
   void _onPostShown() {
@@ -407,12 +440,17 @@ class _PostBodyState extends State<_PostBody> {
                         ),
                       ],
                       if (tocEntries.length >= _minTocEntries)
-                        _TableOfContents(
-                          entries: [
-                            for (final i in tocEntries)
-                              (index: i, label: _sections[i].heading!),
-                          ],
-                          onTap: _jumpTo,
+                        ValueListenableBuilder<int>(
+                          valueListenable: _activeSection,
+                          builder: (context, activeSection, _) =>
+                              _TableOfContents(
+                            entries: [
+                              for (final i in tocEntries)
+                                (index: i, label: _sections[i].heading!),
+                            ],
+                            activeIndex: activeSection,
+                            onTap: _jumpTo,
+                          ),
                         )
                       else
                         const SizedBox(height: 28),
@@ -648,15 +686,25 @@ class _Byline extends StatelessWidget {
   }
 }
 
+/// 記事の目次。タップで該当見出しへジャンプし、スクロールに連動して
+/// 今読んでいる見出しを強調する（スクロールスパイ）。
 class _TableOfContents extends StatelessWidget {
   final List<({int index, String label})> entries;
+
+  /// 今読んでいる見出しのセクション番号。該当なしは -1。
+  final int activeIndex;
   final ValueChanged<int> onTap;
 
-  const _TableOfContents({required this.entries, required this.onTap});
+  const _TableOfContents({
+    required this.entries,
+    required this.activeIndex,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
+      key: const Key('blog_toc'),
       width: double.infinity,
       margin: const EdgeInsets.symmetric(vertical: 28),
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
@@ -683,11 +731,27 @@ class _TableOfContents extends StatelessWidget {
               child: Container(
                 constraints: const BoxConstraints(minHeight: 44),
                 alignment: Alignment.centerLeft,
+                padding: const EdgeInsets.only(left: 12),
+                decoration: BoxDecoration(
+                  border: Border(
+                    left: BorderSide(
+                      color: entry.index == activeIndex
+                          ? BlogReadingTheme.accent
+                          : Colors.transparent,
+                      width: 3,
+                    ),
+                  ),
+                ),
                 child: Text(
                   entry.label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14,
-                    color: BlogReadingTheme.ink,
+                    color: entry.index == activeIndex
+                        ? BlogReadingTheme.accent
+                        : BlogReadingTheme.ink,
+                    fontWeight: entry.index == activeIndex
+                        ? FontWeight.w700
+                        : FontWeight.w400,
                     height: 1.6,
                   ),
                 ),

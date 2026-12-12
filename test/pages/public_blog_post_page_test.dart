@@ -294,4 +294,68 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('この手順、AIで1件だけ試せます（無料）'), findsNothing);
   });
+
+  testWidgets('table of contents highlights the section being read',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      buildApp(
+        loader: (_) async => {
+          'id': 'post-spy',
+          'title': 'スクロールスパイ確認',
+          'posted_at': '2026-11-27T00:00:00Z',
+          'status': 'posted',
+          'content': '導入です。\n\n## 手順A\n${'本文' * 400}\n\n'
+              '## 手順B\n${'本文' * 400}\n\n## 手順C\n${'本文' * 400}',
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Text tocEntry(String label) => tester.widget<Text>(
+          find.descendant(
+            of: find.byKey(const Key('blog_toc')),
+            matching: find.text(label),
+          ),
+        );
+
+    // 先頭ではどの見出しも現在位置として強調されていない。
+    for (final label in ['手順A', '手順B', '手順C']) {
+      expect(tocEntry(label).style?.color, BlogReadingTheme.ink, reason: label);
+    }
+
+    await tester.drag(
+      find.byType(SingleChildScrollView),
+      const Offset(0, -2200),
+    );
+    await tester.pumpAndSettle();
+
+    // 本文の見出しのうち、画面上部の判定線（上端から160px）を最後に
+    // 通過したものが、目次で現在位置として強調される。
+    String? expectedActive;
+    for (final label in ['手順A', '手順B', '手順C']) {
+      if (tester.getTopLeft(find.text(label).last).dy <= 160) {
+        expectedActive = label;
+      }
+    }
+    expect(expectedActive, isNotNull);
+    for (final label in ['手順A', '手順B', '手順C']) {
+      final isActive = label == expectedActive;
+      expect(
+        tocEntry(label).style?.color,
+        isActive ? BlogReadingTheme.accent : BlogReadingTheme.ink,
+        reason: label,
+      );
+      expect(
+        tocEntry(label).style?.fontWeight,
+        isActive ? FontWeight.w700 : FontWeight.w400,
+        reason: label,
+      );
+    }
+    expect(tester.takeException(), isNull);
+  });
 }
