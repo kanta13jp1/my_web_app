@@ -62,6 +62,42 @@ class CursorSecurityReviewTests(unittest.TestCase):
         rule_ids = {f.rule_id for f in findings}
         self.assertNotIn("flutter-cleartext-http-endpoint", rule_ids)
 
+    def test_dublin_core_namespace_uris_are_not_flagged_as_cleartext_endpoints(self) -> None:
+        # Dublin Core / DC-NDL namespace URIs are metadata identifiers, not
+        # network endpoints; the cleartext rule exempts them on a path basis
+        # (purl.org/dc/ and ndl.go.jp/dcndl/) because purl.org is a general
+        # redirect service and ndl.go.jp is a production domain (#5635).
+        sample_diff = "\n".join(
+            [
+                "diff --git a/lib/data/services/reading_book_search.dart b/lib/data/services/reading_book_search.dart",
+                "+++ b/lib/data/services/reading_book_search.dart",
+                "@@ -281,0 +282,3 @@",
+                "+    const dc = 'http://purl.org/dc/elements/1.1/';",
+                "+    const terms = 'http://purl.org/dc/terms/';",
+                "+    const ndl = 'http://ndl.go.jp/dcndl/terms/';",
+            ]
+        )
+        findings = csr.scan_diff_security_findings(sample_diff, self.policy)
+        rule_ids = {f.rule_id for f in findings}
+        self.assertNotIn("flutter-cleartext-http-endpoint", rule_ids)
+
+    def test_purl_and_ndl_non_namespace_paths_are_still_flagged(self) -> None:
+        # The Dublin Core / DC-NDL exemption is path-scoped only: real
+        # endpoints on the same hosts outside /dc/ and /dcndl/ must still be
+        # flagged as cleartext HTTP endpoints.
+        sample_diff = "\n".join(
+            [
+                "diff --git a/lib/data/services/reading_book_search.dart b/lib/data/services/reading_book_search.dart",
+                "+++ b/lib/data/services/reading_book_search.dart",
+                "@@ -281,0 +282,2 @@",
+                "+    const redirect = 'http://purl.org/redirect/example';",
+                "+    const search = 'http://ndl.go.jp/api/search';",
+            ]
+        )
+        findings = csr.scan_diff_security_findings(sample_diff, self.policy)
+        rule_ids = {f.rule_id for f in findings}
+        self.assertIn("flutter-cleartext-http-endpoint", rule_ids)
+
     def test_inline_pr_review_payload_never_auto_approves_or_auto_merges(self) -> None:
         findings = [
             csr.SecurityFinding(
