@@ -134,10 +134,15 @@ Deno.test("fetch wrapper parses and surfaces failures as errors", async () => {
     "11 12月",
     ANNOUNCEMENT_20261211,
   );
-  const snapshot = await fetchKokuminAnnouncementSnapshot(async () => html);
+  const snapshot = await fetchKokuminAnnouncementSnapshot(
+    () => Promise.resolve(html),
+  );
   assertEquals(snapshot.incumbentCount, 426);
   await assertRejects(
-    () => fetchKokuminAnnouncementSnapshot(async () => "<html>no feed</html>"),
+    () =>
+      fetchKokuminAnnouncementSnapshot(() =>
+        Promise.resolve("<html>no feed</html>")
+      ),
     Error,
     "could not be parsed",
   );
