@@ -53,7 +53,6 @@ class SupabaseInvestmentAssetRepository implements InvestmentAssetRepository {
           .eq('user_id', normalizedUserId)
           .order('asset_type', ascending: true)
           .order('ticker', ascending: true)
-          .order('account_type', ascending: true)
           .order('id', ascending: true)
           .range(offset, offset + _assetPageSize - 1);
       final page = rows as List;
