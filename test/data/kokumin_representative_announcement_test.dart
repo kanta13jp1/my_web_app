@@ -27,7 +27,7 @@ void main() {
         kokuminRepresentativeAnnouncementLatest,
         same(kokuminRepresentativeAnnouncement20261211),
       );
-      final latest = kokuminRepresentativeAnnouncementLatest;
+      const latest = kokuminRepresentativeAnnouncementLatest;
       expect(latest.publishedOn, '2026-12-11');
       expect(latest.incumbentCount, 426);
       expect(latest.newcomerNominationCount, 335);
