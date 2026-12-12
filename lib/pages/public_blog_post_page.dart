@@ -74,14 +74,21 @@ class _PublicBlogPostPageState extends State<PublicBlogPostPage> {
     if (_postId == null) {
       return const Scaffold(
         backgroundColor: BlogReadingTheme.background,
-        appBar: BlogTopBar(showBack: true),
+        appBar: BlogTopBar(
+          showBack: true,
+          contentMaxWidth: BlogReadingTheme.articleMaxWidth,
+        ),
         body: Center(child: Text('記事が見つかりません')),
       );
     }
 
     return Scaffold(
       backgroundColor: BlogReadingTheme.background,
-      appBar: BlogTopBar(showBack: true, onTrialTap: _onTopTrialTap),
+      appBar: BlogTopBar(
+        showBack: true,
+        contentMaxWidth: BlogReadingTheme.articleMaxWidth,
+        onTrialTap: _onTopTrialTap,
+      ),
       body: FutureBuilder<Map<String, dynamic>?>(
         future: _future,
         builder: (context, snap) {
