@@ -30,7 +30,7 @@
 ### 4. Claude Code — **Routines + Ultraplan + Monitor + NO_FLICKER**
 - Claude Routines: Mac offline でも cloud で routine 実行 (= 我々の GHA scheduled tasks の上位互換) / Ultraplan: cloud で plan を draft → web editor → run remote or pull local / Monitor tool で background log を tail / Write tool 60% 高速化。
 - **影響**: 既に Claude Code Schedule (cs-check / daily-report / ai-university-update / **本タスク**) は activate 済 → routines に移行検討。
-- ソース: [Claude Code Whats New](https://code.claude.com/docs/en/whats-new) / [9to5Mac — Claude Code routines](https://9to5mac.com/2026/04/14/anthropic-adds-repeatable-routines-feature-to-claude-code-heres-how-it-works/)
+- ソース: [Claude Code What's New](https://code.claude.com/docs/en/whats-new) / [9to5Mac — Claude Code routines](https://9to5mac.com/2026/04/14/anthropic-adds-repeatable-routines-feature-to-claude-code-heres-how-it-works/)
 
 ---
 
