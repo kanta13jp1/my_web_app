@@ -3754,8 +3754,8 @@ class _LandingPageState extends State<LandingPage> with RouteAware {
               ),
             ),
             const SizedBox(height: 16),
-            LandingFeatureCatalogGrid(
-              key: const Key('landing_h15_feature_catalog'),
+            const LandingFeatureCatalogGrid(
+              key: Key('landing_h15_feature_catalog'),
               features: features,
             ),
           ],

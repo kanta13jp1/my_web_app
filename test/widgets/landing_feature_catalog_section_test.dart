@@ -57,8 +57,10 @@ void main() {
     final firstRowTop = tester.getTopLeft(find.text('機能A')).dy;
     expect(tester.getTopLeft(find.text('機能B')).dy, firstRowTop);
     expect(tester.getTopLeft(find.text('機能C')).dy, firstRowTop);
-    expect(tester.getTopLeft(find.text('機能B')).dx,
-        greaterThan(tester.getTopLeft(find.text('機能A')).dx));
+    expect(
+      tester.getTopLeft(find.text('機能B')).dx,
+      greaterThan(tester.getTopLeft(find.text('機能A')).dx),
+    );
     // 4th card wraps to the second row.
     expect(
       tester.getTopLeft(find.text('機能D')).dy,
