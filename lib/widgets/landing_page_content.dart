@@ -24,6 +24,7 @@ import '../widgets/landing_story_journey.dart';
 import 'landing_brand_definition_section.dart';
 import 'landing_comparison_links_section.dart';
 import 'landing_faq_section.dart';
+import 'landing_feature_catalog_section.dart';
 
 enum _LandingIntent { work, learning, money }
 
@@ -3753,55 +3754,9 @@ class _LandingPageState extends State<LandingPage> with RouteAware {
               ),
             ),
             const SizedBox(height: 16),
-            Column(
+            LandingFeatureCatalogGrid(
               key: const Key('landing_h15_feature_catalog'),
-              children: features.map((f) {
-                final (icon, colorHex, title, desc) = f;
-                final color = Color(int.parse(colorHex));
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: color.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Icon(icon, size: 18, color: color),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              title,
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFF1E293B),
-                                height: 1.5,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              desc,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: Color(0xFF64748B),
-                                height: 1.5,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
+              features: features,
             ),
           ],
         ],
