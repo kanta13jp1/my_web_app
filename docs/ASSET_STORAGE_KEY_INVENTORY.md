@@ -160,7 +160,7 @@ Issue #6847（親 #5334「資産管理: ローカル依存を解消し全ユー�
 ### 復元
 
 - 起動時（boot）に `asset_pref_mirror` をユーザー単位でバッチ取得し、`pref_key` 索引でキャッシュする（`asset_pref_mirror_prefetch.dart`。個別取得の多発による `ERR_INSUFFICIENT_RESOURCES` 回避）。
-- 既定の読みポリシーは「ローカル優先・ミラーはローカルが空のときだけ復元」（`asset_mirror_read_policy.dart`）。サーバ正本化（last-write-wins）は dart-define `ASSET_MIRROR_READ_AUTHORITATIVE` が OFF のため本番未適用。
+- 既定の読みポリシーは「ローカル優先・ミラーはローカルが空のときだけ復元」（`asset_mirror_read_policy.dart`）。サーバ正本化（last-write-wins）は dart-define `ASSET_MIRROR_READS_AUTHORITATIVE` が OFF のため本番未適用。
 - 表示モードと入金 tombstone は集約行（`asset_display_prefs_v1` / `asset_inflow_prefs_v1`）を優先し、無い場合のみ legacy 行を読む（`ASSET_LEGACY_PREF_READ_DISABLED` で legacy 読みを止められる）。
 
 ### 削除
