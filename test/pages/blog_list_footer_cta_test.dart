@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_web_app/pages/blog_page.dart';
+import 'package:my_web_app/widgets/blog_reading_theme.dart';
 
 class _PushRecorder extends NavigatorObserver {
   final pushed = <String?>[];
@@ -12,16 +13,18 @@ class _PushRecorder extends NavigatorObserver {
 }
 
 void main() {
-  testWidgets('一覧末尾の無料体験導線がトップへ遷移する', (tester) async {
+  testWidgets('一覧末尾の無料体験導線が体験セクションへ直行する', (tester) async {
     final recorder = _PushRecorder();
     await tester.pumpWidget(
       MaterialApp(
         navigatorObservers: [recorder],
         initialRoute: '/blog',
-        routes: {
-          '/': (_) => const Scaffold(body: Text('home')),
-          '/blog': (_) => const Scaffold(body: BlogListFooterCta()),
-        },
+        onGenerateRoute: (settings) => MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => settings.name == '/blog'
+              ? const Scaffold(body: BlogListFooterCta())
+              : Scaffold(body: Text('route:${settings.name}')),
+        ),
       ),
     );
     recorder.pushed.clear();
@@ -32,7 +35,8 @@ void main() {
     await tester.tap(find.byKey(const Key('blog_list_footer_trial_button')));
     await tester.pumpAndSettle();
 
-    expect(recorder.pushed, ['/']);
-    expect(find.text('home'), findsOneWidget);
+    // トップ冒頭ではなく体験セクションへ直行し、ブログ経由と計測できること。
+    expect(recorder.pushed, [blogTrialRoute]);
+    expect(find.text('route:$blogTrialRoute'), findsOneWidget);
   });
 }
