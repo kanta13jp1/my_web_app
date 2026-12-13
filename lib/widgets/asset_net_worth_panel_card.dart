@@ -83,7 +83,10 @@ class AssetNetWorthPanelCard extends StatelessWidget {
               _yen(net),
               key: const Key('asset_net_worth_value'),
               style: theme.textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.bold,
+                fontSize: 30,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.5,
+                fontFeatures: const [FontFeature.tabularFigures()],
                 color: netColor,
               ),
             ),
@@ -114,36 +117,46 @@ class AssetNetWorthPanelCard extends StatelessWidget {
     }
     final delta = panel.deltaAmount!;
     final color = delta >= 0 ? _positive : _negative;
-    return Row(
-      key: const Key('asset_net_worth_delta'),
-      children: [
-        Icon(
-          delta >= 0 ? Icons.trending_up : Icons.trending_down,
-          size: 18,
-          color: color,
-        ),
-        const SizedBox(width: 6),
-        Text(
-          '前月比 ',
-          style: theme.textTheme.bodySmall?.copyWith(color: _muted),
-        ),
-        Text(
-          _signedYen(delta),
-          style: theme.textTheme.bodyMedium
-              ?.copyWith(fontWeight: FontWeight.w700, color: color),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          panel.hasDeltaPercent
-              ? '(${panel.deltaPercent! >= 0 ? '+' : ''}'
-                  '${panel.deltaPercent!.toStringAsFixed(1)}%)'
-              : '(—)',
-          key: const Key('asset_net_worth_delta_percent'),
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: panel.hasDeltaPercent ? color : _muted,
+    // 前月比はフィンテック系ダッシュボードの定番である「変化ピル」で出す。
+    // 数値・文言・色分け (±で色を変える) は従来どおりで、背景の帯だけを足す。
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        key: const Key('asset_net_worth_delta'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            delta >= 0 ? Icons.trending_up : Icons.trending_down,
+            size: 18,
+            color: color,
           ),
-        ),
-      ],
+          const SizedBox(width: 6),
+          Text(
+            '前月比 ',
+            style: theme.textTheme.bodySmall?.copyWith(color: _muted),
+          ),
+          Text(
+            _signedYen(delta),
+            style: theme.textTheme.bodyMedium
+                ?.copyWith(fontWeight: FontWeight.w700, color: color),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            panel.hasDeltaPercent
+                ? '(${panel.deltaPercent! >= 0 ? '+' : ''}'
+                    '${panel.deltaPercent!.toStringAsFixed(1)}%)'
+                : '(—)',
+            key: const Key('asset_net_worth_delta_percent'),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: panel.hasDeltaPercent ? color : _muted,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -254,6 +267,24 @@ class _NetWorthSparklinePainter extends CustomPainter {
       path.lineTo(p.dx, p.dy);
     }
 
+    // 線の下をグラデーションで面塗りし、推移の「量感」を読めるようにする
+    // (家計簿・資産管理ダッシュボードのエリアチャートの定番表現)。
+    // 塗りは装飾のみで、値そのものや軸の意味は変えない。
+    final fillPath = Path.from(path)
+      ..lineTo(pointAt(values.length - 1).dx, size.height)
+      ..lineTo(pointAt(0).dx, size.height)
+      ..close();
+    final fillPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          color.withValues(alpha: 0.25),
+          color.withValues(alpha: 0.0),
+        ],
+      ).createShader(Offset.zero & size);
+    canvas.drawPath(fillPath, fillPaint);
+
     canvas.drawPath(
       path,
       Paint()
@@ -264,7 +295,13 @@ class _NetWorthSparklinePainter extends CustomPainter {
         ..strokeJoin = StrokeJoin.round,
     );
 
-    // 最終点を強調。
+    // 始点は控えめに、最終点は従来どおり強調する。
+    final firstP = pointAt(0);
+    canvas.drawCircle(
+      firstP,
+      2,
+      Paint()..color = color.withValues(alpha: 0.55),
+    );
     final lastP = pointAt(values.length - 1);
     canvas.drawCircle(lastP, 3, Paint()..color = color);
   }
