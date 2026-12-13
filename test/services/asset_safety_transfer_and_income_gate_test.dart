@@ -39,6 +39,37 @@ void main() {
       expect(byTo['wallet_cash']!.amount, 8000);
       expect(byTo['jibun_bank']!.amount, 7000);
 
+      // 提案理由には、振替先・振替元の現在残高と見込み残高、安全残高と
+      // 不足額、振替後の見込み残高まで明記される。
+      final walletSuggestion = byTo['wallet_cash']!;
+      expect(walletSuggestion.toCurrentBalance, 2000);
+      expect(walletSuggestion.fromCurrentBalance, 100000);
+      expect(walletSuggestion.fromProjectedBalanceBefore, 100000);
+      expect(walletSuggestion.shortfall, 8000);
+      expect(walletSuggestion.toProjectedBalanceAfter, 10000);
+      expect(walletSuggestion.fromProjectedBalanceAfter, 92000);
+      expect(walletSuggestion.reason, contains('財布(現金)は現在残高 2,000円'));
+      expect(
+        walletSuggestion.reason,
+        contains('安全残高 10,000円 を 8,000円 下回ります'),
+      );
+      expect(
+        walletSuggestion.reason,
+        contains('三井住友銀行大塚支店（現在残高 100,000円・見込み残高 100,000円）から 8,000円'),
+      );
+      expect(
+        walletSuggestion.reason,
+        contains('振替後の見込み残高: 財布(現金) 10,000円 / 三井住友銀行大塚支店 92,000円'),
+      );
+      // 同一振替元への2件目は、先行割当を差し引いた見込み残高で表示される。
+      final jibunSuggestion = byTo['jibun_bank']!;
+      expect(jibunSuggestion.fromProjectedBalanceBefore, 92000);
+      expect(jibunSuggestion.fromProjectedBalanceAfter, 85000);
+      expect(
+        jibunSuggestion.reason,
+        contains('振替後の見込み残高: じぶん銀行 10,000円 / 三井住友銀行大塚支店 85,000円'),
+      );
+
       final report = insightService.buildReport(
         workbook: workbook,
         minimumSafetyBalance: 10000,

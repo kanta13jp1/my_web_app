@@ -168,6 +168,16 @@ class _AssetSafetyTransferWizardDialogState
                       '安全基準 ${_formatDialogYen(widget.suggestion.minimumSafetyBalance)}',
                       style: const TextStyle(fontSize: 12),
                     ),
+                    if (widget.suggestion.toCurrentBalance != null &&
+                        widget.suggestion.fromCurrentBalance != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          '現在残高: 振替先 ${_formatDialogYen(widget.suggestion.toCurrentBalance!)} / '
+                          '振替元 ${_formatDialogYen(widget.suggestion.fromCurrentBalance!)}',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
                     if (widget.suggestion.isSameBankFreeTransfer)
                       const Padding(
                         padding: EdgeInsets.only(top: 4),

@@ -15,6 +15,15 @@ class AssetSafetyTransferSuggestion {
   final DateTime? targetPaymentDate;
   final double projectedBalanceBefore;
   final double minimumSafetyBalance;
+
+  /// 振替先口座の現在残高（提案生成時点。旧データ互換のため nullable）。
+  final double? toCurrentBalance;
+
+  /// 振替元口座の現在残高（提案生成時点。旧データ互換のため nullable）。
+  final double? fromCurrentBalance;
+
+  /// 振替元口座の見込み残高（同一振替元への先行提案の割当を差し引いた値）。
+  final double? fromProjectedBalanceBefore;
   final bool isSameBankFreeTransfer;
   final String reason;
 
@@ -29,12 +38,26 @@ class AssetSafetyTransferSuggestion {
     this.targetPaymentDate,
     required this.projectedBalanceBefore,
     required this.minimumSafetyBalance,
+    this.toCurrentBalance,
+    this.fromCurrentBalance,
+    this.fromProjectedBalanceBefore,
     required this.isSameBankFreeTransfer,
     required this.reason,
   });
 
   String get dedupeKey =>
       '${fromAccountId}__${toAccountId}__${amount.round()}__${neededBy?.toIso8601String().split('T').first ?? 'any'}';
+
+  /// 安全残高までの不足額。
+  double get shortfall => minimumSafetyBalance - projectedBalanceBefore;
+
+  /// 振替後の振替先の見込み残高。
+  double get toProjectedBalanceAfter => projectedBalanceBefore + amount;
+
+  /// 振替後の振替元の見込み残高（算出できない場合は null）。
+  double? get fromProjectedBalanceAfter => fromProjectedBalanceBefore == null
+      ? null
+      : fromProjectedBalanceBefore! - amount;
 
   AssetLiabilityTransferSuggestion toTransferSuggestion() {
     return AssetLiabilityTransferSuggestion(
@@ -155,6 +178,9 @@ class AssetSafetyTransferSuggestionService {
           ? ''
           : '・対象支払: ${targetPayment.accountName}（${targetPayment.paymentDate.month}/${targetPayment.paymentDate.day}）';
       final freePart = sameBankFree ? '・同一銀行/無料優遇' : '';
+      final fromProjectedBefore = donor.projectedBalance - allocated;
+      final shortfall = minimumSafetyBalance - deficit.projectedBalance;
+      final partialPart = amount < targetAmount ? '（移動元の余力不足のため、不足分の一部です）' : '';
 
       suggestions.add(
         AssetSafetyTransferSuggestion(
@@ -168,15 +194,42 @@ class AssetSafetyTransferSuggestionService {
           targetPaymentDate: targetPayment?.paymentDate,
           projectedBalanceBefore: deficit.projectedBalance,
           minimumSafetyBalance: minimumSafetyBalance,
+          toCurrentBalance: deficit.currentBalance,
+          fromCurrentBalance: donor.currentBalance,
+          fromProjectedBalanceBefore: fromProjectedBefore,
           isSameBankFreeTransfer: sameBankFree,
-          reason: '${deficit.accountName}の見込み残高が安全残高を下回るため、'
-              '概算 ${amount.round()} 円の事前振替を提案します'
-              '$targetPart$freePart',
+          reason:
+              '${deficit.accountName}は現在残高 ${_formatYen(deficit.currentBalance)}・'
+              '見込み残高 ${_formatYen(deficit.projectedBalance)} で、'
+              '安全残高 ${_formatYen(minimumSafetyBalance)} を '
+              '${_formatYen(shortfall)} 下回ります。'
+              '${donor.accountName}（現在残高 ${_formatYen(donor.currentBalance)}・'
+              '見込み残高 ${_formatYen(fromProjectedBefore)}）から '
+              '${_formatYen(amount)} を振り替えてください。'
+              '振替後の見込み残高: ${deficit.accountName} '
+              '${_formatYen(deficit.projectedBalance + amount)} / '
+              '${donor.accountName} ${_formatYen(fromProjectedBefore - amount)}'
+              '$partialPart$targetPart$freePart',
         ),
       );
     }
 
     return suggestions;
+  }
+
+  /// カード表示用の円表記（カンマ区切り・円単位）。
+  static String _formatYen(double value) {
+    final rounded = value.round();
+    final sign = rounded < 0 ? '-' : '';
+    final digits = rounded.abs().toString();
+    final buffer = StringBuffer();
+    for (var i = 0; i < digits.length; i++) {
+      if (i > 0 && (digits.length - i) % 3 == 0) {
+        buffer.write(',');
+      }
+      buffer.write(digits[i]);
+    }
+    return '$sign$buffer円';
   }
 
   static bool _isSameBankFreeTransfer(
