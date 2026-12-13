@@ -22,6 +22,7 @@ const Set<String> _nonFeatureRoutes = <String>{
 /// 複数表示されるため、計測上は必ず正規 route に寄せる。
 const Map<String, String> kCanonicalFeatureRouteAliases = <String, String>{
   '/ai-summarizer': '/ai-writing-assistant',
+  '/pdf-document-analyzer': '/ai-writing-assistant',
   '/autonomous-ops': '/autonomous-ops-console',
   '/billing': '/subscription-billing',
   '/expense-tracker': '/asset-management',
@@ -54,7 +55,7 @@ const Map<String, String> _consolidatedFeatureLabels = <String, String>{
   '/aero-lab': '3D実験室 · AERO LAB',
   '/neon-showcase': 'Gemini 4 作品館 · NEON SHOWCASE',
   '/ai-observability': 'AI 可観測性',
-  '/ai-writing-assistant': 'AI文章・要約アシスタント',
+  '/ai-writing-assistant': 'AI文章・要約・PDFアシスタント',
   '/ai-university-toeic': 'AI大学 TOEIC対策',
   '/art-museums': '全国の美術館',
   '/asset-management': '資産・家計管理',
