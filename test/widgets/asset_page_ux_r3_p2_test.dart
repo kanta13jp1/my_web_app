@@ -13,6 +13,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// サブスクは planner の `row.overdue` フラグでは数えられないが、
 /// アラートセンターには期限超過として出る。要約ストリップと
 /// 「要対応」カードの期限超過件数はアラートセンターと一致すること。
+///
+/// 時計の固定: workbook の baseDate とアラートセンターの now は
+/// `debugCalendarNow` ではなく `debugNow` (ページの `_now`) で決まる。
+/// 両方を同じ日付に固定しないと、既定固定費のガス代 (支払日12日) が
+/// 実時間の経過で期限超過に変わり、件数が日付依存で壊れる
+/// (2026-12-13 に実際に発生した)。
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -37,6 +43,7 @@ void main() {
       MaterialApp(
         home: AssetManagementPage(
           debugCalendarNow: DateTime(2026, 12, 9),
+          debugNow: DateTime(2026, 12, 9),
           debugInitialAssetData: const <String, Map<String, double>>{
             '2026-12-09': <String, double>{
               '財布(現金)': 10000,
