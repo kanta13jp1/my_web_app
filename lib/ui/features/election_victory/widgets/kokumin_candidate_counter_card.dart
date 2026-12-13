@@ -43,11 +43,12 @@ class KokuminCandidateCounterCard extends StatelessWidget {
                 ),
           ),
           const SizedBox(height: 10),
+          _totalFigure(counter.totalCount),
+          const SizedBox(height: 10),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
-              _fact('候補者・予定候補者 ${counter.totalCount}人'),
               _fact('現職 ${counter.incumbentCount}人'),
               _fact('新人 ${counter.newcomerCount}人'),
               _fact('元職 ${counter.formerCount}人'),
@@ -78,6 +79,47 @@ class KokuminCandidateCounterCard extends StatelessWidget {
             onPressed: () => onOpenSource(counter.sourceUrl),
             icon: const Icon(Icons.open_in_new, size: 16),
             label: const Text('党公式の地方自治体選挙情報を開く'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The headline total, promoted out of the chip row so the card's primary
+  /// figure reads first (the data-portal headline-KPI pattern). The label,
+  /// value, and unit stay in a single [Text] so the visible text and the
+  /// semantics label remain exactly '候補者・予定候補者 N人'; only the type
+  /// scale changes.
+  Widget _totalFigure(int totalCount) {
+    const accent = Color(0xFF7C3AED);
+    return Text.rich(
+      TextSpan(
+        children: [
+          const TextSpan(
+            text: '候補者・予定候補者 ',
+            style: TextStyle(
+              color: accent,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          TextSpan(
+            text: '$totalCount',
+            style: const TextStyle(
+              color: accent,
+              fontSize: 30,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.5,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+          const TextSpan(
+            text: '人',
+            style: TextStyle(
+              color: accent,
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+            ),
           ),
         ],
       ),
