@@ -1914,53 +1914,71 @@ class _OverallProgressCard extends StatelessWidget {
                           ? '$taskCount 件 未完了 / $totalCount 件 全体'
                           : '$taskCount タスク',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: const Color(0xFF707070),
+                            color: const Color(0xFF9CA3AF),
                           ),
                     ),
                   ],
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFF6B35).withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: const Color(0xFFFF6B35).withValues(alpha: 0.4),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    '全体進捗',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: const Color(0xFF9CA3AF),
+                          letterSpacing: 1.2,
+                        ),
                   ),
-                ),
-                child: Text(
-                  '${progress.toStringAsFixed(0)}%',
-                  style: const TextStyle(
-                    color: Color(0xFFFF6B35),
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                    height: 1.5,
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: progress.toStringAsFixed(0),
+                          style: const TextStyle(fontSize: 38),
+                        ),
+                        const TextSpan(
+                          text: ' %',
+                          style: TextStyle(fontSize: 16),
+                        ),
+                      ],
+                    ),
+                    style: const TextStyle(
+                      color: Color(0xFFFF6B35),
+                      fontWeight: FontWeight.w800,
+                      height: 1.1,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
                   ),
-                ),
+                ],
               ),
             ],
           ),
           const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: progress / 100,
-              backgroundColor: const Color(0xFF2A2A2A),
-              valueColor: const AlwaysStoppedAnimation<Color>(
-                Color(0xFFFF6B35),
+          Container(
+            height: 12,
+            decoration: BoxDecoration(
+              color: const Color(0xFF2A2A2A),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: FractionallySizedBox(
+              alignment: Alignment.centerLeft,
+              widthFactor: (progress / 100).clamp(0.0, 1.0),
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFFFF6B35), Color(0xFFFFB347)],
+                  ),
+                  borderRadius: BorderRadius.circular(6),
+                ),
               ),
-              minHeight: 8,
             ),
           ),
           const SizedBox(height: 8),
           const Text(
             'Flutter Web + Supabase + 3インスタンス並行開発',
             style: TextStyle(
-              color: Color(0xFF707070),
+              color: Color(0xFF9CA3AF),
               fontSize: 11,
               height: 1.5,
             ),
