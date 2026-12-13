@@ -444,6 +444,10 @@ class _BlogPageState extends State<BlogPage> {
               return _BlogListItem(
                 post: posts[i],
                 compact: compact,
+                // 新着・絞り込みなしの先頭だけ最新記事としてカード化し、
+                // 一覧に視覚的な階層を作る（Featured Hero + リスト型）。
+                featured:
+                    i == 0 && _view == 'latest' && _platformFilter == 'all',
                 likes: stats.likes,
                 views: stats.views,
                 comments: stats.comments,
@@ -490,12 +494,16 @@ int _asInt(dynamic value) {
 class _BlogListItem extends StatelessWidget {
   final Map<String, dynamic> post;
   final bool compact;
+
+  /// 新着一覧の先頭記事。カード化して大きく見せ、一覧の入口にする。
+  final bool featured;
   final int likes;
   final int views;
   final int comments;
   const _BlogListItem({
     required this.post,
     required this.compact,
+    this.featured = false,
     required this.likes,
     required this.views,
     required this.comments,
@@ -528,6 +536,8 @@ class _BlogListItem extends StatelessWidget {
     final excerpt = extractBlogExcerpt(post);
     final postId = post['id']?.toString() ?? '';
     final minutes = estimateBlogReadingMinutes(post['content']?.toString());
+    final double titleFontSize =
+        featured ? (compact ? 22 : 27) : (compact ? 18 : 21);
     final metaParts = <String>[
       if (dateLabel.isNotEmpty) dateLabel,
       compact ? '$minutes分' : '$minutes分で読める',
@@ -539,6 +549,7 @@ class _BlogListItem extends StatelessWidget {
     ];
 
     return InkWell(
+      key: featured ? const Key('blog_featured_item') : null,
       onTap: postId.isEmpty
           ? null
           : () => Navigator.pushNamed(
@@ -546,15 +557,49 @@ class _BlogListItem extends StatelessWidget {
                 '/blog/post',
                 arguments: {'id': postId},
               ),
+      borderRadius: featured ? BorderRadius.circular(14) : null,
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.symmetric(vertical: 28),
-        decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: BlogReadingTheme.line)),
-        ),
+        margin: featured ? const EdgeInsets.only(top: 20) : null,
+        padding: featured
+            ? EdgeInsets.all(compact ? 20 : 24)
+            : const EdgeInsets.symmetric(vertical: 28),
+        decoration: featured
+            ? BoxDecoration(
+                color: BlogReadingTheme.soft,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: BlogReadingTheme.line),
+              )
+            : const BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(color: BlogReadingTheme.line),
+                ),
+              ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (featured) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: BlogReadingTheme.accent,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: const Text(
+                  '最新の記事',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
             Text.rich(
               TextSpan(
                 children: [
@@ -576,7 +621,7 @@ class _BlogListItem extends StatelessWidget {
               title,
               style: TextStyle(
                 color: BlogReadingTheme.ink,
-                fontSize: compact ? 18 : 21,
+                fontSize: titleFontSize,
                 fontWeight: FontWeight.w800,
                 height: 1.5,
               ),
@@ -592,7 +637,7 @@ class _BlogListItem extends StatelessWidget {
                   fontSize: 15,
                   height: 1.85,
                 ),
-                maxLines: 2,
+                maxLines: featured ? 3 : 2,
                 overflow: TextOverflow.ellipsis,
               ),
             ],

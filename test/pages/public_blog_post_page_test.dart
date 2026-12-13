@@ -358,4 +358,28 @@ void main() {
     }
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('shows the excerpt lede on compact widths', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      buildApp(
+        loader: (_) async => {
+          'id': 'post-lede',
+          'title': 'リード文の表示テスト',
+          'posted_at': '2026-11-27T00:00:00Z',
+          'status': 'posted',
+          'excerpt': 'この記事の要約リード文です。',
+          'content': '本文はここから始まります。',
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('この記事の要約リード文です。'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
