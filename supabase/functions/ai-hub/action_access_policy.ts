@@ -47,6 +47,7 @@ export const AUTHENTICATED_AI_HUB_ACTIONS = new Set([
   "secretary.task",
   "secretary.history",
   "summarize.text",
+  "document.pdf.analyze",
   "agent.list",
   "agent.create",
   "agent.run",
