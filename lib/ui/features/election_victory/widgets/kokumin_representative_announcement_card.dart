@@ -98,6 +98,10 @@ class KokuminRepresentativeAnnouncementCard extends StatelessWidget {
     );
   }
 
+  /// Fact chips emphasise each run of digits inside the label (the KPI-chip
+  /// pattern): the call sites pass a pre-formatted label, so the digits are
+  /// promoted in place and the concatenated plain text (and semantics
+  /// label) stays exactly the same.
   Widget _fact(String label) {
     const accent = Color(0xFF0F766E);
     return Container(
@@ -106,15 +110,44 @@ class KokuminRepresentativeAnnouncementCard extends StatelessWidget {
         color: accent.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(999),
       ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          color: accent,
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-          height: 1.3,
+      child: Text.rich(
+        TextSpan(
+          style: const TextStyle(
+            color: accent,
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            height: 1.3,
+          ),
+          children: _factSpans(label),
         ),
       ),
     );
+  }
+
+  static final RegExp _digitRun = RegExp(r'\d[\d,]*');
+
+  static List<TextSpan> _factSpans(String label) {
+    final spans = <TextSpan>[];
+    var cursor = 0;
+    for (final match in _digitRun.allMatches(label)) {
+      if (match.start > cursor) {
+        spans.add(TextSpan(text: label.substring(cursor, match.start)));
+      }
+      spans.add(
+        TextSpan(
+          text: match.group(0),
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w800,
+            fontFeatures: [FontFeature.tabularFigures()],
+          ),
+        ),
+      );
+      cursor = match.end;
+    }
+    if (cursor < label.length) {
+      spans.add(TextSpan(text: label.substring(cursor)));
+    }
+    return spans;
   }
 }
