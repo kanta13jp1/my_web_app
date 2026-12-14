@@ -85,6 +85,11 @@ class _LandingScrollRevealState extends State<LandingScrollReveal> {
       opacity: _revealed ? 1 : 0,
       duration: const Duration(milliseconds: 450),
       curve: Curves.easeOutCubic,
+      // Keep the section in the semantics tree while it is still
+      // transparent: the content is part of the page, so assistive
+      // technology must be able to reach it before (and while) the
+      // reveal animation runs.
+      alwaysIncludeSemantics: true,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 450),
         curve: Curves.easeOutCubic,
