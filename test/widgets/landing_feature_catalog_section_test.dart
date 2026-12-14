@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_web_app/widgets/landing_feature_catalog_section.dart';
@@ -92,6 +93,48 @@ void main() {
       expect(topLeft.dy, greaterThan(previousTop));
       previousTop = topLeft.dy;
     }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('lifts the card while the pointer hovers it', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      _wrap(
+        width: 1200,
+        child: const LandingFeatureCatalogGrid(features: _features),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final card = find.byKey(const Key('landing_feature_catalog_card_0'));
+    AnimatedContainer cardSurface() => tester.widget<AnimatedContainer>(
+          find.descendant(of: card, matching: find.byType(AnimatedContainer)),
+        );
+    BoxDecoration surfaceDecoration() =>
+        cardSurface().decoration! as BoxDecoration;
+
+    expect(surfaceDecoration().boxShadow, isNull);
+    expect(cardSurface().transform!.getTranslation().y, 0);
+
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    addTearDown(gesture.removePointer);
+    await gesture.moveTo(tester.getCenter(card));
+    await tester.pumpAndSettle();
+
+    expect(surfaceDecoration().boxShadow, isNotNull);
+    expect(surfaceDecoration().boxShadow, isNotEmpty);
+    expect(cardSurface().transform!.getTranslation().y, -3);
+
+    await gesture.moveTo(const Offset(1350, 950));
+    await tester.pumpAndSettle();
+
+    expect(surfaceDecoration().boxShadow, isNull);
+    expect(cardSurface().transform!.getTranslation().y, 0);
     expect(tester.takeException(), isNull);
   });
 }
