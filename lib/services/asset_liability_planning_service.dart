@@ -634,8 +634,12 @@ class AssetLiabilityPlanningService {
           List<AssetRecurringFixedCost>.unmodifiable(recurringFixedCosts),
       recurringBillingDates: <String, DateTime>{
         for (final cost in recurringFixedCosts)
-          cost.id:
-              _resolveCyclePaymentDate(baseDate, salaryDay, cost.paymentDay),
+          cost.id: _resolveCyclePaymentDate(
+            baseDate,
+            salaryDay,
+            cost.paymentDay,
+            adjustToBusinessDay: false,
+          ),
       },
       accounts: accounts,
       debtMasterRows: debtMasterRows,
@@ -2496,7 +2500,12 @@ class AssetLiabilityPlanningService {
     for (final cost in recurringFixedCosts) {
       if (cost.amount <= 0 ||
           !cost.appliesToPaymentDate(
-            _resolveCyclePaymentDate(baseDate, salaryDay, cost.paymentDay),
+            _resolveCyclePaymentDate(
+              baseDate,
+              salaryDay,
+              cost.paymentDay,
+              adjustToBusinessDay: false,
+            ),
           )) {
         continue;
       }
@@ -2690,22 +2699,25 @@ class AssetLiabilityPlanningService {
   /// サイクルは 2 暦月にまたがり、支払日 >= salaryDay は第1暦月、未満は第2暦月に発生する
   /// (例 salaryDay=25 のサイクル 5/25〜6/24: 27日→5/27、10日→6/10)。
   /// 月末差異は対象暦月の末日にクランプする。
-  /// 最後に [_adjustToBusinessDay] で金融機関休業日の翌営業日へ寄せる
-  /// (口座振替の実引落日に合わせる)。
+  /// 債務の支払日は、最後に [_adjustToBusinessDay] で金融機関休業日の
+  /// 翌営業日へ寄せる (口座振替の実引落日に合わせる)。
+  /// 定期固定費の請求日は「請求月への所属」を表す名目日付であり、
+  /// 契約の適用判定 (lastBillingDate との比較) が変わってしまうため
+  /// [adjustToBusinessDay] を false にして寄せない。
   DateTime _resolveCyclePaymentDate(
     DateTime baseDate,
     int? salaryDay,
-    int dayOfMonth,
-  ) {
+    int dayOfMonth, {
+    bool adjustToBusinessDay = true,
+  }) {
     if (salaryDay == null) {
       final lastDay = DateTime(baseDate.year, baseDate.month + 1, 0).day;
-      return _adjustToBusinessDay(
-        DateTime(
-          baseDate.year,
-          baseDate.month,
-          dayOfMonth.clamp(1, lastDay).toInt(),
-        ),
+      final nominal = DateTime(
+        baseDate.year,
+        baseDate.month,
+        dayOfMonth.clamp(1, lastDay).toInt(),
       );
+      return adjustToBusinessDay ? _adjustToBusinessDay(nominal) : nominal;
     }
     final anchor = salaryDay.clamp(1, 28).toInt();
     // サイクルの第1暦月 (baseDate.day >= anchor なら当月、未満なら前月)。
@@ -2718,13 +2730,12 @@ class AssetLiabilityPlanningService {
       firstMonth.month + monthOffset,
     );
     final lastDay = DateTime(targetMonth.year, targetMonth.month + 1, 0).day;
-    return _adjustToBusinessDay(
-      DateTime(
-        targetMonth.year,
-        targetMonth.month,
-        dayOfMonth.clamp(1, lastDay).toInt(),
-      ),
+    final nominal = DateTime(
+      targetMonth.year,
+      targetMonth.month,
+      dayOfMonth.clamp(1, lastDay).toInt(),
     );
+    return adjustToBusinessDay ? _adjustToBusinessDay(nominal) : nominal;
   }
 
   /// 口座振替は、支払日が金融機関の休業日 (土日・祝日) に当たる場合、
@@ -2746,7 +2757,12 @@ class AssetLiabilityPlanningService {
     if (salaryDay == null) {
       return baseDate.month;
     }
-    return _resolveCyclePaymentDate(baseDate, salaryDay, dayOfMonth).month;
+    return _resolveCyclePaymentDate(
+      baseDate,
+      salaryDay,
+      dayOfMonth,
+      adjustToBusinessDay: false,
+    ).month;
   }
 }
 

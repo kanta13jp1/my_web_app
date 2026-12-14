@@ -2592,11 +2592,13 @@ void main() {
         final mobit = workbook.debtMasterRows.firstWhere(
           (row) => row.id == 'mobit',
         );
-        expect(mobit.overdueDays, 10);
+        // 支払日 5日は 2026-09-05 (土) のため実引落は翌営業日の 9/7 で、
+        // 延滞日数は基準日 9/15 から 8 日になる。
+        expect(mobit.overdueDays, 8);
         expect(mobit.lateFeeAnnualRate, 0.18);
-        // 5000 * 0.18 * 10 / 365 = 24.65 -> 25
-        expect(mobit.estimatedLateFeeAmount, 25);
-        expect(mobit.projectedBalanceWithLateFee, 500025);
+        // 5000 * 0.18 * 8 / 365 = 19.72 -> 20
+        expect(mobit.estimatedLateFeeAmount, 20);
+        expect(mobit.projectedBalanceWithLateFee, 500020);
 
         final risk5 = workbook.paymentDayRisks.firstWhere(
           (risk) => risk.paymentDay == 5 && risk.requiresAction,
@@ -2606,7 +2608,7 @@ void main() {
           risk5.shortageAmount,
           mobit.minimumPaymentEstimate - mobit.scheduledPaymentAmount,
         );
-        expect(risk5.estimatedLateFeeTotal, 25);
+        expect(risk5.estimatedLateFeeTotal, 20);
       },
     );
   });
