@@ -306,20 +306,24 @@ void main() {
   }
 
   void expectBulkButtonsEnabled(WidgetTester tester, {required bool enabled}) {
+    // CI の Flutter 3.38 では Button.icon() の実装ウィジェットの
+    // runtimeType が公開クラスと一致しないため、byType ではなく
+    // 共通基底クラス ButtonStyleButton の subtype で探す
+    // (検証対象と onPressed の意味は変えない)。
     final saveAllFinder = find.ancestor(
       of: find.text('全体状況を保存'),
-      matching: find.byType(ElevatedButton),
+      matching: find.bySubtype<ButtonStyleButton>(),
     );
     expect(saveAllFinder, findsOneWidget);
-    final saveAllBtn = tester.widget<ElevatedButton>(saveAllFinder);
+    final saveAllBtn = tester.widget<ButtonStyleButton>(saveAllFinder);
     expect(saveAllBtn.onPressed, enabled ? isNotNull : isNull);
 
     final quickAllFinder = find.ancestor(
       of: find.textContaining('前回と同額で一括記録'),
-      matching: find.byType(OutlinedButton),
+      matching: find.bySubtype<ButtonStyleButton>(),
     );
     expect(quickAllFinder, findsOneWidget);
-    final quickAllBtn = tester.widget<OutlinedButton>(quickAllFinder);
+    final quickAllBtn = tester.widget<ButtonStyleButton>(quickAllFinder);
     expect(quickAllBtn.onPressed, enabled ? isNotNull : isNull);
 
     final overdueFinder = find.byKey(
@@ -341,11 +345,12 @@ void main() {
     // ゲートとは無関係なので、存在する場合にだけ有効/無効を検証する。
     final estimateBulkFinder = find.ancestor(
       of: find.text('推定額を一括確定'),
-      matching: find.byType(OutlinedButton),
+      matching: find.bySubtype<ButtonStyleButton>(),
     );
     if (estimateBulkFinder.evaluate().isNotEmpty) {
       expect(estimateBulkFinder, findsOneWidget);
-      final estimateBulkBtn = tester.widget<OutlinedButton>(estimateBulkFinder);
+      final estimateBulkBtn =
+          tester.widget<ButtonStyleButton>(estimateBulkFinder);
       expect(estimateBulkBtn.onPressed, enabled ? isNotNull : isNull);
     }
   }
