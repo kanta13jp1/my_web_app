@@ -192,50 +192,65 @@ class AssetNetWorthPanelCard extends StatelessWidget {
     final total = assets + liabilities;
     final assetShare = (assets / total).clamp(0.0, 1.0);
     final liabilityShare = (liabilities / total).clamp(0.0, 1.0);
+    // 幅はピクセル計算ではなく flex 比で配分する。ピクセル幅の SizedBox を
+    // 並べると、狭幅レイアウトやテストフォント (実フォントより字幅が広い)
+    // の環境で端数のあふれや Row overflow になるため。ラベルも Expanded +
+    // ellipsis で、どんな幅でも overflow しない形にする。
+    final assetFlex = (assetShare * 1000).round().clamp(0, 1000);
+    final liabilityFlex = 1000 - assetFlex;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         ClipRRect(
           key: const Key('asset_net_worth_ratio_bar'),
           borderRadius: BorderRadius.circular(999),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final assetWidth = constraints.maxWidth * assetShare;
-              return Row(
-                children: [
-                  SizedBox(
-                    width: assetWidth,
+          child: Row(
+            children: [
+              if (assetFlex > 0)
+                Expanded(
+                  flex: assetFlex,
+                  child: const SizedBox(
                     height: 10,
-                    child: const ColoredBox(color: _positive),
+                    child: ColoredBox(color: _positive),
                   ),
-                  SizedBox(
-                    width: constraints.maxWidth - assetWidth,
+                ),
+              if (liabilityFlex > 0)
+                Expanded(
+                  flex: liabilityFlex,
+                  child: const SizedBox(
                     height: 10,
-                    child: const ColoredBox(color: _negative),
+                    child: ColoredBox(color: _negative),
                   ),
-                ],
-              );
-            },
+                ),
+            ],
           ),
         ),
         const SizedBox(height: 6),
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              '資産 ${_percentLabel(assetShare)}',
-              key: const Key('asset_net_worth_asset_share'),
-              style: theme.textTheme.labelSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: _positive,
+            Expanded(
+              child: Text(
+                '資産 ${_percentLabel(assetShare)}',
+                key: const Key('asset_net_worth_asset_share'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: _positive,
+                ),
               ),
             ),
-            Text(
-              '負債 ${_percentLabel(liabilityShare)}',
-              key: const Key('asset_net_worth_liability_share'),
-              style: theme.textTheme.labelSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: _negative,
+            Expanded(
+              child: Text(
+                '負債 ${_percentLabel(liabilityShare)}',
+                key: const Key('asset_net_worth_liability_share'),
+                textAlign: TextAlign.end,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: _negative,
+                ),
               ),
             ),
           ],
