@@ -9,12 +9,14 @@ AssetBalanceObservation observation(
   int id,
   String timestamp, {
   double amount = 1000,
+  double? availableCredit,
 }) =>
     AssetBalanceObservation(
       id: id,
       accountName: 'サンプル銀行',
       amount: amount,
       recordedAt: DateTime.parse(timestamp),
+      availableCredit: availableCredit,
     );
 
 Future<void> openHistory(
@@ -107,6 +109,22 @@ void main() {
     expect(more, findsNothing);
     expect(find.text('2024-01-01 09:00 JST'), findsOneWidget);
   });
+  testWidgets('shows available credit only for rows that carry it',
+      (tester) async {
+    final rows = [
+      observation(2, '2026-10-11T08:44:00Z', availableCredit: 25213),
+      observation(1, '2026-10-10T17:18:00Z'),
+    ];
+    await openHistory(
+      tester,
+      (offset) async => rows,
+      latest: rows.first,
+    );
+    expect(find.text('利用可能額 ¥25,213'), findsOneWidget);
+    await tester.tap(find.text('閉じる'));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('owner change clears displayed rows and permanently stops paging',
       (tester) async {
     final changes = StreamController<String?>.broadcast();

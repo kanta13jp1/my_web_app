@@ -1864,6 +1864,42 @@ class _WbsAssignmentCountBadge extends StatelessWidget {
   }
 }
 
+/// WBS タブ内の進捗バーの共通表現（Monday.com / ClickUp 型の太く丸いトラック）。
+/// 全体進捗カード（#7008）のバーと形を揃えるための表示専用ウィジェットで、
+/// 値の計算には関与しない。
+class _WbsProgressBar extends StatelessWidget {
+  final double value;
+  final List<Color> gradientColors;
+  final double height;
+
+  const _WbsProgressBar({
+    required this.value,
+    required this.gradientColors,
+    this.height = 8,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: height,
+      decoration: BoxDecoration(
+        color: const Color(0xFF2A2A2A),
+        borderRadius: BorderRadius.circular(height / 2),
+      ),
+      child: FractionallySizedBox(
+        alignment: Alignment.centerLeft,
+        widthFactor: value.clamp(0.0, 1.0),
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(colors: gradientColors),
+            borderRadius: BorderRadius.circular(height / 2),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _OverallProgressCard extends StatelessWidget {
   final double progress;
   final int taskCount;
@@ -2009,6 +2045,11 @@ class _MilestoneCard extends StatelessWidget {
         milestoneTasks.where((t) => t.status == 'completed').length;
     final totalCount = milestoneTasks.length;
     final taskProgress = totalCount > 0 ? completedCount / totalCount : 0.0;
+    final statusColor = milestone.achieved
+        ? const Color(0xFF4CAF50)
+        : days < 14
+            ? const Color(0xFFE53935)
+            : const Color(0xFFB0B0B0);
 
     return Container(
       width: 200,
@@ -2042,48 +2083,49 @@ class _MilestoneCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            milestone.achieved
-                ? '🎉 達成済み'
-                : days > 0
-                    ? 'あと $days 日'
-                    : '⚠️ 期限超過',
-            style: TextStyle(
-              color: milestone.achieved
-                  ? const Color(0xFF4CAF50)
-                  : days < 14
-                      ? const Color(0xFFE53935)
-                      : const Color(0xFFB0B0B0),
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              height: 1.5,
+          const SizedBox(height: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: statusColor.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              milestone.achieved
+                  ? '🎉 達成済み'
+                  : days > 0
+                      ? 'あと $days 日'
+                      : '⚠️ 期限超過',
+              style: TextStyle(
+                color: statusColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                height: 1.5,
+              ),
             ),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 4),
           Text(
             '目標: ${milestone.goalUsers}ユーザー',
             style: const TextStyle(
-              color: Color(0xFF707070),
+              color: Color(0xFF9CA3AF),
               fontSize: 11,
               height: 1.5,
             ),
           ),
           const Spacer(),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(2),
-            child: LinearProgressIndicator(
-              value: taskProgress,
-              backgroundColor: const Color(0xFF2A2A2A),
-              valueColor: AlwaysStoppedAnimation<Color>(milestone.color),
-              minHeight: 4,
-            ),
+          _WbsProgressBar(
+            value: taskProgress,
+            gradientColors: [
+              milestone.color,
+              Color.lerp(milestone.color, Colors.white, 0.35)!,
+            ],
           ),
           const SizedBox(height: 4),
           Text(
             '$completedCount / $totalCount タスク完了',
             style: const TextStyle(
-              color: Color(0xFF707070),
+              color: Color(0xFF9CA3AF),
               fontSize: 10,
               height: 1.5,
             ),
@@ -2550,16 +2592,12 @@ class _WbsCategoryHierarchySectionState
                   const SizedBox(width: 8),
                   SizedBox(
                     width: 72,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(2),
-                      child: LinearProgressIndicator(
-                        value: avg / 100,
-                        backgroundColor: const Color(0xFF2A2A2A),
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                          Color(0xFFFF6B35),
-                        ),
-                        minHeight: 6,
-                      ),
+                    child: _WbsProgressBar(
+                      value: avg / 100,
+                      gradientColors: const [
+                        Color(0xFFFF6B35),
+                        Color(0xFFFFB347),
+                      ],
                     ),
                   ),
                   const SizedBox(width: 6),
@@ -2750,34 +2788,34 @@ class _TaskRow extends StatelessWidget {
               if (childCount > 0)
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
+                    horizontal: 8,
                     vertical: 2,
                   ),
                   decoration: BoxDecoration(
                     color: const Color(0xFF38BDF8).withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(4),
+                    borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
                     '子$childCount件',
                     style: const TextStyle(
                       color: Color(0xFF38BDF8),
-                      fontSize: 9,
+                      fontSize: 10,
                       fontWeight: FontWeight.w600,
                       height: 1.5,
                     ),
                   ),
                 ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
                   color: task.activeInstanceColor.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
                   task.activeInstanceLabel,
                   style: TextStyle(
                     color: task.activeInstanceColor,
-                    fontSize: 9,
+                    fontSize: 10,
                     fontWeight: FontWeight.w600,
                     height: 1.5,
                   ),
@@ -2786,37 +2824,51 @@ class _TaskRow extends StatelessWidget {
               if (task.ownerInstance != task.instance)
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
+                    horizontal: 8,
                     vertical: 2,
                   ),
                   decoration: BoxDecoration(
                     color: task.activeOwnerColor.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(4),
+                    borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
                     '担当 ${task.activeOwnerLabel}',
                     style: TextStyle(
                       color: task.activeOwnerColor,
-                      fontSize: 9,
+                      fontSize: 10,
                       fontWeight: FontWeight.w600,
                       height: 1.5,
                     ),
                   ),
                 ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
                   color: task.statusColor.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: BorderRadius.circular(999),
                 ),
-                child: Text(
-                  task.statusLabel,
-                  style: TextStyle(
-                    color: task.statusColor,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w600,
-                    height: 1.5,
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: task.statusColor,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      task.statusLabel,
+                      style: TextStyle(
+                        color: task.statusColor,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        height: 1.5,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -2826,16 +2878,13 @@ class _TaskRow extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(2),
-                    child: LinearProgressIndicator(
-                      value: task.progress / 100,
-                      backgroundColor: const Color(0xFF2A2A2A),
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        task.statusColor,
-                      ),
-                      minHeight: 4,
-                    ),
+                  child: _WbsProgressBar(
+                    value: task.progress / 100,
+                    height: 6,
+                    gradientColors: [
+                      task.statusColor,
+                      Color.lerp(task.statusColor, Colors.white, 0.35)!,
+                    ],
                   ),
                 ),
                 const SizedBox(width: 6),
