@@ -326,9 +326,9 @@ class AssetCashflowStatementCard extends StatelessWidget {
               left: 0,
               right: 0,
               top: plotHeight / 2,
-              child: Container(
+              child: SizedBox(
                 height: 1,
-                color: _muted.withValues(alpha: 0.35),
+                child: ColoredBox(color: _muted.withValues(alpha: 0.35)),
               ),
             ),
             Row(
@@ -368,10 +368,10 @@ class AssetCashflowStatementCard extends StatelessWidget {
       return SizedBox(
         height: plotHeight,
         child: Center(
-          child: Container(
+          child: SizedBox(
             width: 18,
             height: 2,
-            color: _muted.withValues(alpha: 0.4),
+            child: ColoredBox(color: _muted.withValues(alpha: 0.4)),
           ),
         ),
       );

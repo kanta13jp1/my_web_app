@@ -203,11 +203,15 @@ class AssetNetWorthPanelCard extends StatelessWidget {
               final assetWidth = constraints.maxWidth * assetShare;
               return Row(
                 children: [
-                  Container(width: assetWidth, height: 10, color: _positive),
-                  Container(
+                  SizedBox(
+                    width: assetWidth,
+                    height: 10,
+                    child: const ColoredBox(color: _positive),
+                  ),
+                  SizedBox(
                     width: constraints.maxWidth - assetWidth,
                     height: 10,
-                    color: _negative,
+                    child: const ColoredBox(color: _negative),
                   ),
                 ],
               );

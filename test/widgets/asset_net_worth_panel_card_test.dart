@@ -55,7 +55,9 @@ void main() {
 
     expect(find.byKey(const Key('asset_net_worth_ratio_bar')), findsOneWidget);
     expect(
-        find.byKey(const Key('asset_net_worth_asset_share')), findsOneWidget);
+      find.byKey(const Key('asset_net_worth_asset_share')),
+      findsOneWidget,
+    );
     expect(
       find.byKey(const Key('asset_net_worth_liability_share')),
       findsOneWidget,
