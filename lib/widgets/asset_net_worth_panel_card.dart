@@ -161,15 +161,90 @@ class AssetNetWorthPanelCard extends StatelessWidget {
   }
 
   Widget _buildBreakdown(ThemeData theme) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+    final assets = panel.positiveAssetTotal!;
+    final liabilities = panel.liabilityTotal!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _chip(theme, '資産', _yen(panel.positiveAssetTotal!), _positive),
-        _chip(theme, '負債', _yen(panel.liabilityTotal!), _negative),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _chip(theme, '資産', _yen(assets), _positive),
+            _chip(theme, '負債', _yen(liabilities), _negative),
+          ],
+        ),
+        if (assets + liabilities > 0) ...[
+          const SizedBox(height: 10),
+          _buildRatioBar(theme, assets, liabilities),
+        ],
       ],
     );
   }
+
+  /// 資産と負債の構成比バー。
+  ///
+  /// Money Forward ME の資産タブが内訳の割合を常時表示する定番表現。
+  /// 割合は表示中の資産合計と負債合計だけから求める構成比で、純資産の
+  /// 計算とは無関係の装飾。金額の正は上のチップであり、バーと % は
+  /// 比率だけを伝える。
+  Widget _buildRatioBar(ThemeData theme, double assets, double liabilities) {
+    final total = assets + liabilities;
+    final assetShare = (assets / total).clamp(0.0, 1.0);
+    final liabilityShare = (liabilities / total).clamp(0.0, 1.0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ClipRRect(
+          key: const Key('asset_net_worth_ratio_bar'),
+          borderRadius: BorderRadius.circular(999),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final assetWidth = constraints.maxWidth * assetShare;
+              return Row(
+                children: [
+                  SizedBox(
+                    width: assetWidth,
+                    height: 10,
+                    child: const ColoredBox(color: _positive),
+                  ),
+                  SizedBox(
+                    width: constraints.maxWidth - assetWidth,
+                    height: 10,
+                    child: const ColoredBox(color: _negative),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              '資産 ${_percentLabel(assetShare)}',
+              key: const Key('asset_net_worth_asset_share'),
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: _positive,
+              ),
+            ),
+            Text(
+              '負債 ${_percentLabel(liabilityShare)}',
+              key: const Key('asset_net_worth_liability_share'),
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: _negative,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  String _percentLabel(double share) => '${(share * 100).toStringAsFixed(1)}%';
 
   Widget _chip(ThemeData theme, String label, String value, Color color) {
     return Container(
