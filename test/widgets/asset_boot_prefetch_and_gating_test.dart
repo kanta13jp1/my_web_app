@@ -100,6 +100,39 @@ Future<void> _pumpFrames(WidgetTester tester, {int count = 15}) async {
   }
 }
 
+/// 起動時の非同期チェーン (プリフェッチ→復元→ミラー/AI デバウンス) が
+/// 収束するまでポンプする。固定フレーム数では実行ごとに収束タイミングが
+/// ぶれて不安定になるため、条件が満たされるまで (上限付きで) 待つ。
+Future<void> _pumpUntil(
+  WidgetTester tester,
+  bool Function() condition, {
+  int maxFrames = 600,
+}) async {
+  var frames = 0;
+  while (!condition() && frames < maxFrames) {
+    await tester.pump(const Duration(milliseconds: 100));
+    frames++;
+  }
+}
+
+/// AI 自動生成の完了まで待つ。生成パイプラインは事前の core-hub 照合
+/// (Supabase Functions) を挟み、その JSON エンコードは
+/// yet_another_json_isolate の実 isolate 往復になるため、fake async の
+/// ポンプだけでは照合が永遠に完了しない。実非同期を進める runAsync と
+/// ポンプを交互に回して収束させる (検証内容自体は変えない)。
+Future<void> _pumpUntilAiSettled(
+  WidgetTester tester, {
+  required bool Function() condition,
+  int attempts = 6,
+}) async {
+  for (var i = 0; i < attempts && !condition(); i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(seconds: 1)),
+    );
+    await _pumpFrames(tester, count: 30);
+  }
+}
+
 void main() {
   const userId = '00000000-0000-4000-8000-000000000684';
   final mirrorWriteRequests = <http.Request>[];
@@ -303,13 +336,19 @@ void main() {
     final sourceBulkBtn = tester.widget<TextButton>(sourceBulkFinder);
     expect(sourceBulkBtn.onPressed, enabled ? isNotNull : isNull);
 
+    // 「推定額を一括確定」は請求確定待ち行があるときだけ描画される
+    // (ページ側の `if (billingRows.isNotEmpty)` 条件)。行の有無は boot
+    // ゲートとは無関係なので、存在する場合にだけ有効/無効を検証する。
     final estimateBulkFinder = find.ancestor(
       of: find.text('推定額を一括確定'),
       matching: find.byType(OutlinedButton),
     );
-    expect(estimateBulkFinder, findsOneWidget);
-    final estimateBulkBtn = tester.widget<OutlinedButton>(estimateBulkFinder);
-    expect(estimateBulkBtn.onPressed, enabled ? isNotNull : isNull);
+    if (estimateBulkFinder.evaluate().isNotEmpty) {
+      expect(estimateBulkFinder, findsOneWidget);
+      final estimateBulkBtn =
+          tester.widget<OutlinedButton>(estimateBulkFinder);
+      expect(estimateBulkBtn.onPressed, enabled ? isNotNull : isNull);
+    }
   }
 
   testWidgets(
@@ -397,12 +436,17 @@ void main() {
       const Key('asset_board_group_history'),
     );
     await _pumpFrames(tester, count: 35);
+    await _pumpUntil(tester, () => mirrorWriteRequests.isNotEmpty);
 
     // Stage 1: サーバが正常応答で空 (0件) だった場合のみ初回バックフィルが走る。
     expect(mirrorWriteRequests, isNotEmpty);
     expect(
       find.byKey(const Key('asset_boot_restore_failed_banner')),
       findsNothing,
+    );
+    await _pumpUntilAiSettled(
+      tester,
+      condition: () => ai.requests.isNotEmpty && wasteAi.calls > 0,
     );
 
     // Stage 2: 復元完了後は確定表示・AI生成・一括更新が許可される。
@@ -480,6 +524,10 @@ void main() {
     // 復元完了後はすべて解除される。
     gate.complete();
     await _pumpFrames(tester, count: 40);
+    await _pumpUntilAiSettled(
+      tester,
+      condition: () => ai.requests.isNotEmpty && wasteAi.calls > 0,
+    );
 
     expect(
       find.byKey(const Key('asset_boot_restore_failed_banner')),

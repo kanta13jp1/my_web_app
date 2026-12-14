@@ -20149,15 +20149,26 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   ///
   /// 汎用 jsonb ミラーの 1 pref_key を使うためマイグレーション不要。値は
   /// `{monthKey: {accountId: 残高}}`。負債トレンドの前月比を別端末でも使える。
-  Future<void> _mirrorAssetBalanceHistory() async {
+  /// ミラーへ退避できたら true、起動プリフェッチ未検証で見送ったら false を
+  /// 返す (呼び出し側は false のとき再試行できるようシグネチャを解除する)。
+  Future<bool> _mirrorAssetBalanceHistory() async {
     final userId = _supabase.auth.currentUser?.id;
     if (userId == null) {
-      return;
+      return true;
+    }
+    // 起動プリフェッチが失敗/未完了の間はサーバ状態が未検証であり、復元マージ
+    // 前のローカル履歴でサーバ側を上書きしない (#6849: read 失敗時の上書き防止)。
+    if (!_bootPrefMirrorResult.allowsBackfill) {
+      debugPrint(
+        'balance history mirror skipped: boot prefetch not verified '
+        '(status: ${_bootPrefMirrorResult.status})',
+      );
+      return false;
     }
     try {
       final history = await _assetBalanceHistoryStore.loadAll();
       if (history.isEmpty) {
-        return;
+        return true;
       }
       await _supabase.from('asset_pref_mirror').upsert(<String, dynamic>{
         'user_id': userId,
@@ -20165,8 +20176,10 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         'value': history,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       });
+      return true;
     } catch (e) {
       debugPrint('balance history mirror upsert failed: $e');
+      return true;
     }
   }
 
@@ -27774,7 +27787,12 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       );
       await _assetBalanceHistoryStore.recordMonth(baseDate, balances);
       // 記録した最新履歴を端末跨ぎミラーへ退避（ログイン時のみ実効）。
-      unawaited(_mirrorAssetBalanceHistory());
+      // 起動プリフェッチ未検証でミラーを見送った場合はシグネチャを解除し、
+      // 復元検証後の再ビルドで再試行できるようにする。
+      final mirrored = await _mirrorAssetBalanceHistory();
+      if (!mirrored && _assetDebtTrendSyncedSignature == signature) {
+        _assetDebtTrendSyncedSignature = null;
+      }
       if (!mounted) {
         return;
       }
