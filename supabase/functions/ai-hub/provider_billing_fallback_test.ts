@@ -111,6 +111,21 @@ Deno.test("tryBillingFallback continues the chain when acceptText rejects", asyn
   assertEquals(result?.text, "TEXT-NEBIUS");
 });
 
+Deno.test("tryBillingFallback re-admits a provider after its cooldown expires", async () => {
+  const tracker = new ProviderPaymentCooldownTracker();
+  const start = 1_000_000;
+  tracker.markExhausted("google", start);
+  // 15 分の cooldown を過ぎた時点では google が再び候補に戻る (recovery)。
+  const result = await tryBillingFallback({
+    failedProvider: "anthropic",
+    tracker,
+    nowMs: start + 16 * 60 * 1000,
+    callProvider: (providerId) => Promise.resolve(ok(`from ${providerId}`)),
+  });
+  assertEquals(result?.provider, "google");
+  assertEquals(result?.attempted, ["google"]);
+});
+
 Deno.test("tryBillingFallback treats a throwing callProvider as a failed candidate", async () => {
   const tracker = new ProviderPaymentCooldownTracker();
   const result = await tryBillingFallback({
