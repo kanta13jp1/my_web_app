@@ -120,3 +120,16 @@ export function selectEligibleProviders(
     !shouldSkipProviderForBilling(providerId, tracker, disabledRaw, nowMs).skip
   );
 }
+
+// 2026-12-14 オーナー判断: Anthropic / OpenAI のクレジットは補充しない。
+// そのため provider.chat (明示指定) でも、課金・quota 枯渇時に限り
+// キュレーション済み連鎖へフォールバックして応答を返し、呼び出し側に
+// paidPlanRequired エラーを返さない (docs/AI_MODEL_ROUTING_POLICY.md §2)。
+// AI_HUB_BILLING_FALLBACK=off (または 0 / false / no) で従来の
+// fail-closed 動作に戻せる。
+export function isBillingFallbackEnabled(raw?: string | null): boolean {
+  if (raw == null) return true;
+  const value = raw.trim().toLowerCase();
+  return value !== "off" && value !== "0" && value !== "false" &&
+    value !== "no";
+}
