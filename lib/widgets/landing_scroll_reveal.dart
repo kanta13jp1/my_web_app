@@ -75,6 +75,12 @@ class _LandingScrollRevealState extends State<LandingScrollReveal> {
     if (MediaQuery.disableAnimationsOf(context)) {
       return widget.child;
     }
+    if (!_revealed) {
+      // Layout can move a section into view without any scroll event
+      // (viewport resize, orientation change, full-page capture), so
+      // re-check after this frame is laid out as well.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _checkVisibility());
+    }
     return AnimatedOpacity(
       opacity: _revealed ? 1 : 0,
       duration: const Duration(milliseconds: 450),

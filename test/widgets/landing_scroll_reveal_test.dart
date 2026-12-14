@@ -50,6 +50,54 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('reveals when a resize brings the section into view',
+      (tester) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    tester.view.physicalSize = const Size(800, 600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            controller: controller,
+            child: Column(
+              children: [
+                const SizedBox(height: 1200),
+                LandingScrollReveal(
+                  scrollController: controller,
+                  child: const Text('リサイズで出るセクション'),
+                ),
+                const SizedBox(height: 1200),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(
+      tester.widget<AnimatedOpacity>(find.byType(AnimatedOpacity)).opacity,
+      0,
+    );
+
+    // No scrolling: only the viewport grows until the section is inside.
+    tester.view.physicalSize = const Size(800, 1600);
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<AnimatedOpacity>(find.byType(AnimatedOpacity)).opacity,
+      1,
+    );
+    expect(find.text('リサイズで出るセクション'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('shows the child immediately when animations are disabled',
       (tester) async {
     final controller = ScrollController();
