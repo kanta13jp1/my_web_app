@@ -420,4 +420,30 @@ void main() {
     expect(find.text('最後の本文です。'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('shows an author card at the end of the article', (tester) async {
+    await tester.pumpWidget(
+      buildApp(
+        loader: (_) async => {
+          'id': 'post-1',
+          'title': '収支棚卸し手順',
+          'posted_at': '2026-11-27T00:00:00Z',
+          'status': 'posted',
+          'content': '## 手順\n\nまずは1件だけ試せます。',
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final card = find.byKey(const Key('blog_author_card'));
+    expect(card, findsOneWidget);
+    expect(
+      find.descendant(
+        of: card,
+        matching: find.text('家計・習慣・タスク・AI活用の実践記録と開発ログを毎日公開しています。'),
+      ),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(card);
+    expect(tester.takeException(), isNull);
+  });
 }
