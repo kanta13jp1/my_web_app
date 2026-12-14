@@ -301,7 +301,7 @@ class OfficialEndorsementSummaryCard extends StatelessWidget {
                 fontSize: 14,
                 fontWeight: FontWeight.w800,
                 height: 1.3,
-                fontFeatures: [FontFeature.tabularFigures()],
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
             TextSpan(
