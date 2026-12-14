@@ -161,15 +161,105 @@ class AssetNetWorthPanelCard extends StatelessWidget {
   }
 
   Widget _buildBreakdown(ThemeData theme) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+    final assets = panel.positiveAssetTotal!;
+    final liabilities = panel.liabilityTotal!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _chip(theme, '資産', _yen(panel.positiveAssetTotal!), _positive),
-        _chip(theme, '負債', _yen(panel.liabilityTotal!), _negative),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _chip(theme, '資産', _yen(assets), _positive),
+            _chip(theme, '負債', _yen(liabilities), _negative),
+          ],
+        ),
+        if (assets + liabilities > 0) ...[
+          const SizedBox(height: 10),
+          _buildRatioBar(theme, assets, liabilities),
+        ],
       ],
     );
   }
+
+  /// 資産と負債の構成比バー。
+  ///
+  /// Money Forward ME の資産タブが内訳の割合を常時表示する定番表現。
+  /// 割合は表示中の資産合計と負債合計だけから求める構成比で、純資産の
+  /// 計算とは無関係の装飾。金額の正は上のチップであり、バーと % は
+  /// 比率だけを伝える。
+  Widget _buildRatioBar(ThemeData theme, double assets, double liabilities) {
+    final total = assets + liabilities;
+    final assetShare = (assets / total).clamp(0.0, 1.0);
+    final liabilityShare = (liabilities / total).clamp(0.0, 1.0);
+    // 幅はピクセル計算ではなく flex 比で配分する。ピクセル幅の SizedBox を
+    // 並べると、狭幅レイアウトやテストフォント (実フォントより字幅が広い)
+    // の環境で端数のあふれや Row overflow になるため。ラベルも Expanded +
+    // ellipsis で、どんな幅でも overflow しない形にする。
+    final assetFlex = (assetShare * 1000).round().clamp(0, 1000);
+    final liabilityFlex = 1000 - assetFlex;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ClipRRect(
+          key: const Key('asset_net_worth_ratio_bar'),
+          borderRadius: BorderRadius.circular(999),
+          child: Row(
+            children: [
+              if (assetFlex > 0)
+                Expanded(
+                  flex: assetFlex,
+                  child: const SizedBox(
+                    height: 10,
+                    child: ColoredBox(color: _positive),
+                  ),
+                ),
+              if (liabilityFlex > 0)
+                Expanded(
+                  flex: liabilityFlex,
+                  child: const SizedBox(
+                    height: 10,
+                    child: ColoredBox(color: _negative),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '資産 ${_percentLabel(assetShare)}',
+                key: const Key('asset_net_worth_asset_share'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: _positive,
+                ),
+              ),
+            ),
+            Expanded(
+              child: Text(
+                '負債 ${_percentLabel(liabilityShare)}',
+                key: const Key('asset_net_worth_liability_share'),
+                textAlign: TextAlign.end,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: _negative,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  String _percentLabel(double share) => '${(share * 100).toStringAsFixed(1)}%';
 
   Widget _chip(ThemeData theme, String label, String value, Color color) {
     return Container(

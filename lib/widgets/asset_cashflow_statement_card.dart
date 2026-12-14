@@ -289,8 +289,126 @@ class AssetCashflowStatementCard extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
+        _buildCashflowBars(theme, months),
+        const SizedBox(height: 10),
         for (final month in months) _buildMonthRow(theme, month),
       ],
+    );
+  }
+
+  /// 月別 CF のミニ棒グラフ (Moneytree / Zaim の「カードとグラフ」の定番)。
+  ///
+  /// 明細行と同じ月・同じ表示値 ([AssetCashflowMonth.displayCashflow]) を、
+  /// ゼロ軸から上下に伸ばすバーで描く (黒字は上、赤字は下)。推定月は
+  /// 半透明にして実績と区別し、未登録月は軸上の目盛だけを出す。
+  /// 数値の正は下の明細行であり、バーは増減の形を伝える装飾。
+  Widget _buildCashflowBars(
+    ThemeData theme,
+    List<AssetCashflowMonth> monthsDesc,
+  ) {
+    // バーは時系列 (左が古い月) に並べる。明細行は新しい月が上のまま。
+    final months = monthsDesc.reversed.toList(growable: false);
+    var maxAbs = 0.0;
+    for (final month in months) {
+      final value = month.displayCashflow;
+      if (value != null && value.abs() > maxAbs) {
+        maxAbs = value.abs();
+      }
+    }
+    const plotHeight = 56.0;
+    return Column(
+      key: const Key('asset_cashflow_statement_bars'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Stack(
+          children: [
+            Positioned(
+              left: 0,
+              right: 0,
+              top: plotHeight / 2,
+              child: SizedBox(
+                height: 1,
+                child: ColoredBox(color: _muted.withValues(alpha: 0.35)),
+              ),
+            ),
+            Row(
+              children: [
+                for (final month in months)
+                  Expanded(child: _buildBarColumn(month, maxAbs, plotHeight)),
+              ],
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            for (final month in months)
+              Expanded(
+                child: Text(
+                  _monthLabel(month.monthKey),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.labelSmall?.copyWith(color: _muted),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBarColumn(
+    AssetCashflowMonth month,
+    double maxAbs,
+    double plotHeight,
+  ) {
+    final value = month.displayCashflow;
+    final half = plotHeight / 2;
+    if (value == null) {
+      // 未登録月はゼロ軸上の目盛だけ (値は明細行の「—」が正)。
+      return SizedBox(
+        height: plotHeight,
+        child: Center(
+          child: SizedBox(
+            width: 18,
+            height: 2,
+            child: ColoredBox(color: _muted.withValues(alpha: 0.4)),
+          ),
+        ),
+      );
+    }
+    final fraction = maxAbs <= 0 ? 0.0 : (value.abs() / maxAbs).clamp(0.0, 1.0);
+    final barHeight = fraction * (half - 2);
+    final color = _cashflowColor(value).withValues(
+      alpha: month.usesNetWorthEstimate ? 0.45 : 1.0,
+    );
+    final bar = Container(
+      width: 18,
+      height: barHeight,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(3),
+      ),
+    );
+    return SizedBox(
+      height: plotHeight,
+      child: Column(
+        children: [
+          SizedBox(
+            height: half,
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: value >= 0 ? bar : const SizedBox.shrink(),
+            ),
+          ),
+          SizedBox(
+            height: half,
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: value < 0 ? bar : const SizedBox.shrink(),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
