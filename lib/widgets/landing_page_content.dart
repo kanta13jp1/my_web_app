@@ -25,6 +25,8 @@ import 'landing_brand_definition_section.dart';
 import 'landing_comparison_links_section.dart';
 import 'landing_faq_section.dart';
 import 'landing_feature_catalog_section.dart';
+import 'landing_scroll_progress_bar.dart';
+import 'landing_scroll_reveal.dart';
 
 enum _LandingIntent { work, learning, money }
 
@@ -5547,100 +5549,103 @@ class _LandingPageState extends State<LandingPage> with RouteAware {
       }
     }
 
-    return Container(
-      key: Key('landing_editorial_chapter_$number'),
-      padding: const EdgeInsets.symmetric(vertical: 42),
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: Color(0xFFD6CFC4))),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final wide = constraints.maxWidth >= 900;
-          final introduction = Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF101D2B),
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                    child: Text(
-                      number.toString().padLeft(2, '0'),
-                      style: const TextStyle(
-                        color: Color(0xFFF2E7D5),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.1,
+    return LandingScrollReveal(
+      scrollController: _pageScrollController,
+      child: Container(
+        key: Key('landing_editorial_chapter_$number'),
+        padding: const EdgeInsets.symmetric(vertical: 42),
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: Color(0xFFD6CFC4))),
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 900;
+            final introduction = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF101D2B),
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Text(
+                        number.toString().padLeft(2, '0'),
+                        style: const TextStyle(
+                          color: Color(0xFFF2E7D5),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.1,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Flexible(
-                    child: Text(
-                      eyebrow.toUpperCase(),
-                      style: const TextStyle(
-                        color: Color(0xFFB45F42),
-                        fontSize: 10,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.8,
-                        height: 1.4,
+                    const SizedBox(width: 12),
+                    Flexible(
+                      child: Text(
+                        eyebrow.toUpperCase(),
+                        style: const TextStyle(
+                          color: Color(0xFFB45F42),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.8,
+                          height: 1.4,
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              Semantics(
-                header: true,
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    color: const Color(0xFF111D2B),
-                    fontSize: wide ? 28 : 25,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.5,
-                    height: 1.35,
+                  ],
+                ),
+                const SizedBox(height: 18),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      color: const Color(0xFF111D2B),
+                      fontSize: wide ? 28 : 25,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.5,
+                      height: 1.35,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                description,
-                style: const TextStyle(
-                  color: Color(0xFF64707D),
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  height: 1.7,
+                const SizedBox(height: 10),
+                Text(
+                  description,
+                  style: const TextStyle(
+                    color: Color(0xFF64707D),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    height: 1.7,
+                  ),
                 ),
-              ),
-            ],
-          );
-          final content = Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: spacedChildren,
-          );
-
-          if (!wide) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [introduction, const SizedBox(height: 28), content],
+              ],
             );
-          }
+            final content = Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: spacedChildren,
+            );
 
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(width: 250, child: introduction),
-              const SizedBox(width: 54),
-              Expanded(child: content),
-            ],
-          );
-        },
+            if (!wide) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [introduction, const SizedBox(height: 28), content],
+              );
+            }
+
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(width: 250, child: introduction),
+                const SizedBox(width: 54),
+                Expanded(child: content),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -5772,7 +5777,10 @@ class _LandingPageState extends State<LandingPage> with RouteAware {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _buildEditorialPrologue(),
+              LandingScrollReveal(
+                scrollController: _pageScrollController,
+                child: _buildEditorialPrologue(),
+              ),
               _buildEditorialChapter(
                 number: 1,
                 eyebrow: 'Understand',
@@ -5840,6 +5848,12 @@ class _LandingPageState extends State<LandingPage> with RouteAware {
         backgroundColor: const Color(0xFF07111E),
         shape: const Border(
           bottom: BorderSide(color: Color(0xFF253443), width: 0.8),
+        ),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(3),
+          child: LandingScrollProgressBar(
+            scrollController: _pageScrollController,
+          ),
         ),
         titleSpacing: screenWidth >= 900 ? 72 : 16,
         title: Row(
