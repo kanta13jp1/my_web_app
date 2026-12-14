@@ -5283,15 +5283,19 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
                   color: color.withValues(alpha: 0.95),
                   fontWeight: FontWeight.w600,
                   height: 1.4,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
               const SizedBox(height: 2),
+              // The gap is the pill's headline figure, so it carries the
+              // largest type in the pill (same string, same order): the
+              // lead/tie status reads first when scanning the grid.
               Text(
                 label,
                 style: TextStyle(
                   color: color.withValues(alpha: 0.95),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
                   height: 1.3,
                 ),
               ),
@@ -5420,15 +5424,19 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
                   color: color.withValues(alpha: 0.95),
                   fontWeight: FontWeight.w600,
                   height: 1.4,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
               const SizedBox(height: 2),
+              // The gap is the pill's headline figure, so it carries the
+              // largest type in the pill (same string, same order): the
+              // lead/tie status reads first when scanning the grid.
               Text(
                 label,
                 style: TextStyle(
                   color: color.withValues(alpha: 0.95),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
                   height: 1.3,
                 ),
               ),
@@ -6260,19 +6268,48 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
     required Color color,
     String suffix = '人',
   }) {
+    final chipColor = color.withValues(alpha: 0.95);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(999),
       ),
-      child: Text(
-        '$label ${_formatInt(value)}$suffix',
-        style: TextStyle(
-          color: color.withValues(alpha: 0.95),
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-          height: 1.3,
+      // The value is emphasised inside the same single [Text] so the chips
+      // read number-first when scanned (the KPI-chip pattern); the
+      // concatenated plain text (and semantics label) is unchanged.
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: '$label ',
+              style: TextStyle(
+                color: chipColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                height: 1.3,
+              ),
+            ),
+            TextSpan(
+              text: _formatInt(value),
+              style: TextStyle(
+                color: chipColor,
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                height: 1.3,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            TextSpan(
+              text: suffix,
+              style: TextStyle(
+                color: chipColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                height: 1.3,
+              ),
+            ),
+          ],
         ),
       ),
     );
