@@ -7,6 +7,7 @@ class AssetBalanceObservation {
     required this.amount,
     required this.recordedAt,
     this.id,
+    this.availableCredit,
   });
 
   factory AssetBalanceObservation.fromRow(Map<String, dynamic> row) {
@@ -15,6 +16,7 @@ class AssetBalanceObservation {
       accountName: row['title'] as String,
       amount: (row['amount'] as num).toDouble(),
       recordedAt: DateTime.parse(row['created_at'] as String),
+      availableCredit: (row['available_credit'] as num?)?.toDouble(),
     );
   }
 
@@ -22,6 +24,14 @@ class AssetBalanceObservation {
   final String accountName;
   final double amount;
   final DateTime recordedAt;
+
+  /// 利用可能額 (available credit) observed together with this balance.
+  ///
+  /// Display-only ancillary information: it is never summed into total
+  /// assets, total liabilities, or net worth. Accounts that share one
+  /// credit frame record the same shared value on each account, and
+  /// consumers must show it per account without aggregating it.
+  final double? availableCredit;
 
   /// Japan's offset is fixed; do not depend on the browser or CI time zone.
   String get timestampLabel {
