@@ -74,10 +74,19 @@ class ClassifyLiabilityTest(unittest.TestCase):
 
     def test_au_is_full_payment_and_included_in_card(self):
         c = export.classify_liability("au", -27395)
-        self.assertEqual(c["payment_day"], 11)
+        self.assertEqual(c["payment_day"], 25)
         self.assertTrue(c["full_payment_estimate"])
         self.assertTrue(c["included_in_card"])
         self.assertFalse(export.is_borrowing("au", c))
+
+    def test_au_device_installment_is_included_without_own_schedule(self):
+        c = export.classify_liability("au機器代金（分割）", -133626)
+        self.assertEqual(c["payment_day"], 25)
+        self.assertTrue(c["included_in_card"])
+        self.assertAlmostEqual(c["annual_rate"], 0)
+        self.assertAlmostEqual(c["minimum_payment_rate"], 0)
+        self.assertEqual(c["minimum_payment_floor"], 0)
+        self.assertFalse(export.is_borrowing("au機器代金（分割）", c))
 
     def test_generic_card_has_no_fixed_day(self):
         c = export.classify_liability("ファミマカード", -100000)
@@ -108,8 +117,21 @@ class CycleTest(unittest.TestCase):
         self.assertEqual(export.cycle_payment_date(start, 24), date(2026, 12, 24))
 
     def test_payment_date_clamps_to_month_end(self):
+        # 30日は2月末日 (28日) に丸められ、2027-02-28 は日曜のため
+        # 翌営業日の 2027-03-01 へ繰り延べられる。
         start = date(2027, 2, 25)
-        self.assertEqual(export.cycle_payment_date(start, 30), date(2027, 2, 28))
+        self.assertEqual(export.cycle_payment_date(start, 30), date(2027, 3, 1))
+
+    def test_payment_date_rolls_forward_over_weekend(self):
+        # 27日払いは 2026-12-27 が日曜のため翌営業日 12-28 になる。
+        start = date(2026, 12, 25)
+        self.assertEqual(export.cycle_payment_date(start, 27), date(2026, 12, 28))
+
+    def test_payment_date_rolls_forward_over_holiday(self):
+        # 11日払いは 2026-01-11 が日曜、01-12 が祝日 (成人の日) のため
+        # 2026-01-13 になる。
+        start = date(2025, 12, 25)
+        self.assertEqual(export.cycle_payment_date(start, 11), date(2026, 1, 13))
 
 
 class LookupTest(unittest.TestCase):

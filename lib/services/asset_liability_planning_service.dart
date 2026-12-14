@@ -14,6 +14,7 @@ import 'asset_emergency_defense_service.dart';
 import 'asset_late_fee_service.dart';
 import 'asset_payment_calendar_service.dart';
 import 'asset_payment_inconsistency_service.dart';
+import 'asset_spending_attention_calendar.dart';
 import 'asset_transfer_conflict_service.dart';
 
 /// ハードコードされた既定固定費 (家賃/KDDI/水道/ガス) をデータ駆動で表す内部記述子。
@@ -2689,6 +2690,8 @@ class AssetLiabilityPlanningService {
   /// サイクルは 2 暦月にまたがり、支払日 >= salaryDay は第1暦月、未満は第2暦月に発生する
   /// (例 salaryDay=25 のサイクル 5/25〜6/24: 27日→5/27、10日→6/10)。
   /// 月末差異は対象暦月の末日にクランプする。
+  /// 最後に [_adjustToBusinessDay] で金融機関休業日の翌営業日へ寄せる
+  /// (口座振替の実引落日に合わせる)。
   DateTime _resolveCyclePaymentDate(
     DateTime baseDate,
     int? salaryDay,
@@ -2696,10 +2699,12 @@ class AssetLiabilityPlanningService {
   ) {
     if (salaryDay == null) {
       final lastDay = DateTime(baseDate.year, baseDate.month + 1, 0).day;
-      return DateTime(
-        baseDate.year,
-        baseDate.month,
-        dayOfMonth.clamp(1, lastDay).toInt(),
+      return _adjustToBusinessDay(
+        DateTime(
+          baseDate.year,
+          baseDate.month,
+          dayOfMonth.clamp(1, lastDay).toInt(),
+        ),
       );
     }
     final anchor = salaryDay.clamp(1, 28).toInt();
@@ -2713,11 +2718,26 @@ class AssetLiabilityPlanningService {
       firstMonth.month + monthOffset,
     );
     final lastDay = DateTime(targetMonth.year, targetMonth.month + 1, 0).day;
-    return DateTime(
-      targetMonth.year,
-      targetMonth.month,
-      dayOfMonth.clamp(1, lastDay).toInt(),
+    return _adjustToBusinessDay(
+      DateTime(
+        targetMonth.year,
+        targetMonth.month,
+        dayOfMonth.clamp(1, lastDay).toInt(),
+      ),
     );
+  }
+
+  /// 口座振替は、支払日が金融機関の休業日 (土日・祝日) に当たる場合、
+  /// 実際の振替は翌営業日になる (カード・ローン・公共料金の共通ルール)。
+  /// 例: 27日払いのカードは 2026-12-27 が日曜のため実引落は 2026-12-28。
+  /// 祝日判定は [AssetSpendingAttentionCalendar] の内閣府公式祝日表を使う
+  /// (対象外の年は土日のみで判定する)。
+  DateTime _adjustToBusinessDay(DateTime date) {
+    var adjusted = date;
+    while (!AssetSpendingAttentionCalendar.isBusinessDay(adjusted)) {
+      adjusted = DateTime(adjusted.year, adjusted.month, adjusted.day + 1);
+    }
+    return adjusted;
   }
 
   /// 支払日 [dayOfMonth] が発生する暦月 (1-12) を返す。隔月固定費の偶奇判定に使う。

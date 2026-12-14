@@ -169,8 +169,15 @@ def classify_liability(name: str, balance: float) -> dict:
     if account_id in ("kddi_provider", "rent", "water_bill", "gas_bill"):
         day = {"kddi_provider": 25, "rent": 25, "water_bill": 22, "gas_bill": 12}[account_id]
         return liability(day, 0, 1, principal, full=True)
+    if contains_any(key, ["機器代金"]) and contains_any(key, ["au", "kddi"]):
+        # au/KDDI の機器代金 (分割) は単独の引き落としではなく au の請求に
+        # 含まれ、auPayカード請求へ内包される。独立した予定額は出さない
+        # (アプリ側の分類と同一)。
+        return liability(25, 0, 0, 0, full=False, included=True)
     if key == "au" or contains_any(key, ["通信", "携帯"]):
-        return liability(11, 0, 1, principal, full=True, included=True)
+        # KDDI/au の口座振替日は毎月25日。旧移植値 11 はアプリ側で
+        # 2026-12-06 に 25 へ是正されたが本移植へ未反映だった。
+        return liability(25, 0, 1, principal, full=True, included=True)
     if contains_any(key, ["カード", "card", "クレカ"]):
         return credit_card(None)
     if contains_any(key, ["ローン", "loan", "銀行"]):
@@ -246,12 +253,41 @@ def cycle_bounds(today: date):
     return start, end
 
 
+# 内閣府の祝日一覧 (アプリの AssetSpendingAttentionCalendar.holidays と同一表。
+# 振替休日・国民の休日を含む)。対象は 2026/2027 年のみで、それ以外の年は
+# 土日だけで営業日判定する (アプリ側と同じ制約)。
+JAPANESE_HOLIDAYS = {
+    date(2026, 1, 1), date(2026, 1, 12), date(2026, 2, 11), date(2026, 2, 23),
+    date(2026, 3, 20), date(2026, 4, 29), date(2026, 5, 3), date(2026, 5, 4),
+    date(2026, 5, 5), date(2026, 5, 6), date(2026, 7, 20), date(2026, 8, 11),
+    date(2026, 9, 21), date(2026, 9, 22), date(2026, 9, 23), date(2026, 10, 12),
+    date(2026, 11, 3), date(2026, 11, 23),
+    date(2027, 1, 1), date(2027, 1, 11), date(2027, 2, 11), date(2027, 2, 23),
+    date(2027, 3, 21), date(2027, 3, 22), date(2027, 4, 29), date(2027, 5, 3),
+    date(2027, 5, 4), date(2027, 5, 5), date(2027, 7, 19), date(2027, 8, 11),
+    date(2027, 9, 20), date(2027, 9, 23), date(2027, 10, 11), date(2027, 11, 3),
+    date(2027, 11, 23),
+}
+
+
+def adjust_to_business_day(d: date) -> date:
+    """口座振替は支払日が金融機関の休業日 (土日・祝日) なら翌営業日に
+    引き落とされるため、休業日でなくなるまで翌日へ寄せる (アプリ側の
+    _adjustToBusinessDay と同一)。"""
+    while d.weekday() >= 5 or d in JAPANESE_HOLIDAYS:
+        d += timedelta(days=1)
+    return d
+
+
 def cycle_payment_date(cycle_start: date, payment_day: int) -> date:
-    """サイクル内での支払日。25日以降は開始月、それ以外は翌月。"""
+    """サイクル内での支払日。25日以降は開始月、それ以外は翌月。
+    算出後に翌営業日への繰り延べを適用する。"""
     if payment_day >= SALARY_DAY:
-        return clamp_day(cycle_start.year, cycle_start.month, payment_day)
-    nxt = add_months(cycle_start, 1)
-    return clamp_day(nxt.year, nxt.month, payment_day)
+        resolved = clamp_day(cycle_start.year, cycle_start.month, payment_day)
+    else:
+        nxt = add_months(cycle_start, 1)
+        resolved = clamp_day(nxt.year, nxt.month, payment_day)
+    return adjust_to_business_day(resolved)
 
 
 def lookup(mapping, account_id: str, name: str):
