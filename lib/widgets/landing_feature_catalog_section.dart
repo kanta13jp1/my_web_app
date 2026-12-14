@@ -67,54 +67,79 @@ class LandingFeatureCatalogGrid extends StatelessWidget {
   }
 }
 
-class _LandingFeatureCard extends StatelessWidget {
+class _LandingFeatureCard extends StatefulWidget {
   final LandingFeatureEntry entry;
 
   const _LandingFeatureCard({super.key, required this.entry});
 
   @override
+  State<_LandingFeatureCard> createState() => _LandingFeatureCardState();
+}
+
+class _LandingFeatureCardState extends State<_LandingFeatureCard> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
-    final (icon, colorHex, title, description) = entry;
+    final (icon, colorHex, title, description) = widget.entry;
     final color = Color(int.parse(colorHex));
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF7F1E7),
-        border: Border.all(color: const Color(0xFFD6CFC4)),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, size: 18, color: color),
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        transform: Matrix4.translationValues(0, _hovered ? -3 : 0, 0),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF7F1E7),
+          border: Border.all(
+            color: _hovered ? const Color(0xFFB45F42) : const Color(0xFFD6CFC4),
           ),
-          const SizedBox(height: 12),
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: Color(0xFF1E293B),
-              height: 1.45,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: _hovered
+              ? const [
+                  BoxShadow(
+                    color: Color(0x1F101D2B),
+                    blurRadius: 16,
+                    offset: Offset(0, 6),
+                  ),
+                ]
+              : null,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, size: 18, color: color),
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            description,
-            style: const TextStyle(
-              fontSize: 12,
-              color: Color(0xFF64748B),
-              height: 1.55,
+            const SizedBox(height: 12),
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF1E293B),
+                height: 1.45,
+              ),
             ),
-          ),
-        ],
+            const SizedBox(height: 4),
+            Text(
+              description,
+              style: const TextStyle(
+                fontSize: 12,
+                color: Color(0xFF64748B),
+                height: 1.55,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
