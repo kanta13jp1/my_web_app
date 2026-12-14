@@ -16,6 +16,9 @@ void main() {
     test(
         'payment groups reject mixed counts and totals but accept exact values',
         () async {
+      // 支払日が土日・祝日に当たると実引落は翌営業日に寄るため、3 区分
+      // (期限超過/本日期日/今後) の検証は休日を跨がない日付で組み立てる
+      // (2026-10-19 は月曜、20 は火曜、21 は水曜で、いずれも祝日でない)。
       final workbook = const AssetLiabilityPlanningService().buildWorkbook(
         latestSnapshot: const <String, double>{
           'bank': 10000,
@@ -23,11 +26,11 @@ void main() {
           'Today': -100,
           'Tomorrow': -200,
         },
-        baseDate: DateTime(2026, 10, 12),
+        baseDate: DateTime(2026, 10, 20),
         paymentDayOverrides: const <String, int>{
-          'Yesterday': 11,
-          'Today': 12,
-          'Tomorrow': 13,
+          'Yesterday': 19,
+          'Today': 20,
+          'Tomorrow': 21,
         },
         monthlyPaymentOverrides: const <String, double>{
           'Yesterday': 1000,

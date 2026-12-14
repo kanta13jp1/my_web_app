@@ -2177,7 +2177,9 @@ void main() {
       expect(
         workbook.cashflowRows.any(
           (cashflow) =>
-              cashflow.accountId == row.id && cashflow.paymentDate.day == 27,
+              cashflow.accountId == row.id &&
+              // 2026-06-27 は土曜のため、実引落は翌営業日の 6/29。
+              cashflow.paymentDate == DateTime(2026, 6, 29),
         ),
         isTrue,
       );
@@ -2369,6 +2371,40 @@ void main() {
       }
     });
 
+    test('payment date rolls forward to the next business day', () {
+      // PayPayカードは27日払い。2026-12-27 は日曜のため、実際の口座振替は
+      // 翌営業日の 2026-12-28 になる。
+      final workbook = service.buildWorkbook(
+        latestSnapshot: const <String, double>{
+          '三井住友銀行大塚支店': 25677,
+          'PayPayカード': -472412,
+        },
+        baseDate: DateTime(2026, 12, 26),
+        salaryDay: 25,
+      );
+      final row = workbook.debtMasterRows.firstWhere(
+        (row) => row.id == 'paypay_card',
+      );
+      expect(row.paymentDay, 27);
+      expect(row.paymentDate, DateTime(2026, 12, 28));
+    });
+
+    test('au payment day resolves to the 25th (actual KDDI debit day)', () {
+      final workbook = service.buildWorkbook(
+        latestSnapshot: const <String, double>{
+          '三井住友銀行大塚支店': 25677,
+          'au': -30757,
+        },
+        baseDate: DateTime(2026, 12, 26),
+        salaryDay: 25,
+      );
+      final row = workbook.debtMasterRows.firstWhere(
+        (row) => row.id == 'au',
+      );
+      expect(row.paymentDay, 25);
+      expect(row.paymentDate, DateTime(2026, 12, 25));
+    });
+
     test('bimonthly water bill applies based on its cycle calendar month', () {
       // 水道代(22日/偶数月)。salaryDay 25, baseDate 6/10 → サイクル 5/25〜6/24、
       // 22<25 → 第2暦月=6月(偶数)→ 計上。
@@ -2556,11 +2592,13 @@ void main() {
         final mobit = workbook.debtMasterRows.firstWhere(
           (row) => row.id == 'mobit',
         );
-        expect(mobit.overdueDays, 10);
+        // 支払日 5日は 2026-09-05 (土) のため実引落は翌営業日の 9/7 で、
+        // 延滞日数は基準日 9/15 から 8 日になる。
+        expect(mobit.overdueDays, 8);
         expect(mobit.lateFeeAnnualRate, 0.18);
-        // 5000 * 0.18 * 10 / 365 = 24.65 -> 25
-        expect(mobit.estimatedLateFeeAmount, 25);
-        expect(mobit.projectedBalanceWithLateFee, 500025);
+        // 5000 * 0.18 * 8 / 365 = 19.72 -> 20
+        expect(mobit.estimatedLateFeeAmount, 20);
+        expect(mobit.projectedBalanceWithLateFee, 500020);
 
         final risk5 = workbook.paymentDayRisks.firstWhere(
           (risk) => risk.paymentDay == 5 && risk.requiresAction,
@@ -2570,7 +2608,7 @@ void main() {
           risk5.shortageAmount,
           mobit.minimumPaymentEstimate - mobit.scheduledPaymentAmount,
         );
-        expect(risk5.estimatedLateFeeTotal, 25);
+        expect(risk5.estimatedLateFeeTotal, 20);
       },
     );
   });

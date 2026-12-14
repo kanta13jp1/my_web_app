@@ -49,4 +49,27 @@ void main() {
     expect(day.holiday, isNull);
     expect(day.description, contains('未対応年'));
   });
+  test('business day excludes weekends and listed holidays', () {
+    // 2026-12-25 (金) は営業日、12-27 (日) は週末、2027-01-01 (金) は祝日。
+    expect(
+      AssetSpendingAttentionCalendar.isBusinessDay(DateTime(2026, 12, 25)),
+      isTrue,
+    );
+    expect(
+      AssetSpendingAttentionCalendar.isBusinessDay(DateTime(2026, 12, 27)),
+      isFalse,
+    );
+    expect(
+      AssetSpendingAttentionCalendar.isBusinessDay(DateTime(2027, 1, 1)),
+      isFalse,
+    );
+    expect(
+      AssetSpendingAttentionCalendar.isHoliday(DateTime(2027, 1, 1)),
+      isTrue,
+    );
+    expect(
+      AssetSpendingAttentionCalendar.isHoliday(DateTime(2026, 12, 25)),
+      isFalse,
+    );
+  });
 }
