@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../utils/app_logger.dart';
 import 'supabase_client_provider.dart';
@@ -42,6 +43,17 @@ class AIServiceException implements Exception {
         upgradeUrl: upgradeUrl,
       );
     }
+    // ai-hub provider.chat / provider.generate は上流プロバイダーの残高不足を
+    // status: "paidPlanRequired" (HTTP 200, success: false) で返す。
+    if (payload['status']?.toString() == providerBillingRequiredStatus) {
+      return AIServiceException(
+        message,
+        errorType: providerBillingRequiredErrorType,
+        code: code,
+        statusCode: statusCode,
+        upgradeUrl: upgradeUrl,
+      );
+    }
 
     return AIServiceException(
       message,
@@ -53,7 +65,16 @@ class AIServiceException implements Exception {
     );
   }
 
+  static const String providerBillingRequiredStatus = 'paidPlanRequired';
+  static const String providerBillingRequiredErrorType =
+      'PROVIDER_BILLING_REQUIRED';
+
   bool get isRateLimitError => errorType == 'RATE_LIMIT';
+
+  /// 上流プロバイダー (OpenAI / Anthropic 等) 側の課金・残高不足。
+  /// ユーザーの操作では直らないため、MAGI ではそのノードを飛ばす。
+  bool get isProviderBillingRequired =>
+      errorType == providerBillingRequiredErrorType;
   bool get isFreeLimitReached =>
       statusCode == 402 && code == 'free_limit_reached';
 
@@ -244,9 +265,17 @@ class AIService {
       if (data['success'] != true) {
         final exception = AIServiceException.fromFunctionPayload(data);
 
-        AppLogger.error(
-          'Supabase Function Error ($functionName): ${exception.message}',
-        );
+        if (exception.isProviderBillingRequired) {
+          // 上流の残高不足は運用側の状態で、呼び出し側が別プロバイダーへ
+          // フォールバックする。Sentry のエラーにはせず warning に留める。
+          AppLogger.warning(
+            'Supabase Function provider billing required ($functionName): ${exception.message}',
+          );
+        } else {
+          AppLogger.error(
+            'Supabase Function Error ($functionName): ${exception.message}',
+          );
+        }
 
         throw exception;
       }
@@ -298,6 +327,9 @@ class AIService {
         );
       }
       throw AIServiceException('Supabase Function エラー: $msgStr');
+    } on AIServiceException {
+      // 上で分類済みの例外を「予期しないエラー」に包み直さない
+      rethrow;
     } on PostgrestException catch (e) {
       AppLogger.error('PostgrestException ($functionName): ${e.message}');
       throw AIServiceException('Postgrest error: ${e.message}');
@@ -412,10 +444,36 @@ class AIService {
     );
   }
 
+  /// 上流で残高不足を返したプロバイダーを、ai-hub 側の cooldown
+  /// (PAYMENT_EXHAUSTED_COOLDOWN_MS = 15 分) と同じ間だけ MAGI から外す。
+  /// AIService は画面ごとに作り直されるため、アプリ全体で共有する。
+  static const Duration _providerBillingCooldown = Duration(minutes: 15);
+  static final Map<_MagiProvider, DateTime> _billingBlockedUntil =
+      <_MagiProvider, DateTime>{};
+
+  @visibleForTesting
+  static void resetProviderBillingCooldownForTesting() {
+    _billingBlockedUntil.clear();
+  }
+
+  void _markProviderBillingBlocked(_MagiProvider provider) {
+    _billingBlockedUntil[provider] =
+        DateTime.now().add(_providerBillingCooldown);
+  }
+
+  bool _isProviderBillingBlocked(_MagiProvider provider) {
+    final until = _billingBlockedUntil[provider];
+    if (until == null) return false;
+    if (DateTime.now().isBefore(until)) return true;
+    _billingBlockedUntil.remove(provider);
+    return false;
+  }
+
   bool _isProviderConfigured(_MagiProvider provider) {
     // Provider credentials are resolved only inside ai-hub. Availability is
     // reported by the Edge Function without exposing secret values.
-    return _MagiProvider.values.contains(provider);
+    // 直近で残高不足を返したプロバイダーは cooldown 中だけ未設定扱いにする。
+    return !_isProviderBillingBlocked(provider);
   }
 
   _MagiProvider _inferProviderFromModel(String model) {
@@ -703,6 +761,9 @@ class AIService {
           return normalized;
         }
       } catch (e, stackTrace) {
+        if (e is AIServiceException && e.isProviderBillingRequired) {
+          _markProviderBillingBlocked(plan.provider);
+        }
         AppLogger.warning(
           'MAGI fallback single failed: ${plan.provider.name}',
           error: e,
@@ -742,6 +803,9 @@ class AIService {
           return normalized;
         }
       } catch (e, stackTrace) {
+        if (e is AIServiceException && e.isProviderBillingRequired) {
+          _markProviderBillingBlocked(plan.provider);
+        }
         AppLogger.warning(
           'MAGI synthesis failed: ${plan.provider.name}',
           error: e,
@@ -785,6 +849,13 @@ class AIService {
         content: normalized,
       );
     } catch (e, stackTrace) {
+      if (e is AIServiceException && e.isProviderBillingRequired) {
+        _markProviderBillingBlocked(provider);
+        AppLogger.warning(
+          'MAGI node skipped: ${profile.nodeName} (${provider.name}, provider billing required)',
+        );
+        return null;
+      }
       AppLogger.error(
         'MAGI node failed: ${profile.nodeName}',
         error: e,

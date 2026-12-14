@@ -160,8 +160,10 @@ class _AssetBalanceHistoryDialogState
                   for (final row in _rows)
                     Semantics(
                       container: true,
-                      label:
-                          '${row.timestampLabel} ¥${currency.format(row.amount)}',
+                      label: row.availableCredit == null
+                          ? '${row.timestampLabel} ¥${currency.format(row.amount)}'
+                          : '${row.timestampLabel} ¥${currency.format(row.amount)}'
+                              ' 利用可能額 ¥${currency.format(row.availableCredit)}',
                       excludeSemantics: true,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -174,6 +176,14 @@ class _AssetBalanceHistoryDialogState
                               style:
                                   const TextStyle(fontWeight: FontWeight.bold),
                             ),
+                            if (row.availableCredit != null)
+                              Text(
+                                '利用可能額 ¥${currency.format(row.availableCredit)}',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFF475569),
+                                ),
+                              ),
                             const Divider(),
                           ],
                         ),

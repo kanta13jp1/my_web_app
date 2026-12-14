@@ -19,6 +19,28 @@ void main() {
     expect(row('2026-10-10T17:18:00Z').amount, -170423);
   });
 
+  test('parses available credit and tolerates its absence', () {
+    final withCredit = AssetBalanceObservation.fromRow({
+      'id': 7,
+      'title': 'カードローン',
+      'amount': -708794,
+      'created_at': '2026-12-14T00:00:00Z',
+      'available_credit': 25213,
+    });
+    expect(withCredit.availableCredit, 25213);
+    expect(withCredit.amount, -708794);
+
+    // Rows written before the available_credit column existed (and rows
+    // recorded without a credit value) must keep parsing with null.
+    final withoutCredit = AssetBalanceObservation.fromRow({
+      'id': 8,
+      'title': '銀行',
+      'amount': 1000,
+      'created_at': '2026-12-14T00:00:00Z',
+    });
+    expect(withoutCredit.availableCredit, isNull);
+  });
+
   test('keeps same-day and equal-value observations ordered by time then id',
       () {
     final rows = [
