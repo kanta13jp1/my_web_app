@@ -345,8 +345,7 @@ void main() {
     );
     if (estimateBulkFinder.evaluate().isNotEmpty) {
       expect(estimateBulkFinder, findsOneWidget);
-      final estimateBulkBtn =
-          tester.widget<OutlinedButton>(estimateBulkFinder);
+      final estimateBulkBtn = tester.widget<OutlinedButton>(estimateBulkFinder);
       expect(estimateBulkBtn.onPressed, enabled ? isNotNull : isNull);
     }
   }
