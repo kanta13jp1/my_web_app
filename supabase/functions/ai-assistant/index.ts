@@ -193,6 +193,53 @@ const MAGI_NODE_PROFILES: MagiNodeProfile[] = [
   },
 ];
 
+// 課金枯渇プロバイダの cooldown (ai-hub の payment cooldown と同じ 15 分)。
+// 2026-12-14 オーナー判断で Anthropic / OpenAI のクレジットは補充しないため、
+// 枯渇したプロバイダは回復しない。再試行のたびに error ログを積むのではなく、
+// 枯渇を検知したら cooldown に入れて静かにスキップし、記録は warning に留める。
+// AI_ASSISTANT_BILLING_COOLDOWN=off (または 0 / false) で無効化できる。
+const BILLING_EXHAUSTED_COOLDOWN_MS = 15 * 60 * 1000;
+const billingExhaustedUntilByProvider = new Map<string, number>();
+
+function isBillingCooldownEnabled(): boolean {
+  const raw = (Deno.env.get("AI_ASSISTANT_BILLING_COOLDOWN") ?? "")
+    .trim()
+    .toLowerCase();
+  return raw !== "off" && raw !== "0" && raw !== "false";
+}
+
+function isBillingExhaustionMessage(message: string): boolean {
+  const text = message.toLowerCase();
+  return text.includes("credit balance is too low") ||
+    text.includes("insufficient_quota") ||
+    text.includes("exceeded your current quota") ||
+    text.includes("quota exceeded") ||
+    text.includes("quota_exceeded") ||
+    text.includes("billing") ||
+    text.includes("payment required") ||
+    text.includes("payment_required");
+}
+
+function markBillingExhausted(provider: string): void {
+  if (!isBillingCooldownEnabled()) return;
+  billingExhaustedUntilByProvider.set(
+    provider.toLowerCase(),
+    Date.now() + BILLING_EXHAUSTED_COOLDOWN_MS,
+  );
+}
+
+function isBillingCoolingDown(provider: string): boolean {
+  if (!isBillingCooldownEnabled()) return false;
+  const key = provider.toLowerCase();
+  const until = billingExhaustedUntilByProvider.get(key);
+  if (until === undefined) return false;
+  if (until <= Date.now()) {
+    billingExhaustedUntilByProvider.delete(key);
+    return false;
+  }
+  return true;
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -258,10 +305,18 @@ serve(async (req) => {
         err.provider_status = ps;
         throw err;
       }
+      // 課金枯渇で cooldown 中のプロバイダは、健全な代替が残っている
+      // 場合のみスキップする (全滅時は従来どおり試してエラーを返す)。
+      const hasHealthyFighter = primaryChain.some((f) =>
+        isProviderAvailable(f.provider) && !isBillingCoolingDown(f.provider)
+      );
       let lastError: unknown;
       const attemptedProviders: string[] = [];
       for (const fighter of primaryChain) {
         if (!isProviderAvailable(fighter.provider)) continue;
+        if (hasHealthyFighter && isBillingCoolingDown(fighter.provider)) {
+          continue;
+        }
         attemptedProviders.push(fighter.provider);
         try {
           const result = await callAI(fighter, KEYS, {
@@ -282,10 +337,20 @@ serve(async (req) => {
             /quota|rate.?limit|429|insufficient_quota|RESOURCE_EXHAUSTED/i.test(
               msg,
             );
-          console.error(
-            `Model ${fighter.model} failed (quota=${isQuota}):`,
-            msg,
-          );
+          if (isBillingExhaustionMessage(msg)) {
+            // 課金枯渇は恒常的なので cooldown に入れて以後スキップし、
+            // error ではなく warning として記録する (ノイズ抑止)。
+            markBillingExhausted(fighter.provider);
+            console.warn(
+              `Model ${fighter.model} billing-exhausted; provider ${fighter.provider} cooling down:`,
+              msg,
+            );
+          } else {
+            console.error(
+              `Model ${fighter.model} failed (quota=${isQuota}):`,
+              msg,
+            );
+          }
           lastError = e;
           // quota 以外の一時エラー (400 等) でも次プロバイダーを試す
         }
@@ -1322,7 +1387,10 @@ function buildMagiSynthesisFighters(requestData: AIRequest): Fighter[] {
       return;
     }
     const provider = inferProvider(normalized);
-    if (addedProviders.has(provider) || !isProviderAvailable(provider)) {
+    if (
+      addedProviders.has(provider) || !isProviderAvailable(provider) ||
+      isBillingCoolingDown(provider)
+    ) {
       return;
     }
     fighters.push({ provider, model: normalized });
@@ -1354,6 +1422,12 @@ async function runMagiNode(params: {
     );
     return null;
   }
+  if (isBillingCoolingDown(provider)) {
+    console.info(
+      `MAGI node skipped: ${profile.nodeName} (${provider}, billing cooldown)`,
+    );
+    return null;
+  }
 
   try {
     const response = await callAI(
@@ -1377,7 +1451,15 @@ async function runMagiNode(params: {
       content,
     };
   } catch (error) {
-    console.error(`MAGI node failed: ${profile.nodeName}`, error);
+    const message = error instanceof Error ? error.message : String(error);
+    if (isBillingExhaustionMessage(message)) {
+      markBillingExhausted(provider);
+      console.warn(
+        `MAGI node billing-exhausted: ${profile.nodeName} (${provider}); cooling down`,
+      );
+    } else {
+      console.error(`MAGI node failed: ${profile.nodeName}`, error);
+    }
     return null;
   }
 }
@@ -1408,7 +1490,18 @@ async function runMagiBestEffort(params: {
         return normalized;
       }
     } catch (error) {
-      console.error(`MAGI synthesis fallback failed: ${fighter.model}`, error);
+      const message = error instanceof Error ? error.message : String(error);
+      if (isBillingExhaustionMessage(message)) {
+        markBillingExhausted(fighter.provider);
+        console.warn(
+          `MAGI synthesis billing-exhausted: ${fighter.model}; cooling down`,
+        );
+      } else {
+        console.error(
+          `MAGI synthesis fallback failed: ${fighter.model}`,
+          error,
+        );
+      }
       lastError = error;
     }
   }

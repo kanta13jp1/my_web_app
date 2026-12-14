@@ -13,7 +13,7 @@ ai-hub の推論 API ルーティングについて、モデル選択の基準�
 
 | モード | 方針 |
 |---|---|
-| 明示指定 `provider.chat` | **fail-closed**。指定プロバイダが失敗（API エラー / quota 超過 / 課金ブロック）しても、別プロバイダへ自動で切り替えない。呼び出し側が明示的に再指定する |
+| 明示指定 `provider.chat` | **原則 fail-closed**。ただし課金・quota 枯渇（`paidPlanRequired` 検知 / payment cooldown 中）に限り、§5 のキュレーション済み連鎖（Gemini 先頭）へフォールバックして応答を返す（2026-12-14 改定）。それ以外の失敗（認証・入力・通常の API エラー等）では切り替えない。`AI_HUB_BILLING_FALLBACK=off` で従来の完全 fail-closed に戻せる |
 | 自動 `provider.chat_auto` | 本ポリシーの Tier 連鎖によるフォールバックを許可する。連鎖は本ポリシーで定義したキュレーション済みの順序のみとし、任意プロバイダへの暗黙の切替はしない |
 
 ## 3. Tier 定義（既存実装の確定値）
@@ -35,12 +35,13 @@ ai-hub の推論 API ルーティングについて、モデル選択の基準�
 2. 同一 Tier 内では、直近の成功率が高いプロバイダを優先する（`ai_hub_chat_logs` の success 実績で判断）。
 3. 課金ブロック（`paidPlanRequired` 等）を返したプロバイダは、ai-hub の payment cooldown（15 分）の間、選択候補から除外する。
 
-## 5. フォールバック順序（chat_auto のみ）
+## 5. フォールバック順序（chat_auto および provider.chat の課金フォールバック）
 
 1. 開始 Tier のプロバイダを順に試行する。
 2. Tier 内が全て失敗したら、直上の Tier へエスカレーションし、同様に試行する（free → budget → performance → premium）。
 3. 全 Tier が枯渇した場合はエラーを返す（fail-closed）。ポリシー外のプロバイダへの切替は行わない。
 4. エスカレーションの契機は API エラー・quota 超過・課金ブロック・タイムアウトとする。正常応答の内容品質では切り替えない。
+5. `provider.chat` の課金フォールバック（§2、2026-12-14 改定）は、`QUOTA_FALLBACK_CHAIN`（google → nebius → anthropic → openai）を辿る。payment cooldown 中・無効化リスト掲載中のプロバイダと、失敗した指定プロバイダ自身は候補から除外する。フォールバック応答にも出力ガードレールを適用し、`ai_hub_chat_logs` には実際に応答したプロバイダを記録する。連鎖が全滅した場合は従来どおり `paidPlanRequired` を返す。
 
 ## 6. コスト上限
 
@@ -64,3 +65,4 @@ ai-hub の推論 API ルーティングについて、モデル選択の基準�
 ## 9. 変更履歴
 
 - 2026-12-14: 初版確定（#6866）。根拠は既存実装（`provider.chat_auto` の4段階エスカレーション）と 2026-12-13 のオーナー判断（明示指定は fail-closed、自動フォールバックは chat_auto のキュレーション済み連鎖のみ）。
+- 2026-12-14: オーナー判断の改定。Anthropic / OpenAI の API クレジットを補充しない決定に伴い、§2 の `provider.chat` を「課金・quota 枯渇時に限りキュレーション済み連鎖（Gemini 先頭）へフォールバックする」に改める（その他のエラーは従来どおり fail-closed）。あわせて ai-assistant 側にも課金枯渇の cooldown（15 分）と warning 化を導入し、枯渇プロバイダの再試行とエラーログのノイズを抑止する。`AI_HUB_BILLING_FALLBACK=off` / `AI_ASSISTANT_BILLING_COOLDOWN=off` で各々従来動作に戻せる。

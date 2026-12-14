@@ -29,12 +29,14 @@ import {
 } from "./action_access_policy.ts";
 import {
   DEFAULT_BUDGET_TIER_PROVIDERS,
+  isBillingFallbackEnabled,
   isProviderPaymentRequired,
   ProviderPaymentCooldownTracker,
   QUOTA_FALLBACK_CHAIN,
   selectEligibleProviders,
   shouldSkipProviderForBilling,
 } from "./provider_payment_cooldown.ts";
+import { tryBillingFallback } from "./provider_billing_fallback.ts";
 import {
   AI_CHARACTER_PREAMBLE,
   buildAiSystemPrompt,
@@ -7609,16 +7611,29 @@ serve(async (req: Request) => {
           providerPaymentCooldown,
           Deno.env.get("AI_HUB_DISABLED_PROVIDERS"),
         );
+        // 2026-12-14 オーナー判断: 課金・quota 枯渇時はエラーを返さず
+        // Gemini 先頭のキュレーション済み連鎖へフォールバックする
+        // (docs/AI_MODEL_ROUTING_POLICY.md §2)。AI_HUB_BILLING_FALLBACK=off
+        // で従来の fail-closed に戻る。フォールバックは入力ガードレール
+        // 適用後に行うため、ここでは理由だけ保持して処理を続ける。
+        const billingFallbackEnabled = isBillingFallbackEnabled(
+          Deno.env.get("AI_HUB_BILLING_FALLBACK"),
+        );
+        let pendingBillingSkipReason: string | null = null;
         if (directBillingSkip.skip) {
-          return json({
-            success: false,
-            status: "paidPlanRequired",
-            provider: providerId,
-            cooldown_skipped: true,
-            skip_reason: directBillingSkip.reason,
-            message:
-              `${cfg.displayName} はプロバイダー側で課金残高不足のため一時スキップ中です。`,
-          });
+          if (!billingFallbackEnabled) {
+            return json({
+              success: false,
+              status: "paidPlanRequired",
+              provider: providerId,
+              cooldown_skipped: true,
+              skip_reason: directBillingSkip.reason,
+              message:
+                `${cfg.displayName} はプロバイダー側で課金残高不足のため一時スキップ中です。`,
+            });
+          }
+          pendingBillingSkipReason = directBillingSkip.reason ??
+            "payment_cooldown";
         }
         if (userId) {
           const usage = await checkAndRecordAiUsage(
@@ -7691,13 +7706,15 @@ serve(async (req: Request) => {
               outputChars?: number | null;
               estimatedCostUsd?: number | null;
               errorMessage?: string | null;
+              // フォールバック時は実際に応答したプロバイダを記録する。
+              provider?: string | null;
             },
           ) => {
             try {
               const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
               await admin.from("ai_hub_chat_logs").insert({
-                provider: providerId,
-                tier: providerTier(providerId) ?? "direct",
+                provider: params.provider ?? providerId,
+                tier: providerTier(params.provider ?? providerId) ?? "direct",
                 success: params.success,
                 estimated_cost_usd: params.estimatedCostUsd ?? null,
                 model: params.model ?? requestedModel,
@@ -7715,6 +7732,105 @@ serve(async (req: Request) => {
             } catch {
               // ignore logging errors
             }
+          };
+          // 課金・quota 枯渇時のフォールバック。chat_auto と同じ
+          // QUOTA_FALLBACK_CHAIN (Gemini 先頭) を辿り、成功時は通常の
+          // 成功レスポンスと同じ形で返す (observability に fallback 元を
+          // 残す)。フォールバック応答にも出力ガードレールを適用する。
+          // 全候補が失敗したら null を返し、呼び出し側は従来の
+          // paidPlanRequired を返す (fail-closed)。
+          let fbGuardrailAction = "allowed";
+          let fbGuardrailCategories: string[] = [];
+          const attemptBillingFallback = async (
+            reason: string,
+          ): Promise<Response | null> => {
+            const fb = await tryBillingFallback({
+              failedProvider: providerId,
+              tracker: providerPaymentCooldown,
+              disabledRaw: Deno.env.get("AI_HUB_DISABLED_PROVIDERS"),
+              callProvider: (pid) =>
+                callSingleProvider(pid, finalMessages, undefined, undefined, {
+                  maxTokens: requestedMaxTokens,
+                }),
+              acceptText: async (pid, text) => {
+                const check = evaluateComplianceGuardrail(text, {
+                  stage: "output",
+                  mode: guardrailMode,
+                });
+                if (!check.allowed) {
+                  await logProviderChat({
+                    provider: pid,
+                    success: false,
+                    statusCode: 422,
+                    outputChars: text.length,
+                    errorMessage: check.auditSummary,
+                  });
+                  return null;
+                }
+                fbGuardrailAction = check.action;
+                fbGuardrailCategories = check.categories;
+                return check.sanitizedText;
+              },
+            });
+            if (!fb) return null;
+            const fbModel = fb.modelUsed ??
+              PROVIDER_CONFIGS[fb.provider]?.defaultModel ?? null;
+            const fbCost = calculateApiCost(
+              fbModel ?? "",
+              estimateTokensFromChars(inputChars),
+              estimateTokensFromChars(fb.text.length),
+            );
+            await logProviderChat({
+              provider: fb.provider,
+              success: true,
+              statusCode: 200,
+              model: fbModel,
+              outputChars: fb.text.length,
+              estimatedCostUsd: fbCost,
+              errorMessage: fbGuardrailAction === "masked"
+                ? "output guardrail masked (billing fallback)"
+                : null,
+            });
+            await recordSpend("ef", "ai-hub", fbCost);
+            console.warn(
+              `[ai-hub] provider.chat billing fallback: ${providerId} -> ${fb.provider} (${reason})`,
+            );
+            return json({
+              success: true,
+              provider: fb.provider,
+              requested_provider: providerId,
+              status: "implemented",
+              text: fb.text,
+              model: fbModel,
+              fallback: { from: providerId, reason, kind: "billing" },
+              guardrail: {
+                checked: true,
+                action: fbGuardrailAction !== "allowed"
+                  ? fbGuardrailAction
+                  : inputCheck.action,
+                categories: [
+                  ...new Set([
+                    ...inputCheck.categories,
+                    ...fbGuardrailCategories,
+                  ]),
+                ],
+              },
+              observability: {
+                provider: fb.provider,
+                model: fbModel,
+                estimated_cost_usd: fbCost,
+                trace_id: traceId,
+                session_id: sessionId,
+                input_chars: inputChars,
+                output_chars: fb.text.length,
+                action: "provider.chat",
+                status_code: 200,
+                provider_choice_reason: providerChoiceReason,
+                routing_use_case: routingUseCase,
+                fallback_from: providerId,
+                fallback_reason: reason,
+              },
+            });
           };
           const inputCheck = evaluateMessagesGuardrail(
             finalMessages,
@@ -7741,6 +7857,21 @@ serve(async (req: Request) => {
             finalMessages.length,
             ...inputCheck.sanitizedMessages,
           );
+          if (pendingBillingSkipReason) {
+            const fbResponse = await attemptBillingFallback(
+              pendingBillingSkipReason,
+            );
+            if (fbResponse) return fbResponse;
+            return json({
+              success: false,
+              status: "paidPlanRequired",
+              provider: providerId,
+              cooldown_skipped: true,
+              skip_reason: pendingBillingSkipReason,
+              message:
+                `${cfg.displayName} はプロバイダー側で課金残高不足のため一時スキップ中です。`,
+            });
+          }
           const resp = await fetchWithProviderTimeout(fetchUrl, {
             method: "POST",
             headers: {
@@ -7766,6 +7897,12 @@ serve(async (req: Request) => {
                 statusCode: resp.status,
                 errorMessage: respText.slice(0, 500),
               });
+              if (billingFallbackEnabled) {
+                const fbResponse = await attemptBillingFallback(
+                  "paidPlanRequired",
+                );
+                if (fbResponse) return fbResponse;
+              }
               return json({
                 success: false,
                 status: "paidPlanRequired",
