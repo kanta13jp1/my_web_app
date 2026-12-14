@@ -1132,6 +1132,12 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   Map<String, Map<String, double>> _effectiveAssetDataByDate = {};
   Map<String, String?> _lastUpdatedDates = {};
   Map<String, AssetBalanceObservation> _latestBalanceObservations = {};
+  // 口座ごとの最新の利用可能額 (表示専用の付随情報)。
+  // 総資産・総負債・純資産の計算には絶対に含めない。共有枠の口座
+  // (アコムのショッピング/カードローン等) では同じ枠額が口座ごとに
+  // 並ぶだけで、合算表示はしない。
+  Map<String, double> _latestAvailableCredits = {};
+  Map<String, TextEditingController> _availableCreditControllers = {};
   Map<String, AssetWatchlistEntry> _watchlistByType = {};
   final Map<String, GlobalKey> _assetRowKeys = <String, GlobalKey>{};
   Map<String, double> _monthlyPaymentOverrides = <String, double>{};
@@ -2007,6 +2013,9 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       closingChanged.complete();
     }
     _controllers.forEach((_, controller) => controller.dispose());
+    _availableCreditControllers.forEach(
+      (_, controller) => controller.dispose(),
+    );
     _monthlyPaymentControllers.forEach((_, controller) => controller.dispose());
     _actualPaymentControllers.forEach((_, controller) => controller.dispose());
     _paymentDifferenceReasonControllers.forEach(
@@ -10068,7 +10077,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         fetchPage: (from, to) async {
           final dynamic response = await _supabase
               .from('cfo_assets')
-              .select('id,title,amount,created_at')
+              .select('id,title,amount,created_at,available_credit')
               .eq('user_id', userId)
               .order('created_at', ascending: true)
               .order('id', ascending: true)
@@ -10117,6 +10126,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       final Map<String, Map<String, double>> loadedData = {};
       final Set<String> loadedTypes = {'現金'};
       final latestObservations = <String, AssetBalanceObservation>{};
+      final latestAvailableCredits = <String, double>{};
       for (var item in data) {
         final createdAt = DateTime.parse(item['created_at']);
         final recordDate = AssetBalanceTimestampService.localRecordDate(
@@ -10128,6 +10138,12 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         final double amount = (item['amount'] as num).toDouble();
         loadedTypes.add(title);
         latestObservations[title] = AssetBalanceObservation.fromRow(item);
+        // 利用可能額は「値が入っている最新行」のものを現在値とする。
+        // 残高だけの記録 (available_credit が null の行) では消えない。
+        final availableCredit = (item['available_credit'] as num?)?.toDouble();
+        if (availableCredit != null) {
+          latestAvailableCredits[title] = availableCredit;
+        }
         if (!loadedData.containsKey(dateKey)) {
           loadedData[dateKey] = {};
         }
@@ -10138,6 +10154,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
           _assetTypes = loadedTypes.toList();
           _assetData = loadedData;
           _latestBalanceObservations = latestObservations;
+          _latestAvailableCredits = latestAvailableCredits;
           _updateLastUpdatedDates();
           _sortAssetTypes(); // ★ ここで降順ソート
           _initControllers();
@@ -10167,7 +10184,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     }
     final data = await _supabase
         .from('cfo_assets')
-        .select('id,title,amount,created_at')
+        .select('id,title,amount,created_at,available_credit')
         .eq('user_id', userId)
         .eq('title', type)
         .order('created_at', ascending: false)
@@ -10604,6 +10621,15 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       }
     }
     _controllers = newControllers;
+    final newCreditControllers = <String, TextEditingController>{};
+    for (var type in _assetTypes) {
+      if (_availableCreditControllers.containsKey(type)) {
+        newCreditControllers[type] = _availableCreditControllers[type]!;
+      } else {
+        newCreditControllers[type] = TextEditingController();
+      }
+    }
+    _availableCreditControllers = newCreditControllers;
   }
 
   void _updateLastUpdatedDates() {
@@ -10645,6 +10671,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     bool clearController = true,
     String? successMessage,
     bool notifyOnSuccess = true,
+    double? availableCredit,
   }) async {
     final userId = _supabase.auth.currentUser?.id;
     if (userId == null) return;
@@ -10663,6 +10690,10 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         'created_at': AssetBalanceTimestampService.encodeForDatabase(
           recordedAt,
         ),
+        // 利用可能額は表示専用の付随情報。指定された記録だけに付け、
+        // 未指定の記録では既存の表示値を保持する (読み込み側で
+        // 「値が入っている最新行」を現在値とするため)。
+        if (availableCredit != null) 'available_credit': availableCredit,
       });
 
       balanceSaved = true;
@@ -10671,6 +10702,9 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         if (!_assetData.containsKey(today)) _assetData[today] = {};
         _assetData[today]![type] = amount;
         _recordBalanceObservationsForDisplay({type: amount}, recordedAt);
+        if (availableCredit != null) {
+          _latestAvailableCredits[type] = availableCredit;
+        }
         _updateLastUpdatedDates();
         _sortAssetTypes();
         _updateChartData();
@@ -10694,6 +10728,11 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       if (!mounted || _supabase.auth.currentUser?.id != userId) return;
       if (clearController) {
         _controllers[type]?.clear();
+        // 利用可能額の入力欄は、今回の記録で実際に送信したときだけ空にする
+        // (同額の簡易更新などで未送信の入力を消さないため)。
+        if (availableCredit != null) {
+          _availableCreditControllers[type]?.clear();
+        }
       }
 
       if (!mounted || _supabase.auth.currentUser?.id != userId) return;
@@ -10996,7 +11035,25 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       return;
     }
     final double amount = parsedAmount;
-    await _recordAssetAmountForToday(type, amount);
+
+    // 利用可能額は任意入力。空欄なら変更なし (既存の表示値を保持する)。
+    final creditText = _availableCreditControllers[type]?.text.trim() ?? '';
+    double? availableCredit;
+    if (creditText.isNotEmpty) {
+      final parsedCredit = double.tryParse(creditText.replaceAll(',', ''));
+      if (parsedCredit == null || parsedCredit < 0) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$type の利用可能額の形式が不正です')));
+        return;
+      }
+      availableCredit = parsedCredit;
+    }
+    await _recordAssetAmountForToday(
+      type,
+      amount,
+      availableCredit: availableCredit,
+    );
   }
 
   Future<void> _saveAssetData() async {
@@ -42711,6 +42768,21 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                 ownerChanges: _supabase.auth.onAuthStateChange
                     .map((event) => event.session?.user.id),
               ),
+              // 利用可能額は表示専用の付随情報 (合計には算入しない)。
+              // 共有枠の口座では同じ枠額が口座ごとに並ぶだけであり、
+              // ここでも口座単位の表示に留め、合算はしない。
+              if (_latestAvailableCredits[type] != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  '利用可能額 ${_formatYen(_latestAvailableCredits[type]!)}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF475569),
+                    height: 1.4,
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -42761,6 +42833,33 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
               : isDirtyEdit
                   ? const Color(0xFFFFFBEB)
                   : const Color(0xFFF8FAFC),
+        ),
+      );
+
+      // 利用可能額の任意入力。残高と一緒に記録したときだけ更新され、
+      // 空欄のまま記録すれば既存の表示値は保持される。
+      final latestCredit = _latestAvailableCredits[type];
+      final creditField = TextField(
+        controller: _availableCreditControllers[type],
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: InputDecoration(
+          labelText: '利用可能額（任意）',
+          hintText: latestCredit == null
+              ? '枠のある口座のみ入力'
+              : '現在 ${_formatYen(latestCredit)}・空欄なら変更なし',
+          prefixIcon: const Icon(Icons.credit_card_outlined, size: 18),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide(color: accentColor, width: 1.6),
+          ),
+          isDense: true,
+          filled: true,
+          fillColor: const Color(0xFFF8FAFC),
         ),
       );
 
@@ -42867,6 +42966,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                   const SizedBox(height: 10),
                   amountField,
                   const SizedBox(height: 10),
+                  creditField,
+                  const SizedBox(height: 10),
                   Align(alignment: Alignment.centerRight, child: actions),
                 ],
               )
@@ -42875,7 +42976,17 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                 children: [
                   Expanded(flex: 3, child: titleBlock),
                   const SizedBox(width: 12),
-                  Expanded(flex: 2, child: amountField),
+                  Expanded(
+                    flex: 2,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        amountField,
+                        const SizedBox(height: 8),
+                        creditField,
+                      ],
+                    ),
+                  ),
                   const SizedBox(width: 10),
                   Flexible(flex: 2, child: actions),
                 ],

@@ -1601,6 +1601,15 @@ class _HomePageState extends State<HomePage> with RouteAware {
     return '${text.substring(0, 80)}...';
   }
 
+  bool _hasSignedInUser() {
+    try {
+      return Supabase.instance.client.auth.currentUser != null;
+    } catch (_) {
+      // Supabase 未初期化 (テスト等) では呼び出さない
+      return false;
+    }
+  }
+
   Future<String?> _loadAiNudgeIfNeeded(
     _HomeActionCommand command,
     _HomeOpsSnapshot snapshot,
@@ -1614,6 +1623,12 @@ class _HomePageState extends State<HomePage> with RouteAware {
     final cached = prefs.getString(cacheKey);
     if (cached != null && cached.trim().isNotEmpty) {
       return cached.trim();
+    }
+
+    // AI 呼び出しは ai-hub / ai-assistant でログイン必須 (#6822)。
+    // 未ログインで呼ぶと Unauthorized が返り Sentry にエラーが積もるため送らない。
+    if (!_hasSignedInUser()) {
+      return null;
     }
 
     // 並列インスタンスによる 429 ストームを防ぐ:

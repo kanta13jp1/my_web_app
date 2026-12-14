@@ -84,4 +84,15 @@ void main() {
     expect(find.text('純資産差からの推定CF（評価損益・口座追加等を含む）'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('shows monthly bars above the detail rows', (tester) async {
+    await tester.pumpWidget(_app(720));
+
+    // 明細と同じ月 (2026-05 / 06 / 07) のバーが描かれる。
+    expect(
+      find.byKey(const Key('asset_cashflow_statement_bars')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
 }
