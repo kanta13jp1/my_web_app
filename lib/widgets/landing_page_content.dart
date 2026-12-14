@@ -5849,12 +5849,6 @@ class _LandingPageState extends State<LandingPage> with RouteAware {
         shape: const Border(
           bottom: BorderSide(color: Color(0xFF253443), width: 0.8),
         ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(3),
-          child: LandingScrollProgressBar(
-            scrollController: _pageScrollController,
-          ),
-        ),
         titleSpacing: screenWidth >= 900 ? 72 : 16,
         title: Row(
           children: [
@@ -5931,42 +5925,54 @@ class _LandingPageState extends State<LandingPage> with RouteAware {
       ),
       backgroundColor: const Color(0xFF07111E),
       bottomNavigationBar: _buildMobileStickyCta(screenWidth),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            controller: _pageScrollController,
-            padding: EdgeInsets.zero,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1440),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (ModalRoute.of(context)?.isCurrent ?? true)
-                    Title(
-                      key: const Key('landing_document_title'),
-                      title: landingDocumentTitle,
-                      color: const Color(0xFF1F7AE0),
-                      child: const SizedBox.shrink(),
-                    ),
-                  if (_oauthCallbackFailure != null)
-                    _buildOAuthCallbackNotice(),
-                  _buildHeroSection(),
-                  Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: screenWidth < 720 ? 0 : 28,
-                    ),
-                    child: LandingStoryJourney(
-                      scrollController: _pageScrollController,
-                      onPrimaryAction: _handleHeroSignup,
-                      onSecondaryAction: _scrollToTrialSection,
-                    ),
+      body: Stack(
+        children: [
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                controller: _pageScrollController,
+                padding: EdgeInsets.zero,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1440),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (ModalRoute.of(context)?.isCurrent ?? true)
+                        Title(
+                          key: const Key('landing_document_title'),
+                          title: landingDocumentTitle,
+                          color: const Color(0xFF1F7AE0),
+                          child: const SizedBox.shrink(),
+                        ),
+                      if (_oauthCallbackFailure != null)
+                        _buildOAuthCallbackNotice(),
+                      _buildHeroSection(),
+                      Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: screenWidth < 720 ? 0 : 28,
+                        ),
+                        child: LandingStoryJourney(
+                          scrollController: _pageScrollController,
+                          onPrimaryAction: _handleHeroSignup,
+                          onSecondaryAction: _scrollToTrialSection,
+                        ),
+                      ),
+                      _buildEditorialSurface(screenWidth),
+                    ],
                   ),
-                  _buildEditorialSurface(screenWidth),
-                ],
+                ),
               ),
             ),
           ),
-        ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: LandingScrollProgressBar(
+              scrollController: _pageScrollController,
+            ),
+          ),
+        ],
       ),
     );
   }
