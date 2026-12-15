@@ -1,0 +1,47 @@
+name: E2E standard set
+
+# Issue #6828: execute the standard E2E viewpoint set (happy path + major
+# error cases) that #6827's generator declares, for the representative
+# areas (ai-hub / growth-hub / a generic Edge Function). Unlike the
+# advisory viewpoint-checklist workflow, this job is blocking merge
+# evidence: the runner exits non-zero when a case fails, and the full
+# per-case report (pass/fail + failure reason) is published to the Job
+# Summary so the merge decision can be made from the results alone.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/run_e2e_standard_set.py
+      - scripts/run_e2e_standard_set_test.py
+      - scripts/generate_e2e_viewpoints.py
+      - .github/workflows/e2e-standard-set.yml
+
+permissions: {}
+
+concurrency:
+  group: e2e-standard-set-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: E2E standard set execution
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Test the standard set runner
+        run: python3 scripts/run_e2e_standard_set_test.py
+
+      - name: Execute the standard set and publish the report
+        run: |
+          mkdir -p .ci-logs
+          python3 scripts/run_e2e_standard_set.py \
+            --out-json .ci-logs/e2e-standard-set-report.json \
+            --out-md .ci-logs/e2e-standard-set-report.md
+          cat .ci-logs/e2e-standard-set-report.md >> "$GITHUB_STEP_SUMMARY"
