@@ -239,7 +239,9 @@ void main() {
 
       // サーバにしか無い月が送信値から消えていない (全量 upsert の是正)。
       expect(
-          upload.keys, containsAll(<String>['2026-04', '2026-05', '2026-06']));
+        upload.keys,
+        containsAll(<String>['2026-04', '2026-05', '2026-06']),
+      );
       expect(upload['2026-04']!['mobit'], 210000);
       expect(upload['2026-05']!['mobit'], 200000);
       expect(upload['2026-06']!['mobit'], 190000);
