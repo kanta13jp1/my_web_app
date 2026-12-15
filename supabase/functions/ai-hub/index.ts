@@ -13,6 +13,10 @@ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { checkAndRecordAiUsage, supabaseUsageStore } from "./usage_gate.ts";
 import {
+  recordAiCallCost,
+  supabaseAiCallCostStore,
+} from "../_shared/ai_call_cost_middleware.ts";
+import {
   createSupabaseDailyQuotaStore,
   enforceDailyAiQuota,
   readDailyAiQuotaStatus,
@@ -8456,6 +8460,19 @@ serve(async (req: Request) => {
             routing_use_case: routingUseCase,
           });
           await recordSpend("ef", "ai-hub", estimatedCost);
+          // #6835: 呼び出し単位のコスト記録 (best-effort、失敗しても応答に影響しない)
+          await recordAiCallCost(supabaseAiCallCostStore(admin), {
+            agentName: asString(body.agent_name) || asString(body.agent) ||
+              "ai-hub",
+            action: "provider.chat_auto",
+            provider: usedProvider,
+            model: usedModel ??
+              PROVIDER_CONFIGS[usedProvider]?.defaultModel ?? "",
+            userId: userId ?? null,
+            inputTokens,
+            outputTokens,
+            latencyMs,
+          });
         } catch { /* ignore logging errors */ }
 
         return json({
