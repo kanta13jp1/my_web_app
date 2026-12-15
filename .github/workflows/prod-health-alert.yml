@@ -81,10 +81,12 @@ jobs:
 
       - name: Evaluate health (H1-H7)
         id: evaluate
+        env:
+          SIMULATE_INPUT: ${{ github.event.inputs.simulate }}
         run: |
           mkdir -p tmp/prod-health-alert
           SIMULATE_ARG=""
-          if [ "${{ github.event.inputs.simulate }}" = "true" ]; then
+          if [ "$SIMULATE_INPUT" = "true" ]; then
             SIMULATE_ARG="--simulate"
           fi
           python scripts/prod_health_alert.py \
