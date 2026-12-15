@@ -1,1 +1,81 @@
-IyEvdXNyL2Jpbi9lbnYgcHl0aG9uMwoiIiJUZXN0cyBmb3IgdGhlIGF1dG9tYXRpYy1yb2xsYmFjayBzaW11bGF0aW9uIChJc3N1ZSAjNjk1MSkuCgpBY2NlcHRhbmNlIGNyaXRlcmlvbiBvZiAjNjk1MTogYSBzaW11bGF0aW9uIG11c3QgY29uZmlybSB0aGF0IHRoZQpwcmUtaW5jaWRlbnQgc3RhdGUgY2FuIGJlIHJlc3RvcmVkLiBUaGVzZSB0ZXN0cyBydW4gdGhlIGhhcm5lc3MgaW4Kc2NyaXB0cy9yb2xsYmFja19zaW11bGF0aW9uLnB5IGluc2lkZSBhIHRlbXBvcmFyeSBzYW5kYm94IGFuZCBhc3NlcnQKdGhlIG9ic2VydmFibGUgY29udHJhY3QgZnJvbSBkb2NzL1BST0RfSEVBTFRIX01PTklUT1JJTkcubWQgwqczIC8gwqc2OgoKLSBhZnRlciB0aGUgc2ltdWxhdGVkIGZhdWx0eSBkZXBsb3ksIHJvbGxpbmcgYmFjayByZXN0b3JlcyB0aGUgZXhhY3QKICBwcmUtZGVwbG95IHN0YXRlIChzYW1lIGZpbGUgc2V0LCBzYW1lIFNIQS0yNTYgcGVyIGZpbGUsIGluY2x1ZGluZwogIHJlbW92YWwgb2YgZmlsZXMgdGhlIGZhdWx0eSByZWxlYXNlIGFkZGVkKSwKLSB0aGUgZmF1bHR5IHN0YXRlIGlzIGFjdHVhbGx5IGRpZmZlcmVudCBhbmQgaXMgZGV0ZWN0ZWQgYXMgY3JpdGljYWwKICAoYWxlcnQ9VHJ1ZSkgYnkgdGhlIG1lcmdlZCBldmFsdWF0b3IgYmVmb3JlIHRoZSByb2xsYmFjaywKLSBhZnRlciB0aGUgcm9sbGJhY2sgdGhlIGV2YWx1YXRvciBpcyBiYWNrIHRvIG9rIC8gYWxlcnQ9RmFsc2UsCi0gdGhlIHJlcG9ydCBpcyBleHBsaWNpdGx5IG1hcmtlZCBhcyBhIHNpbXVsYXRpb24sCi0gdGhlIGhhcm5lc3MgcmVmdXNlcyB0byBydW4gb3V0c2lkZSBhIHRlbXBvcmFyeSBzYW5kYm94LCBzbyBpdCBjYW4KICBuZXZlciB0b3VjaCB0aGUgcHJvZHVjdGlvbiB0cmVlLgoiIiIKCmZyb20gX19mdXR1cmVfXyBpbXBvcnQgYW5ub3RhdGlvbnMKCmltcG9ydCBpbXBvcnRsaWIudXRpbAppbXBvcnQgdGVtcGZpbGUKaW1wb3J0IHVuaXR0ZXN0CmZyb20gcGF0aGxpYiBpbXBvcnQgUGF0aAoKX1JPT1QgPSBQYXRoKF9fZmlsZV9fKS5yZXNvbHZlKCkucGFyZW50c1sxXQpfU1BFQyA9IGltcG9ydGxpYi51dGlsLnNwZWNfZnJvbV9maWxlX2xvY2F0aW9uKAogICAgInJvbGxiYWNrX3NpbXVsYXRpb24iLCBfUk9PVCAvICJzY3JpcHRzIiAvICJyb2xsYmFja19zaW11bGF0aW9uLnB5IgopCnJvbGxiYWNrX3NpbXVsYXRpb24gPSBpbXBvcnRsaWIudXRpbC5tb2R1bGVfZnJvbV9zcGVjKF9TUEVDKQpfU1BFQy5sb2FkZXIuZXhlY19tb2R1bGUocm9sbGJhY2tfc2ltdWxhdGlvbikKCgpjbGFzcyBSb2xsYmFja1NpbXVsYXRpb25UZXN0KHVuaXR0ZXN0LlRlc3RDYXNlKToKICAgIGRlZiBfcnVuKHNlbGYpIC0+IGRpY3Q6CiAgICAgICAgdG1wID0gdGVtcGZpbGUuVGVtcG9yYXJ5RGlyZWN0b3J5KHByZWZpeD0icm9sbGJhY2stc2ltLXRlc3QtIikKICAgICAgICBzZWxmLmFkZENsZWFudXAodG1wLmNsZWFudXApCiAgICAgICAgcmV0dXJuIHJvbGxiYWNrX3NpbXVsYXRpb24ucnVuX3NpbXVsYXRpb24oUGF0aCh0bXAubmFtZSkpCgogICAgZGVmIHRlc3Rfcm9sbGJhY2tfcmVzdG9yZXNfcHJldmlvdXNfc3RhdGVfZXhhY3RseShzZWxmKToKICAgICAgICByZXBvcnQgPSBzZWxmLl9ydW4oKQogICAgICAgIHNlbGYuYXNzZXJ0VHJ1ZShyZXBvcnRbInJlc3RvcmVkIl0pCiAgICAgICAgc2VsZi5hc3NlcnRFcXVhbCgKICAgICAgICAgICAgcmVwb3J0WyJwcmVfc3RhdGVfbWFuaWZlc3QiXSwgcmVwb3J0WyJyZXN0b3JlZF9zdGF0ZV9tYW5pZmVzdCJdCiAgICAgICAgKQogICAgICAgICMgVGhlIGZhdWx0eSByZWxlYXNlIGFkZGVkIGEgZmlsZTsgdGhlIHJvbGxiYWNrIG11c3QgcmVtb3ZlIGl0LgogICAgICAgIHNlbGYuYXNzZXJ0SW4oImJyb2tlbi5qcyIsIHJlcG9ydFsiZmF1bHR5X3N0YXRlX21hbmlmZXN0Il0pCiAgICAgICAgc2VsZi5hc3NlcnROb3RJbigiYnJva2VuLmpzIiwgcmVwb3J0WyJyZXN0b3JlZF9zdGF0ZV9tYW5pZmVzdCJdKQoKICAgIGRlZiB0ZXN0X2ZhdWx0eV9kZXBsb3lfaXNfZGV0ZWN0ZWRfYmVmb3JlX3JvbGxiYWNrKHNlbGYpOgogICAgICAgIHJlcG9ydCA9IHNlbGYuX3J1bigpCiAgICAgICAgIyBUaGUgc2ltdWxhdGVkIGRlcGxveSByZWFsbHkgY2hhbmdlZCB0aGUgbGl2ZSBzdGF0ZS4KICAgICAgICBzZWxmLmFzc2VydE5vdEVxdWFsKAogICAgICAgICAgICByZXBvcnRbInByZV9zdGF0ZV9tYW5pZmVzdCJdLCByZXBvcnRbImZhdWx0eV9zdGF0ZV9tYW5pZmVzdCJdCiAgICAgICAgKQogICAgICAgIGZhdWx0eV9zdGVwID0gbmV4dCgKICAgICAgICAgICAgcyBmb3IgcyBpbiByZXBvcnRbInN0ZXBzIl0gaWYgc1sic3RlcCJdID09ICJmYXVsdHlfZGVwbG95IgogICAgICAgICkKICAgICAgICBzZWxmLmFzc2VydFRydWUoZmF1bHR5X3N0ZXBbInN0YXRlX2NoYW5nZWQiXSkKICAgICAgICAjIERldGVjdGlvbjogZXZhbHVhdG9yIHNlZXMgdGhlIGZhdWx0eSBzdGF0ZSBhcyBjcml0aWNhbCArIGFsZXJ0LgogICAgICAgIHNlbGYuYXNzZXJ0RXF1YWwocmVwb3J0WyJkZXRlY3Rpb25fb3ZlcmFsbCJdLCAiY3JpdGljYWwiKQogICAgICAgIHNlbGYuYXNzZXJ0VHJ1ZShyZXBvcnRbImRldGVjdGlvbl9hbGVydCJdKQogICAgICAgICMgQWZ0ZXIgcm9sbGJhY2sgdGhlIGV2YWx1YXRvciBpcyBiYWNrIHRvIHRoZSBoZWFsdGh5IGNvbnRyYWN0LgogICAgICAgIHNlbGYuYXNzZXJ0RXF1YWwocmVwb3J0WyJwb3N0X3JvbGxiYWNrX292ZXJhbGwiXSwgIm9rIikKICAgICAgICBzZWxmLmFzc2VydEZhbHNlKHJlcG9ydFsicG9zdF9yb2xsYmFja19hbGVydCJdKQoKICAgIGRlZiB0ZXN0X3JlcG9ydF9pc19tYXJrZWRfc2ltdWxhdGlvbihzZWxmKToKICAgICAgICByZXBvcnQgPSBzZWxmLl9ydW4oKQogICAgICAgIHNlbGYuYXNzZXJ0VHJ1ZShyZXBvcnRbInNpbXVsYXRpb24iXSkKICAgICAgICBzZWxmLmFzc2VydEluKCJbU0lNVUxBVElPTl0iLCByZXBvcnRbInRpdGxlIl0pCgogICAgZGVmIHRlc3RfaGFybmVzc19yZWZ1c2VzX25vbl9zYW5kYm94X3Jvb3Qoc2VsZik6CiAgICAgICAgd2l0aCBzZWxmLmFzc2VydFJhaXNlcyhWYWx1ZUVycm9yKToKICAgICAgICAgICAgcm9sbGJhY2tfc2ltdWxhdGlvbi5ydW5fc2ltdWxhdGlvbihfUk9PVCkKICAgICAgICB3aXRoIHNlbGYuYXNzZXJ0UmFpc2VzKFZhbHVlRXJyb3IpOgogICAgICAgICAgICByb2xsYmFja19zaW11bGF0aW9uLnJ1bl9zaW11bGF0aW9uKF9ST09UIC8gImRvY3MiKQoKCmlmIF9fbmFtZV9fID09ICJfX21haW5fXyI6CiAgICB1bml0dGVzdC5tYWluKHZlcmJvc2l0eT0yKQo=
+#!/usr/bin/env python3
+"""Tests for the automatic-rollback simulation (Issue #6951).
+
+Acceptance criterion of #6951: a simulation must confirm that the
+pre-incident state can be restored. These tests run the harness in
+scripts/rollback_simulation.py inside a temporary sandbox and assert
+the observable contract from docs/PROD_HEALTH_MONITORING.md §3 / §6:
+
+- after the simulated faulty deploy, rolling back restores the exact
+  pre-deploy state (same file set, same SHA-256 per file, including
+  removal of files the faulty release added),
+- the faulty state is actually different and is detected as critical
+  (alert=True) by the merged evaluator before the rollback,
+- after the rollback the evaluator is back to ok / alert=False,
+- the report is explicitly marked as a simulation,
+- the harness refuses to run outside a temporary sandbox, so it can
+  never touch the production tree.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import tempfile
+import unittest
+from pathlib import Path
+
+_ROOT = Path(__file__).resolve().parents[1]
+_SPEC = importlib.util.spec_from_file_location(
+    "rollback_simulation", _ROOT / "scripts" / "rollback_simulation.py"
+)
+rollback_simulation = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(rollback_simulation)
+
+
+class RollbackSimulationTest(unittest.TestCase):
+    def _run(self) -> dict:
+        tmp = tempfile.TemporaryDirectory(prefix="rollback-sim-test-")
+        self.addCleanup(tmp.cleanup)
+        return rollback_simulation.run_simulation(Path(tmp.name))
+
+    def test_rollback_restores_previous_state_exactly(self):
+        report = self._run()
+        self.assertTrue(report["restored"])
+        self.assertEqual(
+            report["pre_state_manifest"], report["restored_state_manifest"]
+        )
+        # The faulty release added a file; the rollback must remove it.
+        self.assertIn("broken.js", report["faulty_state_manifest"])
+        self.assertNotIn("broken.js", report["restored_state_manifest"])
+
+    def test_faulty_deploy_is_detected_before_rollback(self):
+        report = self._run()
+        # The simulated deploy really changed the live state.
+        self.assertNotEqual(
+            report["pre_state_manifest"], report["faulty_state_manifest"]
+        )
+        faulty_step = next(
+            s for s in report["steps"] if s["step"] == "faulty_deploy"
+        )
+        self.assertTrue(faulty_step["state_changed"])
+        # Detection: evaluator sees the faulty state as critical + alert.
+        self.assertEqual(report["detection_overall"], "critical")
+        self.assertTrue(report["detection_alert"])
+        # After rollback the evaluator is back to the healthy contract.
+        self.assertEqual(report["post_rollback_overall"], "ok")
+        self.assertFalse(report["post_rollback_alert"])
+
+    def test_report_is_marked_simulation(self):
+        report = self._run()
+        self.assertTrue(report["simulation"])
+        self.assertIn("[SIMULATION]", report["title"])
+
+    def test_harness_refuses_non_sandbox_root(self):
+        with self.assertRaises(ValueError):
+            rollback_simulation.run_simulation(_ROOT)
+        with self.assertRaises(ValueError):
+            rollback_simulation.run_simulation(_ROOT / "docs")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
