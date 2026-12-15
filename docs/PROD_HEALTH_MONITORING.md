@@ -49,7 +49,7 @@ Issue #6949（親 #6765「本番インフラヘルス監視と自動ロールバ
 
 - 評価器: `scripts/health_alerts.py`（単体テスト `scripts/health_alerts_test.py`、PR #7040）。health-monitor がコミットする `docs/health-status.json` / `docs/infra-status.json` の現行値と前回値（git 履歴）から連続失敗回数を数え、§2 の閾値で H1〜H4 を warning / critical 判定する。H5〜H7 は呼び出し側が extras（Sentry 前日比 / deploy-prod 直近結果 / 外部依存状態）を渡した場合のみ判定し、未提供なら unknown（未計測を異常扱いしない。§2 注記に従い、未計測の数値を確定値として扱わない）。
 - 実行: `.github/workflows/health-alerts.yml`（本 PR #7038、フォローアップ #7036 を兼ねる）が health-monitor の後に 2 時間毎（cron `38 */2 * * *`）に評価する。H6 の extras は同ワークフローが deploy-prod の直近実行結果を取得して渡す。
-- 通知経路: §3 の通り critical のみオーナーへ通知する。経路はリポジトリ既存のアラート方式（config-size-monitor / schedule-resilience-watch と同じ GitHub Issue 起票）に統一し、同タイトルの open Issue がある場合は新規起票せずコメントで更新する。warning は Job Summary / artifact / schedule_task_runs への記録のみ（自動対応なし）。自動ロールバックは行わない。
+- 通知経路: §3 の通り critical のみオーナーへ通知する。経路はリポジトリ既存のアラート方式（config-size-monitor / schedule-resilience-watch と同じ GitHub Issue 起票）に統一し、同タイトルの open Issue がある場合は新規起票せずコメントで更新する。warning は Job Summary / artifact への記録のみ（自動対応なし）。自動ロールバックは行わない。
 - 検証: `workflow_dispatch` の `simulate=true` で異常スナップショット（H1・H2 の 2 回連続失敗）を評価器へ入力すると、`[SIMULATION]` と明記したアラート Issue が起票され、実経路でアラートが飛ぶことを確認できる。シミュレーション入力に対する評価器の応答は `scripts/health_alerts_simulation_test.py` でも検証する。
 
 ## 6. 変更履歴
