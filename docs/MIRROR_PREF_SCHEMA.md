@@ -20,6 +20,13 @@
 | `watchlist_entries` | `{entries: [{assetType, group, memo, addedAt}]}` | ウォッチリスト項目(注目資産+グループ+メモ) | `_mirrorWatchlist` | `_restoreWatchlistFromMirror` |
 | `watchlist_entries_deleted` | `{ids:[assetType]}` | ウォッチリスト項目の削除tombstone(clear伝播 / union マージでの復活防止) | `_mirrorWatchlistDeleted` | `_pullWatchlistDeleted` |
 | `external_points_v1` | `{version: 1, records: [{id, programName, observedAt, balanceAfter, deltaPoints, ...}]}` | 京王ポイント等の外部ポイント記録履歴・残高(純資産・支出計上外) | `_saveExternalPoints` | `_loadExternalPoints` |
+| `account_balance_history` | `{monthKey: {accountId: 残高}}` | 口座別月末残高履歴(負債トレンドの前月比用) | `_mirrorAssetBalanceHistory` | `_restoreAssetBalanceHistoryFromMirror` |
+
+> `account_balance_history` の書込は全量 upsert (行置換) のため、送信前に
+> サーバ現在値を `mergeRemote` でローカルへ和集合マージし、ローカル ∪ サーバ
+> を送信値にする (部分的なローカル履歴でサーバにしか無い月を消さない /
+> #6850)。復元も同じく和集合マージで非破壊。保持期間はローカルと同じ
+> 最新13ヶ月。サーバ値の取得に失敗した場合は upsert 自体を行わない。
 
 > 入金予定の実体は別テーブル `asset_expected_inflow_items`(本表の対象外)。
 

@@ -35,6 +35,11 @@ void main() {
         xTrackerSeriesLabel('cdp_member_tracker'),
         '選挙: 立憲民主党 地方議員',
       );
+      // Issue #6845: 日本共産党 地方議員トラッカー MVP (playbook step 4)。
+      expect(
+        xTrackerSeriesLabel('jcp_member_tracker'),
+        '選挙: 日本共産党 地方議員',
+      );
     });
 
     test('collapses daily_briefing variants and passes unknown through', () {
@@ -422,6 +427,16 @@ void main() {
         const Duration(hours: 72),
       );
       expect(isCandidateExpired(cdp, now), isFalse);
+      final jcp = make(
+        archetype: '',
+        variant: 'jcp_member_tracker',
+        generatedAt: now.subtract(const Duration(days: 2)),
+      );
+      expect(
+        candidateFreshnessWindow(jcp),
+        const Duration(hours: 72),
+      );
+      expect(isCandidateExpired(jcp, now), isFalse);
     });
 
     test(

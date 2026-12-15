@@ -267,9 +267,10 @@ class _BlogPageState extends State<BlogPage> {
           ),
           const SizedBox(height: 16),
           // 説明文だけでは押せないため、同じ文言のボタンを置いて体験へつなぐ。
+          // トップ冒頭ではなく体験セクションへ直行させる（記事末尾の導線と同じ遷移先）。
           FilledButton.icon(
             key: const Key('blog_header_trial_cta'),
-            onPressed: () => Navigator.pushNamed(context, '/'),
+            onPressed: () => Navigator.pushNamed(context, blogTrialRoute),
             style: FilledButton.styleFrom(
               backgroundColor: BlogReadingTheme.accent,
               foregroundColor: Colors.white,
@@ -689,6 +690,8 @@ class _BlogListItem extends StatelessWidget {
 }
 
 /// ブログ一覧の末尾に置く無料体験の導線。
+///
+/// 遷移先は記事末尾の導線と同じ [blogTrialRoute]（体験セクション直行＋UTM）。
 class BlogListFooterCta extends StatelessWidget {
   const BlogListFooterCta({super.key});
 
@@ -727,7 +730,7 @@ class BlogListFooterCta extends StatelessWidget {
           const SizedBox(height: 14),
           FilledButton.icon(
             key: const Key('blog_list_footer_trial_button'),
-            onPressed: () => Navigator.pushNamed(context, '/'),
+            onPressed: () => Navigator.pushNamed(context, blogTrialRoute),
             style: FilledButton.styleFrom(
               backgroundColor: BlogReadingTheme.accent,
               foregroundColor: Colors.white,

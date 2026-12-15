@@ -42,6 +42,14 @@ import {
 } from "./provider_payment_cooldown.ts";
 import { tryBillingFallback } from "./provider_billing_fallback.ts";
 import {
+  type ModelRoutingConfig,
+  parseModelRoutingConfig,
+  resolveProviderModel,
+  resolveStartTier,
+  resolveTierProviders,
+  runTierRouting,
+} from "./model_routing_config.ts";
+import {
   AI_CHARACTER_PREAMBLE,
   buildAiSystemPrompt,
   prependCharacter,
@@ -773,6 +781,13 @@ const TIER_PROVIDERS: Record<Tier, string[]> = {
 };
 
 const TIER_ORDER: Tier[] = ["free", "budget", "performance", "premium"];
+
+// Issue #6867: AI_HUB_ROUTING_CONFIG (JSON) による設定駆動ルーティング。
+// 未設定・不正な設定では空の設定となり、TIER_PROVIDERS 等の既定値と
+// 完全に同一の挙動になる (docs/AI_MODEL_ROUTING_POLICY.md §3-§5)。
+function loadModelRoutingConfig(): ModelRoutingConfig {
+  return parseModelRoutingConfig(Deno.env.get("AI_HUB_ROUTING_CONFIG"));
+}
 
 function effortToTier(effort: "low" | "medium" | "high" | "xhigh"): Tier {
   switch (effort) {
@@ -8213,8 +8228,14 @@ serve(async (req: Request) => {
           }
         }
         const finalMessages = messages ?? [{ role: "user", content: userMsg }];
-        const routedTier = requestedTier ??
-          effortToTier(effortSelection.effort);
+        // Issue #6867: 設定 (AI_HUB_ROUTING_CONFIG) の default_tier が
+        // あれば effort 由来の Tier より優先する。未設定時は従来どおり。
+        const routingConfig = loadModelRoutingConfig();
+        const routedTier = resolveStartTier(
+          routingConfig,
+          requestedTier,
+          effortToTier(effortSelection.effort),
+        );
         const startTierIndex = TIER_ORDER.indexOf(routedTier);
         if (startTierIndex === -1) return json({ error: "invalid tier" }, 400);
 
@@ -8264,6 +8285,10 @@ serve(async (req: Request) => {
               manualPreference.provider,
               finalMessages,
               manualPreference.model ??
+                resolveProviderModel({
+                  config: routingConfig,
+                  providerId: manualPreference.provider,
+                }) ??
                 (manualPreference.provider === "anthropic"
                   ? claudeRoute.model
                   : undefined),
@@ -8301,25 +8326,36 @@ serve(async (req: Request) => {
           }
         }
         if (!resultText) {
-          outerLoop:
-          for (let ti = startTierIndex; ti < TIER_ORDER.length; ti++) {
-            const tier = TIER_ORDER[ti];
-            const providers = TIER_PROVIDERS[tier].filter((p) =>
-              p in PROVIDER_CONFIGS
-            );
-            for (const pid of providers) {
+          const routed = await runTierRouting({
+            config: routingConfig,
+            tierProviders: resolveTierProviders(routingConfig, TIER_PROVIDERS),
+            startTier: routedTier,
+            isProviderKnown: (pid) => pid in PROVIDER_CONFIGS,
+            anthropicModel: claudeRoute.model,
+            beforeAttempt: (pid) => {
               const remainingMs = chatBudgetMs -
                 (performance.now() - requestStartedAt);
               if (remainingMs < 2_000) {
                 budgetExhausted = true;
                 attemptTrail.push(`budget-stop before ${pid}`);
-                break outerLoop;
+                return false;
               }
-              const attemptStartedAt = performance.now();
-              const result = await callSingleProvider(
+              return true;
+            },
+            onAttemptFailed: (pid, tier, result, attemptMs) => {
+              const attemptError = (result.error ?? "unknown").slice(0, 80);
+              attemptTrail.push(`${pid}:${attemptMs}ms ${attemptError}`);
+              console.warn(
+                `[chat_auto] provider failed: ${pid} tier=${tier} ${attemptMs}ms ${attemptError}`,
+              );
+            },
+            callProvider: async (pid, model) => {
+              const remainingMs = chatBudgetMs -
+                (performance.now() - requestStartedAt);
+              return await callSingleProvider(
                 pid,
                 finalMessages,
-                pid === "anthropic" ? claudeRoute.model : undefined,
+                model,
                 undefined,
                 {
                   maxTokens: requestedMaxTokens,
@@ -8330,24 +8366,15 @@ serve(async (req: Request) => {
                   ),
                 },
               );
-              if (result.ok && result.text) {
-                resultText = result.text;
-                usedProvider = pid;
-                usedTier = tier;
-                usedModel = result.modelUsed;
-                usedInputTokens = result.inputTokens;
-                usedOutputTokens = result.outputTokens;
-                break outerLoop;
-              }
-              const attemptMs = Math.round(
-                performance.now() - attemptStartedAt,
-              );
-              const attemptError = (result.error ?? "unknown").slice(0, 80);
-              attemptTrail.push(`${pid}:${attemptMs}ms ${attemptError}`);
-              console.warn(
-                `[chat_auto] provider failed: ${pid} tier=${tier} ${attemptMs}ms ${attemptError}`,
-              );
-            }
+            },
+          });
+          if (routed) {
+            resultText = routed.text;
+            usedProvider = routed.provider;
+            usedTier = routed.tier;
+            usedModel = routed.modelUsed;
+            usedInputTokens = routed.inputTokens;
+            usedOutputTokens = routed.outputTokens;
           }
         }
 
@@ -8465,6 +8492,7 @@ serve(async (req: Request) => {
 
       case "edge_llm.invoke": {
         const effortSelection = await selectEffort("edge_llm.invoke", body);
+        const routingConfig = loadModelRoutingConfig();
         const claudeRoute = routedClaudeModel(effortSelection.effort);
         const offlinePolicy = parseOfflineSecureModePolicy(body);
         const requestedTier = normalizeProviderTier(body.tier);
@@ -8528,7 +8556,7 @@ serve(async (req: Request) => {
             ? "Respond in concise Japanese Markdown. Put code snippets in fenced code blocks and include the language tag."
             : "Respond in concise Japanese plain text.",
         );
-        const finalMessages = [];
+        const finalMessages: { role: string; content: string }[] = [];
         // Keep the stable character/application prefix before the request-time
         // UTC context so prompt caches can still reuse the longest prefix.
         const composedSystemPrompt = buildAiSystemPrompt({
@@ -8589,6 +8617,7 @@ serve(async (req: Request) => {
             providerId,
             finalMessages,
             explicitModel ??
+              resolveProviderModel({ config: routingConfig, providerId }) ??
               (providerId === "anthropic" ? claudeRoute.model : undefined),
             undefined,
             structuredOutputOpts,
@@ -8612,7 +8641,11 @@ serve(async (req: Request) => {
               const fbResult = await callSingleProvider(
                 fbPid,
                 finalMessages,
-                fbPid === "anthropic" ? claudeRoute.model : undefined,
+                resolveProviderModel({
+                  config: routingConfig,
+                  providerId: fbPid,
+                }) ??
+                  (fbPid === "anthropic" ? claudeRoute.model : undefined),
                 undefined,
                 structuredOutputOpts,
               );
@@ -8638,8 +8671,11 @@ serve(async (req: Request) => {
             failureDetail = result.error ?? "provider failed";
           }
         } else {
-          const routedTier = requestedTier ??
-            effortToTier(effortSelection.effort);
+          const routedTier = resolveStartTier(
+            routingConfig,
+            requestedTier,
+            effortToTier(effortSelection.effort),
+          );
           const startTierIndex = TIER_ORDER.indexOf(routedTier);
           if (startTierIndex === -1) {
             return json({ error: "invalid tier" }, 400);
@@ -8654,6 +8690,10 @@ serve(async (req: Request) => {
               manualPreference.provider,
               finalMessages,
               manualPreference.model ??
+                resolveProviderModel({
+                  config: routingConfig,
+                  providerId: manualPreference.provider,
+                }) ??
                 (manualPreference.provider === "anthropic"
                   ? claudeRoute.model
                   : undefined),
@@ -8675,35 +8715,44 @@ serve(async (req: Request) => {
           }
 
           if (!resultText) {
-            outerLoop:
-            for (let ti = startTierIndex; ti < TIER_ORDER.length; ti++) {
-              const tier = TIER_ORDER[ti];
-              const providers = selectEligibleProviders(
-                TIER_PROVIDERS[tier],
+            const effectiveTierProviders = resolveTierProviders(
+              routingConfig,
+              TIER_PROVIDERS,
+            );
+            const eligibleTierProviders = {} as Record<Tier, string[]>;
+            for (const tier of TIER_ORDER) {
+              eligibleTierProviders[tier] = selectEligibleProviders(
+                effectiveTierProviders[tier],
                 providerPaymentCooldown,
                 Deno.env.get("AI_HUB_DISABLED_PROVIDERS"),
-              ).filter((p) => p in PROVIDER_CONFIGS);
-              for (const pid of providers) {
-                const result = await callSingleProvider(
+              );
+            }
+            const routed = await runTierRouting({
+              config: routingConfig,
+              tierProviders: eligibleTierProviders,
+              startTier: routedTier,
+              isProviderKnown: (pid) => pid in PROVIDER_CONFIGS,
+              explicitModel,
+              anthropicModel: claudeRoute.model,
+              callProvider: (pid, model) =>
+                callSingleProvider(
                   pid,
                   finalMessages,
-                  explicitModel ??
-                    (pid === "anthropic" ? claudeRoute.model : undefined),
+                  model,
                   undefined,
                   structuredOutputOpts,
-                );
-                if (result.ok && result.text) {
-                  resultText = result.text;
-                  usedProvider = pid;
-                  usedTier = tier;
-                  usedModel = result.modelUsed;
-                  usedInputTokens = result.inputTokens;
-                  usedOutputTokens = result.outputTokens;
-                  break outerLoop;
-                }
-              }
+                ),
+            });
+            if (routed) {
+              resultText = routed.text;
+              usedProvider = routed.provider;
+              usedTier = routed.tier;
+              usedModel = routed.modelUsed;
+              usedInputTokens = routed.inputTokens;
+              usedOutputTokens = routed.outputTokens;
             }
           }
+
           if (!resultText) {
             failureDetail = "all tiers exhausted";
           }

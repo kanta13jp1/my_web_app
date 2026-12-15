@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:my_web_app/pages/asset_management_page.dart';
+import 'package:my_web_app/services/asset_recurring_tombstone_sync_service.dart';
+import 'package:my_web_app/services/asset_sync_dirty_keys_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -57,6 +59,8 @@ void main() {
   Map<String, dynamic>? serverClosing;
   Map<String, dynamic>? lastClosingWrite;
   setUp(() async {
+    AssetSyncDirtyKeysStore.resetWriteLockForTest();
+    AssetRecurringTombstoneSyncService.resetSharedForTest();
     // Restore the synthetic owner even if a previous test stopped early.
     syntheticUserId = '00000000-0000-4000-8000-000000000001';
     if (Supabase.instance.client.auth.currentUser?.id != syntheticUserId) {
