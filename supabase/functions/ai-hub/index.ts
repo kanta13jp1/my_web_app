@@ -13,8 +13,11 @@ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { checkAndRecordAiUsage, supabaseUsageStore } from "./usage_gate.ts";
 import {
+  checkAiCostAnomaly,
   checkAiCostCircuitBreaker,
+  consoleAiCostAnomalyAlertSink,
   estimateMaxAiRequestCostUsd,
+  loadAiCostAnomalyAlertConfig,
   loadAiCostCircuitBreakerConfig,
   recordAiCallCost,
   supabaseAiCallCostStore,
@@ -8272,6 +8275,37 @@ serve(async (req: Request) => {
                 `コスト・サーキットブレーカーが作動しました (${cbDecision.blockedLayer}: ${cbDecision.observedUsd} USD > ${cbDecision.limitUsd} USD)。しばらくしてから再試行してください。`,
             }, 429);
           }
+        }
+        // コスト異常検知アラート (#6837 / 親 #1380): 同一エージェントの
+        // 過去コスト分布 (平均 μ・標準偏差 σ) から、今回の推定コストが
+        // μ + 2σ 以上に逸脱していたらアラートを構造化ログへ出力する。
+        // 検知のみで遮断はしない。既定は無効で、
+        // AI_COST_ANOMALY_ALERT_ENABLED=true のときだけ有効になる
+        // (本番有効化は後続 #6838 の範囲)。履歴は #6835 の
+        // ai_call_cost_records を読み、推定コストはサーキットブレーカーと
+        // 同じ最大単価ベースの保守的な上限見積りを使う。
+        const costAnomalyConfig = loadAiCostAnomalyAlertConfig(
+          (name) => Deno.env.get(name) ?? undefined,
+        );
+        if (costAnomalyConfig.enabled) {
+          const anomalyInputChars = precheckMessages
+            .map((m) => typeof m.content === "string" ? m.content.length : 0)
+            .reduce((a, b) => a + b, 0);
+          await checkAiCostAnomaly(
+            supabaseAiCostCircuitBreakerHistoryStore(admin),
+            {
+              agentName: asString(body.agent_name) || asString(body.agent) ||
+                "ai-hub",
+              candidateCostUsd: estimateMaxAiRequestCostUsd(
+                estimateTokensFromChars(anomalyInputChars),
+                normalizeMaxTokens(body.max_tokens ?? body.maxTokens) ?? 1024,
+              ),
+              sigmaMultiplier: costAnomalyConfig.anomaly.sigmaMultiplier,
+              minSamples: costAnomalyConfig.anomaly.minSamples,
+              baselineWindowHours: costAnomalyConfig.anomaly.baselineWindowHours,
+            },
+            consoleAiCostAnomalyAlertSink,
+          );
         }
         const finalMessages = messages ?? [{ role: "user", content: userMsg }];
         // Issue #6867: 設定 (AI_HUB_ROUTING_CONFIG) の default_tier が

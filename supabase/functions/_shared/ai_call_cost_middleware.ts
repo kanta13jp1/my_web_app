@@ -674,3 +674,365 @@ export async function checkAiCostCircuitBreaker(
     };
   }
 }
+
+// ---------------------------------------------------------------------------
+// コスト異常検知アラート (#6837 / 親 #1380 分割)
+//
+// 同一エージェントの過去コスト分布 (平均 μ・標準偏差 σ) から、対象
+// コストが μ + 2σ 以上に逸脱していたらアラートを出力する。
+// #6836 のサーキットブレーカー (閾値超過で遮断) とは独立した検知
+// 専用の仕組みで、こちらは遮断しない (検知とアラート出力のみ)。
+//
+// 設計方針:
+//  - ベースラインは同一エージェントの価格既知の記録のみで作る
+//    (価格未登録 null は算入しない。#6835 / #6836 と同じ方針)。
+//  - 標準偏差は母標準偏差 (population) を使う。逸脱は
+//    「対象コスト - μ >= kσ」(k の既定は 2、Issue の 2σ 逸脱)。
+//    σ = 0 (ベースラインが全て同額) のときは、平均を超えた対象を
+//    逸脱として扱う (z スコア無限大相当で、zScore は null を返す)。
+//  - ベースライン件数が minSamples (既定 5) 未満では判定しない
+//    (reason: "insufficient_samples")。統計が安定しないうちは
+//    誤アラートを出さない。
+//  - アラート出力・履歴取得の失敗では例外を投げない
+//    (フェイルオープン)。検知は呼び出しを止めない。
+//  - 純粋判定 (evaluateAiCostAnomaly) と I/O (履歴ストアは
+//    #6836 のものを再利用 + アラート sink) を分離してテスト可能に
+//    する。
+//  - 既定は無効。AI_COST_ANOMALY_ALERT_ENABLED=true/1 で有効化
+//    する。本番有効化は後続 #6838 の範囲。
+
+export interface AiCostAnomalyConfig {
+  /// 逸脱とみなす σ の倍数 (既定 2 = Issue の 2σ)。
+  sigmaMultiplier: number;
+  /// 判定に必要なベースラインの最小件数 (既定 5)。
+  minSamples: number;
+  /// ベースラインとして遡る時間 (時間単位、既定 24)。
+  baselineWindowHours: number;
+}
+
+export const DEFAULT_AI_COST_ANOMALY_CONFIG: AiCostAnomalyConfig = {
+  sigmaMultiplier: 2,
+  minSamples: 5,
+  baselineWindowHours: 24,
+};
+
+function positiveInt(value: number | undefined, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 1
+    ? Math.trunc(value)
+    : fallback;
+}
+
+/// 部分指定された異常検知設定を既定値で補完する。正でない値・
+/// 非有限値は既定値にフォールバックする (誤設定で検知が黙って
+/// 無効・過敏になることを防ぐ)。
+export function resolveAiCostAnomalyConfig(
+  partial?: Partial<AiCostAnomalyConfig> | null,
+): AiCostAnomalyConfig {
+  const defaults = DEFAULT_AI_COST_ANOMALY_CONFIG;
+  if (!partial) return { ...defaults };
+  return {
+    sigmaMultiplier: positiveUsd(
+      partial.sigmaMultiplier,
+      defaults.sigmaMultiplier,
+    ),
+    minSamples: positiveInt(partial.minSamples, defaults.minSamples),
+    baselineWindowHours: positiveUsd(
+      partial.baselineWindowHours,
+      defaults.baselineWindowHours,
+    ),
+  };
+}
+
+export interface AiCostAnomalyAlertConfig {
+  enabled: boolean;
+  anomaly: AiCostAnomalyConfig;
+}
+
+/// 環境変数から異常検知アラート設定を読む。
+/// - AI_COST_ANOMALY_ALERT_ENABLED: "true" / "1" のときだけ有効
+///   (既定は無効。本番有効化は #6838 で行う)。
+/// - AI_COST_ANOMALY_SIGMA / AI_COST_ANOMALY_MIN_SAMPLES /
+///   AI_COST_ANOMALY_BASELINE_HOURS: 検知パラメータ。正の数値で
+///   ない場合は既定値を使う。
+export function loadAiCostAnomalyAlertConfig(
+  getEnv: (name: string) => string | undefined,
+): AiCostAnomalyAlertConfig {
+  const rawEnabled = (getEnv("AI_COST_ANOMALY_ALERT_ENABLED") ?? "")
+    .trim()
+    .toLowerCase();
+  const parsePositive = (name: string): number | undefined => {
+    const raw = getEnv(name);
+    if (raw === undefined) return undefined;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+  };
+  return {
+    enabled: rawEnabled === "true" || rawEnabled === "1",
+    anomaly: resolveAiCostAnomalyConfig({
+      sigmaMultiplier: parsePositive("AI_COST_ANOMALY_SIGMA"),
+      minSamples: parsePositive("AI_COST_ANOMALY_MIN_SAMPLES"),
+      baselineWindowHours: parsePositive("AI_COST_ANOMALY_BASELINE_HOURS"),
+    }),
+  };
+}
+
+export interface AiCostStatistics {
+  count: number;
+  meanUsd: number;
+  /// 母標準偏差 (population standard deviation)。
+  stdDevUsd: number;
+}
+
+/// コスト列の平均と母標準偏差を計算する純粋関数。
+export function computeAiCostStatistics(
+  values: readonly number[],
+): AiCostStatistics {
+  const valid = values.filter((v) =>
+    typeof v === "number" && Number.isFinite(v) && v >= 0
+  );
+  if (valid.length === 0) return { count: 0, meanUsd: 0, stdDevUsd: 0 };
+  const mean = valid.reduce((a, b) => a + b, 0) / valid.length;
+  const variance = valid.reduce((a, b) => a + (b - mean) ** 2, 0) /
+    valid.length;
+  return {
+    count: valid.length,
+    meanUsd: roundUsd(mean),
+    stdDevUsd: roundUsd(Math.sqrt(variance)),
+  };
+}
+
+export interface AiCostAnomalyEvaluation {
+  /// 2σ 以上の逸脱を検知したか。
+  anomaly: boolean;
+  agentName: string;
+  /// 判定対象のコスト (USD)。未指定・不正値のときは null。
+  observedUsd: number | null;
+  /// ベースラインの平均 μ (USD)。
+  meanUsd: number;
+  /// ベースラインの標準偏差 σ (USD)。
+  stdDevUsd: number;
+  /// 逸脱の境界 μ + kσ (USD)。
+  thresholdUsd: number;
+  /// (対象 - μ) / σ。σ = 0 のときは null。
+  zScore: number | null;
+  /// ベースラインに使った件数。
+  sampleCount: number;
+  evaluatedAt: string;
+  /// 判定しなかった理由 ("insufficient_samples" / "missing_cost")。
+  reason?: string;
+}
+
+export interface EvaluateAiCostAnomalyInput {
+  agentName?: string;
+  /// 過去コスト履歴。ベースラインはこのうち同一エージェントの
+  /// 価格既知の記録だけで作る (AiCallCostRecord をそのまま渡せる)。
+  history?: readonly AiCostCircuitBreakerHistoryEntry[];
+  /// 判定対象のコスト (USD)。null / 未指定の場合は判定しない
+  /// (価格不明を 0 とみなさない)。
+  candidateCostUsd?: number | null;
+  sigmaMultiplier?: number;
+  minSamples?: number;
+  /// checkAiCostAnomaly が履歴取得範囲を決めるために使う。
+  /// evaluateAiCostAnomaly 自体は履歴を絞り込まない。
+  baselineWindowHours?: number;
+  now?: Date | string;
+}
+
+function baselineCostUsd(
+  entry: AiCostCircuitBreakerHistoryEntry,
+): number | null {
+  return typeof entry.estimated_cost_usd === "number" &&
+      Number.isFinite(entry.estimated_cost_usd) &&
+      entry.estimated_cost_usd >= 0
+    ? entry.estimated_cost_usd
+    : null;
+}
+
+/// 2σ 逸脱の純粋判定 (DB 非依存)。同一エージェントの履歴から
+/// ベースライン統計を作り、対象コストと比較する。
+export function evaluateAiCostAnomaly(
+  input: EvaluateAiCostAnomalyInput,
+): AiCostAnomalyEvaluation {
+  const config = resolveAiCostAnomalyConfig({
+    sigmaMultiplier: input.sigmaMultiplier,
+    minSamples: input.minSamples,
+    baselineWindowHours: input.baselineWindowHours,
+  });
+  const nowIso = toIso(input.now);
+  const nowMs = new Date(nowIso).getTime();
+  const agentName = cleanLabel(input.agentName, "unknown");
+
+  const baseline: number[] = [];
+  for (const entry of input.history ?? []) {
+    if (entry.agent_name !== agentName) continue;
+    const recordedMs = new Date(entry.recorded_at).getTime();
+    if (!Number.isFinite(recordedMs) || recordedMs > nowMs) continue;
+    const cost = baselineCostUsd(entry);
+    if (cost === null) continue;
+    baseline.push(cost);
+  }
+  const stats = computeAiCostStatistics(baseline);
+  const thresholdUsd = roundUsd(
+    stats.meanUsd + config.sigmaMultiplier * stats.stdDevUsd,
+  );
+  const base = {
+    agentName,
+    meanUsd: stats.meanUsd,
+    stdDevUsd: stats.stdDevUsd,
+    thresholdUsd,
+    sampleCount: stats.count,
+    evaluatedAt: nowIso,
+  };
+
+  const candidate = input.candidateCostUsd;
+  if (
+    typeof candidate !== "number" || !Number.isFinite(candidate) ||
+    candidate < 0
+  ) {
+    return {
+      ...base,
+      anomaly: false,
+      observedUsd: null,
+      zScore: null,
+      reason: "missing_cost",
+    };
+  }
+  if (stats.count < config.minSamples) {
+    return {
+      ...base,
+      anomaly: false,
+      observedUsd: roundUsd(candidate),
+      zScore: null,
+      reason: "insufficient_samples",
+    };
+  }
+  const zScore = stats.stdDevUsd > 0
+    ? Math.round(((candidate - stats.meanUsd) / stats.stdDevUsd) * 1_000_000) /
+      1_000_000
+    : null;
+  const anomaly = stats.stdDevUsd > 0
+    ? roundUsd(candidate - stats.meanUsd) >=
+      roundUsd(config.sigmaMultiplier * stats.stdDevUsd) && candidate > stats.meanUsd
+    : candidate > stats.meanUsd;
+  return {
+    ...base,
+    anomaly,
+    observedUsd: roundUsd(candidate),
+    zScore,
+  };
+}
+
+/// アラート 1 件分。構造化ログとして出力され、監視側で拾える。
+export interface AiCostAnomalyAlert {
+  type: "ai_cost_anomaly_alert";
+  agentName: string;
+  observedUsd: number;
+  meanUsd: number;
+  stdDevUsd: number;
+  thresholdUsd: number;
+  zScore: number | null;
+  sampleCount: number;
+  detectedAt: string;
+}
+
+/// 判定結果が異常のときだけアラートを構築する。
+export function buildAiCostAnomalyAlert(
+  evaluation: AiCostAnomalyEvaluation,
+): AiCostAnomalyAlert | null {
+  if (!evaluation.anomaly || evaluation.observedUsd === null) return null;
+  return {
+    type: "ai_cost_anomaly_alert",
+    agentName: evaluation.agentName,
+    observedUsd: evaluation.observedUsd,
+    meanUsd: evaluation.meanUsd,
+    stdDevUsd: evaluation.stdDevUsd,
+    thresholdUsd: evaluation.thresholdUsd,
+    zScore: evaluation.zScore,
+    sampleCount: evaluation.sampleCount,
+    detectedAt: evaluation.evaluatedAt,
+  };
+}
+
+/// アラート出力先の抽象。テストではモックを注入できる。
+export type AiCostAnomalyAlertSink = (
+  alert: AiCostAnomalyAlert,
+) => void | Promise<void>;
+
+/// 既定のアラート出力: 構造化ログを console.warn に出す
+/// (Edge Function のログ収集で拾える形式)。
+export const consoleAiCostAnomalyAlertSink: AiCostAnomalyAlertSink = (
+  alert,
+) => {
+  console.warn(`[ai-cost-anomaly] ${JSON.stringify(alert)}`);
+};
+
+export interface CheckAiCostAnomalyResult extends AiCostAnomalyEvaluation {
+  /// 履歴を取得して判定できたか。false のときは履歴が無く
+  /// 判定できていない (理由は reason に入る)。
+  checked: boolean;
+  /// アラートが sink へ正常に出力されたか。
+  alerted: boolean;
+  /// 検知したアラート (異常でないときは null)。
+  alert: AiCostAnomalyAlert | null;
+}
+
+/// 履歴を取得して 2σ 判定を行い、異常ならアラートを出力する。
+/// 履歴取得・アラート出力の失敗では例外を投げない
+/// (フェイルオープン: 検知の失敗で呼び出しを止めない)。
+export async function checkAiCostAnomaly(
+  store: AiCostCircuitBreakerHistoryStore | null | undefined,
+  input: EvaluateAiCostAnomalyInput,
+  sink?: AiCostAnomalyAlertSink,
+): Promise<CheckAiCostAnomalyResult> {
+  const nowIso = toIso(input.now);
+  const emit = async (
+    evaluation: AiCostAnomalyEvaluation,
+    checked: boolean,
+    reason?: string,
+  ): Promise<CheckAiCostAnomalyResult> => {
+    const alert = buildAiCostAnomalyAlert(evaluation);
+    if (!alert) {
+      return { ...evaluation, checked, reason, alerted: false, alert: null };
+    }
+    try {
+      await (sink ?? consoleAiCostAnomalyAlertSink)(alert);
+      return { ...evaluation, checked, reason, alerted: true, alert };
+    } catch {
+      return { ...evaluation, checked, reason, alerted: false, alert };
+    }
+  };
+
+  if (!store) {
+    const evaluation = evaluateAiCostAnomaly({
+      ...input,
+      history: [],
+      now: nowIso,
+    });
+    return emit(
+      { ...evaluation, reason: "missing_store" },
+      false,
+      "missing_store",
+    );
+  }
+  try {
+    const config = resolveAiCostAnomalyConfig({
+      sigmaMultiplier: input.sigmaMultiplier,
+      minSamples: input.minSamples,
+      baselineWindowHours: input.baselineWindowHours,
+    });
+    const sinceIso = new Date(
+      new Date(nowIso).getTime() - config.baselineWindowHours * 3_600_000,
+    ).toISOString();
+    const history = await store.listCostsSince(sinceIso);
+    const evaluation = evaluateAiCostAnomaly({ ...input, history, now: nowIso });
+    return emit(evaluation, true);
+  } catch (err) {
+    const evaluation = evaluateAiCostAnomaly({
+      ...input,
+      history: [],
+      now: nowIso,
+    });
+    const reason = err instanceof Error ? err.message : String(err);
+    return emit({ ...evaluation, reason }, false, reason);
+  }
+}
