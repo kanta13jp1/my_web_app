@@ -38,6 +38,13 @@ import {
 } from "./provider_payment_cooldown.ts";
 import { tryBillingFallback } from "./provider_billing_fallback.ts";
 import {
+  aggregateProviderSuccessStats,
+  CHAT_AUTO_STATS_LIMIT,
+  CHAT_AUTO_STATS_WINDOW_MS,
+  orderProvidersBySuccessRate,
+  type ProviderSuccessStat,
+} from "./chat_auto_routing.ts";
+import {
   AI_CHARACTER_PREAMBLE,
   buildAiSystemPrompt,
   prependCharacter,
@@ -8297,11 +8304,32 @@ serve(async (req: Request) => {
           }
         }
         if (!resultText) {
+          // ポリシー §4-2 (Issue #6867): Tier 内では ai_hub_chat_logs の
+          // 直近成功率が高いプロバイダから試す。統計取得は best-effort で、
+          // 失敗した場合はキュレーション済みの静的順序にフォールバックする。
+          // §4-3 の cooldown / 無効化除外は callSingleProvider 側で担保済み。
+          let successStats: ReadonlyMap<string, ProviderSuccessStat> =
+            new Map();
+          try {
+            const statsSince = new Date(
+              Date.now() - CHAT_AUTO_STATS_WINDOW_MS,
+            ).toISOString();
+            const { data: statRows } = await admin
+              .from("ai_hub_chat_logs")
+              .select("provider, success")
+              .gte("created_at", statsSince)
+              .order("created_at", { ascending: false })
+              .limit(CHAT_AUTO_STATS_LIMIT);
+            if (Array.isArray(statRows)) {
+              successStats = aggregateProviderSuccessStats(statRows);
+            }
+          } catch { /* best-effort: keep curated order */ }
           outerLoop:
           for (let ti = startTierIndex; ti < TIER_ORDER.length; ti++) {
             const tier = TIER_ORDER[ti];
-            const providers = TIER_PROVIDERS[tier].filter((p) =>
-              p in PROVIDER_CONFIGS
+            const providers = orderProvidersBySuccessRate(
+              TIER_PROVIDERS[tier].filter((p) => p in PROVIDER_CONFIGS),
+              successStats,
             );
             for (const pid of providers) {
               const remainingMs = chatBudgetMs -

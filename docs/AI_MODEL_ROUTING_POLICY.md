@@ -65,4 +65,5 @@ ai-hub の推論 API ルーティングについて、モデル選択の基準�
 ## 9. 変更履歴
 
 - 2026-12-14: 初版確定（#6866）。根拠は既存実装（`provider.chat_auto` の4段階エスカレーション）と 2026-12-13 のオーナー判断（明示指定は fail-closed、自動フォールバックは chat_auto のキュレーション済み連鎖のみ）。
+- 2026-12-15: §4-2（Tier 内は直近の成功率が高いプロバイダを優先）を #6867 で実装（`supabase/functions/ai-hub/chat_auto_routing.ts`、直近24時間・最大500件の `ai_hub_chat_logs` から集計、実績なしは中立値 0.5、同率は静的順序を維持）。§4-3 の課金 cooldown / 無効化リストによる候補除外は `callSingleProvider` の既存実装（`shouldSkipProviderForBilling`）で chat_auto でも担保済みであることを確認した。
 - 2026-12-14: オーナー判断の改定。Anthropic / OpenAI の API クレジットを補充しない決定に伴い、§2 の `provider.chat` を「課金・quota 枯渇時に限りキュレーション済み連鎖（Gemini 先頭）へフォールバックする」に改める（その他のエラーは従来どおり fail-closed）。あわせて ai-assistant 側にも課金枯渇の cooldown（15 分）と warning 化を導入し、枯渇プロバイダの再試行とエラーログのノイズを抑止する。`AI_HUB_BILLING_FALLBACK=off` / `AI_ASSISTANT_BILLING_COOLDOWN=off` で各々従来動作に戻せる。
