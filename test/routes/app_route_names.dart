@@ -258,6 +258,7 @@ const List<String> kAllAppRoutes = <String>[
   '/note-tags',
   '/note-tasks',
   '/notes',
+  '/notes-library',
   '/notion-migration',
   '/notification-digest',
   '/notifications',
