@@ -59,7 +59,7 @@ abstract class TaskMgmtRepository {
 
 class SupabaseTaskMgmtRepository implements TaskMgmtRepository {
   SupabaseTaskMgmtRepository({SupabaseClient? client})
-    : _client = client ?? Supabase.instance.client;
+      : _client = client ?? Supabase.instance.client;
 
   static const String tasksTableName = 'task_mgmt_tasks';
   static const String statusesTableName = 'task_mgmt_statuses';
@@ -93,8 +93,8 @@ class SupabaseTaskMgmtRepository implements TaskMgmtRepository {
       final page = rows as List;
       tasks.addAll(
         page.whereType<Map>().map(
-          (row) => TaskMgmtTask.fromMap(row.cast<String, dynamic>()),
-        ),
+              (row) => TaskMgmtTask.fromMap(row.cast<String, dynamic>()),
+            ),
       );
       if (page.length < _pageSize) break;
       offset += page.length;
@@ -164,8 +164,8 @@ class SupabaseTaskMgmtRepository implements TaskMgmtRepository {
     final page = rows as List;
     return List<TaskMgmtStatus>.unmodifiable(
       page.whereType<Map>().map(
-        (row) => TaskMgmtStatus.fromMap(row.cast<String, dynamic>()),
-      ),
+            (row) => TaskMgmtStatus.fromMap(row.cast<String, dynamic>()),
+          ),
     );
   }
 
@@ -231,8 +231,8 @@ class SupabaseTaskMgmtRepository implements TaskMgmtRepository {
     final page = rows as List;
     return List<TaskMgmtSprint>.unmodifiable(
       page.whereType<Map>().map(
-        (row) => TaskMgmtSprint.fromMap(row.cast<String, dynamic>()),
-      ),
+            (row) => TaskMgmtSprint.fromMap(row.cast<String, dynamic>()),
+          ),
     );
   }
 
