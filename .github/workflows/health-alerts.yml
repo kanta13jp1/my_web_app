@@ -1,0 +1,191 @@
+name: Health Alerts (H1-H7 アラート評価)
+
+# docs/PROD_HEALTH_MONITORING.md (#6949) の定義 H1-H7 の定期実行と
+# critical 時のオーナー通知 (#6950)。評価器は scripts/health_alerts.py
+# (PR #7040 でマージ済み) を使い、health-monitor (3 */2 * * *) が
+# docs/health-status.json / docs/infra-status.json をコミットした後に走る。
+# 前回スナップショットは git 履歴の 1 つ前から取る。
+#
+# 通知経路はリポジトリ既存のアラート方式 (GitHub Issue 起票、
+# config-size-monitor / schedule-resilience-watch と同じ)。同タイトルの
+# open Issue がある場合は新規起票せずコメントで更新する。
+# warning は記録のみ (Job Summary + artifact)、自動ロールバックは
+# 行わない (定義 §3)。
+#
+# workflow_dispatch の simulate=true は異常スナップショット (H1・H2 の
+# 2 回連続失敗) を評価器へ入力し、[SIMULATION] と明記した Issue を起票
+# してアラート経路を検証する (#6950 受け入れ条件の検証用)。
+# 本ファイルの追加はフォローアップ #7036 の内容でもある。
+
+on:
+  schedule:
+    - cron: "38 */2 * * *"
+  workflow_dispatch:
+    inputs:
+      simulate:
+        description: "Feed a simulated anomaly into the evaluator and fire a labelled [SIMULATION] alert"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+
+permissions: {}
+
+concurrency:
+  group: health-alerts
+  cancel-in-progress: false
+
+jobs:
+  evaluate:
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    name: Evaluate H1-H7 and alert on critical
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+
+      - name: Prepare real snapshots and extras (H6)
+        if: github.event.inputs.simulate != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          extract_prev() {
+            local file="$1" out="$2"
+            local prev_sha
+            prev_sha=$(git log --format=%H -n 1 --skip=1 -- "$file" || true)
+            if [ -n "$prev_sha" ]; then
+              git show "$prev_sha:$file" > "$out" && echo "previous $file: $prev_sha"
+            else
+              echo '{}' > "$out"
+              echo "no previous snapshot for $file"
+            fi
+          }
+          extract_prev docs/health-status.json /tmp/prev-health.json
+          extract_prev docs/infra-status.json /tmp/prev-infra.json
+          CONCLUSION=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/deploy-prod.yml/runs?per_page=1" \
+            --jq '.workflow_runs[0].conclusion // ""' || echo "")
+          jq -n --arg s "$CONCLUSION" '{deploy_prod_status: $s}' > /tmp/extras.json
+          cp docs/health-status.json /tmp/health.json
+          cp docs/infra-status.json /tmp/infra.json
+
+      - name: Prepare simulated anomaly snapshots
+        if: github.event.inputs.simulate == 'true'
+        run: |
+          # H1 (Firebase) と H2 (get-home-dashboard) が現在・前回の両方で
+          # 失敗 = 定義 §2 の 2 回連続失敗で critical になる異常模擬。
+          jq -n '{
+            tickets: {http_code: "200", count: 0, ok: true},
+            infra: {
+              firebase: {code: "000", ok: false},
+              "get-home-dashboard": {code: "500", ok: false},
+              "guitar-recording-studio": {code: "200", ok: true},
+              "health-check": {code: "200", ok: true}
+            }
+          }' > /tmp/health.json
+          cp /tmp/health.json /tmp/prev-health.json
+          jq -n '{
+            firebase: {code: "000", ok: false},
+            supabase: {all_ok: true, results: "simulated"}
+          }' > /tmp/infra.json
+          cp /tmp/infra.json /tmp/prev-infra.json
+          jq -n '{deploy_prod_status: "success"}' > /tmp/extras.json
+
+      - name: Evaluate H1-H7
+        id: eval
+        run: |
+          mkdir -p tmp/health-alerts
+          python3 scripts/health_alerts.py \
+            --health /tmp/health.json \
+            --infra /tmp/infra.json \
+            --prev-health /tmp/prev-health.json \
+            --prev-infra /tmp/prev-infra.json \
+            --extras /tmp/extras.json \
+            --out tmp/health-alerts/report.json
+          echo "alert=$(jq -r '.alert' tmp/health-alerts/report.json)" >> "$GITHUB_OUTPUT"
+          echo "overall=$(jq -r '.overall' tmp/health-alerts/report.json)" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Health Alerts (H1-H7) overall: $(jq -r '.overall' tmp/health-alerts/report.json)"
+            echo ""
+            echo '```json'
+            cat tmp/health-alerts/report.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build alert issue text
+        if: steps.eval.outputs.alert == 'true'
+        env:
+          SIMULATE_INPUT: ${{ github.event.inputs.simulate }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          PREFIX=""
+          if [ "$SIMULATE_INPUT" = "true" ]; then
+            PREFIX="[SIMULATION] "
+          fi
+          echo "${PREFIX}[alert][critical] 本番ヘルス監視: critical を検出" \
+            > tmp/health-alerts/title.txt
+          {
+            if [ "$SIMULATE_INPUT" = "true" ]; then
+              echo "> **これはシミュレーションです。** 実障害ではありません。"
+              echo "> #6950 の受け入れ条件（異常を模擬した場合にアラートが飛ぶこと）の検証として、"
+              echo "> 異常スナップショットを評価器へ入力し、アラート経路（本 Issue の起票）を確認しています。"
+              echo ""
+            fi
+            echo "本番ヘルス監視（docs/PROD_HEALTH_MONITORING.md の定義、#6950）が critical を検出しました。"
+            echo "定義 §3: critical はオーナーへ通知する。自動ロールバックは行わない。"
+            echo ""
+            echo "## critical 項目"
+            echo ""
+            jq -r '.alert_reasons[] | "- " + .' tmp/health-alerts/report.json
+            echo ""
+            echo "## 項目別レベル"
+            echo ""
+            echo "| # | レベル | 詳細 |"
+            echo "|---|---|---|"
+            jq -r '.items | to_entries[] | "| \(.key) | \(.value.level) | \(.value.detail) |"' \
+              tmp/health-alerts/report.json
+            echo ""
+            echo "実行: $RUN_URL"
+          } > tmp/health-alerts/issue-body.md
+          cat tmp/health-alerts/issue-body.md
+
+      - name: Notify owner via GitHub issue (critical only)
+        if: steps.eval.outputs.alert == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TITLE=$(cat tmp/health-alerts/title.txt)
+          # Exact-title dedupe (simulation alerts carry [SIMULATION] in the
+          # title, so they dedupe separately from real alerts).
+          gh issue list --search "本番ヘルス監視 in:title is:open" --limit 50 \
+            --json number,title > /tmp/open-alerts.json
+          EXISTING=$(jq -r --arg t "$TITLE" \
+            '[.[] | select(.title == $t)] | .[0].number // empty' /tmp/open-alerts.json)
+          if [ -n "$EXISTING" ]; then
+            echo "Alert issue #$EXISTING already open — adding a comment instead."
+            gh issue comment "$EXISTING" --body-file tmp/health-alerts/issue-body.md
+          else
+            gh issue create --title "$TITLE" --body-file tmp/health-alerts/issue-body.md
+          fi
+
+      - name: Upload evaluation report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: health-alerts-report
+          path: tmp/health-alerts/
+          if-no-files-found: warn
