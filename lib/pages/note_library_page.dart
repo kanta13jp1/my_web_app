@@ -105,6 +105,7 @@ class _NoteLibraryPageState extends State<NoteLibraryPage> {
     if (userId == null || userId.isEmpty) return;
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
+        settings: const RouteSettings(name: '/notes-library'),
         builder: (_) => NoteLibraryEditPage(
           repository: _repository,
           userId: userId,
