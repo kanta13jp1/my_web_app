@@ -20228,7 +20228,18 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       return false;
     }
     try {
-      final serverRows = await _bootSelectPrefMirror('account_balance_history');
+      // サーバ現在値は起動プリフェッチの検証済みスナップショットから
+      // 同期的に読む (上のゲート通過時点で isVerifiedRemote が保証される)。
+      // スナップショットの所有者が現在のユーザーと異なる場合のみ、
+      // 従来どおり非同期 select へフォールバックする。
+      final List<Map<String, dynamic>> serverRows;
+      if (_bootPrefMirrorResult.ownerId == userId) {
+        serverRows = _bootPrefMirrorResult.selectRows(
+          <String>['account_balance_history'],
+        );
+      } else {
+        serverRows = await _bootSelectPrefMirror('account_balance_history');
+      }
       final history = await _assetBalanceHistoryStore.loadAllForMirrorUpload(
         serverRows.isEmpty ? null : serverRows.first['value'],
       );
