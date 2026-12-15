@@ -65,6 +65,16 @@ class AssetSpendingAttentionCalendar {
       '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
   static bool _weekend(DateTime date) =>
       date.weekday == DateTime.saturday || date.weekday == DateTime.sunday;
+
+  /// [date] が祝日表 (内閣府公式一覧) に載る祝日かどうか。
+  /// 祝日表の対象外の年は false (祝日判定できないため土日のみで扱う)。
+  static bool isHoliday(DateTime date) => holidays.containsKey(_key(date));
+
+  /// 金融機関の営業日 (土日でも祝日でもない日) かどうか。
+  /// 口座振替の実引落日は休業日に当たると翌営業日へ繰り延べられるため、
+  /// 支払日の解決に使う。
+  static bool isBusinessDay(DateTime date) =>
+      !_weekend(date) && !isHoliday(date);
   static AssetSpendingAttentionDay forDate(DateTime date) {
     final day = DateTime(date.year, date.month, date.day);
     final next = DateTime(day.year, day.month, day.day + 1);

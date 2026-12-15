@@ -565,6 +565,8 @@ class _PostBodyState extends State<_PostBody> {
                       onTap: onTrialTap,
                     ),
                   ],
+                  const SizedBox(height: 40),
+                  const _AuthorCard(),
                   const SizedBox(height: 24),
                   TextButton.icon(
                     onPressed: () => Navigator.pushNamedAndRemoveUntil(
@@ -711,6 +713,77 @@ class _Byline extends StatelessWidget {
                         ),
                       ),
                   ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 記事の末尾に置く著者カード（Substack / note 型）。
+///
+/// 冒頭のバイラインは日付と読了時間の表示が主で、書き手の説明は
+/// 一覧のヘッダーにしかなかった。本文と関連記事を読み終えた
+/// タイミングで、著者の説明つきでもう一度顔を出す。
+class _AuthorCard extends StatelessWidget {
+  const _AuthorCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('blog_author_card'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: BlogReadingTheme.soft,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: BlogReadingTheme.line),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(
+              color: BlogReadingTheme.ink,
+              shape: BoxShape.circle,
+            ),
+            child: const Text(
+              '自',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const SizedBox(width: 14),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '自分株式会社',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: BlogReadingTheme.ink,
+                    height: 1.5,
+                  ),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  '家計・習慣・タスク・AI活用の実践記録と開発ログを毎日公開しています。',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: BlogReadingTheme.sub,
+                    height: 1.7,
+                  ),
                 ),
               ],
             ),
@@ -906,7 +979,7 @@ class _InlineTrialCta extends StatelessWidget {
             TextButton.icon(
               onPressed: () {
                 onTap?.call();
-                Navigator.pushNamed(context, '/');
+                Navigator.pushNamed(context, blogTrialRoute);
               },
               style: TextButton.styleFrom(
                 foregroundColor: BlogReadingTheme.accent,
