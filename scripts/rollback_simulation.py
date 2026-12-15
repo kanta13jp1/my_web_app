@@ -1,1 +1,279 @@
-IyEvdXNyL2Jpbi9lbnYgcHl0aG9uMwoiIiLoh6rli5Xjg63jg7zjg6vjg5Djg4Pjgq/jga7jgrfjg5/jg6Xjg6zjg7zjgrfjg6fjg7Pjg4/jg7zjg43jgrkgKElzc3VlICM2OTUxKS4KCmRvY3MvUFJPRF9IRUFMVEhfTU9OSVRPUklORy5tZCAoIzY5NDkpIMKnMyDjga/jgIxjcml0aWNhbCDjgafjgoLoh6rli5Xjg63jg7zjg6sK44OQ44OD44Kv44Gv6KGM44KP44Gq44GE44CC44Ot44O844Or44OQ44OD44Kv44GvICM2OTUxIOOBruOCt+ODn+ODpeODrOODvOOCt+ODp+ODs+OBp+WuieWFqOaAp+OCkgrmpJzoqLzjgZfjgabjgYvjgonliKTmlq3jgZnjgovjgI3jgajlrprjgoHjgabjgYTjgovjgILmnKzjg4/jg7zjg43jgrnjga/jgZ3jga7jgrfjg5/jg6Xjg6zjg7zjgrfjg6fjg7MK44Gn44GC44KK44CB5pys55Wq44Gr44Gv5LiA5YiH6Kem44KM44Gq44GEOgoKLSDkvZzmpa3poJjln5/jga/lkbzjgbPlh7rjgZflgbTjgYzmjIflrprjgZnjgovjgrXjg7Pjg4njg5zjg4Pjgq/jgrkgKOS4gOaZguODh+OCo+ODrOOCr+ODiOODqikKICDjga7kuK3jgaDjgZHjgILjg6rjg53jgrjjg4jjg6rnm7TkuIvjgoTmnKznlarjg5Hjgrnjgbjjga7lrp/ooYzjga/jgqzjg7zjg4njgafmi5LlkKbjgZnjgovjgIIKLSDjg43jg4Pjg4jjg6/jg7zjgq/jg7vlpJbpg6jjgrPjg57jg7Pjg4njg7vjg4fjg5fjg63jgqTjga/ooYzjgo/jgarjgYTjgILjgIzjg4fjg5fjg63jgqTjgI3jga8KICDjgrXjg7Pjg4njg5zjg4Pjgq/jgrnlhoXjga4gYGxpdmUvYCDjg4fjgqPjg6zjgq/jg4jjg6rjgbjjga7jg5XjgqHjgqTjg6vphY3nva7jgafmqKHmk6zjgZnjgovjgIIKLSDjg6zjg53jg7zjg4jjgavjga/lv4XjgZogc2ltdWxhdGlvbj1UcnVlIOOBqCBbU0lNVUxBVElPTl0g44KS5piO6KiY44GZ44KL44CCCgrmiYvpoIYgKOWun+ODreODvOODq+ODkOODg+OCr+aJi+mghuOBqOWQjOOBmOS4puOBs+OCkuOCteODs+ODieODnOODg+OCr+OCueOBp+WGjeePvuOBmeOCiyk6CgoxLiDliY3nirbmhYvjga7jgrnjg4rjg4Pjg5fjgrfjg6fjg4Pjg4jlj5blvpcgKGxpdmUvIC0+IGJhY2t1cC8sIOODnuODi+ODleOCp+OCueODiOiomOmMsikKMi4g6Zqc5a6z44Gu44GC44KL5paw44Oq44Oq44O844K544Gu44OH44OX44Ot44Kk44KS5qih5pOsIChsaXZlLyDjgpIgdjIg44Gn572u5o+bKQozLiDmpJznn6U6IHNjcmlwdHMvaGVhbHRoX2FsZXJ0cy5weSDjga7oqZXkvqHlmajjgavpmpzlrrPjgrnjg4rjg4Pjg5fjgrfjg6fjg4Pjg4jjgagKICAgZGVwbG95LXByb2QgZmFpbHVyZSDjgpLmuKHjgZfjgIFjcml0aWNhbCAvIGFsZXJ0PVRydWUg44KS56K66KqN44GZ44KLCjQuIOODreODvOODq+ODkOODg+OCrzogYmFja3VwLyDjgpIgbGl2ZS8g44G45b6p5YWD44GZ44KLICjov73liqDjg5XjgqHjgqTjg6vjgoLpmaTljrspCjUuIOaknOiovDog5b6p5YWD5b6M44Gu44Oe44OL44OV44Kn44K544OIICjjg5XjgqHjgqTjg6vpm4blkIggKyBTSEEtMjU2KSDjgYzliY3nirbmhYvjgagKICAg5a6M5YWo5LiA6Ie044GZ44KL44GT44Go44CB6KmV5L6h5Zmo44GM5q2j5bi457O7IChvdmVyYWxsPW9rIC8gYWxlcnQ9RmFsc2UpIOOBqwogICDmiLvjgovjgZPjgajjgpLnorroqo3jgZnjgosKCuWPl+OBkeWFpeOCjOadoeS7tiAoIzY5NTEpOiDjgrfjg5/jg6Xjg6zjg7zjgrfjg6fjg7PjgafliY3nirbmhYvjgbjmiLvjgZvjgovjgZPjgajjgYznorroqo0K44Gn44GN44KL44GT44GoIOKAlCDmiYvpoIYgNSDjga7lrozlhajkuIDoh7TjgYzjgZ3jga7oqLzot6HjgavjgarjgovjgIIKIiIiCgpmcm9tIF9fZnV0dXJlX18gaW1wb3J0IGFubm90YXRpb25zCgppbXBvcnQgYXJncGFyc2UKaW1wb3J0IGhhc2hsaWIKaW1wb3J0IGltcG9ydGxpYi51dGlsCmltcG9ydCBqc29uCmltcG9ydCBzaHV0aWwKaW1wb3J0IHRlbXBmaWxlCmZyb20gcGF0aGxpYiBpbXBvcnQgUGF0aApmcm9tIHR5cGluZyBpbXBvcnQgQW55CgpfUk9PVCA9IFBhdGgoX19maWxlX18pLnJlc29sdmUoKS5wYXJlbnRzWzFdCl9TUEVDID0gaW1wb3J0bGliLnV0aWwuc3BlY19mcm9tX2ZpbGVfbG9jYXRpb24oCiAgICAiaGVhbHRoX2FsZXJ0cyIsIF9ST09UIC8gInNjcmlwdHMiIC8gImhlYWx0aF9hbGVydHMucHkiCikKaGVhbHRoX2FsZXJ0cyA9IGltcG9ydGxpYi51dGlsLm1vZHVsZV9mcm9tX3NwZWMoX1NQRUMpCl9TUEVDLmxvYWRlci5leGVjX21vZHVsZShoZWFsdGhfYWxlcnRzKQoKIyDjg6rjg6rjg7zjgrnlhoXlrrnjga7jg5XjgqPjgq/jgrnjg4Hjg6PjgILlrp/jg5XjgqHjgqTjg6vjgafjga/jgarjgY/jgIHjg5Djg7zjgrjjg6fjg7PjgpLliLvjgpPjgaAKIyDmsbrlrprnmoTjgarlhoXlrrnjgafjgIzjg4fjg5fjg63jgqTnianjgI3jgpLmqKHmk6zjgZnjgovjgIJ2MiDjga8gdjEg44Go5YWo44OV44Kh44Kk44Or44GM55Ww44Gq44KK44CBCiMgdjEg44Gr54Sh44GE44OV44Kh44Kk44OrIChicm9rZW4uanMpIOOCkuWQq+OCgCDigJQg44Ot44O844Or44OQ44OD44Kv44Gn6Zmk5Y6744GV44KM44KL44GT44Go44KCCiMg5qSc6Ki85a++6LGh44Gr44GZ44KL44Gf44KB44CCCl9SRUxFQVNFX0ZJTEVTOiBkaWN0W3N0ciwgZGljdFtzdHIsIHN0cl1dID0gewogICAgInYxIjogewogICAgICAgICJpbmRleC5odG1sIjogIjxodG1sPjxib2R5Pm15X3dlYl9hcHAgdjEgKGtub3duIGdvb2QpPC9ib2R5PjwvaHRtbD5cbiIsCiAgICAgICAgIm1haW4uZGFydC5qcyI6ICIvLyBidWlsZCB2MVxuY29uc29sZS5sb2coJ3YxJyk7XG4iLAogICAgICAgICJ2ZXJzaW9uLmpzb24iOiAneyJ2ZXJzaW9uIjogIjEuMC4wIiwgImNoYW5uZWwiOiAic3RhYmxlIn1cbicsCiAgICB9LAogICAgInYyIjogewogICAgICAgICJpbmRleC5odG1sIjogIjxodG1sPjxib2R5Pm15X3dlYl9hcHAgdjIgKGZhdWx0eSk8L2JvZHk+PC9odG1sPlxuIiwKICAgICAgICAibWFpbi5kYXJ0LmpzIjogIi8vIGJ1aWxkIHYyXG50aHJvdyBuZXcgRXJyb3IoJ3YyIGJvb3QgZmFpbHVyZScpO1xuIiwKICAgICAgICAidmVyc2lvbi5qc29uIjogJ3sidmVyc2lvbiI6ICIyLjAuMCIsICJjaGFubmVsIjogInN0YWJsZSJ9XG4nLAogICAgICAgICJicm9rZW4uanMiOiAiLy8gaW50cm9kdWNlZCBieSB0aGUgZmF1bHR5IHYyIGRlcGxveVxuIiwKICAgIH0sCn0KCgpkZWYgX2hlYWx0aHlfc25hcHNob3QoKSAtPiB0dXBsZVtkaWN0W3N0ciwgQW55XSwgZGljdFtzdHIsIEFueV1dOgogICAgaGVhbHRoID0gewogICAgICAgICJ0aWNrZXRzIjogeyJodHRwX2NvZGUiOiAiMjAwIiwgImNvdW50IjogMCwgIm9rIjogVHJ1ZX0sCiAgICAgICAgImluZnJhIjogewogICAgICAgICAgICAiZmlyZWJhc2UiOiB7ImNvZGUiOiAiMjAwIiwgIm9rIjogVHJ1ZX0sCiAgICAgICAgICAgICJnZXQtaG9tZS1kYXNoYm9hcmQiOiB7ImNvZGUiOiAiMjAwIiwgIm9rIjogVHJ1ZX0sCiAgICAgICAgICAgICJndWl0YXItcmVjb3JkaW5nLXN0dWRpbyI6IHsiY29kZSI6ICIyMDAiLCAib2siOiBUcnVlfSwKICAgICAgICAgICAgImhlYWx0aC1jaGVjayI6IHsiY29kZSI6ICIyMDAiLCAib2siOiBUcnVlfSwKICAgICAgICB9LAogICAgfQogICAgaW5mcmEgPSB7CiAgICAgICAgImZpcmViYXNlIjogeyJjb2RlIjogIjIwMCIsICJvayI6IFRydWV9LAogICAgICAgICJzdXBhYmFzZSI6IHsiYWxsX29rIjogVHJ1ZSwgInJlc3VsdHMiOiAic2ltdWxhdGVkIn0sCiAgICB9CiAgICByZXR1cm4gaGVhbHRoLCBpbmZyYQoKCmRlZiBfZmF1bHR5X3NuYXBzaG90KCkgLT4gdHVwbGVbZGljdFtzdHIsIEFueV0sIGRpY3Rbc3RyLCBBbnldXToKICAgIGhlYWx0aCwgaW5mcmEgPSBfaGVhbHRoeV9zbmFwc2hvdCgpCiAgICBoZWFsdGhbImluZnJhIl1bImZpcmViYXNlIl0gPSB7ImNvZGUiOiAiMDAwIiwgIm9rIjogRmFsc2V9CiAgICBoZWFsdGhbImluZnJhIl1bImdldC1ob21lLWRhc2hib2FyZCJdID0geyJjb2RlIjogIjUwMCIsICJvayI6IEZhbHNlfQogICAgaW5mcmFbImZpcmViYXNlIl0gPSB7ImNvZGUiOiAiMDAwIiwgIm9rIjogRmFsc2V9CiAgICByZXR1cm4gaGVhbHRoLCBpbmZyYQoKCmRlZiBfd3JpdGVfcmVsZWFzZSh0YXJnZXQ6IFBhdGgsIHZlcnNpb246IHN0cikgLT4gTm9uZToKICAgIGlmIHRhcmdldC5leGlzdHMoKToKICAgICAgICBzaHV0aWwucm10cmVlKHRhcmdldCkKICAgIHRhcmdldC5ta2RpcihwYXJlbnRzPVRydWUpCiAgICBmb3IgbmFtZSwgY29udGVudCBpbiBfUkVMRUFTRV9GSUxFU1t2ZXJzaW9uXS5pdGVtcygpOgogICAgICAgICh0YXJnZXQgLyBuYW1lKS53cml0ZV90ZXh0KGNvbnRlbnQsIGVuY29kaW5nPSJ1dGYtOCIpCgoKZGVmIF9tYW5pZmVzdChkaXJlY3Rvcnk6IFBhdGgpIC0+IGRpY3Rbc3RyLCBzdHJdOgogICAgIiIi44OH44Kj44Os44Kv44OI44Oq5YaF44Gu55u45a++44OR44K5IC0+IFNIQS0yNTbjgILliY3nirbmhYvjgajjga7lrozlhajkuIDoh7TliKTlrprnlKjjgIIiIiIKICAgIHJlc3VsdDogZGljdFtzdHIsIHN0cl0gPSB7fQogICAgZm9yIHBhdGggaW4gc29ydGVkKGRpcmVjdG9yeS5yZ2xvYigiKiIpKToKICAgICAgICBpZiBwYXRoLmlzX2ZpbGUoKToKICAgICAgICAgICAgcmVsID0gcGF0aC5yZWxhdGl2ZV90byhkaXJlY3RvcnkpLmFzX3Bvc2l4KCkKICAgICAgICAgICAgcmVzdWx0W3JlbF0gPSBoYXNobGliLnNoYTI1NihwYXRoLnJlYWRfYnl0ZXMoKSkuaGV4ZGlnZXN0KCkKICAgIHJldHVybiByZXN1bHQKCgpkZWYgX2NvcHlfdHJlZShzb3VyY2U6IFBhdGgsIHRhcmdldDogUGF0aCkgLT4gTm9uZToKICAgIGlmIHRhcmdldC5leGlzdHMoKToKICAgICAgICBzaHV0aWwucm10cmVlKHRhcmdldCkKICAgIHNodXRpbC5jb3B5dHJlZShzb3VyY2UsIHRhcmdldCkKCgpkZWYgX2NoZWNrX3NhbmRib3gocm9vdDogUGF0aCkgLT4gUGF0aDoKICAgICIiIuOCteODs+ODieODnOODg+OCr+OCueWkluOBuOOBruabuOOBjei+vOOBv+OCkumYsuOBkOOCrOODvOODieOAggoKICAgIC0g44Oq44Od44K444OI44Oq55u05LiL44Gd44Gu44KC44Gu44Gv5ouS5ZCm44GZ44KLICjmnKznlarnm7jlvZPjga7jg4Tjg6rjg7zjgpLlo4rjgZXjgarjgYQp44CCCiAgICAtIOino+axuua4iOOBv+ODkeOCueOBjOODquODneOCuOODiOODquWGheOBruaXouWtmOODh+OCo+ODrOOCr+ODiOODquOCkuaMh+OBmeWgtOWQiOOBr+OAgQogICAgICDkuIDmmYLpoJjln5/jgajjgZfjgabmmI7npLrjgZXjgozjgZ/loLTlkIjjga7jgb/oqLHlj6/jgZnjgovjgILjg4bjgrnjg4gvQ0kg44Gv5bi444GrCiAgICAgIHRlbXBmaWxlIOmFjeS4i+OCkuS9v+OBhuOAggogICAgIiIiCiAgICByZXNvbHZlZCA9IHJvb3QucmVzb2x2ZSgpCiAgICBpZiByZXNvbHZlZCA9PSBfUk9PVCBvciBfUk9PVCBpbiByZXNvbHZlZC5wYXJlbnRzOgogICAgICAgIHJhaXNlIFZhbHVlRXJyb3IoCiAgICAgICAgICAgICJyZWZ1c2luZyB0byBydW4gdGhlIHJvbGxiYWNrIHNpbXVsYXRpb24gaW5zaWRlIHRoZSByZXBvc2l0b3J5ICIKICAgICAgICAgICAgZiJ0cmVlOiB7cmVzb2x2ZWR9IgogICAgICAgICkKICAgIHRtcF9yb290ID0gUGF0aCh0ZW1wZmlsZS5nZXR0ZW1wZGlyKCkpLnJlc29sdmUoKQogICAgaWYgdG1wX3Jvb3Qgbm90IGluIHJlc29sdmVkLnBhcmVudHMgYW5kIHJlc29sdmVkICE9IHRtcF9yb290OgogICAgICAgIHJhaXNlIFZhbHVlRXJyb3IoCiAgICAgICAgICAgICJyb2xsYmFjayBzaW11bGF0aW9uIHJvb3QgbXVzdCBiZSBpbnNpZGUgdGhlIHN5c3RlbSB0ZW1wIGRpcjogIgogICAgICAgICAgICBmIntyZXNvbHZlZH0iCiAgICAgICAgKQogICAgcmV0dXJuIHJlc29sdmVkCgoKZGVmIHJ1bl9zaW11bGF0aW9uKHJvb3Q6IFBhdGgpIC0+IGRpY3Rbc3RyLCBBbnldOgogICAgIiIi44Ot44O844Or44OQ44OD44Kv44O744K344Of44Ol44Os44O844K344On44Oz44KSIDEg5Zue5a6f6KGM44GX44CB44Os44Od44O844OI44KS6L+U44GZ44CCIiIiCiAgICBzYW5kYm94ID0gX2NoZWNrX3NhbmRib3gocm9vdCkKICAgIGxpdmUgPSBzYW5kYm94IC8gImxpdmUiCiAgICBiYWNrdXAgPSBzYW5kYm94IC8gImJhY2t1cCIKCiAgICBzdGVwczogbGlzdFtkaWN0W3N0ciwgQW55XV0gPSBbXQoKICAgICMgMC4g5YmN54q25oWLICjml6Lnn6Xjga7mraPluLjjg6rjg6rjg7zjgrkgdjEpIOOBjOODh+ODl+ODreOCpOa4iOOBv+OBrueKtuaFi+OCkuS9nOOCi+OAggogICAgX3dyaXRlX3JlbGVhc2UobGl2ZSwgInYxIikKICAgIHByZV9tYW5pZmVzdCA9IF9tYW5pZmVzdChsaXZlKQogICAgaGVhbHRoeV9oZWFsdGgsIGhlYWx0aHlfaW5mcmEgPSBfaGVhbHRoeV9zbmFwc2hvdCgpCiAgICBwcmVfaGVhbHRoID0gaGVhbHRoX2FsZXJ0cy5ldmFsdWF0ZV9oZWFsdGgoCiAgICAgICAgaGVhbHRoeV9oZWFsdGgsCiAgICAgICAgaGVhbHRoeV9pbmZyYSwKICAgICAgICBoZWFsdGh5X2hlYWx0aCwKICAgICAgICBoZWFsdGh5X2luZnJhLAogICAgICAgIHsiZGVwbG95X3Byb2Rfc3RhdHVzIjogInN1Y2Nlc3MifSwKICAgICkKICAgIHN0ZXBzLmFwcGVuZCgKICAgICAgICB7CiAgICAgICAgICAgICJzdGVwIjogImluaXRpYWxfc3RhdGUiLAogICAgICAgICAgICAiZGV0YWlsIjogImtub3duLWdvb2QgcmVsZWFzZSB2MSBkZXBsb3llZCBpbiBzYW5kYm94IGxpdmUvIiwKICAgICAgICAgICAgImhlYWx0aF9vdmVyYWxsIjogcHJlX2hlYWx0aFsib3ZlcmFsbCJdLAogICAgICAgIH0KICAgICkKCiAgICAjIDEuIOODreODvOODq+ODkOODg+OCr+WFiOOBq+OBquOCi+WJjeeKtuaFi+OCueODiuODg+ODl+OCt+ODp+ODg+ODiOOCkuWPluW+l+OBmeOCi+OAggogICAgX2NvcHlfdHJlZShsaXZlLCBiYWNrdXApCiAgICBzdGVwcy5hcHBlbmQoCiAgICAgICAgewogICAgICAgICAgICAic3RlcCI6ICJzbmFwc2hvdCIsCiAgICAgICAgICAgICJkZXRhaWwiOiAicHJlLWRlcGxveSBzdGF0ZSBjb3BpZWQgdG8gYmFja3VwLyIsCiAgICAgICAgICAgICJmaWxlcyI6IHNvcnRlZChwcmVfbWFuaWZlc3QpLAogICAgICAgIH0KICAgICkKCiAgICAjIDIuIOmanOWus+OBruOBguOCi+aWsOODquODquODvOOCuSB2MiDjga7jg4fjg5fjg63jgqTjgpLmqKHmk6zjgZnjgovjgIIKICAgIF93cml0ZV9yZWxlYXNlKGxpdmUsICJ2MiIpCiAgICBmYXVsdHlfbWFuaWZlc3QgPSBfbWFuaWZlc3QobGl2ZSkKICAgIHN0ZXBzLmFwcGVuZCgKICAgICAgICB7CiAgICAgICAgICAgICJzdGVwIjogImZhdWx0eV9kZXBsb3kiLAogICAgICAgICAgICAiZGV0YWlsIjogImZhdWx0eSByZWxlYXNlIHYyIGRlcGxveWVkIGluIHNhbmRib3ggbGl2ZS8iLAogICAgICAgICAgICAic3RhdGVfY2hhbmdlZCI6IGZhdWx0eV9tYW5pZmVzdCAhPSBwcmVfbWFuaWZlc3QsCiAgICAgICAgfQogICAgKQoKICAgICMgMy4g5qSc55+lOiDoqZXkvqHlmajjgYzpmpzlrrPjgpIgY3JpdGljYWwg44Go5Yik5a6a44GX44Ki44Op44O844OI5p2h5Lu244Gr44Gq44KL44GT44Go44CCCiAgICBmYXVsdHlfaGVhbHRoLCBmYXVsdHlfaW5mcmEgPSBfZmF1bHR5X3NuYXBzaG90KCkKICAgIGRldGVjdGlvbiA9IGhlYWx0aF9hbGVydHMuZXZhbHVhdGVfaGVhbHRoKAogICAgICAgIGZhdWx0eV9oZWFsdGgsCiAgICAgICAgZmF1bHR5X2luZnJhLAogICAgICAgIGZhdWx0eV9oZWFsdGgsCiAgICAgICAgZmF1bHR5X2luZnJhLAogICAgICAgIHsiZGVwbG95X3Byb2Rfc3RhdHVzIjogImZhaWx1cmUifSwKICAgICkKICAgIHN0ZXBzLmFwcGVuZCgKICAgICAgICB7CiAgICAgICAgICAgICJzdGVwIjogImRldGVjdGlvbiIsCiAgICAgICAgICAgICJkZXRhaWwiOiAiZXZhbHVhdG9yIHZlcmRpY3QgZm9yIHRoZSBmYXVsdHkgc3RhdGUiLAogICAgICAgICAgICAiaGVhbHRoX292ZXJhbGwiOiBkZXRlY3Rpb25bIm92ZXJhbGwiXSwKICAgICAgICAgICAgImFsZXJ0IjogZGV0ZWN0aW9uWyJhbGVydCJdLAogICAgICAgIH0KICAgICkKCiAgICAjIDQuIOODreODvOODq+ODkOODg+OCrzog44OQ44OD44Kv44Ki44OD44OX44KSIGxpdmUvIOOBuOW+qeWFg+OBmeOCi+OAggogICAgX2NvcHlfdHJlZShiYWNrdXAsIGxpdmUpCiAgICByZXN0b3JlZF9tYW5pZmVzdCA9IF9tYW5pZmVzdChsaXZlKQogICAgc3RlcHMuYXBwZW5kKAogICAgICAgIHsKICAgICAgICAgICAgInN0ZXAiOiAicm9sbGJhY2siLAogICAgICAgICAgICAiZGV0YWlsIjogImJhY2t1cC8gcmVzdG9yZWQgaW50byBsaXZlLyAoZmlsZXMgYWRkZWQgYnkgdjIgcmVtb3ZlZCkiLAogICAgICAgIH0KICAgICkKCiAgICAjIDUuIOaknOiovDog5YmN54q25oWL44Go5a6M5YWo5LiA6Ie044GX44CB6KmV5L6h5Zmo44GM5q2j5bi457O744Gr5oi744KL44GT44Go44CCCiAgICBwb3N0X2hlYWx0aCA9IGhlYWx0aF9hbGVydHMuZXZhbHVhdGVfaGVhbHRoKAogICAgICAgIGhlYWx0aHlfaGVhbHRoLAogICAgICAgIGhlYWx0aHlfaW5mcmEsCiAgICAgICAgaGVhbHRoeV9oZWFsdGgsCiAgICAgICAgaGVhbHRoeV9pbmZyYSwKICAgICAgICB7ImRlcGxveV9wcm9kX3N0YXR1cyI6ICJzdWNjZXNzIn0sCiAgICApCiAgICByZXN0b3JlZCA9IHJlc3RvcmVkX21hbmlmZXN0ID09IHByZV9tYW5pZmVzdAogICAgc3RlcHMuYXBwZW5kKAogICAgICAgIHsKICAgICAgICAgICAgInN0ZXAiOiAidmVyaWZpY2F0aW9uIiwKICAgICAgICAgICAgImRldGFpbCI6ICJyZXN0b3JlZCBtYW5pZmVzdCBjb21wYXJlZCB3aXRoIHRoZSBwcmUtZGVwbG95IG1hbmlmZXN0IiwKICAgICAgICAgICAgIm1hbmlmZXN0X2VxdWFsIjogcmVzdG9yZWQsCiAgICAgICAgICAgICJoZWFsdGhfb3ZlcmFsbCI6IHBvc3RfaGVhbHRoWyJvdmVyYWxsIl0sCiAgICAgICAgICAgICJhbGVydCI6IHBvc3RfaGVhbHRoWyJhbGVydCJdLAogICAgICAgIH0KICAgICkKCiAgICByZXR1cm4gewogICAgICAgICJzaW11bGF0aW9uIjogVHJ1ZSwKICAgICAgICAidGl0bGUiOiAiW1NJTVVMQVRJT05dIOiHquWLleODreODvOODq+ODkOODg+OCryDjgrfjg5/jg6Xjg6zjg7zjgrfjg6fjg7MgKCM2OTUxKSIsCiAgICAgICAgIm5vdGUiOiAoCiAgICAgICAgICAgICLmnKznlarjgavjga/kuIDliIfop6bjgozjgabjgYTjgarjgYTjgILjg4fjg5fjg63jgqQv44Ot44O844Or44OQ44OD44Kv44Gv44K144Oz44OJIgogICAgICAgICAgICAi44Oc44OD44Kv44K55YaF44OH44Kj44Os44Kv44OI44Oq44Gu44OV44Kh44Kk44Or6YWN572u44Gn5qih5pOs44GX44Gf44CCIgogICAgICAgICksCiAgICAgICAgInN0ZXBzIjogc3RlcHMsCiAgICAgICAgInByZV9zdGF0ZV9tYW5pZmVzdCI6IHByZV9tYW5pZmVzdCwKICAgICAgICAiZmF1bHR5X3N0YXRlX21hbmlmZXN0IjogZmF1bHR5X21hbmlmZXN0LAogICAgICAgICJyZXN0b3JlZF9zdGF0ZV9tYW5pZmVzdCI6IHJlc3RvcmVkX21hbmlmZXN0LAogICAgICAgICJkZXRlY3Rpb25fb3ZlcmFsbCI6IGRldGVjdGlvblsib3ZlcmFsbCJdLAogICAgICAgICJkZXRlY3Rpb25fYWxlcnQiOiBkZXRlY3Rpb25bImFsZXJ0Il0sCiAgICAgICAgInBvc3Rfcm9sbGJhY2tfb3ZlcmFsbCI6IHBvc3RfaGVhbHRoWyJvdmVyYWxsIl0sCiAgICAgICAgInBvc3Rfcm9sbGJhY2tfYWxlcnQiOiBwb3N0X2hlYWx0aFsiYWxlcnQiXSwKICAgICAgICAicmVzdG9yZWQiOiByZXN0b3JlZCwKICAgIH0KCgpkZWYgbWFpbihhcmd2OiBsaXN0W3N0cl0gfCBOb25lID0gTm9uZSkgLT4gaW50OgogICAgcGFyc2VyID0gYXJncGFyc2UuQXJndW1lbnRQYXJzZXIoCiAgICAgICAgZGVzY3JpcHRpb249IltTSU1VTEFUSU9OXSDoh6rli5Xjg63jg7zjg6vjg5Djg4Pjgq/jga7jgrfjg5/jg6Xjg6zjg7zjgrfjg6fjg7MgKCM2OTUxKSIKICAgICkKICAgIHBhcnNlci5hZGRfYXJndW1lbnQoCiAgICAgICAgIi0tcm9vdCIsCiAgICAgICAgaGVscD0i44K144Oz44OJ44Oc44OD44Kv44K544Gu44Or44O844OIICjkuIDmmYLjg4fjgqPjg6zjgq/jg4jjg6rphY3kuIvjga7jgb/oqLHlj68pIiwKICAgICkKICAgIHBhcnNlci5hZGRfYXJndW1lbnQoIi0tb3V0IiwgaGVscD0i44Os44Od44O844OIIEpTT04g44Gu5pu444GN5Ye644GX5YWIIikKICAgIGFyZ3MgPSBwYXJzZXIucGFyc2VfYXJncyhhcmd2KQoKICAgIGlmIGFyZ3Mucm9vdDoKICAgICAgICByb290ID0gUGF0aChhcmdzLnJvb3QpCiAgICAgICAgcmVwb3J0ID0gcnVuX3NpbXVsYXRpb24ocm9vdCkKICAgIGVsc2U6CiAgICAgICAgd2l0aCB0ZW1wZmlsZS5UZW1wb3JhcnlEaXJlY3RvcnkocHJlZml4PSJyb2xsYmFjay1zaW0tIikgYXMgdG1wOgogICAgICAgICAgICByZXBvcnQgPSBydW5fc2ltdWxhdGlvbihQYXRoKHRtcCkpCgogICAgcmVuZGVyZWQgPSBqc29uLmR1bXBzKHJlcG9ydCwgZW5zdXJlX2FzY2lpPUZhbHNlLCBpbmRlbnQ9MikKICAgIHByaW50KHJlbmRlcmVkKQogICAgaWYgYXJncy5vdXQ6CiAgICAgICAgUGF0aChhcmdzLm91dCkud3JpdGVfdGV4dChyZW5kZXJlZCArICJcbiIsIGVuY29kaW5nPSJ1dGYtOCIpCiAgICByZXR1cm4gMCBpZiByZXBvcnRbInJlc3RvcmVkIl0gZWxzZSAxCgoKaWYgX19uYW1lX18gPT0gIl9fbWFpbl9fIjoKICAgIHJhaXNlIFN5c3RlbUV4aXQobWFpbigpKQo=
+#!/usr/bin/env python3
+"""自動ロールバックのシミュレーションハーネス (Issue #6951).
+
+docs/PROD_HEALTH_MONITORING.md (#6949) §3 は「critical でも自動ロール
+バックは行わない。ロールバックは #6951 のシミュレーションで安全性を
+検証してから判断する」と定めている。本ハーネスはそのシミュレーション
+であり、本番には一切触れない:
+
+- 作業領域は呼び出し側が指定するサンドボックス (一時ディレクトリ)
+  の中だけ。リポジトリ直下や本番パスへの実行はガードで拒否する。
+- ネットワーク・外部コマンド・デプロイは行わない。「デプロイ」は
+  サンドボックス内の `live/` ディレクトリへのファイル配置で模擬する。
+- レポートには必ず simulation=True と [SIMULATION] を明記する。
+
+手順 (実ロールバック手順と同じ並びをサンドボックスで再現する):
+
+1. 前状態のスナップショット取得 (live/ -> backup/, マニフェスト記録)
+2. 障害のある新リリースのデプロイを模擬 (live/ を v2 で置換)
+3. 検知: scripts/health_alerts.py の評価器に障害スナップショットと
+   deploy-prod failure を渡し、critical / alert=True を確認する
+4. ロールバック: backup/ を live/ へ復元する (追加ファイルも除去)
+5. 検証: 復元後のマニフェスト (ファイル集合 + SHA-256) が前状態と
+   完全一致すること、評価器が正常系 (overall=ok / alert=False) に
+   戻ることを確認する
+
+受け入れ条件 (#6951): シミュレーションで前状態へ戻せることが確認
+できること — 手順 5 の完全一致がその証跡になる。
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import importlib.util
+import json
+import shutil
+import tempfile
+from pathlib import Path
+from typing import Any
+
+_ROOT = Path(__file__).resolve().parents[1]
+_SPEC = importlib.util.spec_from_file_location(
+    "health_alerts", _ROOT / "scripts" / "health_alerts.py"
+)
+health_alerts = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(health_alerts)
+
+# リリース内容のフィクスチャ。実ファイルではなく、バージョンを刻んだ
+# 決定的な内容で「デプロイ物」を模擬する。v2 は v1 と全ファイルが異なり、
+# v1 に無いファイル (broken.js) を含む — ロールバックで除去されることも
+# 検証対象にするため。
+_RELEASE_FILES: dict[str, dict[str, str]] = {
+    "v1": {
+        "index.html": "<html><body>my_web_app v1 (known good)</body></html>\n",
+        "main.dart.js": "// build v1\nconsole.log('v1');\n",
+        "version.json": '{"version": "1.0.0", "channel": "stable"}\n',
+    },
+    "v2": {
+        "index.html": "<html><body>my_web_app v2 (faulty)</body></html>\n",
+        "main.dart.js": "// build v2\nthrow new Error('v2 boot failure');\n",
+        "version.json": '{"version": "2.0.0", "channel": "stable"}\n',
+        "broken.js": "// introduced by the faulty v2 deploy\n",
+    },
+}
+
+
+def _healthy_snapshot() -> tuple[dict[str, Any], dict[str, Any]]:
+    health = {
+        "tickets": {"http_code": "200", "count": 0, "ok": True},
+        "infra": {
+            "firebase": {"code": "200", "ok": True},
+            "get-home-dashboard": {"code": "200", "ok": True},
+            "guitar-recording-studio": {"code": "200", "ok": True},
+            "health-check": {"code": "200", "ok": True},
+        },
+    }
+    infra = {
+        "firebase": {"code": "200", "ok": True},
+        "supabase": {"all_ok": True, "results": "simulated"},
+    }
+    return health, infra
+
+
+def _faulty_snapshot() -> tuple[dict[str, Any], dict[str, Any]]:
+    health, infra = _healthy_snapshot()
+    health["infra"]["firebase"] = {"code": "000", "ok": False}
+    health["infra"]["get-home-dashboard"] = {"code": "500", "ok": False}
+    infra["firebase"] = {"code": "000", "ok": False}
+    return health, infra
+
+
+def _write_release(target: Path, version: str) -> None:
+    if target.exists():
+        shutil.rmtree(target)
+    target.mkdir(parents=True)
+    for name, content in _RELEASE_FILES[version].items():
+        (target / name).write_text(content, encoding="utf-8")
+
+
+def _manifest(directory: Path) -> dict[str, str]:
+    """ディレクトリ内の相対パス -> SHA-256。前状態との完全一致判定用。"""
+    result: dict[str, str] = {}
+    for path in sorted(directory.rglob("*")):
+        if path.is_file():
+            rel = path.relative_to(directory).as_posix()
+            result[rel] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return result
+
+
+def _copy_tree(source: Path, target: Path) -> None:
+    if target.exists():
+        shutil.rmtree(target)
+    shutil.copytree(source, target)
+
+
+def _check_sandbox(root: Path) -> Path:
+    """サンドボックス外への書き込みを防ぐガード。
+
+    - リポジトリ直下そのものは拒否する (本番相当のツリーを壊さない)。
+    - 解決済みパスがリポジトリ内の既存ディレクトリを指す場合は、
+      一時領域として明示された場合のみ許可する。テスト/CI は常に
+      tempfile 配下を使う。
+    """
+    resolved = root.resolve()
+    if resolved == _ROOT or _ROOT in resolved.parents:
+        raise ValueError(
+            "refusing to run the rollback simulation inside the repository "
+            f"tree: {resolved}"
+        )
+    tmp_root = Path(tempfile.gettempdir()).resolve()
+    if tmp_root not in resolved.parents and resolved != tmp_root:
+        raise ValueError(
+            "rollback simulation root must be inside the system temp dir: "
+            f"{resolved}"
+        )
+    return resolved
+
+
+def run_simulation(root: Path) -> dict[str, Any]:
+    """ロールバック・シミュレーションを 1 回実行し、レポートを返す。"""
+    sandbox = _check_sandbox(root)
+    live = sandbox / "live"
+    backup = sandbox / "backup"
+
+    steps: list[dict[str, Any]] = []
+
+    # 0. 前状態 (既知の正常リリース v1) がデプロイ済みの状態を作る。
+    _write_release(live, "v1")
+    pre_manifest = _manifest(live)
+    healthy_health, healthy_infra = _healthy_snapshot()
+    pre_health = health_alerts.evaluate_health(
+        healthy_health,
+        healthy_infra,
+        healthy_health,
+        healthy_infra,
+        {"deploy_prod_status": "success"},
+    )
+    steps.append(
+        {
+            "step": "initial_state",
+            "detail": "known-good release v1 deployed in sandbox live/",
+            "health_overall": pre_health["overall"],
+        }
+    )
+
+    # 1. ロールバック先になる前状態スナップショットを取得する。
+    _copy_tree(live, backup)
+    steps.append(
+        {
+            "step": "snapshot",
+            "detail": "pre-deploy state copied to backup/",
+            "files": sorted(pre_manifest),
+        }
+    )
+
+    # 2. 障害のある新リリース v2 のデプロイを模擬する。
+    _write_release(live, "v2")
+    faulty_manifest = _manifest(live)
+    steps.append(
+        {
+            "step": "faulty_deploy",
+            "detail": "faulty release v2 deployed in sandbox live/",
+            "state_changed": faulty_manifest != pre_manifest,
+        }
+    )
+
+    # 3. 検知: 評価器が障害を critical と判定しアラート条件になること。
+    faulty_health, faulty_infra = _faulty_snapshot()
+    detection = health_alerts.evaluate_health(
+        faulty_health,
+        faulty_infra,
+        faulty_health,
+        faulty_infra,
+        {"deploy_prod_status": "failure"},
+    )
+    steps.append(
+        {
+            "step": "detection",
+            "detail": "evaluator verdict for the faulty state",
+            "health_overall": detection["overall"],
+            "alert": detection["alert"],
+        }
+    )
+
+    # 4. ロールバック: バックアップを live/ へ復元する。
+    _copy_tree(backup, live)
+    restored_manifest = _manifest(live)
+    steps.append(
+        {
+            "step": "rollback",
+            "detail": "backup/ restored into live/ (files added by v2 removed)",
+        }
+    )
+
+    # 5. 検証: 前状態と完全一致し、評価器が正常系に戻ること。
+    post_health = health_alerts.evaluate_health(
+        healthy_health,
+        healthy_infra,
+        healthy_health,
+        healthy_infra,
+        {"deploy_prod_status": "success"},
+    )
+    restored = restored_manifest == pre_manifest
+    steps.append(
+        {
+            "step": "verification",
+            "detail": "restored manifest compared with the pre-deploy manifest",
+            "manifest_equal": restored,
+            "health_overall": post_health["overall"],
+            "alert": post_health["alert"],
+        }
+    )
+
+    return {
+        "simulation": True,
+        "title": "[SIMULATION] 自動ロールバック シミュレーション (#6951)",
+        "note": (
+            "本番には一切触れていない。デプロイ/ロールバックはサンド"
+            "ボックス内ディレクトリのファイル配置で模擬した。"
+        ),
+        "steps": steps,
+        "pre_state_manifest": pre_manifest,
+        "faulty_state_manifest": faulty_manifest,
+        "restored_state_manifest": restored_manifest,
+        "detection_overall": detection["overall"],
+        "detection_alert": detection["alert"],
+        "post_rollback_overall": post_health["overall"],
+        "post_rollback_alert": post_health["alert"],
+        "restored": restored,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="[SIMULATION] 自動ロールバックのシミュレーション (#6951)"
+    )
+    parser.add_argument(
+        "--root",
+        help="サンドボックスのルート (一時ディレクトリ配下のみ許可)",
+    )
+    parser.add_argument("--out", help="レポート JSON の書き出し先")
+    args = parser.parse_args(argv)
+
+    if args.root:
+        root = Path(args.root)
+        report = run_simulation(root)
+    else:
+        with tempfile.TemporaryDirectory(prefix="rollback-sim-") as tmp:
+            report = run_simulation(Path(tmp))
+
+    rendered = json.dumps(report, ensure_ascii=False, indent=2)
+    print(rendered)
+    if args.out:
+        Path(args.out).write_text(rendered + "\n", encoding="utf-8")
+    return 0 if report["restored"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
