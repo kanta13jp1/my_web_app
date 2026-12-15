@@ -13,8 +13,12 @@ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { checkAndRecordAiUsage, supabaseUsageStore } from "./usage_gate.ts";
 import {
+  checkAiCostCircuitBreaker,
+  estimateMaxAiRequestCostUsd,
+  loadAiCostCircuitBreakerConfig,
   recordAiCallCost,
   supabaseAiCallCostStore,
+  supabaseAiCostCircuitBreakerHistoryStore,
 } from "../_shared/ai_call_cost_middleware.ts";
 import {
   createSupabaseDailyQuotaStore,
@@ -8224,6 +8228,48 @@ serve(async (req: Request) => {
               message: `本日のプラン別AI利用上限(${
                 dailyQuota.dailyLimit ?? 0
               }回)に達しました。`,
+            }, 429);
+          }
+        }
+        // コスト・サーキットブレーカー (#6836 / 親 #1380): 4 層閾値
+        // (リクエスト単位 / エージェント 1 時間 / ビジネス 1 日 /
+        // 全体 1 時間) のいずれかを超過していたら、プロバイダ呼び出し
+        // の前に後続リクエストをブロックする。既定は無効で、
+        // AI_COST_CIRCUIT_BREAKER_ENABLED=true のときだけ有効になる
+        // (本番有効化と初期閾値の確定は後続 #6838 の範囲)。
+        // 履歴は #6835 の ai_call_cost_records を読み、per_request 層は
+        // 登録済み最大単価による保守的な上限見積りで事前判定する
+        // (出力トークンの上限は max_tokens、未指定時は 1024 と仮定)。
+        const costCircuitBreakerConfig = loadAiCostCircuitBreakerConfig(
+          (name) => Deno.env.get(name) ?? undefined,
+        );
+        if (costCircuitBreakerConfig.enabled) {
+          const cbInputChars = precheckMessages
+            .map((m) => typeof m.content === "string" ? m.content.length : 0)
+            .reduce((a, b) => a + b, 0);
+          const cbDecision = await checkAiCostCircuitBreaker(
+            supabaseAiCostCircuitBreakerHistoryStore(admin),
+            {
+              agentName: asString(body.agent_name) || asString(body.agent) ||
+                "ai-hub",
+              estimatedRequestCostUsd: estimateMaxAiRequestCostUsd(
+                estimateTokensFromChars(cbInputChars),
+                normalizeMaxTokens(body.max_tokens ?? body.maxTokens) ?? 1024,
+              ),
+              thresholds: costCircuitBreakerConfig.thresholds,
+            },
+          );
+          if (!cbDecision.allowed) {
+            return json({
+              success: false,
+              status: "costCircuitBreakerTripped",
+              code: "cost_circuit_breaker_tripped",
+              blocked_layer: cbDecision.blockedLayer,
+              observed_usd: cbDecision.observedUsd,
+              limit_usd: cbDecision.limitUsd,
+              agent_name: cbDecision.agentName,
+              message:
+                `コスト・サーキットブレーカーが作動しました (${cbDecision.blockedLayer}: ${cbDecision.observedUsd} USD > ${cbDecision.limitUsd} USD)。しばらくしてから再試行してください。`,
             }, 429);
           }
         }

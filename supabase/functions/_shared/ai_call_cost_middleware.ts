@@ -18,6 +18,7 @@
 import {
   estimateModelCostUsd,
   extractTokenUsage,
+  MODEL_PRICING_RATES,
   type SupportedCostProvider,
 } from "./ai_cost_tracker.ts";
 
@@ -292,4 +293,384 @@ export function aggregateAiCallCostsByTimeBucket(
     accumulate(map, aiCallCostTimeBucketKey(record.recorded_at, bucket), record);
   }
   return sortedAggregates(map);
+}
+
+// ---------------------------------------------------------------------------
+// コスト・サーキットブレーカー (#6836 / 親 #1380 分割)
+//
+// 4 層の閾値でコストを監視し、いずれかを超過したら後続リクエストを
+// ブロックする。
+//   1. per_request     : 1 リクエストの推定コスト (既定 $2)
+//   2. agent_hourly    : 同一エージェントの直近 1 時間合計 (既定 $10)
+//   3. business_daily  : ビジネス全体の当日 (UTC) 合計 (既定 $50)
+//   4. global_hourly   : プラットフォーム全体の直近 1 時間合計 (既定 $100)
+// 「ビジネス」は本アプリ全体の事業スコープを指し、記録に事業 ID 列が
+// 無いため当日 (UTC) の全記録合計で判定する。全体 (global) とは
+// ウィンドウ (1 日 / 1 時間) と閾値で区別される。
+//
+// 設計方針:
+//  - 判定は履歴 (既に記録されたコスト) に対して行う。閾値を超過した
+//    記録が残った時点から、後続リクエストがブロックされる (Issue の
+//    「超過時に以降のリクエストを自動ブロック」のとおり)。
+//    per_request 層だけは呼び出し側が渡す推定コストで事前判定する。
+//  - 価格未登録 (estimated_cost_usd = null) の記録は合計に算入しない
+//    (#6835 の集計関数と同じ方針。0 への暗黙変換をしない)。
+//  - 履歴取得の失敗では遮断しない (フェイルオープン: usage_gate と
+//    同じ規約)。ただし履歴を必要としない per_request 層の超過は、
+//    履歴取得に失敗してもブロックする。
+//  - 純粋判定 (evaluateAiCostCircuitBreaker) と DB I/O
+//    (AiCostCircuitBreakerHistoryStore) を分離してテスト可能にする。
+//  - 本番有効化と初期閾値の確定は後続 #6838 の範囲。本モジュールの
+//    既定値と環境変数は「設定可能にする」ための仕組みであり、
+//    ai-hub 側のゲートは環境変数で明示的に有効化するまで無効。
+
+export interface AiCostCircuitBreakerThresholds {
+  /// 層1: 1 リクエストあたりの推定コスト上限 (USD)。
+  perRequestUsd: number;
+  /// 層2: 同一エージェントの直近 1 時間合計上限 (USD)。
+  perAgentHourlyUsd: number;
+  /// 層3: ビジネス全体の当日 (UTC) 合計上限 (USD)。
+  perBusinessDailyUsd: number;
+  /// 層4: プラットフォーム全体の直近 1 時間合計上限 (USD)。
+  globalHourlyUsd: number;
+}
+
+/// 親 Issue #1380 の例示値を既定閾値とする。
+export const DEFAULT_AI_COST_CIRCUIT_BREAKER_THRESHOLDS:
+  AiCostCircuitBreakerThresholds = {
+    perRequestUsd: 2,
+    perAgentHourlyUsd: 10,
+    perBusinessDailyUsd: 50,
+    globalHourlyUsd: 100,
+  };
+
+function positiveUsd(value: number | undefined, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? value
+    : fallback;
+}
+
+/// 部分指定された閾値を既定値で補完する。正でない値・非有限値は
+/// その層を無効化せず既定値にフォールバックする (誤設定で遮断が
+/// 黙って無効になることを防ぐ)。
+export function resolveAiCostCircuitBreakerThresholds(
+  partial?: Partial<AiCostCircuitBreakerThresholds> | null,
+): AiCostCircuitBreakerThresholds {
+  const defaults = DEFAULT_AI_COST_CIRCUIT_BREAKER_THRESHOLDS;
+  if (!partial) return { ...defaults };
+  return {
+    perRequestUsd: positiveUsd(partial.perRequestUsd, defaults.perRequestUsd),
+    perAgentHourlyUsd: positiveUsd(
+      partial.perAgentHourlyUsd,
+      defaults.perAgentHourlyUsd,
+    ),
+    perBusinessDailyUsd: positiveUsd(
+      partial.perBusinessDailyUsd,
+      defaults.perBusinessDailyUsd,
+    ),
+    globalHourlyUsd: positiveUsd(
+      partial.globalHourlyUsd,
+      defaults.globalHourlyUsd,
+    ),
+  };
+}
+
+export interface AiCostCircuitBreakerConfig {
+  enabled: boolean;
+  thresholds: AiCostCircuitBreakerThresholds;
+}
+
+/// 環境変数からサーキットブレーカー設定を読む。
+/// - AI_COST_CIRCUIT_BREAKER_ENABLED: "true" / "1" のときだけ有効
+///   (既定は無効。本番有効化は #6838 で初期閾値とあわせて行う)。
+/// - AI_COST_CB_PER_REQUEST_USD / AI_COST_CB_AGENT_HOURLY_USD /
+///   AI_COST_CB_BUSINESS_DAILY_USD / AI_COST_CB_GLOBAL_HOURLY_USD:
+///   各層の閾値 (USD)。正の数値でない場合は既定値を使う。
+export function loadAiCostCircuitBreakerConfig(
+  getEnv: (name: string) => string | undefined,
+): AiCostCircuitBreakerConfig {
+  const rawEnabled = (getEnv("AI_COST_CIRCUIT_BREAKER_ENABLED") ?? "")
+    .trim()
+    .toLowerCase();
+  const parseThreshold = (name: string): number | undefined => {
+    const raw = getEnv(name);
+    if (raw === undefined) return undefined;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+  };
+  return {
+    enabled: rawEnabled === "true" || rawEnabled === "1",
+    thresholds: resolveAiCostCircuitBreakerThresholds({
+      perRequestUsd: parseThreshold("AI_COST_CB_PER_REQUEST_USD"),
+      perAgentHourlyUsd: parseThreshold("AI_COST_CB_AGENT_HOURLY_USD"),
+      perBusinessDailyUsd: parseThreshold("AI_COST_CB_BUSINESS_DAILY_USD"),
+      globalHourlyUsd: parseThreshold("AI_COST_CB_GLOBAL_HOURLY_USD"),
+    }),
+  };
+}
+
+/// 登録済み単価の最大値で 1 リクエストの推定コスト上限を見積もる。
+/// ルーティング前の事前判定で、どのモデルが選ばれても超えない
+/// 保守的な上限として使う (入力・出力とも最大単価で計算する)。
+export function estimateMaxAiRequestCostUsd(
+  inputTokens: number,
+  outputTokens: number,
+): number {
+  let maxInput = 0;
+  let maxOutput = 0;
+  for (const rate of Object.values(MODEL_PRICING_RATES)) {
+    if (rate.inputUsdPer1m > maxInput) maxInput = rate.inputUsdPer1m;
+    if (rate.outputUsdPer1m > maxOutput) maxOutput = rate.outputUsdPer1m;
+  }
+  const input = nonNegInt(inputTokens);
+  const output = nonNegInt(outputTokens);
+  return Math.round(
+    ((input / 1_000_000) * maxInput + (output / 1_000_000) * maxOutput) *
+      1_000_000,
+  ) / 1_000_000;
+}
+
+export type AiCostCircuitBreakerLayer =
+  | "per_request"
+  | "agent_hourly"
+  | "business_daily"
+  | "global_hourly";
+
+/// 判定に使う履歴 1 件分 (ai_call_cost_records の必要列のみ)。
+/// AiCallCostRecord はそのまま代入できる (構造的型付け)。
+export interface AiCostCircuitBreakerHistoryEntry {
+  agent_name: string;
+  estimated_cost_usd: number | null;
+  recorded_at: string;
+}
+
+export interface AiCostCircuitBreakerEvaluation {
+  allowed: boolean;
+  /// ブロックした層。許可時は null。
+  blockedLayer: AiCostCircuitBreakerLayer | null;
+  /// ブロックした層で観測された合計 (USD)。許可時は 0。
+  observedUsd: number;
+  /// ブロックした層の閾値 (USD)。許可時は null。
+  limitUsd: number | null;
+  agentName: string;
+  evaluatedAt: string;
+}
+
+export interface EvaluateAiCostCircuitBreakerInput {
+  agentName?: string;
+  /// 既に記録されたコスト履歴 (当日分を含め、判定ウィンドウを
+  /// カバーする範囲を渡す)。
+  history?: readonly AiCostCircuitBreakerHistoryEntry[];
+  /// 今回のリクエストの推定コスト (USD)。null / 未指定の場合は
+  /// per_request 層を判定しない (価格不明を 0 とみなさない)。
+  estimatedRequestCostUsd?: number | null;
+  thresholds?: Partial<AiCostCircuitBreakerThresholds> | null;
+  now?: Date | string;
+}
+
+function roundUsd(value: number): number {
+  return Math.round(value * 1_000_000) / 1_000_000;
+}
+
+function historyCostUsd(entry: AiCostCircuitBreakerHistoryEntry): number {
+  return typeof entry.estimated_cost_usd === "number" &&
+      Number.isFinite(entry.estimated_cost_usd) &&
+      entry.estimated_cost_usd > 0
+    ? entry.estimated_cost_usd
+    : 0;
+}
+
+/// 4 層閾値の純粋判定 (DB 非依存)。層は per_request →
+/// agent_hourly → business_daily → global_hourly の順に評価し、
+/// 最初に超過した層でブロックする。超過は「閾値より大きい」
+/// (ちょうど閾値と同額は許可)。
+export function evaluateAiCostCircuitBreaker(
+  input: EvaluateAiCostCircuitBreakerInput,
+): AiCostCircuitBreakerEvaluation {
+  const thresholds = resolveAiCostCircuitBreakerThresholds(input.thresholds);
+  const nowIso = toIso(input.now);
+  const nowMs = new Date(nowIso).getTime();
+  const agentName = cleanLabel(input.agentName, "unknown");
+  const base = { agentName, evaluatedAt: nowIso };
+
+  // 層1: リクエスト単位
+  const requestCost = input.estimatedRequestCostUsd;
+  if (
+    typeof requestCost === "number" && Number.isFinite(requestCost) &&
+    requestCost > thresholds.perRequestUsd
+  ) {
+    return {
+      ...base,
+      allowed: false,
+      blockedLayer: "per_request",
+      observedUsd: roundUsd(requestCost),
+      limitUsd: thresholds.perRequestUsd,
+    };
+  }
+
+  const hourStartMs = nowMs - 3_600_000;
+  const dayKey = nowIso.slice(0, 10);
+  let agentHourlyUsd = 0;
+  let businessDailyUsd = 0;
+  let globalHourlyUsd = 0;
+  for (const entry of input.history ?? []) {
+    const recordedMs = new Date(entry.recorded_at).getTime();
+    if (!Number.isFinite(recordedMs) || recordedMs > nowMs) continue;
+    const cost = historyCostUsd(entry);
+    if (cost === 0) continue;
+    if (recordedMs > hourStartMs) {
+      globalHourlyUsd += cost;
+      if (entry.agent_name === agentName) agentHourlyUsd += cost;
+    }
+    if (toIso(entry.recorded_at).slice(0, 10) === dayKey) {
+      businessDailyUsd += cost;
+    }
+  }
+
+  // 層2: エージェント 1 時間
+  if (agentHourlyUsd > thresholds.perAgentHourlyUsd) {
+    return {
+      ...base,
+      allowed: false,
+      blockedLayer: "agent_hourly",
+      observedUsd: roundUsd(agentHourlyUsd),
+      limitUsd: thresholds.perAgentHourlyUsd,
+    };
+  }
+  // 層3: ビジネス 1 日
+  if (businessDailyUsd > thresholds.perBusinessDailyUsd) {
+    return {
+      ...base,
+      allowed: false,
+      blockedLayer: "business_daily",
+      observedUsd: roundUsd(businessDailyUsd),
+      limitUsd: thresholds.perBusinessDailyUsd,
+    };
+  }
+  // 層4: 全体 1 時間
+  if (globalHourlyUsd > thresholds.globalHourlyUsd) {
+    return {
+      ...base,
+      allowed: false,
+      blockedLayer: "global_hourly",
+      observedUsd: roundUsd(globalHourlyUsd),
+      limitUsd: thresholds.globalHourlyUsd,
+    };
+  }
+  return {
+    ...base,
+    allowed: true,
+    blockedLayer: null,
+    observedUsd: 0,
+    limitUsd: null,
+  };
+}
+
+/// 履歴取得の DB I/O 抽象。Supabase に依存せずモック可能にする。
+export interface AiCostCircuitBreakerHistoryStore {
+  /// sinceIso 以降に記録されたコスト履歴を返す。
+  listCostsSince(sinceIso: string): Promise<AiCostCircuitBreakerHistoryEntry[]>;
+}
+
+/// Supabase select チェーンの最小構造。
+export interface AiCostCircuitBreakerHistoryQueryClient {
+  from(table: string): {
+    select(columns: string): {
+      gte(
+        column: string,
+        value: string,
+      ): PromiseLike<{
+        data: unknown;
+        error?: { message?: string } | null;
+      }>;
+    };
+  };
+}
+
+/// Supabase client を履歴ストアに適合させる薄いアダプタ。
+export function supabaseAiCostCircuitBreakerHistoryStore(
+  client: AiCostCircuitBreakerHistoryQueryClient,
+): AiCostCircuitBreakerHistoryStore {
+  return {
+    async listCostsSince(sinceIso) {
+      const { data, error } = await client
+        .from(AI_CALL_COST_RECORDS_TABLE)
+        .select("agent_name, estimated_cost_usd, recorded_at")
+        .gte("recorded_at", sinceIso);
+      if (error) throw new Error(error.message ?? "history_query_failed");
+      if (!Array.isArray(data)) return [];
+      const entries: AiCostCircuitBreakerHistoryEntry[] = [];
+      for (const row of data) {
+        if (!row || typeof row !== "object") continue;
+        const record = row as Record<string, unknown>;
+        if (
+          typeof record.agent_name !== "string" ||
+          typeof record.recorded_at !== "string"
+        ) continue;
+        entries.push({
+          agent_name: record.agent_name,
+          estimated_cost_usd: typeof record.estimated_cost_usd === "number"
+            ? record.estimated_cost_usd
+            : null,
+          recorded_at: record.recorded_at,
+        });
+      }
+      return entries;
+    },
+  };
+}
+
+export interface CheckAiCostCircuitBreakerResult
+  extends AiCostCircuitBreakerEvaluation {
+  /// 履歴を取得して判定できたか。false のときは履歴層を判定できて
+  /// いない (フェイルオープンで許可、または per_request 層のみで
+  /// ブロック)。理由は reason に入る。
+  checked: boolean;
+  reason?: string;
+}
+
+/// 履歴を取得して 4 層判定を行う。履歴取得の失敗では例外を投げず、
+/// 履歴層はフェイルオープン (許可) とし、per_request 層の超過だけは
+/// 履歴なしでもブロックする。
+export async function checkAiCostCircuitBreaker(
+  store: AiCostCircuitBreakerHistoryStore | null | undefined,
+  input: EvaluateAiCostCircuitBreakerInput,
+): Promise<CheckAiCostCircuitBreakerResult> {
+  const nowIso = toIso(input.now);
+  if (!store) {
+    const evaluation = evaluateAiCostCircuitBreaker({
+      ...input,
+      history: [],
+      now: nowIso,
+    });
+    return { ...evaluation, checked: false, reason: "missing_store" };
+  }
+  try {
+    // business_daily 層が当日 (UTC) 全体を必要とするため、当日
+    // 0 時以降の履歴を取得する (hourly 層のウィンドウも含む)。
+    const dayStartIso = `${nowIso.slice(0, 10)}T00:00:00.000Z`;
+    // 日付境界をまたぐ直近 1 時間は前日分も必要になるため、取得範囲は
+    // 「当日 0 時」と「現在 - 1 時間」の早い方からとする。
+    const hourStartIso = new Date(new Date(nowIso).getTime() - 3_600_000)
+      .toISOString();
+    const sinceIso = dayStartIso < hourStartIso ? dayStartIso : hourStartIso;
+    const history = await store.listCostsSince(sinceIso);
+    const evaluation = evaluateAiCostCircuitBreaker({
+      ...input,
+      history,
+      now: nowIso,
+    });
+    return { ...evaluation, checked: true };
+  } catch (err) {
+    const evaluation = evaluateAiCostCircuitBreaker({
+      ...input,
+      history: [],
+      now: nowIso,
+    });
+    return {
+      ...evaluation,
+      checked: false,
+      reason: err instanceof Error ? err.message : String(err),
+    };
+  }
 }
