@@ -47,4 +47,5 @@ Issue #6949（親 #6765「本番インフラヘルス監視と自動ロールバ
 
 ## 5. 変更履歴
 
+- 2026-12-15: H1〜H7 の閾値評価とアラート判定を #6950 で実装（`scripts/health_alerts.py`、テスト `scripts/health_alerts_test.py`）。H1〜H4 は health-status.json / infra-status.json の現在・前回スナップショットで判定し、H5〜H7 は呼び出し側が extras（Sentry 前日比 / deploy-prod 直近結果 / 外部依存状態）を渡した場合に判定する。2 時間周期の定期実行と critical 時の Issue 通知は `.github/workflows/health-alerts.yml` の追加待ち（ワークフローファイルは GitHub App から書けないためオーナーコミットが必要。YAML はフォローアップ Issue に添付）。
 - 2026-12-14: 初版確定（#6949）。既存の health-monitor（2 時間周期・到達性チェック）と #6976 の障害影響マトリクスを前提に、項目と閾値を定義した。
