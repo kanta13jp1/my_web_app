@@ -76,6 +76,7 @@ import 'package:my_web_app/pages/reality_check_page.dart';
 import 'package:my_web_app/pages/comparison_page.dart';
 import 'package:my_web_app/pages/competitor_browse_page.dart';
 import 'package:my_web_app/pages/note_library_page.dart';
+import 'package:my_web_app/pages/task_kanban_page.dart';
 import 'package:my_web_app/pages/note_list_page.dart';
 import 'package:my_web_app/pages/note_navigation_page.dart';
 import 'package:my_web_app/pages/note_collections_page.dart';
@@ -1305,6 +1306,13 @@ Route<dynamic> generateAppRoute(
       // with tagging, on top of the #6918 data base.
       return MaterialPageRoute(
         builder: (_) => const NoteLibraryPage(),
+        settings: settings,
+      );
+    case '/task-kanban':
+      // Issue #6946: TaskMgmtRepository-backed Kanban board
+      // with drag-to-change-status, on top of the #6945 data base.
+      return MaterialPageRoute(
+        builder: (_) => const TaskKanbanPage(),
         settings: settings,
       );
     case '/note-collections':
