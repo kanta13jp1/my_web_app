@@ -49,7 +49,13 @@ async function afterFlutterFrames(page: Page) {
 }
 
 async function fillEmail(page: Page, value: string) {
-  const input = page.getByRole('textbox', { name: /メールアドレス/ });
+  // Exact name: a merged semantics group elsewhere on the landing page
+  // contains メールアドレス as a substring, so a regex name matches two
+  // textboxes. The real field's accessible name is exactly メールアドレス.
+  const input = page.getByRole('textbox', {
+    name: 'メールアドレス',
+    exact: true,
+  });
   await expect(input).toHaveCount(1);
   await input.focus();
   await afterFlutterFrames(page);
