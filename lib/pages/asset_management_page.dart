@@ -20208,6 +20208,11 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   /// `{monthKey: {accountId: 残高}}`。負債トレンドの前月比を別端末でも使える。
   /// ミラーへ退避できたら true、起動プリフェッチ未検証で見送ったら false を
   /// 返す (呼び出し側は false のとき再試行できるようシグネチャを解除する)。
+  ///
+  /// upsert は行置換になるため、送信前にサーバの現在値をローカルへ
+  /// 和集合マージし、部分的なローカル履歴でサーバにしか無い月を消さない
+  /// (#6850: 履歴ミラーの破壊的 upsert の是正)。サーバ値の取得に失敗した
+  /// 場合は upsert 自体を行わない (catch で true を返し次回同期に委ねる)。
   Future<bool> _mirrorAssetBalanceHistory() async {
     final userId = _supabase.auth.currentUser?.id;
     if (userId == null) {
@@ -20223,7 +20228,21 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       return false;
     }
     try {
-      final history = await _assetBalanceHistoryStore.loadAll();
+      // サーバ現在値は起動プリフェッチの検証済みスナップショットから
+      // 同期的に読む (上のゲート通過時点で isVerifiedRemote が保証される)。
+      // スナップショットの所有者が現在のユーザーと異なる場合のみ、
+      // 従来どおり非同期 select へフォールバックする。
+      final List<Map<String, dynamic>> serverRows;
+      if (_bootPrefMirrorResult.ownerId == userId) {
+        serverRows = _bootPrefMirrorResult.selectRows(
+          <String>['account_balance_history'],
+        );
+      } else {
+        serverRows = await _bootSelectPrefMirror('account_balance_history');
+      }
+      final history = await _assetBalanceHistoryStore.loadAllForMirrorUpload(
+        serverRows.isEmpty ? null : serverRows.first['value'],
+      );
       if (history.isEmpty) {
         return true;
       }
