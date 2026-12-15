@@ -45,6 +45,15 @@ Issue #6949（親 #6765「本番インフラヘルス監視と自動ロールバ
 | #6951 | 自動ロールバックのシミュレーション実施 | §3 の critical 対応の前提検証 |
 | #6952 | 閾値アラートへの自動対応シミュレーションの検証 | §2–§3 の運用検証 |
 
-## 5. 変更履歴
+## 5. 実装（#6950）
+
+- 評価器: `scripts/prod_health_alert.py`（単体テスト `scripts/prod_health_alert_test.py`）。health-monitor がコミットする `docs/health-status.json` / `docs/infra-status.json` の現行値と前回値（git 履歴）から連続失敗回数を数え、§2 の閾値で warning / critical を判定する。
+- 実行: `.github/workflows/prod-health-alert.yml` が health-monitor の後に 2 時間毎（cron `23 */2 * * *`）に評価する。H6 は同ワークフローが deploy-prod の直近実行結果を取得して評価器へ渡す。
+- 通知経路: §3 の通り critical のみオーナーへ通知する。経路はリポジトリ既存のアラート方式（config-size-monitor / schedule-resilience-watch と同じ GitHub Issue 起票）に統一し、同タイトルの open Issue がある場合は新規起票せずコメントで更新する。warning は Job Summary と artifact に記録のみ（自動対応なし）。自動ロールバックは行わない。
+- H5 / H7 は自動データソースが本リポジトリに無いため、入力 JSON が供給された場合のみ評価し、未供給時は `not_evaluated`（未計測）と明示する。H5 の絶対件数の初期値は未計測のため確定値として置かない（§2 注記に従う）。Sentry / 外部依存ステータスの自動取得を接続する場合は別途フォローアップとする。
+- 検証: `workflow_dispatch` の `simulate=true` で異常データ（H1・H2 の 2 回連続失敗）を評価器へ入力すると、`[SIMULATION]` と明記したアラート Issue が起票され、実経路でアラートが飛ぶことを確認できる。
+
+## 6. 変更履歴
 
 - 2026-12-14: 初版確定（#6949）。既存の health-monitor（2 時間周期・到達性チェック）と #6976 の障害影響マトリクスを前提に、項目と閾値を定義した。
+- 2026-12-15: §5 実装（#6950）を追記。評価器・ワークフロー・アラート通知（GitHub Issue）を実装し、simulate モードによるアラート検証経路を用意した。

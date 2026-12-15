@@ -1,0 +1,24 @@
+name: Prod health alert tests
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/prod_health_alert.py
+      - scripts/prod_health_alert_test.py
+      - .github/workflows/prod-health-alert.yml
+      - .github/workflows/prod-health-alert-test.yml
+permissions: {}
+concurrency:
+  group: prod-health-alert-test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: python3 scripts/prod_health_alert_test.py
