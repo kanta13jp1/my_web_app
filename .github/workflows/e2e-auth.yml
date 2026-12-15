@@ -1,0 +1,71 @@
+name: Authenticated journey E2E
+
+# Issue #6938 (split from #6751): authenticated user-journey E2E.
+# Layers 1-2 of test/e2e/authenticated_journey.spec.ts (auth boundary,
+# wrong-credential rejection) need no secrets and always run.
+# Layer 3 (real sign-in) runs only when the repository secrets
+# E2E_TEST_EMAIL / E2E_TEST_PASSWORD hold a dedicated test account;
+# without them that test reports as skipped, never as passed.
+on:
+  pull_request:
+    paths:
+      - 'test/e2e/authenticated_journey.spec.ts'
+      - 'playwright.auth.config.ts'
+      - '.github/workflows/e2e-auth.yml'
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: 'Base URL of the deployment under test'
+        required: false
+        default: 'https://my-web-app-b67f4.web.app'
+  schedule:
+    # Weekly, Wednesday 22:50 UTC (Thursday 07:50 JST).
+    - cron: '50 22 * * 3'
+
+permissions: {}
+
+concurrency:
+  group: e2e-auth-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  authenticated-journey:
+    name: Playwright authenticated journey
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run authenticated journey tests
+        run: npx playwright test --config=playwright.auth.config.ts --workers=1
+        env:
+          E2E_BASE_URL: ${{ github.event.inputs.base_url || 'https://my-web-app-b67f4.web.app' }}
+          E2E_TEST_EMAIL: ${{ secrets.E2E_TEST_EMAIL }}
+          E2E_TEST_PASSWORD: ${{ secrets.E2E_TEST_PASSWORD }}
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: authenticated-journey-report
+          path: |
+            auth-journey-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
