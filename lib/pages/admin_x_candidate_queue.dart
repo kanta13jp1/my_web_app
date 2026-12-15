@@ -29,6 +29,7 @@ const Map<String, String> kXTrackerSeriesLabels = <String, String>{
   'ishin_member_tracker': '選挙: 日本維新の会 地方議員',
   'reiwa_member_tracker': '選挙: れいわ新選組 地方議員',
   'cdp_member_tracker': '選挙: 立憲民主党 地方議員',
+  'jcp_member_tracker': '選挙: 日本共産党 地方議員',
 };
 
 /// variant から系列ラベルを解決する。daily_briefing 系はバリアント名が
@@ -128,7 +129,8 @@ Duration candidateFreshnessWindow(XPostCandidateSummary candidate) {
       variant == 'komeito_member_tracker' ||
       variant == 'ishin_member_tracker' ||
       variant == 'reiwa_member_tracker' ||
-      variant == 'cdp_member_tracker') {
+      variant == 'cdp_member_tracker' ||
+      variant == 'jcp_member_tracker') {
     return const Duration(hours: 72);
   }
   return kCandidateDefaultFreshnessWindow;
