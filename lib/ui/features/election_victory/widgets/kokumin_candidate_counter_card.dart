@@ -43,11 +43,12 @@ class KokuminCandidateCounterCard extends StatelessWidget {
                 ),
           ),
           const SizedBox(height: 10),
+          _totalFigure(counter.totalCount),
+          const SizedBox(height: 10),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
-              _fact('候補者・予定候補者 ${counter.totalCount}人'),
               _fact('現職 ${counter.incumbentCount}人'),
               _fact('新人 ${counter.newcomerCount}人'),
               _fact('元職 ${counter.formerCount}人'),
@@ -84,6 +85,51 @@ class KokuminCandidateCounterCard extends StatelessWidget {
     );
   }
 
+  /// The headline total, promoted out of the chip row so the card's primary
+  /// figure reads first (the data-portal headline-KPI pattern). The label,
+  /// value, and unit stay in a single [Text] so the visible text and the
+  /// semantics label remain exactly '候補者・予定候補者 N人'; only the type
+  /// scale changes.
+  Widget _totalFigure(int totalCount) {
+    const accent = Color(0xFF7C3AED);
+    return Text.rich(
+      TextSpan(
+        children: [
+          const TextSpan(
+            text: '候補者・予定候補者 ',
+            style: TextStyle(
+              color: accent,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          TextSpan(
+            text: '$totalCount',
+            style: const TextStyle(
+              color: accent,
+              fontSize: 30,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.5,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+          const TextSpan(
+            text: '人',
+            style: TextStyle(
+              color: accent,
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Fact chips emphasise each run of digits inside the label (the KPI-chip
+  /// pattern): the call sites pass a pre-formatted label, so the digits are
+  /// promoted in place and the concatenated plain text (and semantics
+  /// label) stays exactly the same.
   Widget _fact(String label) {
     const accent = Color(0xFF7C3AED);
     return Container(
@@ -92,15 +138,44 @@ class KokuminCandidateCounterCard extends StatelessWidget {
         color: accent.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(999),
       ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          color: accent,
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-          height: 1.3,
+      child: Text.rich(
+        TextSpan(
+          style: const TextStyle(
+            color: accent,
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            height: 1.3,
+          ),
+          children: _factSpans(label),
         ),
       ),
     );
+  }
+
+  static final RegExp _digitRun = RegExp(r'\d[\d,]*');
+
+  static List<TextSpan> _factSpans(String label) {
+    final spans = <TextSpan>[];
+    var cursor = 0;
+    for (final match in _digitRun.allMatches(label)) {
+      if (match.start > cursor) {
+        spans.add(TextSpan(text: label.substring(cursor, match.start)));
+      }
+      spans.add(
+        TextSpan(
+          text: match.group(0),
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w800,
+            fontFeatures: [FontFeature.tabularFigures()],
+          ),
+        ),
+      );
+      cursor = match.end;
+    }
+    if (cursor < label.length) {
+      spans.add(TextSpan(text: label.substring(cursor)));
+    }
+    return spans;
   }
 }

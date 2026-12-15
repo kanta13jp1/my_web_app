@@ -83,7 +83,10 @@ class AssetNetWorthPanelCard extends StatelessWidget {
               _yen(net),
               key: const Key('asset_net_worth_value'),
               style: theme.textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.bold,
+                fontSize: 30,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.5,
+                fontFeatures: const [FontFeature.tabularFigures()],
                 color: netColor,
               ),
             ),
@@ -114,49 +117,149 @@ class AssetNetWorthPanelCard extends StatelessWidget {
     }
     final delta = panel.deltaAmount!;
     final color = delta >= 0 ? _positive : _negative;
-    return Row(
-      key: const Key('asset_net_worth_delta'),
-      children: [
-        Icon(
-          delta >= 0 ? Icons.trending_up : Icons.trending_down,
-          size: 18,
-          color: color,
-        ),
-        const SizedBox(width: 6),
-        Text(
-          '前月比 ',
-          style: theme.textTheme.bodySmall?.copyWith(color: _muted),
-        ),
-        Text(
-          _signedYen(delta),
-          style: theme.textTheme.bodyMedium
-              ?.copyWith(fontWeight: FontWeight.w700, color: color),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          panel.hasDeltaPercent
-              ? '(${panel.deltaPercent! >= 0 ? '+' : ''}'
-                  '${panel.deltaPercent!.toStringAsFixed(1)}%)'
-              : '(—)',
-          key: const Key('asset_net_worth_delta_percent'),
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: panel.hasDeltaPercent ? color : _muted,
+    // 前月比はフィンテック系ダッシュボードの定番である「変化ピル」で出す。
+    // 数値・文言・色分け (±で色を変える) は従来どおりで、背景の帯だけを足す。
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        key: const Key('asset_net_worth_delta'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            delta >= 0 ? Icons.trending_up : Icons.trending_down,
+            size: 18,
+            color: color,
           ),
+          const SizedBox(width: 6),
+          Text(
+            '前月比 ',
+            style: theme.textTheme.bodySmall?.copyWith(color: _muted),
+          ),
+          Text(
+            _signedYen(delta),
+            style: theme.textTheme.bodyMedium
+                ?.copyWith(fontWeight: FontWeight.w700, color: color),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            panel.hasDeltaPercent
+                ? '(${panel.deltaPercent! >= 0 ? '+' : ''}'
+                    '${panel.deltaPercent!.toStringAsFixed(1)}%)'
+                : '(—)',
+            key: const Key('asset_net_worth_delta_percent'),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: panel.hasDeltaPercent ? color : _muted,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBreakdown(ThemeData theme) {
+    final assets = panel.positiveAssetTotal!;
+    final liabilities = panel.liabilityTotal!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _chip(theme, '資産', _yen(assets), _positive),
+            _chip(theme, '負債', _yen(liabilities), _negative),
+          ],
+        ),
+        if (assets + liabilities > 0) ...[
+          const SizedBox(height: 10),
+          _buildRatioBar(theme, assets, liabilities),
+        ],
+      ],
+    );
+  }
+
+  /// 資産と負債の構成比バー。
+  ///
+  /// Money Forward ME の資産タブが内訳の割合を常時表示する定番表現。
+  /// 割合は表示中の資産合計と負債合計だけから求める構成比で、純資産の
+  /// 計算とは無関係の装飾。金額の正は上のチップであり、バーと % は
+  /// 比率だけを伝える。
+  Widget _buildRatioBar(ThemeData theme, double assets, double liabilities) {
+    final total = assets + liabilities;
+    final assetShare = (assets / total).clamp(0.0, 1.0);
+    final liabilityShare = (liabilities / total).clamp(0.0, 1.0);
+    // 幅はピクセル計算ではなく flex 比で配分する。ピクセル幅の SizedBox を
+    // 並べると、狭幅レイアウトやテストフォント (実フォントより字幅が広い)
+    // の環境で端数のあふれや Row overflow になるため。ラベルも Expanded +
+    // ellipsis で、どんな幅でも overflow しない形にする。
+    final assetFlex = (assetShare * 1000).round().clamp(0, 1000);
+    final liabilityFlex = 1000 - assetFlex;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ClipRRect(
+          key: const Key('asset_net_worth_ratio_bar'),
+          borderRadius: BorderRadius.circular(999),
+          child: Row(
+            children: [
+              if (assetFlex > 0)
+                Expanded(
+                  flex: assetFlex,
+                  child: const SizedBox(
+                    height: 10,
+                    child: ColoredBox(color: _positive),
+                  ),
+                ),
+              if (liabilityFlex > 0)
+                Expanded(
+                  flex: liabilityFlex,
+                  child: const SizedBox(
+                    height: 10,
+                    child: ColoredBox(color: _negative),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '資産 ${_percentLabel(assetShare)}',
+                key: const Key('asset_net_worth_asset_share'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: _positive,
+                ),
+              ),
+            ),
+            Expanded(
+              child: Text(
+                '負債 ${_percentLabel(liabilityShare)}',
+                key: const Key('asset_net_worth_liability_share'),
+                textAlign: TextAlign.end,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: _negative,
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );
   }
 
-  Widget _buildBreakdown(ThemeData theme) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        _chip(theme, '資産', _yen(panel.positiveAssetTotal!), _positive),
-        _chip(theme, '負債', _yen(panel.liabilityTotal!), _negative),
-      ],
-    );
-  }
+  String _percentLabel(double share) => '${(share * 100).toStringAsFixed(1)}%';
 
   Widget _chip(ThemeData theme, String label, String value, Color color) {
     return Container(
@@ -254,6 +357,24 @@ class _NetWorthSparklinePainter extends CustomPainter {
       path.lineTo(p.dx, p.dy);
     }
 
+    // 線の下をグラデーションで面塗りし、推移の「量感」を読めるようにする
+    // (家計簿・資産管理ダッシュボードのエリアチャートの定番表現)。
+    // 塗りは装飾のみで、値そのものや軸の意味は変えない。
+    final fillPath = Path.from(path)
+      ..lineTo(pointAt(values.length - 1).dx, size.height)
+      ..lineTo(pointAt(0).dx, size.height)
+      ..close();
+    final fillPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          color.withValues(alpha: 0.25),
+          color.withValues(alpha: 0.0),
+        ],
+      ).createShader(Offset.zero & size);
+    canvas.drawPath(fillPath, fillPaint);
+
     canvas.drawPath(
       path,
       Paint()
@@ -264,7 +385,13 @@ class _NetWorthSparklinePainter extends CustomPainter {
         ..strokeJoin = StrokeJoin.round,
     );
 
-    // 最終点を強調。
+    // 始点は控えめに、最終点は従来どおり強調する。
+    final firstP = pointAt(0);
+    canvas.drawCircle(
+      firstP,
+      2,
+      Paint()..color = color.withValues(alpha: 0.55),
+    );
     final lastP = pointAt(values.length - 1);
     canvas.drawCircle(lastP, 3, Paint()..color = color);
   }

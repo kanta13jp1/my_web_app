@@ -384,4 +384,68 @@ void main() {
     expect(find.text('この記事の要約リード文です。'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('shows a fixed side table of contents on wide screens',
+      (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      buildApp(
+        loader: (_) async => {
+          'id': 'post-wide',
+          'title': 'ワイド画面の目次テスト',
+          'posted_at': '2026-11-27T00:00:00Z',
+          'status': 'posted',
+          'content': '導入です。\n\n## 手順A\n${'本文' * 200}\n\n'
+              '## 手順B\n${'本文' * 200}\n\n## 手順C\n最後の本文です。',
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // ワイド幅では目次は右レールの固定サイド表示になり、
+    // 記事冒頭のインライン目次は出ない。
+    expect(find.byKey(const Key('blog_toc_side')), findsOneWidget);
+    expect(find.byKey(const Key('blog_toc')), findsNothing);
+    expect(find.text('目次'), findsOneWidget);
+
+    final sideEntry = find.descendant(
+      of: find.byKey(const Key('blog_toc_side')),
+      matching: find.text('手順C'),
+    );
+    expect(sideEntry, findsOneWidget);
+    await tester.tap(sideEntry);
+    await tester.pumpAndSettle();
+    expect(find.text('最後の本文です。'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('shows an author card at the end of the article', (tester) async {
+    await tester.pumpWidget(
+      buildApp(
+        loader: (_) async => {
+          'id': 'post-1',
+          'title': '収支棚卸し手順',
+          'posted_at': '2026-11-27T00:00:00Z',
+          'status': 'posted',
+          'content': '## 手順\n\nまずは1件だけ試せます。',
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final card = find.byKey(const Key('blog_author_card'));
+    expect(card, findsOneWidget);
+    expect(
+      find.descendant(
+        of: card,
+        matching: find.text('家計・習慣・タスク・AI活用の実践記録と開発ログを毎日公開しています。'),
+      ),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(card);
+    expect(tester.takeException(), isNull);
+  });
 }

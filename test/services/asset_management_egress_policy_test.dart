@@ -113,4 +113,48 @@ void main() {
       expect(sql, contains('to authenticated'));
     });
   });
+
+  group('available credit migration', () {
+    late final String sql;
+
+    setUpAll(() {
+      sql = File(
+        'supabase/migrations/20261214120000_add_cfo_assets_available_credit.sql',
+      ).readAsStringSync().replaceAll('\r\n', '\n').toLowerCase();
+    });
+
+    test('adds a nullable available_credit column to cfo_assets', () {
+      expect(
+        sql,
+        contains('add column if not exists available_credit numeric'),
+      );
+      expect(sql, contains('alter table public.cfo_assets'));
+    });
+
+    test('recreates the bounded history rpc projecting available_credit', () {
+      expect(
+        sql,
+        contains(
+          'drop function if exists public.asset_management_recent_cfo_assets(integer)',
+        ),
+      );
+      expect(sql, contains('available_credit numeric'));
+      expect(sql, contains('asset.available_credit'));
+      expect(sql, contains('from public.cfo_assets as asset'));
+    });
+
+    test('keeps caller permissions and limits execution to signed-in users',
+        () {
+      expect(sql, contains('security invoker'));
+      expect(sql, contains("set search_path = ''"));
+      expect(sql, contains('asset.user_id = auth.uid()'));
+      expect(
+        sql,
+        contains(
+          'revoke all on function public.asset_management_recent_cfo_assets(integer)',
+        ),
+      );
+      expect(sql, contains('to authenticated'));
+    });
+  });
 }

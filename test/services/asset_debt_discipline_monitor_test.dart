@@ -574,13 +574,15 @@ void main() {
     test(
       'moves paid loan with stale prior-month balance and zero delta to staleBalanceNotices',
       () {
-        // 11/28 の残高のまま 12 月に入り返済済みチェックだけを付けたケース
+        // 11/28 の残高のまま 12 月に入り返済済みチェックだけを付けたケース。
+        // 支払日 5 日は 2026-12-05 (土) のため実引落は翌営業日の 12/7 で、
+        // 基準日はその翌日の 12/8 に置く。
         final workbook = planner.buildWorkbook(
           latestSnapshot: const <String, double>{
             'bank': 500000,
             'じぶんローン': -200000,
           },
-          baseDate: DateTime(2026, 12, 6),
+          baseDate: DateTime(2026, 12, 8),
           paymentDayOverrides: const <String, int>{'jibun_bank_card_loan': 5},
           monthlyPaymentOverrides: const <String, double>{
             'jibun_bank_card_loan': 15000,
@@ -736,7 +738,9 @@ void main() {
             'bank': 500000,
             'モビット': -200000,
           },
-          baseDate: DateTime(2026, 12, 26),
+          // 支払日 26 日は 2026-12-26 (土) のため実引落は翌営業日の 12/28 で、
+          // 基準日はその翌日の 12/29 に置く。
+          baseDate: DateTime(2026, 12, 29),
           salaryDay: 25,
           paymentDayOverrides: const <String, int>{'mobit': 26},
           monthlyPaymentOverrides: const <String, double>{'mobit': 40000},

@@ -24,6 +24,9 @@ import '../widgets/landing_story_journey.dart';
 import 'landing_brand_definition_section.dart';
 import 'landing_comparison_links_section.dart';
 import 'landing_faq_section.dart';
+import 'landing_feature_catalog_section.dart';
+import 'landing_scroll_progress_bar.dart';
+import 'landing_scroll_reveal.dart';
 
 enum _LandingIntent { work, learning, money }
 
@@ -3753,55 +3756,9 @@ class _LandingPageState extends State<LandingPage> with RouteAware {
               ),
             ),
             const SizedBox(height: 16),
-            Column(
-              key: const Key('landing_h15_feature_catalog'),
-              children: features.map((f) {
-                final (icon, colorHex, title, desc) = f;
-                final color = Color(int.parse(colorHex));
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: color.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Icon(icon, size: 18, color: color),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              title,
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFF1E293B),
-                                height: 1.5,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              desc,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: Color(0xFF64748B),
-                                height: 1.5,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
+            const LandingFeatureCatalogGrid(
+              key: Key('landing_h15_feature_catalog'),
+              features: features,
             ),
           ],
         ],
@@ -5592,100 +5549,103 @@ class _LandingPageState extends State<LandingPage> with RouteAware {
       }
     }
 
-    return Container(
-      key: Key('landing_editorial_chapter_$number'),
-      padding: const EdgeInsets.symmetric(vertical: 42),
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: Color(0xFFD6CFC4))),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final wide = constraints.maxWidth >= 900;
-          final introduction = Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF101D2B),
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                    child: Text(
-                      number.toString().padLeft(2, '0'),
-                      style: const TextStyle(
-                        color: Color(0xFFF2E7D5),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.1,
+    return LandingScrollReveal(
+      scrollController: _pageScrollController,
+      child: Container(
+        key: Key('landing_editorial_chapter_$number'),
+        padding: const EdgeInsets.symmetric(vertical: 42),
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: Color(0xFFD6CFC4))),
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 900;
+            final introduction = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF101D2B),
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Text(
+                        number.toString().padLeft(2, '0'),
+                        style: const TextStyle(
+                          color: Color(0xFFF2E7D5),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.1,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Flexible(
-                    child: Text(
-                      eyebrow.toUpperCase(),
-                      style: const TextStyle(
-                        color: Color(0xFFB45F42),
-                        fontSize: 10,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.8,
-                        height: 1.4,
+                    const SizedBox(width: 12),
+                    Flexible(
+                      child: Text(
+                        eyebrow.toUpperCase(),
+                        style: const TextStyle(
+                          color: Color(0xFFB45F42),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.8,
+                          height: 1.4,
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              Semantics(
-                header: true,
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    color: const Color(0xFF111D2B),
-                    fontSize: wide ? 28 : 25,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.5,
-                    height: 1.35,
+                  ],
+                ),
+                const SizedBox(height: 18),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      color: const Color(0xFF111D2B),
+                      fontSize: wide ? 28 : 25,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.5,
+                      height: 1.35,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                description,
-                style: const TextStyle(
-                  color: Color(0xFF64707D),
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  height: 1.7,
+                const SizedBox(height: 10),
+                Text(
+                  description,
+                  style: const TextStyle(
+                    color: Color(0xFF64707D),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    height: 1.7,
+                  ),
                 ),
-              ),
-            ],
-          );
-          final content = Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: spacedChildren,
-          );
-
-          if (!wide) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [introduction, const SizedBox(height: 28), content],
+              ],
             );
-          }
+            final content = Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: spacedChildren,
+            );
 
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(width: 250, child: introduction),
-              const SizedBox(width: 54),
-              Expanded(child: content),
-            ],
-          );
-        },
+            if (!wide) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [introduction, const SizedBox(height: 28), content],
+              );
+            }
+
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(width: 250, child: introduction),
+                const SizedBox(width: 54),
+                Expanded(child: content),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -5817,7 +5777,10 @@ class _LandingPageState extends State<LandingPage> with RouteAware {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _buildEditorialPrologue(),
+              LandingScrollReveal(
+                scrollController: _pageScrollController,
+                child: _buildEditorialPrologue(),
+              ),
               _buildEditorialChapter(
                 number: 1,
                 eyebrow: 'Understand',
@@ -5962,42 +5925,54 @@ class _LandingPageState extends State<LandingPage> with RouteAware {
       ),
       backgroundColor: const Color(0xFF07111E),
       bottomNavigationBar: _buildMobileStickyCta(screenWidth),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            controller: _pageScrollController,
-            padding: EdgeInsets.zero,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1440),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (ModalRoute.of(context)?.isCurrent ?? true)
-                    Title(
-                      key: const Key('landing_document_title'),
-                      title: landingDocumentTitle,
-                      color: const Color(0xFF1F7AE0),
-                      child: const SizedBox.shrink(),
-                    ),
-                  if (_oauthCallbackFailure != null)
-                    _buildOAuthCallbackNotice(),
-                  _buildHeroSection(),
-                  Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: screenWidth < 720 ? 0 : 28,
-                    ),
-                    child: LandingStoryJourney(
-                      scrollController: _pageScrollController,
-                      onPrimaryAction: _handleHeroSignup,
-                      onSecondaryAction: _scrollToTrialSection,
-                    ),
+      body: Stack(
+        children: [
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                controller: _pageScrollController,
+                padding: EdgeInsets.zero,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1440),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (ModalRoute.of(context)?.isCurrent ?? true)
+                        Title(
+                          key: const Key('landing_document_title'),
+                          title: landingDocumentTitle,
+                          color: const Color(0xFF1F7AE0),
+                          child: const SizedBox.shrink(),
+                        ),
+                      if (_oauthCallbackFailure != null)
+                        _buildOAuthCallbackNotice(),
+                      _buildHeroSection(),
+                      Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: screenWidth < 720 ? 0 : 28,
+                        ),
+                        child: LandingStoryJourney(
+                          scrollController: _pageScrollController,
+                          onPrimaryAction: _handleHeroSignup,
+                          onSecondaryAction: _scrollToTrialSection,
+                        ),
+                      ),
+                      _buildEditorialSurface(screenWidth),
+                    ],
                   ),
-                  _buildEditorialSurface(screenWidth),
-                ],
+                ),
               ),
             ),
           ),
-        ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: LandingScrollProgressBar(
+              scrollController: _pageScrollController,
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -1,7 +1,7 @@
 # 自分株式会社 — User Tasks Snapshot
 
-_Generated: 2026/12/12 (JST)_
-_Active user tasks: 62_
+_Generated: 2026/12/14 (JST)_
+_Active user tasks: 45_
 
 ## 概要
 
@@ -12,156 +12,6 @@ NotebookLM に source として追加し、「具体的手順」「詰まりポ�
 
 ## タスク一覧
 
-### 🟡 🔧 [Issue #2601] [notebooklm:3fc9a086:3] Notion AIおよびSlackの料金改定に伴うSaaS運用コストの監査と代替自動化手段の検証
-
-- **id**: `2843f0d5-68d1-4106-bce9-1e09b1f39938`
-- **category**: GitHub Issue / Feature Request
-- **progress**: 100%
-- **status**: in_progress
-- **priority**: medium
-- **deadline**: 2027-02-05
-
-**説明**:
-
-GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/2601 / Author: kanta13jp1 / Labels: enhancement, automation, 追加要望, wbs, notebooklm / GitHub updated: 2026-12-12T14:44:54Z
-
----
-
-### 🟡 🔧 [Issue #1321] [追加要望] 付箋（コメント）のステータス管理（解決済み・アーカイブ）機能
-
-- **id**: `43ad8384-7e02-494f-a30e-e8a8afd2b35f`
-- **category**: GitHub Issue / Feature Request
-- **progress**: 100%
-- **status**: in_progress
-- **priority**: medium
-- **deadline**: 2027-02-15
-
-**説明**:
-
-GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/1321 / Author: kanta13jp1 / Labels: enhancement, 追加要望, feature-freeze / GitHub updated: 2026-12-12T14:39:32Z
-
----
-
-### 🟡 🔧 [Issue #1926] [PS#1 S26] NotebookLM未確認 notebooks Issue登録 — 2eb9f737/0829f536/d89ae1f5/b74e9ada 等11本
-
-- **id**: `8588c618-0ae9-4b3c-9e10-bf68667f083d`
-- **category**: GitHub Issue / Feature Request
-- **progress**: 100%
-- **status**: in_progress
-- **priority**: medium
-- **deadline**: 2027-03-14
-
-**説明**:
-
-GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/1926 / Author: kanta13jp1 / Labels: 追加要望 / GitHub updated: 2026-12-12T14:41:22Z
-
----
-
-### 🟡 🔧 [Issue #3147] [ベンダーダイジェスト] 採用候補 2026-06-07 (group 2: Slack/Notion/Obsidian/Discord/Reddit/Figma/Canva/Stripe)
-
-- **id**: `91493d33-7023-4847-ab39-152f794f6b74`
-- **category**: GitHub Issue / Feature Request
-- **progress**: 100%
-- **status**: in_progress
-- **priority**: medium
-- **deadline**: 2027-03-20
-
-**説明**:
-
-GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3147 / Author: kanta13jp1 / Labels: enhancement / GitHub updated: 2026-12-12T14:48:00Z
-
----
-
-### 🟡 🔧 [Issue #2735] [notebooklm:850dfd54:3] 承認済みGitHub Organizationによるアクセス制限と開発環境ロックの適用
-
-- **id**: `93af6b12-f2f0-4528-b5f2-bbbdeb87a4f4`
-- **category**: GitHub Issue / Feature Request
-- **progress**: 100%
-- **status**: in_progress
-- **priority**: medium
-- **deadline**: 2027-03-21
-
-**説明**:
-
-GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/2735 / Author: kanta13jp1 / Labels: enhancement, automation, 追加要望, wbs, notebooklm / GitHub updated: 2026-12-12T14:46:20Z
-
----
-
-### 🟡 ⏳ 商標出願 (自分株式会社 / Logo)
-
-- **id**: `debfb353-935a-4419-9733-5f3096b982e8`
-- **category**: business-legal
-- **progress**: 0%
-- **status**: pending
-- **priority**: medium
-- **deadline**: 2027-03-22
-
-**説明**:
-
-弁理士経由で日本商標出願 → 米国 + EU 展開検討
-
----
-
-### 🟡 ⏳ 会計ソフト導入 (freee or マネフォ)
-
-- **id**: `8faaec7c-6f22-4fef-bb4c-9721981e5bb6`
-- **category**: business-finance
-- **progress**: 0%
-- **status**: pending
-- **priority**: medium
-- **deadline**: 2027-03-23
-
-**説明**:
-
-freee / MoneyForward Cloud 比較 → 契約
-
----
-
-### 🟡 🔧 [Issue #2703] [notebooklm:0b7a7406:2] GitHub Actionsを利用した1時間ごとのNotion自動同期処理の構築
-
-- **id**: `9866f0cc-dd71-46ff-8994-0b52bb162a1e`
-- **category**: GitHub Issue / Feature Request
-- **progress**: 100%
-- **status**: in_progress
-- **priority**: medium
-- **deadline**: 2027-03-24
-
-**説明**:
-
-GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/2703 / Author: kanta13jp1 / Labels: enhancement, automation, 追加要望, wbs, notebooklm / GitHub updated: 2026-12-12T14:46:01Z
-
----
-
-### 🟡 ⏳ SOC 2 Type 1 認証準備
-
-- **id**: `9a564512-d7df-4615-9974-4254c4d05f03`
-- **category**: business-sales
-- **progress**: 0%
-- **status**: pending
-- **priority**: medium
-- **deadline**: 2027-03-26
-
-**説明**:
-
-監査法人選定 → audit prep → 認証取得
-
----
-
-### 🟡 🔧 [Issue #2880] [追加要望][P2][NotebookLM] 579bd686:1 [追加要望] AIによる申請・承認プロセスの即時自動化
-
-- **id**: `a2f0c70f-3fea-4da8-a3c5-5973c2497bb5`
-- **category**: GitHub Issue / Feature Request
-- **progress**: 100%
-- **status**: in_progress
-- **priority**: medium
-- **deadline**: 2027-03-28
-
-**説明**:
-
-GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/2880 / Author: kanta13jp1 / Labels: enhancement, security, priority:medium, automation, triage:done, 追加要望, wbs, notebooklm, feature-freeze / GitHub updated: 2026-12-12T14:47:14Z
-
----
-
 ### 🟡 ⏳ [Issue #4727] [P2][comparison] 匿名化した比較流入・登録ファネルを根拠化する
 
 - **id**: `a9288ff6-000f-49cc-8531-1d952a872f1d`
@@ -169,109 +19,11 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/2880 / Author: kan
 - **progress**: 0%
 - **status**: pending
 - **priority**: medium
-- **deadline**: 2027-03-30
+- **deadline**: 2026-12-26
 
 **説明**:
 
 GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/4727 / Author: kanta13jp1 / Labels: priority:medium, triage:done, feature:comparison, wbs, win-claude-handoff, codex, growth, analytics / GitHub updated: 2026-09-06T02:50:19Z
-
----
-
-### 🟡 🔧 [Issue #4153] [追加要望][P2][NotebookLM] a90096c5:3 GitHub IssuesおよびインテイクプロセスにおけるAI自動応答・トリアージ機能の導入
-
-- **id**: `a7b04d13-1830-4c07-9127-dae3022324ca`
-- **category**: GitHub Issue / Feature Request
-- **progress**: 100%
-- **status**: in_progress
-- **priority**: medium
-- **deadline**: 2027-03-30
-
-**説明**:
-
-GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/4153 / Author: kanta13jp1 / Labels: enhancement, security, priority:medium, automation, triage:done, 追加要望, wbs, notebooklm, feature-freeze / GitHub updated: 2026-12-12T14:48:26Z
-
----
-
-### 🟡 ⏳ バーチャルオフィス契約
-
-- **id**: `e06d0486-1cd1-499f-89d2-173fa4b6ad6e`
-- **category**: business-ops
-- **progress**: 0%
-- **status**: pending
-- **priority**: medium
-- **deadline**: 2027-03-31
-
-**説明**:
-
-Tokyo 1 等地 / 登記住所 / 郵便受取
-
----
-
-### 🟡 🔧 [Issue #1322] [追加要望] 共同編集向けメンション機能とアプリ内通知
-
-- **id**: `a9a4bb60-0be0-4e84-adf1-2db50f8fab03`
-- **category**: GitHub Issue / Feature Request
-- **progress**: 100%
-- **status**: in_progress
-- **priority**: medium
-- **deadline**: 2027-03-31
-
-**説明**:
-
-GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/1322 / Author: kanta13jp1 / Labels: enhancement, 追加要望, feature-freeze / GitHub updated: 2026-12-12T14:39:34Z
-
----
-
-### 🟡 🔧 [Issue #2737] [notebooklm:54b6f2f2:2] 非構造化データからの構造化JSON抽出とSupabase自動登録パイプライン
-
-- **id**: `c8923a4a-33ce-4bcf-b230-dbba869b2d2d`
-- **category**: GitHub Issue / Feature Request
-- **progress**: 100%
-- **status**: in_progress
-- **priority**: medium
-- **deadline**: 2027-04-09
-
-**説明**:
-
-GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/2737 / Author: kanta13jp1 / Labels: enhancement, automation, 追加要望, wbs, notebooklm / GitHub updated: 2026-12-12T14:46:23Z
-
----
-
-### 🟡 🔧 [Issue #4143] [追加要望][P2][NotebookLM] 3abfc2eb:2 AIエージェントによるGitHub Issue解決と自動マージフローの構築
-
-- **id**: `d36f71ce-929b-4673-91ba-79ff94e4d53b`
-- **category**: GitHub Issue / Feature Request
-- **progress**: 100%
-- **status**: in_progress
-- **priority**: medium
-- **deadline**: 2027-04-11
-
-**説明**:
-
-GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/4143 / Author: kanta13jp1 / Labels: enhancement, security, priority:medium, automation, triage:done, 追加要望, wbs, notebooklm, feature-freeze / GitHub updated: 2026-12-12T14:48:11Z
-
----
-
-### 🟡 🔧 [追加要望] [資産管理] 支払原資口座の未設定レビュー
-
-- **id**: `8fe460ea-f0c5-4180-aeb9-866a03e9dfb3`
-- **category**: ユーザー要望
-- **progress**: 20%
-- **status**: in_progress
-- **priority**: medium
-- **deadline**: 2027-07-08
-
-**説明**:
-
-現状では支払原資口座が未設定のままでも運用できてしまいます。未設定項目を一括で確認・設定できる機能を追加してください。
-
-発行元: 資産管理画面 > 開発者向け改善提案
-重要度: 警戒
-画面: /asset-management
-
-カテゴリ: UX改善
-期待する成果: 資産管理画面の改善提案を開発ワークフローに乗せ、該当運用を画面上で確認・実行・監査できる状態にする。
-GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/2939
 
 ---
 
@@ -282,7 +34,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/2939
 - **progress**: 20%
 - **status**: in_progress
 - **priority**: medium
-- **deadline**: 2027-07-08
+- **deadline**: 2027-05-08
 
 **説明**:
 
@@ -298,18 +50,371 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/2941
 
 ---
 
-### 🟢 ⏳ 物理オフィス契約 (シリーズ A 後)
+### 🟡 🔧 [追加要望] [資産管理] 支払原資口座の未設定レビュー
 
-- **id**: `38aeeafc-4887-45cb-a5ae-c9dc8c049bd8`
-- **category**: business-ops
-- **progress**: 0%
-- **status**: pending
-- **priority**: low
-- **deadline**: 2027-03-28
+- **id**: `8fe460ea-f0c5-4180-aeb9-866a03e9dfb3`
+- **category**: ユーザー要望
+- **progress**: 20%
+- **status**: in_progress
+- **priority**: medium
+- **deadline**: 2027-05-09
 
 **説明**:
 
-渋谷 or 六本木 / 100 坪 / 5 年契約
+現状では支払原資口座が未設定のままでも運用できてしまいます。未設定項目を一括で確認・設定できる機能を追加してください。
+
+発行元: 資産管理画面 > 開発者向け改善提案
+重要度: 警戒
+画面: /asset-management
+
+カテゴリ: UX改善
+期待する成果: 資産管理画面の改善提案を開発ワークフローに乗せ、該当運用を画面上で確認・実行・監査できる状態にする。
+GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/2939
+
+---
+
+### 🟢 🔧 [Issue #6813] 東証グロース申請書類作成
+
+- **id**: `480e8f90-5898-4575-8f11-7c043935064f`
+- **category**: GitHub Issue
+- **progress**: 95%
+- **status**: in_progress
+- **priority**: low
+- **deadline**: 2026-12-16
+
+**説明**:
+
+GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6813 / Author: kanta13jp1 / GitHub updated: 2026-12-13T06:47:57Z
+
+---
+
+### 🟢 ⏳ [Issue #6769] 法人登記用本店所在地の最終選定
+
+- **id**: `14e82a07-6eca-45d5-86d4-71eff8f18529`
+- **category**: GitHub Issue
+- **progress**: 0%
+- **status**: pending
+- **priority**: low
+- **deadline**: 2027-01-09
+
+**説明**:
+
+GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6769 / Author: kanta13jp1 / GitHub updated: 2026-12-12T17:18:14Z
+
+---
+
+### 🟢 🔧 [Issue #6678] [追加要望][収益化P0][X集客] プロフィールを1人目ユーザー獲得用に改修
+
+- **id**: `1c981231-ab43-4363-a829-46297cd1d6a5`
+- **category**: GitHub Issue
+- **progress**: 90%
+- **status**: in_progress
+- **priority**: low
+- **deadline**: 2027-01-13
+
+**説明**:
+
+GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6678 / Author: kanta13jp1 / GitHub updated: 2026-12-12T17:15:28Z
+
+---
+
+### 🟢 🔧 [Issue #6720] [追加要望][収益化P0] 銀行口座への1円以上入金を確認
+
+- **id**: `3f0fd873-7521-46f7-b6a1-190d2059c0be`
+- **category**: GitHub Issue
+- **progress**: 90%
+- **status**: in_progress
+- **priority**: low
+- **deadline**: 2027-02-05
+
+**説明**:
+
+GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6720 / Author: kanta13jp1 / GitHub updated: 2026-12-12T17:16:45Z
+
+---
+
+### 🟢 ⏳ [Issue #6771] 法人銀行口座開設
+
+- **id**: `3fb7b193-c48a-4c7b-8c75-0db19345ebaf`
+- **category**: GitHub Issue
+- **progress**: 0%
+- **status**: pending
+- **priority**: low
+- **deadline**: 2027-02-06
+
+**説明**:
+
+GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6771 / Author: kanta13jp1 / GitHub updated: 2026-12-12T17:18:17Z
+
+---
+
+### 🟢 🔧 [Issue #6685] [追加要望][収益化P0][1人目獲得] Stripe解除後に初回支援決済へ転換
+
+- **id**: `475f26f8-e6ca-4d68-b734-8f7d3c6aba90`
+- **category**: GitHub Issue
+- **progress**: 90%
+- **status**: in_progress
+- **priority**: low
+- **deadline**: 2027-02-10
+
+**説明**:
+
+GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6685 / Author: kanta13jp1 / GitHub updated: 2026-12-12T17:15:41Z
+
+---
+
+### 🟢 🔧 [Issue #6773] [追加要望][収益化P0] Stripe本人確認・入金停止解除
+
+- **id**: `6e1c181c-f6b4-4257-a99d-c93f5ef77c7b`
+- **category**: GitHub Issue
+- **progress**: 90%
+- **status**: in_progress
+- **priority**: low
+- **deadline**: 2027-02-27
+
+**説明**:
+
+GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6773 / Author: kanta13jp1 / GitHub updated: 2026-12-12T17:18:20Z
+
+---
+
+### 🟢 🔧 [Issue #6804] [追加要望][収益化P0][X集客] Xアナリティクスで勝ち投稿を増幅
+
+- **id**: `7d89a9ca-51ea-42fb-b097-24b02a6e6cb9`
+- **category**: GitHub Issue
+- **progress**: 90%
+- **status**: in_progress
+- **priority**: low
+- **deadline**: 2027-03-05
+
+**説明**:
+
+GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6804 / Author: kanta13jp1 / GitHub updated: 2026-12-12T17:19:15Z
+
+---
+
+### 🟢 🔧 [Issue #6745] [追加要望][収益化P0][1人目獲得] 最初の対象ユーザー像と10名リストを作る
+
+- **id**: `7e01bd82-8e8d-46f0-88df-65f756bb5b27`
+- **category**: GitHub Issue
+- **progress**: 90%
+- **status**: in_progress
+- **priority**: low
+- **deadline**: 2027-03-06
+
+**説明**:
+
+GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6745 / Author: kanta13jp1 / GitHub updated: 2026-12-12T17:17:30Z
+
+---
+
+### 🟢 🔧 [Issue #6680] [追加要望][収益化P0][X集客] 大きめアカウントへの有益リプライ30件
+
+- **id**: `88dccb12-d2e0-4988-b637-0d3574f2681e`
+- **category**: GitHub Issue
+- **progress**: 90%
+- **status**: in_progress
+- **priority**: low
+- **deadline**: 2027-03-10
+
+**説明**:
+
+GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6680 / Author: kanta13jp1 / GitHub updated: 2026-12-12T17:15:32Z
+
+---
+
+### 🟢 ⏳ [Issue #6752] 会計ソフト導入 (freee or マネフォ)
+
+- **id**: `8faaec7c-6f22-4fef-bb4c-9721981e5bb6`
+- **category**: GitHub Issue
+- **progress**: 0%
+- **status**: pending
+- **priority**: low
+- **deadline**: 2027-03-13
+
+**説明**:
+
+GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6752 / Author: kanta13jp1 / GitHub updated: 2026-12-12T17:17:43Z
+
+---
+
+### 🟢 ⏳ [Issue #6807] Seed 投資家リスト作成
+
+- **id**: `9aaecaa4-775a-4838-9346-574e06ed40a2`
+- **category**: GitHub Issue
+- **progress**: 0%
+- **status**: pending
+- **priority**: low
+- **deadline**: 2027-03-17
+
+**説明**:
+
+GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6807 / Author: kanta13jp1 / GitHub updated: 2026-12-12T17:19:21Z
+
+---
+
+### 🟢 🔧 [Issue #6724] [追加要望][収益化P0][X集客] 7日間・1日5投稿のインプレッション実験
+
+- **id**: `aaacd8b8-2efb-4db0-b77c-fe3a007e1284`
+- **category**: GitHub Issue
+- **progress**: 90%
+- **status**: in_progress
+- **priority**: low
+- **deadline**: 2027-03-23
+
+**説明**:
+
+GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6724 / Author: kanta13jp1 / GitHub updated: 2026-12-12T17:16:53Z
+
+---
+
+### 🟢 🔧 [Issue #6746] [追加要望][収益化P0][X集客][10K] 10Kインプレッション狙いのブリーフィング投稿を7日実行
+
+- **id**: `aeede945-e64d-49c3-b208-3f03d7454011`
+- **category**: GitHub Issue
+- **progress**: 90%
+- **status**: in_progress
+- **priority**: low
+- **deadline**: 2027-03-25
+
+**説明**:
+
+GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6746 / Author: kanta13jp1 / GitHub updated: 2026-12-12T17:17:32Z
+
+---
+
+### 🟢 ⏳ [Issue #6791] 司法書士・税理士契約
+
+- **id**: `bada5e2d-53da-46d0-b823-df68d5bef83d`
+- **category**: GitHub Issue
+- **progress**: 0%
+- **status**: pending
+- **priority**: low
+- **deadline**: 2027-03-31
+
+**説明**:
+
+GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6791 / Author: kanta13jp1 / GitHub updated: 2026-12-12T17:18:50Z
+
+---
+
+### 🟢 🔧 [Issue #6682] [追加要望][収益化P0] Stripe本番・銀行入金レディネス確認
+
+- **id**: `bfc9a834-37e9-42a7-bc83-54549fe299e2`
+- **category**: GitHub Issue
+- **progress**: 95%
+- **status**: in_progress
+- **priority**: low
+- **deadline**: 2027-04-01
+
+**説明**:
+
+GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6682 / Author: kanta13jp1 / GitHub updated: 2026-12-12T17:15:36Z
+
+---
+
+### 🟢 ⏳ [Issue #6816] 株式会社設立登記
+
+- **id**: `be8c9faa-6cb1-495a-9695-d0a95b8043af`
+- **category**: GitHub Issue
+- **progress**: 0%
+- **status**: pending
+- **priority**: low
+- **deadline**: 2027-04-01
+
+**説明**:
+
+GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6816 / Author: kanta13jp1 / GitHub updated: 2026-12-12T17:19:36Z
+
+---
+
+### 🟢 🔧 [Issue #6748] [追加要望][収益化P0][1人目獲得] 公開投稿1本と導線クリックを確認
+
+- **id**: `c6e3cf85-7101-4579-8b42-47160ca1456f`
+- **category**: GitHub Issue
+- **progress**: 90%
+- **status**: in_progress
+- **priority**: low
+- **deadline**: 2027-04-04
+
+**説明**:
+
+GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6748 / Author: kanta13jp1 / GitHub updated: 2026-12-12T17:17:36Z
+
+---
+
+### 🟢 🔧 [Issue #6794] [revenue-p0][acquisition] Publish approved Hook B and measure the 3h/24h funnel
+
+- **id**: `d997e922-766d-4adb-bdec-4b8b42788f8e`
+- **category**: GitHub Issue
+- **progress**: 90%
+- **status**: in_progress
+- **priority**: low
+- **deadline**: 2027-04-13
+
+**説明**:
+
+GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6794 / Author: kanta13jp1 / GitHub updated: 2026-12-12T17:18:56Z
+
+---
+
+### 🟢 🔧 [Issue #6734] [追加要望][収益化P0][1人目獲得] 1対1アウトリーチ10件を実施
+
+- **id**: `dcb0e1d2-be74-4ecb-bd2d-16853279d654`
+- **category**: GitHub Issue
+- **progress**: 90%
+- **status**: in_progress
+- **priority**: low
+- **deadline**: 2027-04-15
+
+**説明**:
+
+GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6734 / Author: kanta13jp1 / GitHub updated: 2026-12-12T17:17:11Z
+
+---
+
+### 🟢 ⏳ [Issue #6795] 商標出願 (自分株式会社 / Logo)
+
+- **id**: `debfb353-935a-4419-9733-5f3096b982e8`
+- **category**: GitHub Issue
+- **progress**: 0%
+- **status**: pending
+- **priority**: low
+- **deadline**: 2027-04-17
+
+**説明**:
+
+GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6795 / Author: kanta13jp1 / GitHub updated: 2026-12-12T17:18:58Z
+
+---
+
+### 🟢 🔧 [Issue #6705] [追加要望][収益化P0][X集客] 固定ポストをサイト導線に差し替え
+
+- **id**: `e058bcba-b243-4cb2-8ffb-7b24ceb2457b`
+- **category**: GitHub Issue
+- **progress**: 90%
+- **status**: in_progress
+- **priority**: low
+- **deadline**: 2027-04-19
+
+**説明**:
+
+GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6705 / Author: kanta13jp1 / GitHub updated: 2026-12-12T17:16:18Z
+
+---
+
+### 🟢 ⏳ [Issue #6754] バーチャルオフィス契約
+
+- **id**: `e06d0486-1cd1-499f-89d2-173fa4b6ad6e`
+- **category**: GitHub Issue
+- **progress**: 0%
+- **status**: pending
+- **priority**: low
+- **deadline**: 2027-04-20
+
+**説明**:
+
+GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6754 / Author: kanta13jp1 / GitHub updated: 2026-12-12T17:17:47Z
 
 ---
 
@@ -320,7 +425,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/2941
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-07-12
+- **deadline**: 2027-05-12
 
 **説明**:
 
@@ -359,7 +464,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3343
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-07-13
+- **deadline**: 2027-05-13
 
 **説明**:
 
@@ -399,7 +504,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/4185
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-07-18
+- **deadline**: 2027-05-18
 
 **説明**:
 
@@ -442,7 +547,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3357
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-07-19
+- **deadline**: 2027-05-20
 
 **説明**:
 
@@ -480,7 +585,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3595
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-07-20
+- **deadline**: 2027-05-21
 
 **説明**:
 
@@ -523,7 +628,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3349
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-07-23
+- **deadline**: 2027-05-23
 
 **説明**:
 
@@ -568,7 +673,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3354
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-07-25
+- **deadline**: 2027-05-25
 
 **説明**:
 
@@ -611,7 +716,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3443
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-07-26
+- **deadline**: 2027-05-26
 
 **説明**:
 
@@ -656,7 +761,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3291
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-07-28
+- **deadline**: 2027-05-29
 
 **説明**:
 
@@ -696,7 +801,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3326
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-08-04
+- **deadline**: 2027-06-05
 
 **説明**:
 
@@ -736,7 +841,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3383
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-08-07
+- **deadline**: 2027-06-07
 
 **説明**:
 
@@ -779,7 +884,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3328
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-08-07
+- **deadline**: 2027-06-08
 
 **説明**:
 
@@ -820,7 +925,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3384
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-08-15
+- **deadline**: 2027-06-15
 
 **説明**:
 
@@ -861,7 +966,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3329
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-08-18
+- **deadline**: 2027-06-18
 
 **説明**:
 
@@ -895,6 +1000,44 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/4218
 
 ---
 
+### 🟢 ⏳ [追加要望] [資産管理] 口座見込み残高のショート予兆に対する自動口座移動提案とワンクリック作成
+
+- **id**: `e4658da1-2bcd-4786-8cba-6b6f89074dcf`
+- **category**: ユーザー要望
+- **progress**: 0%
+- **status**: pending
+- **priority**: low
+- **deadline**: 2027-06-21
+
+**説明**:
+
+account_cashflow_summariesでwatch/cautionまたは不足見込みの口座を検出し、他口座の余剰から移動候補（from/to/金額）を自動算出。画面で『提案から作成』ボタンを押すだけでtransferTasksに1件追加できるようにする。
+
+発行元: 資産管理画面 > 開発者向け改善提案
+重要度: 確認
+画面: /asset-management
+
+## 根拠データ
+- 三井住友銀行大塚支店: 現在63,539円 / 今後支払40,000円 / 見込み23,539円（watch）
+
+## 変更候補ファイル
+- lib/services/asset_liability_planning_service.dart
+- lib/pages/asset_management_page.dart
+
+## 実装手順
+- lib/services/asset_liability_planning_service.dart: transfer_suggestionsの生成ロジックを追加（不足/予兆口座へ余剰口座からの候補算出）。
+- lib/pages/asset_management_page.dart: 提案一覧を表示し、『提案から口座移動タスクを作成』ボタンでtransferTasksに反映。
+
+## 受け入れ条件
+- watch/caution口座があるとき、最低1件の移動提案が表示されること。
+- 『提案から作成』操作でtransferTasksに新規タスクが追加され、見込み残高が更新表示されること。
+
+カテゴリ: UX改善
+期待する成果: 資産管理画面の改善提案を開発ワークフローに乗せ、該当運用を画面上で確認・実行・監査できる状態にする。
+GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3325
+
+---
+
 ### 🟢 ⏳ [追加要望] [資産管理] 利用可能額不足時の「口座移動提案」の根拠と優先度明確化
 
 - **id**: `e674162a-ca29-4e34-a9d3-c7d899491e8a`
@@ -902,7 +1045,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/4218
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-08-21
+- **deadline**: 2027-06-21
 
 **説明**:
 
@@ -937,44 +1080,6 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3585
 
 ---
 
-### 🟢 ⏳ [追加要望] [資産管理] 口座見込み残高のショート予兆に対する自動口座移動提案とワンクリック作成
-
-- **id**: `e4658da1-2bcd-4786-8cba-6b6f89074dcf`
-- **category**: ユーザー要望
-- **progress**: 0%
-- **status**: pending
-- **priority**: low
-- **deadline**: 2027-08-21
-
-**説明**:
-
-account_cashflow_summariesでwatch/cautionまたは不足見込みの口座を検出し、他口座の余剰から移動候補（from/to/金額）を自動算出。画面で『提案から作成』ボタンを押すだけでtransferTasksに1件追加できるようにする。
-
-発行元: 資産管理画面 > 開発者向け改善提案
-重要度: 確認
-画面: /asset-management
-
-## 根拠データ
-- 三井住友銀行大塚支店: 現在63,539円 / 今後支払40,000円 / 見込み23,539円（watch）
-
-## 変更候補ファイル
-- lib/services/asset_liability_planning_service.dart
-- lib/pages/asset_management_page.dart
-
-## 実装手順
-- lib/services/asset_liability_planning_service.dart: transfer_suggestionsの生成ロジックを追加（不足/予兆口座へ余剰口座からの候補算出）。
-- lib/pages/asset_management_page.dart: 提案一覧を表示し、『提案から口座移動タスクを作成』ボタンでtransferTasksに反映。
-
-## 受け入れ条件
-- watch/caution口座があるとき、最低1件の移動提案が表示されること。
-- 『提案から作成』操作でtransferTasksに新規タスクが追加され、見込み残高が更新表示されること。
-
-カテゴリ: UX改善
-期待する成果: 資産管理画面の改善提案を開発ワークフローに乗せ、該当運用を画面上で確認・実行・監査できる状態にする。
-GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3325
-
----
-
 ### 🟢 ⏳ [追加要望] [資産管理] 口座見込み残高の安全割れ検知と『差替え口座移動』ワンタップ提案
 
 - **id**: `f21e5bd3-939b-4f01-97cd-df9145cfed1d`
@@ -982,7 +1087,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3325
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-08-25
+- **deadline**: 2027-06-25
 
 **説明**:
 
@@ -1023,7 +1128,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3318
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-08-27
+- **deadline**: 2027-06-27
 
 **説明**:
 
@@ -1068,7 +1173,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/4073
 - **progress**: 0%
 - **status**: in_progress
 - **priority**: high
-- **deadline**: 2027-01-11
+- **deadline**: 2026-12-18
 
 **説明**:
 
@@ -1077,366 +1182,6 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/4121 / Author: kan
 **直近 1 報告**:
 
 - _2026/8/3 13:07:10_ — progress=0% status=in_progress
-
----
-
-### 🔴 ⏳ 法人登記用本店所在地の最終選定
-
-- **id**: `14e82a07-6eca-45d5-86d4-71eff8f18529`
-- **category**: business-legal
-- **progress**: 0%
-- **status**: pending
-- **priority**: high
-- **deadline**: 2027-01-11
-
-**説明**:
-
-登記可能な住所候補を2件以上比較し、司法書士・税理士確認後に1件へ決裁する。Codex作成メモ: docs/research/2026-04-25_trade_name_head_office_decision.md
-
----
-
-### 🔴 🔧 [revenue-p0][acquisition] Publish approved Hook B and measure the 3h/24h funnel
-
-- **id**: `d997e922-766d-4adb-bdec-4b8b42788f8e`
-- **category**: revenue / first-yen-funnel
-- **progress**: 90%
-- **status**: in_progress
-- **priority**: high
-- **deadline**: 2027-01-20
-
-**説明**:
-
-After exact owner approval, publish the outcome-first X parent post with no URL and add the measured landing URL in one reply. Keep media, CTA, and attribution fixed through the 24-hour readout.
-
----
-
-### 🔴 🔧 ノート・メモ機能 (Notion対抗)
-
-- **id**: `7267a187-a7f1-46de-893e-8b349b56cba4`
-- **category**: コアSaaS機能
-- **progress**: 60%
-- **status**: in_progress
-- **priority**: high
-- **deadline**: 2027-01-25
-
-**説明**:
-
-リアルタイム同期・タグ・検索強化
-
----
-
-### 🔴 ⏳ 司法書士・税理士契約
-
-- **id**: `bada5e2d-53da-46d0-b823-df68d5bef83d`
-- **category**: business-legal
-- **progress**: 0%
-- **status**: pending
-- **priority**: high
-- **deadline**: 2027-02-07
-
-**説明**:
-
-法人設立 + 顧問税理士 2 社相見積り
-
----
-
-### 🔴 ⏳ 株式会社設立登記
-
-- **id**: `be8c9faa-6cb1-495a-9695-d0a95b8043af`
-- **category**: business-legal
-- **progress**: 0%
-- **status**: pending
-- **priority**: high
-- **deadline**: 2027-02-08
-
-**説明**:
-
-定款認証 → 設立登記 → 印鑑証明
-
----
-
-### 🔴 ⏳ 法人銀行口座開設
-
-- **id**: `3fb7b193-c48a-4c7b-8c75-0db19345ebaf`
-- **category**: business-finance
-- **progress**: 0%
-- **status**: pending
-- **priority**: high
-- **deadline**: 2027-02-10
-
-**説明**:
-
-みずほ・三菱 UFJ・住信 SBI ネット銀行 比較 → 開設
-
----
-
-### 🔴 ⏳ Seed 投資家リスト作成
-
-- **id**: `9aaecaa4-775a-4838-9346-574e06ed40a2`
-- **category**: business-finance
-- **progress**: 0%
-- **status**: pending
-- **priority**: high
-- **deadline**: 2027-02-12
-
-**説明**:
-
-VC 30 社 / Angel 20 名 / 接点経路の整理
-
----
-
-### 🔴 ⏳ 主幹事証券会社選定
-
-- **id**: `2a8ec9df-62cb-4c64-ad6e-1c47032fbf30`
-- **category**: business-ipo
-- **progress**: 0%
-- **status**: pending
-- **priority**: high
-- **deadline**: 2027-02-22
-
-**説明**:
-
-野村 / 大和 / SBI / みずほ 4 社
-
----
-
-### 🔴 ⏳ 東証グロース申請書類作成
-
-- **id**: `480e8f90-5898-4575-8f11-7c043935064f`
-- **category**: business-ipo
-- **progress**: 0%
-- **status**: pending
-- **priority**: high
-- **deadline**: 2027-02-23
-
-**説明**:
-
-I の部 / II の部 / 申請書一式
-
----
-
-### 🔴 ⏳ 監査法人選定 (BIG 4 or 中堅)
-
-- **id**: `80fd46d6-44c4-41f9-91b0-12fbde1fda47`
-- **category**: business-ipo
-- **progress**: 0%
-- **status**: pending
-- **priority**: high
-- **deadline**: 2027-02-24
-
-**説明**:
-
-EY / KPMG / PwC / Deloitte / 太陽 / トーマツ
-
----
-
-### 🔴 ⏳ 上場審査対応
-
-- **id**: `c52e8b2e-2390-45a9-8368-761f14a568d1`
-- **category**: business-ipo
-- **progress**: 0%
-- **status**: pending
-- **priority**: high
-- **deadline**: 2027-02-25
-
-**説明**:
-
-東証ヒアリング 5 回 / 質疑応答資料
-
----
-
-### 🔴 🔧 [追加要望][収益化P0][X集客] プロフィールを1人目ユーザー獲得用に改修
-
-- **id**: `1c981231-ab43-4363-a829-46297cd1d6a5`
-- **category**: 追加要望 / x-first-user-growth
-- **progress**: 90%
-- **status**: in_progress
-- **priority**: high
-- **deadline**: 2027-06-27
-
-**説明**:
-
-Rewrite the X profile for @kanta13jp1 so profile visitors immediately understand what the site does, who should try it, and why they should click. The profile link already points to the site; the bio and pinned post must make the value proposition clear.
-
----
-
-### 🔴 🔧 [追加要望][収益化P0][1人目獲得] Stripe解除後に初回支援決済へ転換
-
-- **id**: `475f26f8-e6ca-4d68-b734-8f7d3c6aba90`
-- **category**: 追加要望 / first-user-acquisition
-- **progress**: 90%
-- **status**: in_progress
-- **priority**: high
-- **deadline**: 2027-06-29
-
-**説明**:
-
-Once Stripe identity review and payout pause are clear, ask the first interested user/supporter candidate to complete the 100 JPY Founding Supporter Checkout. Then verify webhook and payout evidence.
-
----
-
-### 🔴 🔧 [追加要望][収益化P0] 銀行口座への1円以上入金を確認
-
-- **id**: `3f0fd873-7521-46f7-b6a1-190d2059c0be`
-- **category**: 追加要望 / business-revenue
-- **progress**: 90%
-- **status**: in_progress
-- **priority**: high
-- **deadline**: 2027-06-29
-
-**説明**:
-
-セッションゴールの完了判定タスク。Stripe等の決済残高ではなく、実際の銀行口座明細で1円以上の入金を確認する。受け入れ条件: 決済ID、出金/入金予定日、銀行入金額、確認日をWBS/証跡に記録する。
-
----
-
-### 🔴 🔧 [追加要望][収益化P0] Stripe本人確認・入金停止解除
-
-- **id**: `6e1c181c-f6b4-4257-a99d-c93f5ef77c7b`
-- **category**: 追加要望 / business-revenue
-- **progress**: 90%
-- **status**: in_progress
-- **priority**: high
-- **deadline**: 2027-06-30
-
-**説明**:
-
-Stripe account-status task for the representative identity document must move to 完了, and payout pause/risk must clear before buyer outreach or bank-credit verification can honestly proceed.
-
----
-
-### 🔴 🔧 [追加要望][収益化P0][X集客] Xアナリティクスで勝ち投稿を増幅
-
-- **id**: `7d89a9ca-51ea-42fb-b097-24b02a6e6cb9`
-- **category**: 追加要望 / x-first-user-growth
-- **progress**: 90%
-- **status**: in_progress
-- **priority**: high
-- **deadline**: 2027-07-01
-
-**説明**:
-
-Use X Analytics / post activity to identify which posts drive impressions and engagement, then rewrite the top performer into 3 variants. X Business documentation says analytics show what works and help optimize future campaigns.
-
----
-
-### 🔴 🔧 [追加要望][収益化P0][1人目獲得] 最初の対象ユーザー像と10名リストを作る
-
-- **id**: `7e01bd82-8e8d-46f0-88df-65f756bb5b27`
-- **category**: 追加要望 / first-user-acquisition
-- **progress**: 90%
-- **status**: in_progress
-- **priority**: high
-- **deadline**: 2027-07-01
-
-**説明**:
-
-Define the first-user persona and create a concrete list of at least 10 people to contact directly. This is not a vague marketing plan; it is a named target list for the first real user/supporter candidate.
-
----
-
-### 🔴 🔧 [追加要望][収益化P0][X集客] 大きめアカウントへの有益リプライ30件
-
-- **id**: `88dccb12-d2e0-4988-b637-0d3574f2681e`
-- **category**: 追加要望 / x-first-user-growth
-- **progress**: 90%
-- **status**: in_progress
-- **priority**: high
-- **deadline**: 2027-07-03
-
-**説明**:
-
-Use X replies to earn impressions without relying on acquaintances. Reply to 30 relevant posts from larger accounts in AI/dev/productivity/learning with concrete, non-spammy comments that naturally mention the site only when relevant.
-
----
-
-### 🔴 🔧 [追加要望][収益化P0][X集客] 7日間・1日5投稿のインプレッション実験
-
-- **id**: `aaacd8b8-2efb-4db0-b77c-fe3a007e1284`
-- **category**: 追加要望 / x-first-user-growth
-- **progress**: 90%
-- **status**: in_progress
-- **priority**: high
-- **deadline**: 2027-07-04
-
-**説明**:
-
-Run a 7-day X content sprint: 1 build-in-public post, 1 problem/lesson post, 1 site feature post, 1 reply-bait question, and 1 quote/reply to a relevant larger account per day.
-
----
-
-### 🔴 🔧 [追加要望][収益化P0][X集客][10K] 10Kインプレッション狙いのブリーフィング投稿を7日実行
-
-- **id**: `aeede945-e64d-49c3-b208-3f03d7454011`
-- **category**: 追加要望 / x-10k-briefing-growth
-- **progress**: 90%
-- **status**: in_progress
-- **priority**: high
-- **deadline**: 2027-07-04
-
-**説明**:
-
-Publish one Daily Briefing style X post/thread per day for 7 days using timely topics and the AI share briefing preset. Target at least one 10K-impression post, then convert profile visits/replies into one real site user.
-
----
-
-### 🔴 🔧 [追加要望][収益化P0][1人目獲得] 公開投稿1本と導線クリックを確認
-
-- **id**: `c6e3cf85-7101-4579-8b42-47160ca1456f`
-- **category**: 追加要望 / first-user-acquisition
-- **progress**: 90%
-- **status**: in_progress
-- **priority**: high
-- **deadline**: 2027-07-05
-
-**説明**:
-
-Publish one honest build-in-public post or X post that drives people to /subscription-billing or the most relevant public entry page. Track whether at least one person clicks or replies.
-
----
-
-### 🔴 🔧 [追加要望][収益化P0] Stripe本番・銀行入金レディネス確認
-
-- **id**: `bfc9a834-37e9-42a7-bc83-54549fe299e2`
-- **category**: 追加要望 / business-revenue
-- **progress**: 95%
-- **status**: in_progress
-- **priority**: high
-- **deadline**: 2027-07-05
-
-**説明**:
-
-Stripe live mode、本人確認/事業者情報、銀行口座、live Product/Price、Webhook endpoint、Supabase secrets、特商法/利用規約/プライバシー表記を確認し、1円以上の銀行入金を受けられる前提を作る。
-
----
-
-### 🔴 🔧 [追加要望][収益化P0][1人目獲得] 1対1アウトリーチ10件を実施
-
-- **id**: `dcb0e1d2-be74-4ecb-bd2d-16853279d654`
-- **category**: 追加要望 / first-user-acquisition
-- **progress**: 90%
-- **status**: in_progress
-- **priority**: high
-- **deadline**: 2027-07-07
-
-**説明**:
-
-Send direct messages or personal requests to 10 concrete prospects to get one real user or supporter candidate. Track sent time, response, objections, and next action.
-
----
-
-### 🔴 🔧 [追加要望][収益化P0][X集客] 固定ポストをサイト導線に差し替え
-
-- **id**: `e058bcba-b243-4cb2-8ffb-7b24ceb2457b`
-- **category**: 追加要望 / x-first-user-growth
-- **progress**: 90%
-- **status**: in_progress
-- **priority**: high
-- **deadline**: 2027-07-07
-
-**説明**:
-
-Create and pin one post that explains the site in plain language, asks for one real user to try it, and sends people to the site. X Help Center states pinned posts stay at the top of the profile, so this is the account conversion surface.
 
 ---
 

@@ -54,16 +54,12 @@ class OfficialEndorsementSummaryCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
+          _buildTotalFigure(snapshot.totalCount),
+          const SizedBox(height: 10),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
-              _buildMiniStatChip(
-                '公認掲載',
-                snapshot.totalCount,
-                color: accent,
-                suffix: '件',
-              ),
               if (incumbent > 0)
                 _buildMiniStatChip(
                   '掲載内の現職',
@@ -173,6 +169,47 @@ class OfficialEndorsementSummaryCard extends StatelessWidget {
     );
   }
 
+  /// The headline total, promoted out of the chip row so the card's primary
+  /// figure reads first (the data-portal headline-KPI pattern). The label,
+  /// value, and unit stay in a single [Text] so the visible text and the
+  /// semantics label remain exactly '公認掲載 N件'; only the type scale
+  /// changes.
+  Widget _buildTotalFigure(int totalCount) {
+    const accent = Color(0xFF2563EB);
+    return Text.rich(
+      TextSpan(
+        children: [
+          const TextSpan(
+            text: '公認掲載 ',
+            style: TextStyle(
+              color: accent,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          TextSpan(
+            text: _formatInt(totalCount),
+            style: const TextStyle(
+              color: accent,
+              fontSize: 30,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.5,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+          const TextSpan(
+            text: '件',
+            style: TextStyle(
+              color: accent,
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildOfficialEndorsementPrefectureChip(
     OfficialEndorsementPrefecture endorsement,
   ) {
@@ -189,14 +226,41 @@ class OfficialEndorsementSummaryCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: color.withValues(alpha: 0.16)),
       ),
-      child: Text(
-        '${endorsement.prefecture} ${_formatInt(endorsement.totalCount)}件'
-        '$breakdown$assemblyBreakdown',
-        style: const TextStyle(
-          color: color,
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-          height: 1.3,
+      // The count is emphasised inside the same single [Text] so prefecture
+      // chips can be compared at a glance; the concatenated plain text (and
+      // semantics label) is unchanged.
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: '${endorsement.prefecture} ',
+              style: const TextStyle(
+                color: color,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                height: 1.3,
+              ),
+            ),
+            TextSpan(
+              text: '${_formatInt(endorsement.totalCount)}件',
+              style: const TextStyle(
+                color: color,
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                height: 1.3,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+            TextSpan(
+              text: '$breakdown$assemblyBreakdown',
+              style: const TextStyle(
+                color: color,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                height: 1.3,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -208,19 +272,48 @@ class OfficialEndorsementSummaryCard extends StatelessWidget {
     required Color color,
     String suffix = '人',
   }) {
+    final chipColor = color.withValues(alpha: 0.95);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(999),
       ),
-      child: Text(
-        '$label ${_formatInt(value)}$suffix',
-        style: TextStyle(
-          color: color.withValues(alpha: 0.95),
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-          height: 1.3,
+      // The value is emphasised inside the same single [Text] so the chips
+      // read number-first when scanned (the KPI-chip pattern); the
+      // concatenated plain text (and semantics label) is unchanged.
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: '$label ',
+              style: TextStyle(
+                color: chipColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                height: 1.3,
+              ),
+            ),
+            TextSpan(
+              text: _formatInt(value),
+              style: TextStyle(
+                color: chipColor,
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                height: 1.3,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            TextSpan(
+              text: suffix,
+              style: TextStyle(
+                color: chipColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                height: 1.3,
+              ),
+            ),
+          ],
         ),
       ),
     );
