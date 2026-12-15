@@ -75,6 +75,7 @@ import 'package:my_web_app/pages/content_dubbing_page.dart';
 import 'package:my_web_app/pages/reality_check_page.dart';
 import 'package:my_web_app/pages/comparison_page.dart';
 import 'package:my_web_app/pages/competitor_browse_page.dart';
+import 'package:my_web_app/pages/note_library_page.dart';
 import 'package:my_web_app/pages/note_list_page.dart';
 import 'package:my_web_app/pages/note_navigation_page.dart';
 import 'package:my_web_app/pages/note_collections_page.dart';
@@ -1297,6 +1298,13 @@ Route<dynamic> generateAppRoute(
           initialCollectionId: noteParameters.collectionId,
           includeNestedTags: noteParameters.includeNestedTags,
         ),
+        settings: settings,
+      );
+    case '/notes-library':
+      // Issue #6919: NoteRepository-backed note list/editor
+      // with tagging, on top of the #6918 data base.
+      return MaterialPageRoute(
+        builder: (_) => const NoteLibraryPage(),
         settings: settings,
       );
     case '/note-collections':
