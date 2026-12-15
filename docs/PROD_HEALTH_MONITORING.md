@@ -52,8 +52,18 @@ Issue #6949（親 #6765「本番インフラヘルス監視と自動ロールバ
 - 通知経路: §3 の通り critical のみオーナーへ通知する。経路はリポジトリ既存のアラート方式（config-size-monitor / schedule-resilience-watch と同じ GitHub Issue 起票）に統一し、同タイトルの open Issue がある場合は新規起票せずコメントで更新する。warning は Job Summary / artifact への記録のみ（自動対応なし）。自動ロールバックは行わない。
 - 検証: `workflow_dispatch` の `simulate=true` で異常スナップショット（H1・H2 の 2 回連続失敗）を評価器へ入力すると、`[SIMULATION]` と明記したアラート Issue が起票され、実経路でアラートが飛ぶことを確認できる。シミュレーション入力に対する評価器の応答は `scripts/health_alerts_simulation_test.py` でも検証する。
 
-## 6. 変更履歴
+## 6. 自動ロールバックのシミュレーション（#6951）
 
+§3 の判断前提として、自動ロールバックの手順をシミュレーションで再現し、前状態へ戻せることを確認した（#6951 の受け入れ条件）。本番には一切触れていない。
+
+- ハーネス: `scripts/rollback_simulation.py`。サンドボックス（一時ディレクトリ配下のみ許可し、リポジトリツリー内はガードで拒否）で、実ロールバックと同じ並びを再現する: (1) 前状態スナップショットの取得、(2) 障害のある新リリースのデプロイ模擬、(3) 評価器（`scripts/health_alerts.py`）による critical 検知（deploy-prod failure の extras を含む）、(4) バックアップからの復元（障害リリースが追加したファイルも除去）、(5) 復元後のマニフェスト（ファイル集合 + SHA-256）が前状態と完全一致することと、評価器が overall=ok / alert=False に戻ることの検証。
+- 結果: 復元は完全一致（restored=true）を確認。障害状態は評価器が critical / alert=True と検知し、ロールバック後に正常系へ戻った。レポートは `[SIMULATION]` と明記され、simulation=True を含む。
+- テスト: `scripts/rollback_simulation_test.py`（4 件）を専用 CI `.github/workflows/rollback-simulation-test.yml` で実行する。同ワークフローの手動実行ではハーネス自体も走らせ、レポートを Job Summary に残す。
+- 実ロールバックの判断: 本シミュレーションは手順の安全性（前状態への復元可能性）の検証であり、本番の自動ロールバックは引き続き行わない（§3）。実障害時にロールバックする場合はオーナー判断で、main への revert コミット → deploy-prod による再デプロイ（前状態の再配信）を手動手順とする。
+
+## 7. 変更履歴
+
+- 2026-12-16: 自動ロールバックのシミュレーションを #6951 で実施（`scripts/rollback_simulation.py`、テスト `scripts/rollback_simulation_test.py`、CI `.github/workflows/rollback-simulation-test.yml`）。前状態への完全復元を確認し、§6 を追加した。本番の自動ロールバックは引き続き行わない。
 - 2026-12-15: H1〜H7 の閾値評価とアラート判定を #6950 で実装（`scripts/health_alerts.py`、テスト `scripts/health_alerts_test.py`）。H1〜H4 は health-status.json / infra-status.json の現在・前回スナップショットで判定し、H5〜H7 は呼び出し側が extras（Sentry 前日比 / deploy-prod 直近結果 / 外部依存状態）を渡した場合に判定する。定期実行と critical 時の Issue 通知は #7038 の `.github/workflows/health-alerts.yml` で完結した。
 - 2026-12-14: 初版確定（#6949）。既存の health-monitor（2 時間周期・到達性チェック）と #6976 の障害影響マトリクスを前提に、項目と閾値を定義した。
 - 2026-12-15: `.github/workflows/health-alerts.yml` を追加（#7038、フォローアップ #7036 を兼ねる）。定期評価・critical 時の Issue 通知・simulate 検証経路を実装し、§5 を最終構成に合わせて更新した。
