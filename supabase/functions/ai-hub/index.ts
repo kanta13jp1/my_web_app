@@ -38,6 +38,10 @@ import {
 } from "./provider_payment_cooldown.ts";
 import { tryBillingFallback } from "./provider_billing_fallback.ts";
 import {
+  summarizeCosts,
+  type TimeGranularity,
+} from "./cost_aggregation.ts";
+import {
   type ModelRoutingConfig,
   parseModelRoutingConfig,
   resolveProviderModel,
@@ -9803,6 +9807,41 @@ serve(async (req: Request) => {
       // ── Observability (Win版#131 part 4 / NotebookLM f56cc07c) ────────────────
       // SQL views (provider_health_view / provider_heatmap_view / session_trace_view)
       // を Flutter から安全に参照するためのラッパー
+      // ── コスト集計 (Issue #6835) ──────────────────────────────────────
+      // ai_hub_chat_logs の呼び出し単位記録をエージェント別 (action)・
+      // プロバイダ別・時間別 (hour/day) に集計して返す。集計ロジックは
+      // cost_aggregation.ts の純関数に委譲する。
+      case "ai_hub.cost_summary": {
+        const daysRaw = Number(body.days ?? 30);
+        const days = Number.isFinite(daysRaw)
+          ? Math.min(Math.max(Math.trunc(daysRaw), 1), 90)
+          : 30;
+        const granularity: TimeGranularity = body.granularity === "hour"
+          ? "hour"
+          : "day";
+        const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000)
+          .toISOString();
+        const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+        const { data, error } = await admin
+          .from("ai_hub_chat_logs")
+          .select(
+            "action, provider, success, input_tokens, output_tokens, " +
+              "estimated_cost_usd, created_at",
+          )
+          .gte("created_at", since)
+          .order("created_at", { ascending: false })
+          .limit(5000);
+        if (error) return json({ error: error.message }, 400);
+        const summary = summarizeCosts(data ?? [], granularity);
+        return json({
+          success: true,
+          days,
+          granularity,
+          sampled_calls: (data ?? []).length,
+          ...summary,
+        });
+      }
+
       case "observability.provider_health": {
         const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
         const { data, error } = await admin
