@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:my_web_app/services/asset_account_balance_history_store.dart';
 import 'package:my_web_app/services/asset_expected_inflow_store.dart';
 import 'package:my_web_app/services/asset_management_display_mode_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -501,6 +502,65 @@ void main() {
       expect(overridesB.containsKey('debt_1'), isFalse);
       expect(overridesB['debt_2'], 5);
       expect(storeB.activeIds(prefsB), contains('debt_1'));
+    });
+
+    test(
+        'balance history: partial upload from client B keeps client A '
+        'months on the server and empty client C restores all (#6850)',
+        () async {
+      const historyStore = AssetAccountBalanceHistoryStore();
+
+      // 端末A: 3ヶ月分を記録し、サーバへアップロード (ページの upsert 相当)。
+      final prefsA = await _switchClient();
+      await historyStore.recordMonth(
+        DateTime(2026, 4, 1),
+        <String, double>{'mobit': 210000},
+        prefs: prefsA,
+      );
+      await historyStore.recordMonth(
+        DateTime(2026, 5, 1),
+        <String, double>{'mobit': 200000},
+        prefs: prefsA,
+      );
+      await historyStore.recordMonth(
+        DateTime(2026, 6, 1),
+        <String, double>{'mobit': 190000},
+        prefs: prefsA,
+      );
+      Object? serverValue = await historyStore.loadAllForMirrorUpload(
+        null,
+        prefs: prefsA,
+      );
+
+      // 端末B: 復元マージが済む前に当月だけを記録した部分的なローカルで
+      // アップロードする。従来の全量 upsert では A の 4・5 月がサーバから
+      // 消えていたが、送信前の和集合マージで保持される。
+      final prefsB = await _switchClient();
+      await historyStore.recordMonth(
+        DateTime(2026, 6, 1),
+        <String, double>{'mobit': 190000, 'famipay': 30000},
+        prefs: prefsB,
+      );
+      serverValue = await historyStore.loadAllForMirrorUpload(
+        serverValue,
+        prefs: prefsB,
+      );
+
+      // 端末C: 空の状態からサーバ値を復元すると全月が揃う
+      // (別端末・別セッション相当の復元確認)。
+      final prefsC = await _switchClient();
+      final changed =
+          await historyStore.mergeRemote(serverValue, prefs: prefsC);
+      expect(changed, isTrue);
+      final allC = await historyStore.loadAll(prefs: prefsC);
+      expect(
+        allC.keys,
+        containsAll(<String>['2026-04', '2026-05', '2026-06']),
+      );
+      expect(allC['2026-04']!['mobit'], 210000);
+      expect(allC['2026-05']!['mobit'], 200000);
+      expect(allC['2026-06']!['mobit'], 190000);
+      expect(allC['2026-06']!['famipay'], 30000);
     });
   });
 }
