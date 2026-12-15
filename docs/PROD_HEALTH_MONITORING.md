@@ -45,7 +45,15 @@ Issue #6949（親 #6765「本番インフラヘルス監視と自動ロールバ
 | #6951 | 自動ロールバックのシミュレーション実施 | §3 の critical 対応の前提検証 |
 | #6952 | 閾値アラートへの自動対応シミュレーションの検証 | §2–§3 の運用検証 |
 
-## 5. 変更履歴
+## 5. 実装（#6950）
 
-- 2026-12-15: H1〜H7 の閾値評価とアラート判定を #6950 で実装（`scripts/health_alerts.py`、テスト `scripts/health_alerts_test.py`）。H1〜H4 は health-status.json / infra-status.json の現在・前回スナップショットで判定し、H5〜H7 は呼び出し側が extras（Sentry 前日比 / deploy-prod 直近結果 / 外部依存状態）を渡した場合に判定する。2 時間周期の定期実行と critical 時の Issue 通知は `.github/workflows/health-alerts.yml` の追加待ち（ワークフローファイルは GitHub App から書けないためオーナーコミットが必要。YAML はフォローアップ Issue に添付）。
+- 評価器: `scripts/health_alerts.py`（単体テスト `scripts/health_alerts_test.py`、PR #7040）。health-monitor がコミットする `docs/health-status.json` / `docs/infra-status.json` の現行値と前回値（git 履歴）から連続失敗回数を数え、§2 の閾値で H1〜H4 を warning / critical 判定する。H5〜H7 は呼び出し側が extras（Sentry 前日比 / deploy-prod 直近結果 / 外部依存状態）を渡した場合のみ判定し、未提供なら unknown（未計測を異常扱いしない。§2 注記に従い、未計測の数値を確定値として扱わない）。
+- 実行: `.github/workflows/health-alerts.yml`（本 PR #7038、フォローアップ #7036 を兼ねる）が health-monitor の後に 2 時間毎（cron `38 */2 * * *`）に評価する。H6 の extras は同ワークフローが deploy-prod の直近実行結果を取得して渡す。
+- 通知経路: §3 の通り critical のみオーナーへ通知する。経路はリポジトリ既存のアラート方式（config-size-monitor / schedule-resilience-watch と同じ GitHub Issue 起票）に統一し、同タイトルの open Issue がある場合は新規起票せずコメントで更新する。warning は Job Summary / artifact への記録のみ（自動対応なし）。自動ロールバックは行わない。
+- 検証: `workflow_dispatch` の `simulate=true` で異常スナップショット（H1・H2 の 2 回連続失敗）を評価器へ入力すると、`[SIMULATION]` と明記したアラート Issue が起票され、実経路でアラートが飛ぶことを確認できる。シミュレーション入力に対する評価器の応答は `scripts/health_alerts_simulation_test.py` でも検証する。
+
+## 6. 変更履歴
+
+- 2026-12-15: H1〜H7 の閾値評価とアラート判定を #6950 で実装（`scripts/health_alerts.py`、テスト `scripts/health_alerts_test.py`）。H1〜H4 は health-status.json / infra-status.json の現在・前回スナップショットで判定し、H5〜H7 は呼び出し側が extras（Sentry 前日比 / deploy-prod 直近結果 / 外部依存状態）を渡した場合に判定する。定期実行と critical 時の Issue 通知は #7038 の `.github/workflows/health-alerts.yml` で完結した。
 - 2026-12-14: 初版確定（#6949）。既存の health-monitor（2 時間周期・到達性チェック）と #6976 の障害影響マトリクスを前提に、項目と閾値を定義した。
+- 2026-12-15: `.github/workflows/health-alerts.yml` を追加（#7038、フォローアップ #7036 を兼ねる）。定期評価・critical 時の Issue 通知・simulate 検証経路を実装し、§5 を最終構成に合わせて更新した。
