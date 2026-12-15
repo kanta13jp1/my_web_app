@@ -1036,3 +1036,162 @@ export async function checkAiCostAnomaly(
     return emit({ ...evaluation, reason }, false, reason);
   }
 }
+
+// ---------------------------------------------------------------------------
+// コスト集計の読み出し口 (#7042 / #6835 後続、#7041 の cost_summary 契約)
+//
+// ai-hub の `ai_hub.cost_summary` アクションが返す集計サマリを、
+// #6835 の ai_call_cost_records とその集計規約の上に構築する純関数群。
+// 契約 (#7041 の実装を正とする):
+//  - 入力: days (任意、既定 30、1〜90 にクランプ) と granularity
+//    (任意、既定 "day"、"hour" | "day")。
+//  - 出力バケット: { key, calls, success_calls, failure_calls,
+//    input_tokens, output_tokens, estimated_cost_usd,
+//    cost_recorded_calls }。by_action / by_provider はコスト降順、
+//    by_time は時系列順で、バケットキーは UTC バケット開始時刻の
+//    ISO 文字列。
+//  - コスト未記録 (estimated_cost_usd が null) の呼び出しは金額 0 として
+//    合算しつつ、cost_recorded_calls で記録カバレッジを可視化する
+//    (#6835 の集計と同じく、未知コストを合計へ算入しない)。
+//
+// success / failure について: ai_call_cost_records は #6835 の記録経路
+// (withAiCallCostRecording / provider.chat_auto の成功後記録) が
+// 「完了した呼び出し」だけを書き込むため、記録 1 件 = 成功した呼び出し
+// であり、失敗した呼び出しはそもそも記録されない。よって
+// success_calls は calls と一致し、failure_calls は常に 0 になる
+// (記録側の挙動は本読み出し口では変更しない)。
+
+export interface AiCallCostSummaryBucket {
+  /** action 名 / provider 名 / 時刻バケット (ISO) / "total" のいずれか。 */
+  key: string;
+  calls: number;
+  success_calls: number;
+  failure_calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  /** estimated_cost_usd の合計 (未記録は 0 として合算)。 */
+  estimated_cost_usd: number;
+  /** コストが記録されていた呼び出し数 (カバレッジ把握用)。 */
+  cost_recorded_calls: number;
+}
+
+export interface AiCallCostSummary {
+  totals: AiCallCostSummaryBucket;
+  by_action: AiCallCostSummaryBucket[];
+  by_provider: AiCallCostSummaryBucket[];
+  by_time: AiCallCostSummaryBucket[];
+}
+
+export interface AiCallCostSummaryQuery {
+  days: number;
+  granularity: AiCallCostTimeBucket;
+}
+
+/// cost_summary の入力 (days / granularity) を契約どおりに解決する。
+/// days は既定 30、1〜90 にクランプし、有限でない値は既定に倒す。
+/// granularity は "hour" のときだけ hour、それ以外は "day"。
+export function resolveAiCallCostSummaryQuery(input: {
+  days?: unknown;
+  granularity?: unknown;
+}): AiCallCostSummaryQuery {
+  const daysRaw = Number(input.days ?? 30);
+  const days = Number.isFinite(daysRaw)
+    ? Math.min(Math.max(Math.trunc(daysRaw), 1), 90)
+    : 30;
+  return {
+    days,
+    granularity: input.granularity === "hour" ? "hour" : "day",
+  };
+}
+
+function emptySummaryBucket(key: string): AiCallCostSummaryBucket {
+  return {
+    key,
+    calls: 0,
+    success_calls: 0,
+    failure_calls: 0,
+    input_tokens: 0,
+    output_tokens: 0,
+    estimated_cost_usd: 0,
+    cost_recorded_calls: 0,
+  };
+}
+
+function accumulateSummary(
+  map: Map<string, AiCallCostSummaryBucket>,
+  key: string,
+  record: AiCallCostRecord,
+): void {
+  const bucket = map.get(key) ?? emptySummaryBucket(key);
+  addToSummaryBucket(bucket, record);
+  map.set(key, bucket);
+}
+
+function addToSummaryBucket(
+  bucket: AiCallCostSummaryBucket,
+  record: AiCallCostRecord,
+): void {
+  bucket.calls += 1;
+  // 記録されるのは完了した呼び出しのみ (冒頭コメント参照)。
+  bucket.success_calls += 1;
+  bucket.input_tokens += record.input_tokens;
+  bucket.output_tokens += record.output_tokens;
+  if (record.estimated_cost_usd !== null) {
+    bucket.estimated_cost_usd = Math.round(
+      (bucket.estimated_cost_usd + record.estimated_cost_usd) * 1_000_000,
+    ) / 1_000_000;
+    bucket.cost_recorded_calls += 1;
+  }
+}
+
+/// aiCallCostTimeBucketKey ('YYYY-MM-DDTHH' / 'YYYY-MM-DD') を
+/// バケット開始時刻の ISO 文字列へ展開する。
+function summaryTimeBucketKey(
+  recordedAt: string,
+  granularity: AiCallCostTimeBucket,
+): string {
+  const key = aiCallCostTimeBucketKey(recordedAt, granularity);
+  return granularity === "hour" ? `${key}:00:00.000Z` : `${key}T00:00:00.000Z`;
+}
+
+function sortedSummaryBuckets(
+  map: Map<string, AiCallCostSummaryBucket>,
+): AiCallCostSummaryBucket[] {
+  return [...map.values()].sort((a, b) =>
+    b.estimated_cost_usd - a.estimated_cost_usd || b.calls - a.calls ||
+    a.key.localeCompare(b.key)
+  );
+}
+
+/// ai_call_cost_records の記録を action 別・provider 別・時間別に集計し、
+/// ai_hub.cost_summary の契約形式 (totals / by_action / by_provider /
+/// by_time) で返す。集計対象の取得 (期間・上限 5,000 件) は呼び出し側
+/// (アクション) の責務で、本関数は渡された記録だけを集計する。
+export function summarizeAiCallCosts(
+  records: readonly AiCallCostRecord[],
+  granularity: AiCallCostTimeBucket = "day",
+): AiCallCostSummary {
+  const totals = emptySummaryBucket("total");
+  const byAction = new Map<string, AiCallCostSummaryBucket>();
+  const byProvider = new Map<string, AiCallCostSummaryBucket>();
+  const byTime = new Map<string, AiCallCostSummaryBucket>();
+
+  for (const record of records) {
+    addToSummaryBucket(totals, record);
+    accumulateSummary(byAction, record.action, record);
+    accumulateSummary(byProvider, record.provider, record);
+    accumulateSummary(
+      byTime,
+      summaryTimeBucketKey(record.recorded_at, granularity),
+      record,
+    );
+  }
+
+  return {
+    totals,
+    by_action: sortedSummaryBuckets(byAction),
+    by_provider: sortedSummaryBuckets(byProvider),
+    // 時間バケットはコスト順ではなく時系列順に返す。
+    by_time: [...byTime.values()].sort((a, b) => a.key.localeCompare(b.key)),
+  };
+}

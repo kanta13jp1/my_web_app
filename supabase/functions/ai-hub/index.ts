@@ -20,8 +20,11 @@ import {
   loadAiCostAnomalyAlertConfig,
   loadAiCostCircuitBreakerConfig,
   recordAiCallCost,
+  resolveAiCallCostSummaryQuery,
   supabaseAiCallCostStore,
   supabaseAiCostCircuitBreakerHistoryStore,
+  summarizeAiCallCosts,
+  type AiCallCostRecord,
 } from "../_shared/ai_call_cost_middleware.ts";
 import {
   createSupabaseDailyQuotaStore,
@@ -9895,6 +9898,40 @@ serve(async (req: Request) => {
           )
           .slice(0, limit);
         return json({ success: true, features });
+      }
+
+      // ── コスト集計の読み出し口 (Issue #7042 / #6835 後続) ─────────────
+      // ai_call_cost_records (#6835) の呼び出し単位記録を action 別・
+      // provider 別・時間別 (hour/day) に集計して返す。集計ロジックは
+      // _shared/ai_call_cost_middleware.ts の純関数に委譲する。
+      case "ai_hub.cost_summary": {
+        const { days, granularity } = resolveAiCallCostSummaryQuery({
+          days: body.days,
+          granularity: body.granularity,
+        });
+        const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000)
+          .toISOString();
+        const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+        const { data, error } = await admin
+          .from("ai_call_cost_records")
+          .select(
+            "agent_name, action, provider, model, user_id, input_tokens, " +
+              "output_tokens, total_tokens, estimated_cost_usd, " +
+              "known_pricing, latency_ms, recorded_at",
+          )
+          .gte("recorded_at", since)
+          .order("recorded_at", { ascending: false })
+          .limit(5000);
+        if (error) return json({ error: error.message }, 400);
+        const rows = (data ?? []) as unknown as AiCallCostRecord[];
+        const summary = summarizeAiCallCosts(rows, granularity);
+        return json({
+          success: true,
+          days,
+          granularity,
+          sampled_calls: rows.length,
+          ...summary,
+        });
       }
 
       // ── Observability (Win版#131 part 4 / NotebookLM f56cc07c) ────────────────
