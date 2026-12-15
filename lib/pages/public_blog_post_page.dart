@@ -979,7 +979,7 @@ class _InlineTrialCta extends StatelessWidget {
             TextButton.icon(
               onPressed: () {
                 onTap?.call();
-                Navigator.pushNamed(context, '/');
+                Navigator.pushNamed(context, blogTrialRoute);
               },
               style: TextButton.styleFrom(
                 foregroundColor: BlogReadingTheme.accent,

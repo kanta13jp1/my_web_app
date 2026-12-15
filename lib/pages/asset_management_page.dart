@@ -806,13 +806,25 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   Timer? _existingDeveloperIssueLookupDebounce;
 
   /// 起動時の `asset_pref_mirror` 個別読み取り (~20 箇所) を 1 回のバッチ取得へ
-  /// 集約するためのプリフェッチ結果 (`pref_key` → 行)。null = 未起動 / 失効後 で、
-  /// その場合は各読み取りが従来どおり個別 `.eq('pref_key', X)` へフォールバックする。
+  /// 集約するためのプリフェッチ結果。null = 未起動 / 失効後 で、その場合は
+  /// 各読み取りが従来どおり個別 `.eq('pref_key', X)` へフォールバックする。
   /// 同時多発する REST が `ERR_INSUFFICIENT_RESOURCES` を誘発するのを緩和する。
-  Future<Map<String, Map<String, dynamic>>>? _bootPrefMirrorFuture;
+  Future<AssetPrefMirrorPrefetchResult>? _bootPrefMirrorFuture;
+  AssetPrefMirrorPrefetchResult _bootPrefMirrorResult =
+      const AssetPrefMirrorPrefetchResult.loading();
 
   /// 起動バーストが収束したらキャッシュを失効させ、以降の読み取りを最新化する。
   Timer? _bootPrefMirrorExpiryTimer;
+
+  bool get _bootPrefMirrorLoadFailed => _bootPrefMirrorResult.isFailed;
+
+  // ignore: unused_element
+  AssetPrefMirrorPrefetchStatus get _bootPrefMirrorStatus =>
+      _bootPrefMirrorResult.status;
+
+  // ignore: unused_element
+  bool get _bootPrefMirrorConfirmedEmptyServer =>
+      _bootPrefMirrorResult.isConfirmedEmptyServer;
 
   // Supabaseに保存する「今日の締め」状態
   bool _assetsDone = false;
@@ -998,21 +1010,40 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
 
   /// 当該ユーザーの `asset_pref_mirror` 行を 1 回だけまとめて取得し `pref_key` で
   /// 索引する。起動時の多数の個別読み取りを 1 回の REST に集約するための土台。
-  Future<Map<String, Map<String, dynamic>>> _fetchAllPrefMirror() async {
+  /// 取得失敗とサーバ空 (0件) を区別してページ状態へ伝播する。
+  Future<AssetPrefMirrorPrefetchResult> _fetchAllPrefMirror() async {
     final userId = _supabase.auth.currentUser?.id;
     if (userId == null) {
-      return <String, Map<String, dynamic>>{};
+      const result = AssetPrefMirrorPrefetchResult.loggedOut();
+      _bootPrefMirrorResult = result;
+      return result;
     }
+    // initState 同期実行中の setState を避けるため必ず非同期境界を挟む。
+    await Future<void>.value();
+    AssetPrefMirrorPrefetchResult result;
     try {
       final rows = await _supabase
           .from('asset_pref_mirror')
           .select('user_id,pref_key,value,updated_at')
           .eq('user_id', userId);
-      return indexPrefMirrorRowsByKey(rows);
+      if (_supabase.auth.currentUser?.id != userId) {
+        result = AssetPrefMirrorPrefetchResult.failed(
+          ownerId: userId,
+          error: StateError('Boot pref mirror owner changed during fetch'),
+        );
+      } else {
+        result = AssetPrefMirrorPrefetchResult.fromRows(rows, ownerId: userId);
+      }
     } catch (e) {
       debugPrint('boot pref mirror prefetch failed: $e');
-      return <String, Map<String, dynamic>>{};
+      result = AssetPrefMirrorPrefetchResult.failed(ownerId: userId, error: e);
     }
+    if (mounted) {
+      setState(() => _bootPrefMirrorResult = result);
+    } else {
+      _bootPrefMirrorResult = result;
+    }
+    return result;
   }
 
   /// 起動時バッチ取得から [prefKey] の行群を返す。個別
@@ -1024,27 +1055,36 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   }
 
   /// [prefKeys] のいずれかに一致する行をまとめて返す (個別 `.inFilter('pref_key', …)`
-  /// select と同形)。バッチが有効なら 1 回の取得結果から抽出し、無効なら個別 select
-  /// へフォールバックする。
+  /// select と同形)。バッチが有効なら 1 回の取得結果から抽出し、取得失敗時は
+  /// 空サーバと混同しないよう例外を送出する。無効なら個別 select へフォールバックする。
   Future<List<Map<String, dynamic>>> _bootSelectPrefMirrorKeys(
     List<String> prefKeys,
   ) async {
+    final currentUserId = _supabase.auth.currentUser?.id;
     final future = _bootPrefMirrorFuture;
     if (future != null) {
-      final cache = await future;
-      return <Map<String, dynamic>>[
-        for (final key in prefKeys)
-          if (cache[key] != null) cache[key]!,
-      ];
+      final result = await future;
+      if (result.isFailed) {
+        throw AssetPrefMirrorPrefetchFailedException(
+          prefKeys: List<String>.unmodifiable(prefKeys),
+          cause: result.error,
+        );
+      }
+      if (result.status == AssetPrefMirrorPrefetchStatus.loggedOut &&
+          currentUserId == null) {
+        return const <Map<String, dynamic>>[];
+      }
+      if (currentUserId != null && result.ownerId == currentUserId) {
+        return result.selectRows(prefKeys);
+      }
     }
-    final userId = _supabase.auth.currentUser?.id;
-    if (userId == null) {
+    if (currentUserId == null) {
       return <Map<String, dynamic>>[];
     }
     final rows = await _supabase
         .from('asset_pref_mirror')
         .select('user_id,pref_key,value,updated_at')
-        .eq('user_id', userId)
+        .eq('user_id', currentUserId)
         .inFilter('pref_key', prefKeys);
     return List<Map<String, dynamic>>.from(rows);
   }
@@ -1238,12 +1278,23 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
 
   int _assetManagementAiInputRevision = 0;
 
-  // A quiet debounce window is not proof that financial state has restored.
-  bool get _assetManagementAiInputReady =>
+  /// 起動時の復元（pref ミラー取得・月次 state・初期データ読込）が
+  /// 失敗なく完了しているか。未完了または取得失敗の間は false。
+  bool get _isBootRestoreComplete =>
+      _initialLoadComplete &&
+      _bootPrefMirrorResult.allowsRestoreCompletion &&
       _assetLiabilityBootStateLoaded &&
       !_assetLiabilityMonthlyStateLoadFailed &&
       _assetLiabilityMonthlyStateInFlight == null &&
-      _loadedAssetLiabilityMonthKey == _assetLiabilityStateMonthKey(_now) &&
+      _loadedAssetLiabilityMonthKey == _assetLiabilityStateMonthKey(_now);
+
+  /// 起動時復元がリモート取得失敗で確定できなかった状態か（空サーバとは区別）。
+  bool get _isBootRestoreFailed =>
+      _bootPrefMirrorLoadFailed || _assetLiabilityMonthlyStateLoadFailed;
+
+  // A quiet debounce window is not proof that financial state has restored.
+  bool get _assetManagementAiInputReady =>
+      _isBootRestoreComplete &&
       _assetLiabilityRepository.isMonthVerifiedForAi(
         _assetLiabilityStateMonth(_now),
       );
@@ -1832,10 +1883,14 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     // 起動時の asset_pref_mirror 個別読み取りを 1 回のバッチ取得へ集約する
     // (端末跨ぎ同期の多数 REST が ERR_INSUFFICIENT_RESOURCES を誘発するのを緩和)。
     // 起動バーストが収束したらキャッシュを失効させ、以降は最新を個別取得する。
-    _bootPrefMirrorFuture = _fetchAllPrefMirror();
+    final bootPrefMirrorFuture = _fetchAllPrefMirror();
+    _bootPrefMirrorFuture = bootPrefMirrorFuture;
     _bootPrefMirrorExpiryTimer = Timer(const Duration(seconds: 20), () {
-      _bootPrefMirrorFuture = null;
+      if (identical(_bootPrefMirrorFuture, bootPrefMirrorFuture)) {
+        _bootPrefMirrorFuture = null;
+      }
     });
+    unawaited(_trackInitialLoad(bootPrefMirrorFuture.then<void>((_) {})));
     unawaited(_trackInitialLoad(_loadDataFromSupabase()));
     unawaited(_trackInitialLoad(_loadAssetLiabilityBootState()));
     _loadWatchlistEntries();
@@ -5414,6 +5469,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   Future<void> _confirmAllEstimatedPaymentAmounts(
     Iterable<AssetLiabilityDebtRow> rows,
   ) async {
+    if (!_isBootRestoreComplete) return;
     final targets = rows.where((row) => row.paymentAmountEstimated).toList();
     if (targets.isEmpty) {
       return;
@@ -5936,6 +5992,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   Future<void> _confirmAllAutoDebitsWithoutWarning(
     List<MapEntry<AssetAutoDebitConfirmation, AssetLiabilityDebtRow>> entries,
   ) async {
+    if (!_isBootRestoreComplete) return;
     final targets = entries
         .where((entry) => entry.key.isEligibleForBulkConfirm)
         .toList(growable: false);
@@ -6029,6 +6086,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   Future<void> _showOverdueBulkConfirmDialog(
     List<AssetOverdueUnpaidItem> items,
   ) async {
+    if (!_isBootRestoreComplete) return;
     if (items.isEmpty) return;
     final selectedIds = <String>{for (final item in items) item.debtRow.id};
     final selectedRows = await showDialog<List<AssetLiabilityDebtRow>>(
@@ -6174,6 +6232,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   Future<void> _markOverduePaymentsPaidBulk(
     List<AssetLiabilityDebtRow> rows,
   ) async {
+    if (!_isBootRestoreComplete) return;
     if (rows.isEmpty) return;
     if (_latestInsightReport?.shouldBlockPaymentExecution ?? false) {
       final proceed = await _confirmLivingExpensePriorityGuard(rows.first);
@@ -10747,6 +10806,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   /// cfo_assets への insert は 1 リクエストに、当日クロージング再取得も
   /// 1 回にまとめる (1 口座ずつの 同額 連打で N 往復になるのを避ける)。
   Future<void> _quickUpdateAllStaleAssets() async {
+    if (!_isBootRestoreComplete) return;
     final userId = _supabase.auth.currentUser?.id;
     if (userId == null) return;
     final today = _todayDateKey();
@@ -10910,6 +10970,9 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   Future<void> _applyObsidianVaultBalances(
     List<AssetObsidianImportCandidate> candidates,
   ) async {
+    if (!_isBootRestoreComplete) {
+      throw StateError('データ復元完了前は一括更新を実行できません。');
+    }
     final userId = _supabase.auth.currentUser?.id;
     if (userId == null) {
       throw StateError('残高の反映にはログインが必要です。');
@@ -10994,6 +11057,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   }
 
   Future<void> _saveAssetData() async {
+    if (!_isBootRestoreComplete) return;
     final userId = _supabase.auth.currentUser?.id;
     if (userId == null) return;
     final String today = DateFormat('yyyy-MM-dd').format(DateTime.now());
@@ -13902,10 +13966,10 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
           color: Color(0xFFB91C1C),
         ),
         title: Text(
-          // 初回ロード中は件数が未確定 (支払い済み情報が未着の間は
-          // 期限超過などが過大に出る) ため、確定するまで件数は見せない。
+          // 初回ロード・復元中は件数が未確定 (支払い済み情報が未着の間は
+          // 期限超過などが過大に出る) ため、復元完了まで件数は見せない。
           // カード自体と中身の操作 UI は従来どおりロード中も出す。
-          _initialLoadComplete ? '要対応 ${alertTotals.total}件' : '要対応',
+          _isBootRestoreComplete ? '要対応 ${alertTotals.total}件' : '要対応',
           style: const TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w800,
@@ -13914,11 +13978,13 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
           ),
         ),
         subtitle: Text(
-          _initialLoadComplete
+          _isBootRestoreComplete
               ? '期限超過 ${alertTotals.overdueCount}件 / '
                   '借金しない宣言の未照合 ${alertTotals.violationCount}件 / '
                   'お知らせバナー ${alertTotals.bannerCount}件'
-              : '資産データを読み込んでいます...',
+              : (_isBootRestoreFailed
+                  ? '復元に失敗したため確定件数を保留しています'
+                  : '資産データを読み込んでいます...'),
           style: const TextStyle(fontSize: 12, height: 1.4),
         ),
         children: [
@@ -13947,7 +14013,9 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   /// 管理ボードの表示位置に差し込む。体裁は要約ストリップのカードに
   /// そろえ、ローディング表現はページ内の既存パターン
   /// (CircularProgressIndicator + 読み込み中テキスト) に合わせる。
-  Widget _buildInitialLoadPlaceholder({Key? key}) {
+  Widget _buildInitialLoadPlaceholder({Key? key, bool failed = false}) {
+    final scheme = Theme.of(context).colorScheme;
+    final foreground = failed ? scheme.error : scheme.onSurfaceVariant;
     return Card(
       key: key,
       elevation: 2,
@@ -13959,18 +14027,20 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
             // しない場合でも、画面全体の pumpAndSettle や操作を止めない
             // ため、静的なアイコン+文言だけの表示にする。
             Icon(
-              Icons.hourglass_top,
+              failed ? Icons.cloud_off : Icons.hourglass_top,
               size: 18,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              color: foreground,
             ),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                '資産データを読み込んでいます...',
+                failed
+                    ? 'サーバーからのデータ復元に失敗したため、確定表示・AI生成・一括更新を保留しています。'
+                    : '資産データを読み込んでいます...',
                 style: TextStyle(
                   fontSize: 12.5,
                   height: 1.5,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  color: foreground,
                 ),
               ),
             ),
@@ -14479,7 +14549,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         backgroundColor: const Color(0xFF1B5E20),
         foregroundColor: Colors.white,
         actions: [
-          if (_initialLoadComplete &&
+          if (_isBootRestoreComplete &&
               assetLiabilityWorkbook != null &&
               currentDisciplineReport != null &&
               currentDisciplineReport.hasViolations)
@@ -14582,11 +14652,46 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (_isBootRestoreFailed) ...[
+                    Card(
+                      key: const Key('asset_boot_restore_failed_banner'),
+                      elevation: 2,
+                      color: Theme.of(context).colorScheme.errorContainer,
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.cloud_off,
+                              size: 18,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onErrorContainer,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'サーバーからのデータ復元に失敗しました（空データとしては扱いません）。復元が完了するまで確定表示・AI生成・一括更新を制限しています。',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  height: 1.4,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onErrorContainer,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   if (assetLiabilityWorkbook != null) ...[
-                    // ロードゲート (第3ラウンド P1): 初回ロードが完了する
+                    // ロードゲート (第3ラウンド P1): 復元が完了する
                     // までは暫定の合計を事実として見せず、ローディング
                     // 表示に差し替える。
-                    if (_initialLoadComplete)
+                    if (_isBootRestoreComplete)
                       _buildSummaryStrip(
                         assetLiabilityWorkbook,
                         alertTotals,
@@ -14594,6 +14699,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                     else
                       _buildInitialLoadPlaceholder(
                         key: const Key('asset_summary_loading'),
+                        failed: _isBootRestoreFailed,
                       ),
                     const SizedBox(height: 12),
                   ],
@@ -20100,15 +20206,45 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   ///
   /// 汎用 jsonb ミラーの 1 pref_key を使うためマイグレーション不要。値は
   /// `{monthKey: {accountId: 残高}}`。負債トレンドの前月比を別端末でも使える。
-  Future<void> _mirrorAssetBalanceHistory() async {
+  /// ミラーへ退避できたら true、起動プリフェッチ未検証で見送ったら false を
+  /// 返す (呼び出し側は false のとき再試行できるようシグネチャを解除する)。
+  ///
+  /// upsert は行置換になるため、送信前にサーバの現在値をローカルへ
+  /// 和集合マージし、部分的なローカル履歴でサーバにしか無い月を消さない
+  /// (#6850: 履歴ミラーの破壊的 upsert の是正)。サーバ値の取得に失敗した
+  /// 場合は upsert 自体を行わない (catch で true を返し次回同期に委ねる)。
+  Future<bool> _mirrorAssetBalanceHistory() async {
     final userId = _supabase.auth.currentUser?.id;
     if (userId == null) {
-      return;
+      return true;
+    }
+    // 起動プリフェッチが失敗/未完了の間はサーバ状態が未検証であり、復元マージ
+    // 前のローカル履歴でサーバ側を上書きしない (#6849: read 失敗時の上書き防止)。
+    if (!_bootPrefMirrorResult.allowsBackfill) {
+      debugPrint(
+        'balance history mirror skipped: boot prefetch not verified '
+        '(status: ${_bootPrefMirrorResult.status})',
+      );
+      return false;
     }
     try {
-      final history = await _assetBalanceHistoryStore.loadAll();
+      // サーバ現在値は起動プリフェッチの検証済みスナップショットから
+      // 同期的に読む (上のゲート通過時点で isVerifiedRemote が保証される)。
+      // スナップショットの所有者が現在のユーザーと異なる場合のみ、
+      // 従来どおり非同期 select へフォールバックする。
+      final List<Map<String, dynamic>> serverRows;
+      if (_bootPrefMirrorResult.ownerId == userId) {
+        serverRows = _bootPrefMirrorResult.selectRows(
+          <String>['account_balance_history'],
+        );
+      } else {
+        serverRows = await _bootSelectPrefMirror('account_balance_history');
+      }
+      final history = await _assetBalanceHistoryStore.loadAllForMirrorUpload(
+        serverRows.isEmpty ? null : serverRows.first['value'],
+      );
       if (history.isEmpty) {
-        return;
+        return true;
       }
       await _supabase.from('asset_pref_mirror').upsert(<String, dynamic>{
         'user_id': userId,
@@ -20116,8 +20252,10 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         'value': history,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       });
+      return true;
     } catch (e) {
       debugPrint('balance history mirror upsert failed: $e');
+      return true;
     }
   }
 
@@ -22066,8 +22204,12 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   foregroundColor: const Color(0xFFB45309),
                 ),
-                onPressed: () =>
-                    _showBulkPaymentSourceAssignSheet(workbook, bulkPlan),
+                onPressed: _isBootRestoreComplete
+                    ? () => _showBulkPaymentSourceAssignSheet(
+                          workbook,
+                          bulkPlan,
+                        )
+                    : null,
                 icon: const Icon(Icons.auto_fix_high, size: 16),
                 label: Text('原資を一括設定（${bulkPlan.assignments.length}件）'),
               ),
@@ -22145,6 +22287,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     AssetLiabilityWorkbook workbook,
     AssetBulkPaymentSourcePlan plan,
   ) async {
+    if (!_isBootRestoreComplete) return;
     final scope = await showModalBottomSheet<_PaymentSourceSaveScope>(
       context: context,
       isScrollControlled: true,
@@ -22300,7 +22443,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     AssetBulkPaymentSourcePlan plan,
     _PaymentSourceSaveScope scope,
   ) {
-    if (plan.assignments.isEmpty) {
+    if (!_isBootRestoreComplete || plan.assignments.isEmpty) {
       return;
     }
     setState(() {
@@ -22385,8 +22528,11 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: OutlinedButton.icon(
-                    onPressed: () =>
-                        unawaited(_confirmAllAutoDebitsWithoutWarning(entries)),
+                    onPressed: _isBootRestoreComplete
+                        ? () => unawaited(
+                              _confirmAllAutoDebitsWithoutWarning(entries),
+                            )
+                        : null,
                     icon: const Icon(Icons.done_all, size: 16),
                     label: Text(
                       '警告のない'
@@ -22675,6 +22821,9 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   Future<SavingsPlanProposal> _proposeSavingsLifePlan(
     AssetLiabilityWorkbook workbook,
   ) async {
+    if (!_assetManagementAiInputReady) {
+      throw StateError('復元完了前はAI提案を実行できません。');
+    }
     final entries = AssetSalarySpendingEntries.build(
       cardStatementLines: _cardStatementLines,
       recentFlows: _recentFlows,
@@ -25823,7 +25972,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   Widget _buildWasteTrainingAiCard() {
     final training = _buildWasteTrainingSnapshot();
     final plan = _buildWasteTrainingPlan(training);
-    final reviewFuture = _wasteTrainingReviewFor(training);
+    final reviewFuture =
+        _assetManagementAiInputReady ? _wasteTrainingReviewFor(training) : null;
     final wasteRatioLabel = '${(training.wasteRatio * 100).round()}%';
 
     return Card(
@@ -25923,19 +26073,28 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
               ],
             ),
             const SizedBox(height: 14),
-            FutureBuilder<AssetWasteTrainingAiReview>(
-              future: reviewFuture,
-              builder: (context, snapshot) {
-                final review = snapshot.data;
-                final isLoading =
-                    snapshot.connectionState == ConnectionState.waiting &&
-                        review == null;
-                return _buildWasteTrainingReviewBox(
-                  review: review,
-                  isLoading: isLoading,
-                );
-              },
-            ),
+            if (reviewFuture == null)
+              _buildWasteTrainingReviewBox(
+                review: null,
+                isLoading: false,
+                waitingMessage: _isBootRestoreFailed
+                    ? '復元に失敗したためAI分析を保留しています。'
+                    : 'データ復元完了後にAI分析を実行します。',
+              )
+            else
+              FutureBuilder<AssetWasteTrainingAiReview>(
+                future: reviewFuture,
+                builder: (context, snapshot) {
+                  final review = snapshot.data;
+                  final isLoading =
+                      snapshot.connectionState == ConnectionState.waiting &&
+                          review == null;
+                  return _buildWasteTrainingReviewBox(
+                    review: review,
+                    isLoading: isLoading,
+                  );
+                },
+              ),
             const SizedBox(height: 12),
             Container(
               width: double.infinity,
@@ -25977,9 +26136,11 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   Widget _buildWasteTrainingReviewBox({
     required AssetWasteTrainingAiReview? review,
     required bool isLoading,
+    String? waitingMessage,
   }) {
     final source = review?.source ?? 'ai-hub provider.chat';
-    final summary = review?.summary ?? 'AIが現在の支出・浪費・日課達成を分析しています。';
+    final summary =
+        review?.summary ?? waitingMessage ?? 'AIが現在の支出・浪費・日課達成を分析しています。';
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
@@ -27702,7 +27863,12 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       );
       await _assetBalanceHistoryStore.recordMonth(baseDate, balances);
       // 記録した最新履歴を端末跨ぎミラーへ退避（ログイン時のみ実効）。
-      unawaited(_mirrorAssetBalanceHistory());
+      // 起動プリフェッチ未検証でミラーを見送った場合はシグネチャを解除し、
+      // 復元検証後の再ビルドで再試行できるようにする。
+      final mirrored = await _mirrorAssetBalanceHistory();
+      if (!mirrored && _assetDebtTrendSyncedSignature == signature) {
+        _assetDebtTrendSyncedSignature = null;
+      }
       if (!mounted) {
         return;
       }
@@ -27804,9 +27970,9 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
               children: [
                 Container(key: _keyDailyTodo, child: _buildDailyTodoCard()),
                 const SizedBox(height: 12),
-                // 概要チップ列は初回ロード完了まで暫定値を見せず読み込み
+                // 概要チップ列は復元完了まで暫定値を見せず読み込み
                 // 表示にする (ボード構造自体は常時描画する)。
-                if (_initialLoadComplete)
+                if (_isBootRestoreComplete)
                   Wrap(
                     key: const Key('asset_board_overview_chips'),
                     spacing: 8,
@@ -27872,6 +28038,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                 else
                   _buildInitialLoadPlaceholder(
                     key: const Key('asset_board_loading'),
+                    failed: _isBootRestoreFailed,
                   ),
                 const SizedBox(height: 8),
                 _buildAssetWorkbookEstimateNotice(workbook),
@@ -35764,9 +35931,11 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
               ),
               if (billingRows.isNotEmpty)
                 OutlinedButton.icon(
-                  onPressed: () => unawaited(
-                    _confirmAllEstimatedPaymentAmounts(billingRows),
-                  ),
+                  onPressed: _isBootRestoreComplete
+                      ? () => unawaited(
+                            _confirmAllEstimatedPaymentAmounts(billingRows),
+                          )
+                      : null,
                   icon: const Icon(Icons.done_all, size: 18),
                   label: const Text('推定額を一括確定'),
                 ),
@@ -36465,13 +36634,10 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   }
 
   Widget _buildAssetPaymentReminderPanel(AssetLiabilityWorkbook workbook) {
-    final ready = _assetLiabilityBootStateLoaded &&
-        !_assetLiabilityMonthlyStateLoadFailed &&
-        _assetLiabilityMonthlyStateInFlight == null &&
-        _loadedAssetLiabilityMonthKey == _assetLiabilityStateMonthKey(_now);
+    final ready = _isBootRestoreComplete;
     return AssetPaymentReminderGate(
       ready: ready,
-      loadFailed: _assetLiabilityMonthlyStateLoadFailed,
+      loadFailed: _isBootRestoreFailed,
       builder: (_) => _buildRestoredAssetPaymentReminderPanel(workbook),
     );
   }
@@ -36627,10 +36793,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     final overdueItems =
         AssetOverdueBulkConfirmService.collectOverdueUnpaidItems(workbook);
     final lateFeeSummary = AssetLateFeeService.summarizeWorkbook(workbook);
-    final reminderReady = _assetLiabilityBootStateLoaded &&
-        !_assetLiabilityMonthlyStateLoadFailed &&
-        _assetLiabilityMonthlyStateInFlight == null &&
-        _loadedAssetLiabilityMonthKey == _assetLiabilityStateMonthKey(_now);
+    final reminderReady = _isBootRestoreComplete;
     final reminderSchedule = AssetPaymentReminderService.buildSchedule(
       workbook: workbook,
       salaryDay: _salaryDay,
@@ -36655,7 +36818,9 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         ? null
         : OutlinedButton.icon(
             key: const Key('asset_overdue_bulk_confirm_button'),
-            onPressed: () => _showOverdueBulkConfirmDialog(overdueItems),
+            onPressed: _isBootRestoreComplete
+                ? () => _showOverdueBulkConfirmDialog(overdueItems)
+                : null,
             icon: const Icon(Icons.done_all, size: 16),
             label: Text('超過未払いをまとめて確認 (${overdueItems.length}件)'),
           );
@@ -39579,10 +39744,12 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                     foregroundColor: const Color(0xFFB45309),
                     side: const BorderSide(color: Color(0xFFD97706)),
                   ),
-                  onPressed: () => _showPaymentInconsistencyBatchDialog(
-                    workbook,
-                    batchTargets,
-                  ),
+                  onPressed: _isBootRestoreComplete
+                      ? () => _showPaymentInconsistencyBatchDialog(
+                            workbook,
+                            batchTargets,
+                          )
+                      : null,
                   icon: const Icon(Icons.playlist_add_check, size: 16),
                   label: const Text('一括で実支払額を修正'),
                 ),
@@ -39742,7 +39909,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     AssetLiabilityWorkbook workbook,
     List<AssetPaymentInconsistency> targets,
   ) async {
-    if (targets.isEmpty) {
+    if (!_isBootRestoreComplete || targets.isEmpty) {
       return;
     }
     final result = await showDialog<_PaymentInconsistencyBatchResult>(
@@ -41983,7 +42150,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
             SizedBox(
               width: double.infinity,
               child: ElevatedButton.icon(
-                onPressed: _saveAssetData,
+                onPressed: _isBootRestoreComplete ? _saveAssetData : null,
                 icon: const Icon(Icons.done_all),
                 label: const Text('全体状況を保存'),
                 style: ElevatedButton.styleFrom(
@@ -41998,7 +42165,9 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
-                  onPressed: _quickUpdateAllStaleAssets,
+                  onPressed: _isBootRestoreComplete
+                      ? _quickUpdateAllStaleAssets
+                      : null,
                   icon: const Icon(Icons.history_toggle_off),
                   label: Text(
                     '未更新${_staleQuickUpdatableTypes().length}口座を前回と同額で一括記録',
