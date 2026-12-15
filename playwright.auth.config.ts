@@ -11,7 +11,9 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   fullyParallel: false,
   workers: 1,
-  retries: 0,
+  // Same policy as playwright.config.ts: production targets get CI
+  // retries so a single slow load cannot fail the whole journey.
+  retries: process.env.CI ? 2 : 0,
   reporter: [
     ['list'],
     ['html', { outputFolder: 'auth-journey-report/html', open: 'never' }],
