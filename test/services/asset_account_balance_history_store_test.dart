@@ -218,6 +218,101 @@ void main() {
     });
   });
 
+  group('loadAllForMirrorUpload (non-destructive mirror upload)', () {
+    test('partial local upload preserves remote-only months', () async {
+      final prefs = await SharedPreferences.getInstance();
+      // 復元前に当月だけ記録した部分的なローカル履歴。
+      await store.recordMonth(
+        DateTime(2026, 6, 1),
+        <String, double>{'famipay': 100000},
+        prefs: prefs,
+      );
+
+      final upload = await store.loadAllForMirrorUpload(
+        <String, dynamic>{
+          '2026-04': <String, dynamic>{'mobit': 210000},
+          '2026-05': <String, dynamic>{'mobit': 200000},
+          '2026-06': <String, dynamic>{'mobit': 190000},
+        },
+        prefs: prefs,
+      );
+
+      // サーバにしか無い月が送信値から消えていない (全量 upsert の是正)。
+      expect(
+        upload.keys,
+        containsAll(<String>['2026-04', '2026-05', '2026-06']),
+      );
+      expect(upload['2026-04']!['mobit'], 210000);
+      expect(upload['2026-05']!['mobit'], 200000);
+      expect(upload['2026-06']!['mobit'], 190000);
+      expect(upload['2026-06']!['famipay'], 100000);
+      // ローカル側も和集合へ収束する。
+      final all = await store.loadAll(prefs: prefs);
+      expect(all, upload);
+    });
+
+    test('keeps the local value on conflict (same rule as mergeRemote)',
+        () async {
+      final prefs = await SharedPreferences.getInstance();
+      await store.recordMonth(
+        DateTime(2026, 6, 1),
+        <String, double>{'famipay': 100000},
+        prefs: prefs,
+      );
+
+      final upload = await store.loadAllForMirrorUpload(
+        <String, dynamic>{
+          '2026-06': <String, dynamic>{'famipay': 999999},
+        },
+        prefs: prefs,
+      );
+
+      expect(upload['2026-06']!['famipay'], 100000);
+    });
+
+    test('returns the local history as-is for an empty remote', () async {
+      final prefs = await SharedPreferences.getInstance();
+      await store.recordMonth(
+        DateTime(2026, 6, 1),
+        <String, double>{'famipay': 100000},
+        prefs: prefs,
+      );
+
+      final upload = await store.loadAllForMirrorUpload(null, prefs: prefs);
+      expect(upload, <String, Map<String, double>>{
+        '2026-06': <String, double>{'famipay': 100000},
+      });
+    });
+
+    test('upload value stays within the retention window', () async {
+      final prefs = await SharedPreferences.getInstance();
+      // ローカルに直近12ヶ月、サーバにさらに古い月がある状態。
+      for (var i = 0; i < 12; i++) {
+        await store.recordMonth(
+          DateTime(2025, 7 + i, 1),
+          <String, double>{'famipay': 1000.0 * i},
+          prefs: prefs,
+        );
+      }
+
+      final upload = await store.loadAllForMirrorUpload(
+        <String, dynamic>{
+          '2025-04': <String, dynamic>{'mobit': 40000},
+          '2025-05': <String, dynamic>{'mobit': 50000},
+          '2025-06': <String, dynamic>{'mobit': 60000},
+        },
+        prefs: prefs,
+      );
+
+      // 和集合15ヶ月 → 最新13ヶ月に間引かれ、最古の2ヶ月が落ちる。
+      expect(upload.length, AssetAccountBalanceHistoryStore.maxMonths);
+      expect(upload.containsKey('2025-04'), isFalse);
+      expect(upload.containsKey('2025-05'), isFalse);
+      expect(upload.containsKey('2025-06'), isTrue);
+      expect(upload.containsKey('2026-06'), isTrue);
+    });
+  });
+
   test('prunes history beyond the retention window', () async {
     final prefs = await SharedPreferences.getInstance();
     for (var i = 0; i < AssetAccountBalanceHistoryStore.maxMonths + 4; i++) {

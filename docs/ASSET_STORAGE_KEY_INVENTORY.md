@@ -189,3 +189,46 @@ Issue #6847（親 #5334「資産管理: ローカル依存を解消し全ユー�
 | pref のローカル優先 | `asset_mirror_read_policy.dart`（LWW はフラグ OFF で未適用） / #6849・#6850 |
 | boot mirror 取得失敗時の backfill 誤動作 | tombstone 5ドメイン + dirty keys / #6849 |
 | 履歴 mirror の破壊的 upsert | `account_balance_history`（asset_account_balance_history_v1） / #6850 |
+
+## #6850 での是正とローカルのみキーの切り分け
+
+（2026-12-15 追記）
+
+### 履歴ミラーの破壊的 upsert の是正
+
+`account_balance_history` の書込（`_mirrorAssetBalanceHistory`）は、送信前に
+サーバ現在値を `AssetAccountBalanceHistoryStore.loadAllForMirrorUpload` で
+ローカルへ和集合マージしてから全量 upsert するよう変更した。部分的な
+ローカル履歴（復元マージ前・復元失敗時）でもサーバにしか無い月・口座は
+消えず、競合する口座はローカル優先（mergeRemote と同じ規約）、保持期間は
+最新13ヶ月で揃う。サーバ値の取得に失敗した場合は upsert 自体を行わない。
+
+### ローカルのみキー（第1表）の切り分け
+
+対象10種別（返済日・支払済・金利・原資・入金・固定費・サブスク・投資・
+履歴・予算）はすべてサーバ永続化済みとなった。第1表で「ローカルのみ」の
+キーは性質で切り分け、以下のとおり扱う。
+
+- 端末専用として維持（同期対象外が正しい）: 同期台帳・監査ログ・試行記録・
+  端末ごとの UX 状態 — `asset_sync_dirty_keys_v1`、
+  `asset_sync_timestamps_v1`、`asset_auto_transfer_audit_log_v1`、
+  `asset_ai_summary_last_attempt_v1`、`asset_payment_reminder_delivered_v1`、
+  `asset_alert_dismissed_ids_v1`、`asset_salary_inflow_prompt_dismissed_v1`、
+  `asset_management_display_restore_declined_v1`、
+  `asset_management_display_mode_events_v1`（専用テーブルへ別途記録済）、
+  `recurring_fixed_cost_tombstone_pending_v2_migrated`、
+  `asset_monthly_state_pending_base_v1:{userId}:{monthKey}`（競合解決の作業状態）、
+  `asset_recurring_income_template_deleted_ids_v1`（legacy 復活防止ガード）、
+  `asset_chat_mask_money_amounts_v1`、`asset_tax_deduction_tools_enabled_v1`
+  （端末の表示・機能トグル）。
+- ユーザーデータ性があり将来の移行候補（本 Issue の対象10種別には含まれ
+  ないため別 Issue で扱う）: `asset_medical_expense_entries_v1`（医療費控除）、
+  `asset_suspended_debt_accounts_v1`（返済停止口座）、
+  `asset_lump_sum_requested_accounts_v1`、`asset_creditor_contact_logs_v1`、
+  `asset_spending_value_custom_entries_v1`、
+  `asset_spending_value_overrides_v1`、`asset_auto_transfer_settings_v1`、
+  `asset_debt_danger_settings_v1`、`asset_payment_reminder_settings_v1`、
+  `asset_minimum_safety_balance_v1`、`asset_safety_envelope_amount_v1`、
+  `asset_safety_envelope_enabled_v1`、
+  `asset_subscription_audit_unconfirmed_v1`（監査 state 本体は同期済みで
+  未確認 tombstone のみローカル）。

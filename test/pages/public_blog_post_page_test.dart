@@ -277,6 +277,8 @@ void main() {
     await tester.tap(find.text('いま試す'));
     await tester.pumpAndSettle();
     expect(find.text('トップ体験画面'), findsOneWidget);
+    // 途中の導線も末尾と同じく体験セクションへ直行すること。
+    expect(find.text('route:$blogTrialRoute'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(
