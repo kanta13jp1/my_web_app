@@ -9,8 +9,8 @@ name: Health Alerts (H1-H7 アラート評価)
 # 通知経路はリポジトリ既存のアラート方式 (GitHub Issue 起票、
 # config-size-monitor / schedule-resilience-watch と同じ)。同タイトルの
 # open Issue がある場合は新規起票せずコメントで更新する。
-# warning は記録のみ (Job Summary + artifact + schedule_task_runs)、
-# 自動ロールバックは行わない (定義 §3)。
+# warning は記録のみ (Job Summary + artifact)、自動ロールバックは
+# 行わない (定義 §3)。
 #
 # workflow_dispatch の simulate=true は異常スナップショット (H1・H2 の
 # 2 回連続失敗) を評価器へ入力し、[SIMULATION] と明記した Issue を起票
@@ -181,24 +181,6 @@ jobs:
           else
             gh issue create --title "$TITLE" --body-file tmp/health-alerts/issue-body.md
           fi
-
-      - name: Record to schedule_task_runs
-        if: always() && github.event.inputs.simulate != 'true'
-        env:
-          SRK: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          SUPABASE_URL: https://smmkxxavexumewbfaqpy.supabase.co
-          OVERALL: ${{ steps.eval.outputs.overall }}
-        run: |
-          STATUS=$([ "$OVERALL" = "critical" ] && echo "error" || echo "success")
-          curl -s -o /dev/null \
-            -X POST \
-            -H "apikey: $SRK" \
-            -H "Authorization: Bearer $SRK" \
-            -H "Content-Type: application/json" \
-            -H "Prefer: return=minimal" \
-            -d "{\"task_id\":\"health-alerts\",\"status\":\"$STATUS\",\"summary\":\"overall=$OVERALL\"}" \
-            "$SUPABASE_URL/rest/v1/schedule_task_runs" \
-            --max-time 10 || true
 
       - name: Upload evaluation report
         if: always()
