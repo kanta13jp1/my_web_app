@@ -326,7 +326,7 @@ Deno.test(
     const lead = String(meta.text ?? "");
     const replies = (meta.reply_texts ?? []) as string[];
     assertStringIncludes(lead, "日本共産党 地方議員データ集計・更新");
-    assertStringIncludes(lead, "2139→2141人 (+2)");
+    assertStringIncludes(lead, "2,139→2,141人 (+2)");
     assertStringIncludes(lead, "東京都: 195→197人 (+2)");
     assertStringIncludes(replies[0] ?? "", "日本共産党 地方議員 都道府県別内訳");
     assertStringIncludes(replies[1] ?? "", JCP_MEMBER_PAGE_URL);
