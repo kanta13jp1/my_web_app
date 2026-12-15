@@ -130,6 +130,22 @@ class AssetAccountBalanceHistoryStore {
     return changed;
   }
 
+  /// ミラーへ全量 upsert するための履歴を返す。
+  ///
+  /// ミラー行は 1 pref_key への全量 upsert (行置換) のため、部分的な
+  /// ローカル履歴をそのまま送るとサーバにしか無い月・口座を消してしまう
+  /// (#6850: 履歴ミラーの破壊的 upsert の是正)。送信前にサーバ側の現在値
+  /// [remoteValue] を [mergeRemote] でローカルへ和集合マージし、
+  /// ローカル ∪ サーバ (競合する口座はローカル優先、[mergeRemote] と
+  /// 同じ規約) を送信値として返す。ローカル側もマージ結果へ収束する。
+  Future<Map<String, Map<String, double>>> loadAllForMirrorUpload(
+    Object? remoteValue, {
+    SharedPreferences? prefs,
+  }) async {
+    await mergeRemote(remoteValue, prefs: prefs);
+    return loadAll(prefs: prefs);
+  }
+
   void _pruneOldMonths(Map<String, Map<String, double>> history) {
     if (history.length <= maxMonths) {
       return;

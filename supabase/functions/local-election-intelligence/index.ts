@@ -49,6 +49,12 @@ import {
   persistCdpSnapshot,
 } from "./cdp_tracker.ts";
 import {
+  buildJcpMemberSnapshot,
+  JCP_DATASET,
+  parseJcpSnapshotRecord,
+  persistJcpSnapshot,
+} from "./jcp_tracker.ts";
+import {
   buildElectionIntelligenceSnapshot,
   type ElectionModeId,
   type ElectionModeRegistry,
@@ -544,6 +550,11 @@ interface CdpSnapshotRequest {
   snapshotPayload?: unknown;
 }
 
+interface JcpSnapshotRequest {
+  action: "jcpSnapshot" | "jcpSnapshotAndQueue";
+  snapshotPayload?: unknown;
+}
+
 type ParsedRequest =
   | SnapshotRequest
   | MemberDetailRequest
@@ -553,7 +564,8 @@ type ParsedRequest =
   | InochinotoSnapshotRequest
   | KokuminAnnouncementSnapshotRequest
   | KokuminCandidateCounterSnapshotRequest
-  | CdpSnapshotRequest;
+  | CdpSnapshotRequest
+  | JcpSnapshotRequest;
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -825,6 +837,79 @@ serve(async (req) => {
               candidatesCreated: cdpPersistence.candidatesCreated,
               snapshotId: cdpPersistence.snapshotRow.id,
               candidateIds: cdpPersistence.candidateRows.map((row) => row.id),
+            },
+          }
+          : {}),
+      });
+    }
+    if (
+      parsedRequest.action === "jcpSnapshot" ||
+      parsedRequest.action === "jcpSnapshotAndQueue"
+    ) {
+      if (parsedRequest.action === "jcpSnapshotAndQueue") {
+        requireServiceRole(req);
+      }
+      if (
+        parsedRequest.action === "jcpSnapshot" &&
+        parsedRequest.snapshotPayload === undefined
+      ) {
+        const latestRow = await createLocalElectionHubStore().getLatestSnapshot(
+          JCP_DATASET,
+        );
+        const persisted = latestRow
+          ? parseJcpSnapshotRecord(latestRow.metadata.snapshot)
+          : null;
+        if (!latestRow || !persisted) {
+          throw new HttpError(
+            404,
+            "No persisted JCP member snapshot found.",
+          );
+        }
+        const rawObservedAt = latestRow.metadata.observed_at;
+        const observedAt =
+          typeof rawObservedAt === "string" && rawObservedAt.trim() !== ""
+            ? rawObservedAt.trim()
+            : latestRow.created_at;
+        return jsonResponse({
+          success: true,
+          snapshot: persisted,
+          snapshotId: latestRow.id,
+          observedAt,
+        });
+      }
+      const jcpSnapshot = buildJcpMemberSnapshot(parsedRequest.snapshotPayload);
+      if (!jcpSnapshot) {
+        throw new HttpError(
+          400,
+          "JCP member snapshot payload is invalid or below sanity thresholds.",
+        );
+      }
+      const jcpPersistence = parsedRequest.action === "jcpSnapshotAndQueue"
+        ? await persistJcpSnapshot(
+          createLocalElectionHubStore(),
+          jcpSnapshot,
+          new Date().toISOString(),
+        )
+        : null;
+      return jsonResponse({
+        success: true,
+        snapshot: jcpSnapshot,
+        ...(jcpPersistence
+          ? {
+            persistence: {
+              dataset: jcpPersistence.dataset,
+              datasetVersion: jcpPersistence.datasetVersion,
+              snapshotHash: jcpPersistence.snapshotHash,
+              previousSnapshotId: jcpPersistence.previousSnapshotId,
+              previousSnapshotHash: jcpPersistence.previousSnapshotHash,
+              baselineCreated: jcpPersistence.baselineCreated,
+              snapshotCreated: jcpPersistence.snapshotCreated,
+              deduplicated: jcpPersistence.deduplicated,
+              hasChanges: jcpPersistence.hasChanges,
+              candidateCount: jcpPersistence.candidateCount,
+              candidatesCreated: jcpPersistence.candidatesCreated,
+              snapshotId: jcpPersistence.snapshotRow.id,
+              candidateIds: jcpPersistence.candidateRows.map((row) => row.id),
             },
           }
           : {}),
@@ -1419,6 +1504,24 @@ async function parseRequest(req: Request): Promise<ParsedRequest> {
       snapshotPayload: body.snapshotPayload,
     };
   }
+  if (
+    requestedAction === "jcpSnapshot" ||
+    requestedAction === "jcp_snapshot"
+  ) {
+    return {
+      action: "jcpSnapshot",
+      snapshotPayload: body.snapshotPayload,
+    };
+  }
+  if (
+    requestedAction === "jcpSnapshotAndQueue" ||
+    requestedAction === "jcp_snapshot_and_queue"
+  ) {
+    return {
+      action: "jcpSnapshotAndQueue",
+      snapshotPayload: body.snapshotPayload,
+    };
+  }
 
   if (req.method === "GET") {
     const url = new URL(req.url);
@@ -1464,6 +1567,12 @@ async function parseRequest(req: Request): Promise<ParsedRequest> {
       queryAction === "cdp_snapshot"
     ) {
       return { action: "cdpSnapshot" };
+    }
+    if (
+      queryAction === "jcpSnapshot" ||
+      queryAction === "jcp_snapshot"
+    ) {
+      return { action: "jcpSnapshot" };
     }
     return {
       action: "snapshot",
