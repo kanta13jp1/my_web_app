@@ -13,6 +13,20 @@ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { checkAndRecordAiUsage, supabaseUsageStore } from "./usage_gate.ts";
 import {
+  checkAiCostAnomaly,
+  checkAiCostCircuitBreaker,
+  consoleAiCostAnomalyAlertSink,
+  estimateMaxAiRequestCostUsd,
+  loadAiCostAnomalyAlertConfig,
+  loadAiCostCircuitBreakerConfig,
+  recordAiCallCost,
+  resolveAiCallCostSummaryQuery,
+  supabaseAiCallCostStore,
+  supabaseAiCostCircuitBreakerHistoryStore,
+  summarizeAiCallCosts,
+  type AiCallCostRecord,
+} from "../_shared/ai_call_cost_middleware.ts";
+import {
   createSupabaseDailyQuotaStore,
   enforceDailyAiQuota,
   readDailyAiQuotaStatus,
@@ -8223,6 +8237,79 @@ serve(async (req: Request) => {
             }, 429);
           }
         }
+        // コスト・サーキットブレーカー (#6836 / 親 #1380): 4 層閾値
+        // (リクエスト単位 / エージェント 1 時間 / ビジネス 1 日 /
+        // 全体 1 時間) のいずれかを超過していたら、プロバイダ呼び出し
+        // の前に後続リクエストをブロックする。既定は無効で、
+        // AI_COST_CIRCUIT_BREAKER_ENABLED=true のときだけ有効になる
+        // (本番有効化と初期閾値の確定は後続 #6838 の範囲)。
+        // 履歴は #6835 の ai_call_cost_records を読み、per_request 層は
+        // 登録済み最大単価による保守的な上限見積りで事前判定する
+        // (出力トークンの上限は max_tokens、未指定時は 1024 と仮定)。
+        const costCircuitBreakerConfig = loadAiCostCircuitBreakerConfig(
+          (name) => Deno.env.get(name) ?? undefined,
+        );
+        if (costCircuitBreakerConfig.enabled) {
+          const cbInputChars = precheckMessages
+            .map((m) => typeof m.content === "string" ? m.content.length : 0)
+            .reduce((a, b) => a + b, 0);
+          const cbDecision = await checkAiCostCircuitBreaker(
+            supabaseAiCostCircuitBreakerHistoryStore(admin),
+            {
+              agentName: asString(body.agent_name) || asString(body.agent) ||
+                "ai-hub",
+              estimatedRequestCostUsd: estimateMaxAiRequestCostUsd(
+                estimateTokensFromChars(cbInputChars),
+                normalizeMaxTokens(body.max_tokens ?? body.maxTokens) ?? 1024,
+              ),
+              thresholds: costCircuitBreakerConfig.thresholds,
+            },
+          );
+          if (!cbDecision.allowed) {
+            return json({
+              success: false,
+              status: "costCircuitBreakerTripped",
+              code: "cost_circuit_breaker_tripped",
+              blocked_layer: cbDecision.blockedLayer,
+              observed_usd: cbDecision.observedUsd,
+              limit_usd: cbDecision.limitUsd,
+              agent_name: cbDecision.agentName,
+              message:
+                `コスト・サーキットブレーカーが作動しました (${cbDecision.blockedLayer}: ${cbDecision.observedUsd} USD > ${cbDecision.limitUsd} USD)。しばらくしてから再試行してください。`,
+            }, 429);
+          }
+        }
+        // コスト異常検知アラート (#6837 / 親 #1380): 同一エージェントの
+        // 過去コスト分布 (平均 μ・標準偏差 σ) から、今回の推定コストが
+        // μ + 2σ 以上に逸脱していたらアラートを構造化ログへ出力する。
+        // 検知のみで遮断はしない。既定は無効で、
+        // AI_COST_ANOMALY_ALERT_ENABLED=true のときだけ有効になる
+        // (本番有効化は後続 #6838 の範囲)。履歴は #6835 の
+        // ai_call_cost_records を読み、推定コストはサーキットブレーカーと
+        // 同じ最大単価ベースの保守的な上限見積りを使う。
+        const costAnomalyConfig = loadAiCostAnomalyAlertConfig(
+          (name) => Deno.env.get(name) ?? undefined,
+        );
+        if (costAnomalyConfig.enabled) {
+          const anomalyInputChars = precheckMessages
+            .map((m) => typeof m.content === "string" ? m.content.length : 0)
+            .reduce((a, b) => a + b, 0);
+          await checkAiCostAnomaly(
+            supabaseAiCostCircuitBreakerHistoryStore(admin),
+            {
+              agentName: asString(body.agent_name) || asString(body.agent) ||
+                "ai-hub",
+              candidateCostUsd: estimateMaxAiRequestCostUsd(
+                estimateTokensFromChars(anomalyInputChars),
+                normalizeMaxTokens(body.max_tokens ?? body.maxTokens) ?? 1024,
+              ),
+              sigmaMultiplier: costAnomalyConfig.anomaly.sigmaMultiplier,
+              minSamples: costAnomalyConfig.anomaly.minSamples,
+              baselineWindowHours: costAnomalyConfig.anomaly.baselineWindowHours,
+            },
+            consoleAiCostAnomalyAlertSink,
+          );
+        }
         const finalMessages = messages ?? [{ role: "user", content: userMsg }];
         // Issue #6867: 設定 (AI_HUB_ROUTING_CONFIG) の default_tier が
         // あれば effort 由来の Tier より優先する。未設定時は従来どおり。
@@ -8456,6 +8543,19 @@ serve(async (req: Request) => {
             routing_use_case: routingUseCase,
           });
           await recordSpend("ef", "ai-hub", estimatedCost);
+          // #6835: 呼び出し単位のコスト記録 (best-effort、失敗しても応答に影響しない)
+          await recordAiCallCost(supabaseAiCallCostStore(admin), {
+            agentName: asString(body.agent_name) || asString(body.agent) ||
+              "ai-hub",
+            action: "provider.chat_auto",
+            provider: usedProvider,
+            model: usedModel ??
+              PROVIDER_CONFIGS[usedProvider]?.defaultModel ?? "",
+            userId: userId ?? null,
+            inputTokens,
+            outputTokens,
+            latencyMs,
+          });
         } catch { /* ignore logging errors */ }
 
         return json({
@@ -9798,6 +9898,40 @@ serve(async (req: Request) => {
           )
           .slice(0, limit);
         return json({ success: true, features });
+      }
+
+      // ── コスト集計の読み出し口 (Issue #7042 / #6835 後続) ─────────────
+      // ai_call_cost_records (#6835) の呼び出し単位記録を action 別・
+      // provider 別・時間別 (hour/day) に集計して返す。集計ロジックは
+      // _shared/ai_call_cost_middleware.ts の純関数に委譲する。
+      case "ai_hub.cost_summary": {
+        const { days, granularity } = resolveAiCallCostSummaryQuery({
+          days: body.days,
+          granularity: body.granularity,
+        });
+        const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000)
+          .toISOString();
+        const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+        const { data, error } = await admin
+          .from("ai_call_cost_records")
+          .select(
+            "agent_name, action, provider, model, user_id, input_tokens, " +
+              "output_tokens, total_tokens, estimated_cost_usd, " +
+              "known_pricing, latency_ms, recorded_at",
+          )
+          .gte("recorded_at", since)
+          .order("recorded_at", { ascending: false })
+          .limit(5000);
+        if (error) return json({ error: error.message }, 400);
+        const rows = (data ?? []) as unknown as AiCallCostRecord[];
+        const summary = summarizeAiCallCosts(rows, granularity);
+        return json({
+          success: true,
+          days,
+          granularity,
+          sampled_calls: rows.length,
+          ...summary,
+        });
       }
 
       // ── Observability (Win版#131 part 4 / NotebookLM f56cc07c) ────────────────

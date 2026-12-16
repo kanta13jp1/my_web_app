@@ -159,6 +159,7 @@ export const AUTHENTICATED_OR_SERVICE_ROLE_AI_HUB_ACTIONS = new Set([
 ]);
 
 export const SERVICE_ROLE_AI_HUB_ACTIONS = new Set([
+  "ai_hub.cost_summary",
   "observability.provider_health",
   "observability.heatmap",
   "observability.sessions",
