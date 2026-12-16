@@ -77,6 +77,7 @@ import 'package:my_web_app/pages/comparison_page.dart';
 import 'package:my_web_app/pages/competitor_browse_page.dart';
 import 'package:my_web_app/pages/note_library_page.dart';
 import 'package:my_web_app/pages/task_kanban_page.dart';
+import 'package:my_web_app/pages/task_sprint_page.dart';
 import 'package:my_web_app/pages/note_list_page.dart';
 import 'package:my_web_app/pages/note_navigation_page.dart';
 import 'package:my_web_app/pages/note_collections_page.dart';
@@ -1319,6 +1320,14 @@ Route<dynamic> generateAppRoute(
       // with drag-to-change-status, on top of the #6945 data base.
       return MaterialPageRoute(
         builder: (_) => const TaskKanbanPage(),
+        settings: settings,
+      );
+    case '/task-sprints':
+      // Issue #6948: TaskMgmtRepository-backed sprint management
+      // (create / start / complete + task assignment), on top of the
+      // #6945 data base and the #6946 Kanban board.
+      return MaterialPageRoute(
+        builder: (_) => const TaskSprintPage(),
         settings: settings,
       );
     case '/note-collections':
