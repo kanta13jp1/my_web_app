@@ -15,6 +15,11 @@ import 'note_library_edit_page.dart';
 /// and opens [NoteLibraryEditPage] to create or edit a note (title, body,
 /// and tags). All persistence goes through the repository created for
 /// Issue #6918, so the per-user scoping and RLS boundary apply unchanged.
+///
+/// Issue #6920: the list also subscribes to realtime note changes and
+/// silently reloads when another device changes a note. Realtime is
+/// additive — if it is unavailable the page keeps working with the manual
+/// refresh button exactly as before.
 class NoteLibraryPage extends StatefulWidget {
   const NoteLibraryPage({super.key, this.repository, this.userId});
 
@@ -36,6 +41,7 @@ class _NoteLibraryPageState extends State<NoteLibraryPage> {
   bool _isLoading = true;
   String? _errorMessage;
   String? _selectedTag;
+  StreamSubscription<NoteRemoteChange>? _syncSubscription;
 
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
@@ -49,16 +55,40 @@ class _NoteLibraryPageState extends State<NoteLibraryPage> {
     _repository = widget.repository ?? SupabaseNoteRepository();
     _userId = widget.userId ?? Supabase.instance.client.auth.currentUser?.id;
     _loadNotes();
+    _subscribeToRemoteChanges();
   }
 
   @override
   void dispose() {
+    unawaited(_syncSubscription?.cancel());
     _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadNotes() async {
+  /// Reloads the list whenever another device changes a note. Any failure
+  /// (realtime not configured, channel closed) is ignored: the manual
+  /// refresh path remains the fallback.
+  void _subscribeToRemoteChanges() {
+    final userId = _userId;
+    if (userId == null || userId.isEmpty) return;
+    try {
+      _syncSubscription = _repository.watchByUser(userId: userId).listen(
+        (_) {
+          if (mounted) {
+            unawaited(_loadNotes(silent: true));
+          }
+        },
+        onError: (_) {
+          // Realtime is best-effort; keep the loaded list as-is.
+        },
+      );
+    } catch (_) {
+      // Realtime unavailable — manual refresh still works.
+    }
+  }
+
+  Future<void> _loadNotes({bool silent = false}) async {
     final userId = _userId;
     if (userId == null || userId.isEmpty) {
       setState(() {
@@ -69,7 +99,7 @@ class _NoteLibraryPageState extends State<NoteLibraryPage> {
       return;
     }
     setState(() {
-      _isLoading = true;
+      _isLoading = !silent;
       _errorMessage = null;
     });
     try {

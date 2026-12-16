@@ -265,10 +265,32 @@ class _FakeNoteRepository implements NoteRepository {
   }
 
   @override
+  Future<Note> updateIfUnchanged({
+    required String userId,
+    required int noteId,
+    required NoteDraft draft,
+    required DateTime expectedUpdatedAt,
+  }) async {
+    final existing = await fetchById(userId: userId, noteId: noteId);
+    if (existing == null) {
+      throw StateError('Note not found');
+    }
+    if (existing.updatedAt != expectedUpdatedAt) {
+      throw NoteConflictException(noteId: noteId, serverNote: existing);
+    }
+    return update(userId: userId, noteId: noteId, draft: draft);
+  }
+
+  @override
   Future<void> delete({required String userId, required int noteId}) async {
     final existing = await fetchById(userId: userId, noteId: noteId);
     if (existing != null) {
       _rows.remove(noteId);
     }
+  }
+
+  @override
+  Stream<NoteRemoteChange> watchByUser({required String userId}) {
+    return const Stream<NoteRemoteChange>.empty();
   }
 }
