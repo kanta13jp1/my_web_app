@@ -45,7 +45,7 @@
 | [リクエスト](concepts/jp-90aa7c4e.md) | 244 | daily-report=244 |
 | [Anthropic](concepts/anthropic.md) | 238 | competitor=63 cs-notes=3 daily-report=168 memory=4 |
 | [GHA](concepts/gha.md) | 236 | competitor=34 cs-notes=186 daily-report=11 memory=5 |
-| [コンテンツ](concepts/jp-17e3fddc.md) | 231 | competitor=12 cs-notes=16 daily-report=203 |
+| [コンテンツ](concepts/jp-17e3fddc.md) | 230 | competitor=12 cs-notes=16 daily-report=202 |
 | [Jules](concepts/jules.md) | 229 | competitor=19 daily-report=210 |
 | [Assistant](concepts/assistant.md) | 226 | competitor=15 daily-report=211 |
 | [新規機能](concepts/jp-85ff62b2.md) | 225 | daily-report=225 |
