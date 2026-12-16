@@ -23,8 +23,9 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('lists notes with content preview and tag chips',
-        (tester) async {
+    testWidgets('lists notes with content preview and tag chips', (
+      tester,
+    ) async {
       await repository.create(
         userId: 'user-a',
         draft: const NoteDraft(
@@ -48,14 +49,12 @@ void main() {
       expect(find.text('errands'), findsWidgets);
     });
 
-    testWidgets('shows an empty state when the user has no notes',
-        (tester) async {
+    testWidgets('shows an empty state when the user has no notes', (
+      tester,
+    ) async {
       await pumpPage(tester);
 
-      expect(
-        find.text('ノートがありません。「新規ノート」から作成できます。'),
-        findsOneWidget,
-      );
+      expect(find.text('ノートがありません。「新規ノート」から作成できます。'), findsOneWidget);
     });
 
     testWidgets('filtering by a tag chip narrows the list', (tester) async {
@@ -159,8 +158,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('編集後'), findsOneWidget);
-      final stored =
-          await repository.fetchById(userId: 'user-a', noteId: created.id);
+      final stored = await repository.fetchById(
+        userId: 'user-a',
+        noteId: created.id,
+      );
       expect(stored?.title, '編集後');
       expect(stored?.tags, ['a', 'b']);
     });
@@ -181,10 +182,7 @@ class _FakeNoteRepository implements NoteRepository {
   }
 
   @override
-  Future<Note?> fetchById({
-    required String userId,
-    required int noteId,
-  }) async {
+  Future<Note?> fetchById({required String userId, required int noteId}) async {
     final note = _notes[noteId];
     if (note == null || note.userId != userId) return null;
     return note;
@@ -232,6 +230,28 @@ class _FakeNoteRepository implements NoteRepository {
     );
     _notes[noteId] = updated;
     return updated;
+  }
+
+  @override
+  Future<Note> updateIfUnchanged({
+    required String userId,
+    required int noteId,
+    required NoteDraft draft,
+    required DateTime expectedUpdatedAt,
+  }) async {
+    final existing = await fetchById(userId: userId, noteId: noteId);
+    if (existing == null) {
+      throw StateError('Note not found');
+    }
+    if (existing.updatedAt != expectedUpdatedAt) {
+      throw NoteConflictException(noteId: noteId, serverNote: existing);
+    }
+    return update(userId: userId, noteId: noteId, draft: draft);
+  }
+
+  @override
+  Stream<NoteRemoteChange> watchByUser({required String userId}) {
+    return const Stream<NoteRemoteChange>.empty();
   }
 
   @override

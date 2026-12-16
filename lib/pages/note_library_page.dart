@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -13,12 +15,13 @@ import 'note_library_edit_page.dart';
 /// and opens [NoteLibraryEditPage] to create or edit a note (title, body,
 /// and tags). All persistence goes through the repository created for
 /// Issue #6918, so the per-user scoping and RLS boundary apply unchanged.
+///
+/// Issue #6920: the list also subscribes to realtime note changes and
+/// silently reloads when another device changes a note. Realtime is
+/// additive — if it is unavailable the page keeps working with the manual
+/// refresh button exactly as before.
 class NoteLibraryPage extends StatefulWidget {
-  const NoteLibraryPage({
-    super.key,
-    this.repository,
-    this.userId,
-  });
+  const NoteLibraryPage({super.key, this.repository, this.userId});
 
   /// Persistence layer. Defaults to [SupabaseNoteRepository].
   final NoteRepository? repository;
@@ -38,6 +41,7 @@ class _NoteLibraryPageState extends State<NoteLibraryPage> {
   bool _isLoading = true;
   String? _errorMessage;
   String? _selectedTag;
+  StreamSubscription<NoteRemoteChange>? _syncSubscription;
 
   @override
   void initState() {
@@ -45,9 +49,40 @@ class _NoteLibraryPageState extends State<NoteLibraryPage> {
     _repository = widget.repository ?? SupabaseNoteRepository();
     _userId = widget.userId ?? Supabase.instance.client.auth.currentUser?.id;
     _loadNotes();
+    _subscribeToRemoteChanges();
   }
 
-  Future<void> _loadNotes() async {
+  @override
+  void dispose() {
+    unawaited(_syncSubscription?.cancel());
+    super.dispose();
+  }
+
+  /// Reloads the list whenever another device changes a note. Any failure
+  /// (realtime not configured, channel closed) is ignored: the manual
+  /// refresh path remains the fallback.
+  void _subscribeToRemoteChanges() {
+    final userId = _userId;
+    if (userId == null || userId.isEmpty) return;
+    try {
+      _syncSubscription = _repository
+          .watchByUser(userId: userId)
+          .listen(
+            (_) {
+              if (mounted) {
+                unawaited(_loadNotes(silent: true));
+              }
+            },
+            onError: (_) {
+              // Realtime is best-effort; keep the loaded list as-is.
+            },
+          );
+    } catch (_) {
+      // Realtime unavailable — manual refresh still works.
+    }
+  }
+
+  Future<void> _loadNotes({bool silent = false}) async {
     final userId = _userId;
     if (userId == null || userId.isEmpty) {
       setState(() {
@@ -58,7 +93,7 @@ class _NoteLibraryPageState extends State<NoteLibraryPage> {
       return;
     }
     setState(() {
-      _isLoading = true;
+      _isLoading = !silent;
       _errorMessage = null;
     });
     try {
@@ -142,15 +177,15 @@ class _NoteLibraryPageState extends State<NoteLibraryPage> {
     try {
       await _repository.delete(userId: userId, noteId: note.id);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('ノートを削除しました')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('ノートを削除しました')));
       await _loadNotes();
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('ノートの削除に失敗しました')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('ノートの削除に失敗しました')));
     }
   }
 
@@ -204,10 +239,7 @@ class _NoteLibraryPageState extends State<NoteLibraryPage> {
           children: [
             Text(_errorMessage!),
             const SizedBox(height: 12),
-            FilledButton(
-              onPressed: _loadNotes,
-              child: const Text('再試行'),
-            ),
+            FilledButton(onPressed: _loadNotes, child: const Text('再試行')),
           ],
         ),
       );
@@ -290,25 +322,14 @@ class _NoteCard extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
       child: ListTile(
-        title: Text(
-          displayTitle,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
+        title: Text(displayTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (preview.isNotEmpty)
-              Text(
-                preview,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
+              Text(preview, maxLines: 2, overflow: TextOverflow.ellipsis),
             const SizedBox(height: 4),
-            Text(
-              '更新: $updated',
-              style: theme.textTheme.bodySmall,
-            ),
+            Text('更新: $updated', style: theme.textTheme.bodySmall),
             if (note.tags.isNotEmpty) ...[
               const SizedBox(height: 6),
               Wrap(
