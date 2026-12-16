@@ -37,7 +37,7 @@ abstract class NoteRepository {
 
 class SupabaseNoteRepository implements NoteRepository {
   SupabaseNoteRepository({SupabaseClient? client})
-    : _client = client ?? Supabase.instance.client;
+      : _client = client ?? Supabase.instance.client;
 
   static const String tableName = 'notes';
   static const int _pageSize = 1000;
@@ -62,8 +62,8 @@ class SupabaseNoteRepository implements NoteRepository {
       final page = rows as List;
       notes.addAll(
         page.whereType<Map>().map(
-          (row) => Note.fromJson(row.cast<String, dynamic>()),
-        ),
+              (row) => Note.fromJson(row.cast<String, dynamic>()),
+            ),
       );
       if (page.length < _pageSize) break;
       offset += page.length;
