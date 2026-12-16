@@ -2,6 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/note.dart';
 import '../models/note_draft.dart';
+import 'note_search.dart';
 
 /// Per-user CRUD for notes persisted in `public.notes` (Issue #6918).
 ///
@@ -15,6 +16,11 @@ abstract class NoteRepository {
   const NoteRepository();
 
   Future<List<Note>> fetchByUser({required String userId});
+
+  /// Full-text search over the user's note titles and bodies
+  /// (Issue #6921). An empty [query] returns the same result as
+  /// [fetchByUser].
+  Future<List<Note>> search({required String userId, required String query});
 
   Future<Note?> fetchById({required String userId, required int noteId});
 
@@ -31,7 +37,7 @@ abstract class NoteRepository {
 
 class SupabaseNoteRepository implements NoteRepository {
   SupabaseNoteRepository({SupabaseClient? client})
-      : _client = client ?? Supabase.instance.client;
+    : _client = client ?? Supabase.instance.client;
 
   static const String tableName = 'notes';
   static const int _pageSize = 1000;
@@ -56,8 +62,8 @@ class SupabaseNoteRepository implements NoteRepository {
       final page = rows as List;
       notes.addAll(
         page.whereType<Map>().map(
-              (row) => Note.fromJson(row.cast<String, dynamic>()),
-            ),
+          (row) => Note.fromJson(row.cast<String, dynamic>()),
+        ),
       );
       if (page.length < _pageSize) break;
       offset += page.length;
@@ -67,10 +73,46 @@ class SupabaseNoteRepository implements NoteRepository {
   }
 
   @override
-  Future<Note?> fetchById({
+  Future<List<Note>> search({
     required String userId,
-    required int noteId,
+    required String query,
   }) async {
+    final normalizedUserId = _requiredUserId(userId);
+    final normalizedQuery = query.trim();
+    if (normalizedQuery.isEmpty) {
+      return fetchByUser(userId: normalizedUserId);
+    }
+    try {
+      // Server-side full-text search: the `search_notes` RPC matches
+      // the generated `search_vector` tsvector column and falls back
+      // to pg_trgm-backed substring matching for partial Japanese
+      // phrases (see the #6921 migration). The RPC only ever returns
+      // the caller's own notes; the user filter below is defence in
+      // depth on top of it and of RLS.
+      final rows = await _client.rpc(
+        'search_notes',
+        params: <String, dynamic>{'p_query': normalizedQuery},
+      );
+      final page = rows as List;
+      return List<Note>.unmodifiable(
+        page
+            .whereType<Map>()
+            .map((row) => Note.fromJson(row.cast<String, dynamic>()))
+            .where((note) => note.userId == normalizedUserId),
+      );
+    } on PostgrestException {
+      // Graceful degradation: the migration that creates the RPC is
+      // applied by the next release deploy. Until it is present (or if
+      // the call otherwise fails at the PostgREST layer), search the
+      // already owner-scoped full list client-side with the same
+      // term semantics instead of failing the search outright.
+      final notes = await fetchByUser(userId: normalizedUserId);
+      return List<Note>.unmodifiable(NoteSearch.filter(notes, normalizedQuery));
+    }
+  }
+
+  @override
+  Future<Note?> fetchById({required String userId, required int noteId}) async {
     final normalizedUserId = _requiredUserId(userId);
     final normalizedNoteId = _requiredNoteId(noteId);
     final row = await _client
