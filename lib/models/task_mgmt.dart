@@ -167,6 +167,19 @@ class TaskMgmtSprint {
   final DateTime createdAt;
   final DateTime updatedAt;
 
+  /// Only a planned sprint can be started (Issue #6948).
+  bool get canStart => status == TaskMgmtSprintStatus.planned;
+
+  /// Only an active sprint can be completed (Issue #6948).
+  bool get canComplete => status == TaskMgmtSprintStatus.active;
+
+  /// Tasks can be assigned to (or unassigned from) a sprint while it is
+  /// planned or active; a completed or cancelled sprint is closed
+  /// (Issue #6948).
+  bool get acceptsTaskAssignments =>
+      status == TaskMgmtSprintStatus.planned ||
+      status == TaskMgmtSprintStatus.active;
+
   factory TaskMgmtSprint.fromMap(Map<String, dynamic> row) {
     return TaskMgmtSprint(
       id: _requiredString(row, 'id'),
