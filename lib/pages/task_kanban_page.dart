@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/task_mgmt.dart';
 import '../services/task_mgmt_repository.dart';
+import 'task_sprint_page.dart';
 
 /// Kanban board for per-user task management (Issue #6946).
 ///
@@ -14,8 +15,10 @@ import '../services/task_mgmt_repository.dart';
 /// survives reloads. Moving a card into a status marked `isDone` stamps
 /// `completed_at`; moving it out clears the stamp. A user who has no
 /// statuses yet gets [TaskMgmtStatusDraft.defaults] created on first
-/// open. All persistence goes through the repository, so the per-user
-/// scoping and owner-only RLS of #6945 apply unchanged.
+/// open. The board can be filtered by sprint (Issue #6948) and links to
+/// the sprint management page. All persistence goes through the
+/// repository, so the per-user scoping and owner-only RLS of #6945
+/// apply unchanged.
 class TaskKanbanPage extends StatefulWidget {
   const TaskKanbanPage({
     super.key,
@@ -34,11 +37,20 @@ class TaskKanbanPage extends StatefulWidget {
 }
 
 class _TaskKanbanPageState extends State<TaskKanbanPage> {
+  static const String _filterAllSprints = '__all__';
+  static const String _filterUnassignedSprint = '__unassigned__';
+
   late final TaskMgmtRepository _repository;
   late final String? _userId;
 
   List<TaskMgmtStatus> _statuses = const <TaskMgmtStatus>[];
   List<TaskMgmtTask> _tasks = const <TaskMgmtTask>[];
+  List<TaskMgmtSprint> _sprints = const <TaskMgmtSprint>[];
+
+  /// Sprint filter for the board (Issue #6948): [_filterAllSprints]
+  /// shows every task, [_filterUnassignedSprint] shows only tasks with
+  /// no sprint, and any other value is a sprint id.
+  String _sprintFilter = _filterAllSprints;
   bool _isLoading = true;
   String? _errorMessage;
 
@@ -58,6 +70,7 @@ class _TaskKanbanPageState extends State<TaskKanbanPage> {
         _errorMessage = null;
         _statuses = const <TaskMgmtStatus>[];
         _tasks = const <TaskMgmtTask>[];
+        _sprints = const <TaskMgmtSprint>[];
       });
       return;
     }
@@ -76,10 +89,12 @@ class _TaskKanbanPageState extends State<TaskKanbanPage> {
         statuses = await _repository.fetchStatusesByUser(userId: userId);
       }
       final tasks = await _repository.fetchTasksByUser(userId: userId);
+      final sprints = await _repository.fetchSprintsByUser(userId: userId);
       if (!mounted) return;
       setState(() {
         _statuses = statuses;
         _tasks = tasks;
+        _sprints = sprints;
         _isLoading = false;
       });
     } catch (_) {
@@ -91,8 +106,22 @@ class _TaskKanbanPageState extends State<TaskKanbanPage> {
     }
   }
 
-  List<TaskMgmtTask> _tasksForStatus(TaskMgmtStatus? status) {
-    final tasks = _tasks.where((task) {
+  List<TaskMgmtTask> get _visibleTasks {
+    if (_sprintFilter == _filterAllSprints) {
+      return _tasks;
+    }
+    if (_sprintFilter == _filterUnassignedSprint) {
+      return _tasks.where((task) => task.sprintId == null).toList();
+    }
+    return _tasks.where((task) => task.sprintId == _sprintFilter).toList();
+  }
+
+  List<TaskMgmtTask> _tasksForStatus(
+    TaskMgmtStatus? status, {
+    bool applySprintFilter = true,
+  }) {
+    final source = applySprintFilter ? _visibleTasks : _tasks;
+    final tasks = source.where((task) {
       if (status == null) {
         return task.statusId == null ||
             !_statuses.any((candidate) => candidate.id == task.statusId);
@@ -119,7 +148,7 @@ class _TaskKanbanPageState extends State<TaskKanbanPage> {
       statusId: target?.id,
       sprintId: task.sprintId,
       priority: task.priority,
-      position: _tasksForStatus(target)
+      position: _tasksForStatus(target, applySprintFilter: false)
           .where((candidate) => candidate.id != task.id)
           .length,
       dueDate: task.dueDate,
@@ -157,7 +186,8 @@ class _TaskKanbanPageState extends State<TaskKanbanPage> {
         draft: TaskMgmtTaskDraft(
           title: title.trim(),
           statusId: firstStatus.id,
-          position: _tasksForStatus(firstStatus).length,
+          position:
+              _tasksForStatus(firstStatus, applySprintFilter: false).length,
         ),
       );
       if (!mounted) return;
@@ -170,6 +200,33 @@ class _TaskKanbanPageState extends State<TaskKanbanPage> {
     }
   }
 
+  Future<void> _openSprintPage() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            TaskSprintPage(repository: _repository, userId: _userId),
+        settings: const RouteSettings(name: '/task-sprints'),
+      ),
+    );
+    if (!mounted) return;
+    await _loadBoard();
+  }
+
+  String get _sprintFilterLabel {
+    if (_sprintFilter == _filterAllSprints) {
+      return 'すべてのスプリント';
+    }
+    if (_sprintFilter == _filterUnassignedSprint) {
+      return 'スプリント未割り当て';
+    }
+    for (final sprint in _sprints) {
+      if (sprint.id == _sprintFilter) {
+        return sprint.name;
+      }
+    }
+    return 'すべてのスプリント';
+  }
+
   @override
   Widget build(BuildContext context) {
     final userId = _userId;
@@ -177,6 +234,36 @@ class _TaskKanbanPageState extends State<TaskKanbanPage> {
       appBar: AppBar(
         title: const Text('タスク管理カンバン'),
         actions: [
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.filter_list),
+            tooltip: 'スプリントで絞り込み（現在: $_sprintFilterLabel）',
+            onSelected: (value) {
+              setState(() {
+                _sprintFilter = value;
+              });
+            },
+            itemBuilder: (context) => [
+              const PopupMenuItem<String>(
+                value: _filterAllSprints,
+                child: Text('すべてのスプリント'),
+              ),
+              const PopupMenuItem<String>(
+                value: _filterUnassignedSprint,
+                child: Text('スプリント未割り当て'),
+              ),
+              for (final sprint in _sprints)
+                PopupMenuItem<String>(
+                  value: sprint.id,
+                  child: Text(sprint.name),
+                ),
+            ],
+          ),
+          IconButton(
+            icon: const Icon(Icons.directions_run),
+            tooltip: 'スプリント管理',
+            onPressed:
+                userId == null || userId.isEmpty ? null : _openSprintPage,
+          ),
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: '再読み込み',

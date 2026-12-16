@@ -339,6 +339,7 @@ const List<String> kAllAppRoutes = <String>[
   '/table-data',
   '/task-budget-assistant',
   '/task-kanban',
+  '/task-sprints',
   '/team-chat',
   '/team-workspace',
   '/tech-blog-tracker',
