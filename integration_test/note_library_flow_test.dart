@@ -6,6 +6,7 @@ import 'package:my_web_app/models/note_draft.dart';
 import 'package:my_web_app/pages/note_library_edit_page.dart';
 import 'package:my_web_app/pages/note_library_page.dart';
 import 'package:my_web_app/services/note_repository.dart';
+import 'package:my_web_app/services/note_search.dart';
 
 /// Minimal black-box E2E for the notes list/editor UI (Issue #6919).
 ///
@@ -145,6 +146,15 @@ class _FakeNoteRepository implements NoteRepository {
     final notes = _notes.values.where((note) => note.userId == userId).toList()
       ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     return List<Note>.unmodifiable(notes);
+  }
+
+  @override
+  Future<List<Note>> search({
+    required String userId,
+    required String query,
+  }) async {
+    final notes = await fetchByUser(userId: userId);
+    return List<Note>.unmodifiable(NoteSearch.filter(notes, query));
   }
 
   @override

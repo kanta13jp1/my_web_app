@@ -5,6 +5,7 @@ import 'package:my_web_app/models/note_draft.dart';
 import 'package:my_web_app/pages/note_library_edit_page.dart';
 import 'package:my_web_app/pages/note_library_page.dart';
 import 'package:my_web_app/services/note_repository.dart';
+import 'package:my_web_app/services/note_search.dart';
 
 void main() {
   group('NoteLibraryPage (Issue #6919)', () {
@@ -76,6 +77,81 @@ void main() {
 
       expect(find.text('家のノート'), findsNothing);
       expect(find.text('仕事のノート'), findsOneWidget);
+    });
+
+    testWidgets('search box finds a note by a body keyword (Issue #6921)', (
+      tester,
+    ) async {
+      await repository.create(
+        userId: 'user-a',
+        draft: const NoteDraft(title: '買い物メモ', content: '牛乳と卵を買う'),
+      );
+      await repository.create(
+        userId: 'user-a',
+        draft: const NoteDraft(title: '仕事メモ', content: '会議の準備'),
+      );
+
+      await pumpPage(tester);
+      expect(find.text('買い物メモ'), findsOneWidget);
+      expect(find.text('仕事メモ'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('note-search-field')),
+        '牛乳と卵',
+      );
+      // The search is debounced (250ms) before it hits the repository.
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+
+      expect(find.text('買い物メモ'), findsOneWidget);
+      expect(find.text('仕事メモ'), findsNothing);
+    });
+
+    testWidgets('search composes with the tag filter', (tester) async {
+      await repository.create(
+        userId: 'user-a',
+        draft: const NoteDraft(title: '家の買い物', content: '牛乳', tags: ['home']),
+      );
+      await repository.create(
+        userId: 'user-a',
+        draft: const NoteDraft(title: '仕事の買い物', content: '牛乳', tags: ['work']),
+      );
+
+      await pumpPage(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('note-search-field')),
+        '牛乳',
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(find.text('家の買い物'), findsOneWidget);
+      expect(find.text('仕事の買い物'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(FilterChip, 'work'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('家の買い物'), findsNothing);
+      expect(find.text('仕事の買い物'), findsOneWidget);
+    });
+
+    testWidgets('search with no hits shows a search empty state', (
+      tester,
+    ) async {
+      await repository.create(
+        userId: 'user-a',
+        draft: const NoteDraft(title: '買い物メモ', content: '牛乳'),
+      );
+
+      await pumpPage(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('note-search-field')),
+        '存在しない',
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+
+      expect(find.text('「存在しない」に一致するノートはありません'), findsOneWidget);
+      expect(find.text('買い物メモ'), findsNothing);
     });
 
     testWidgets('creates a note with tags from the editor', (tester) async {
@@ -179,6 +255,15 @@ class _FakeNoteRepository implements NoteRepository {
     final notes = _notes.values.where((note) => note.userId == userId).toList()
       ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     return List<Note>.unmodifiable(notes);
+  }
+
+  @override
+  Future<List<Note>> search({
+    required String userId,
+    required String query,
+  }) async {
+    final notes = await fetchByUser(userId: userId);
+    return List<Note>.unmodifiable(NoteSearch.filter(notes, query));
   }
 
   @override

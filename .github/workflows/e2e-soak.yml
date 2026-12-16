@@ -1,0 +1,175 @@
+name: E2E soak (long-running stability)
+
+# Issue #6831: soak counterpart to the #6828 standard set. The standard
+# set runs the observable contract once per PR; this workflow runs it
+# repeatedly on a weekly schedule to detect request chatter, exception
+# bursts and load-degradation trends over a long run. It is deliberately
+# NOT a PR check (schedule + workflow_dispatch only): a multi-minute
+# soak must never block a merge.
+#
+# The runner executes the standard set against recorded representative
+# responses only -- no production endpoint is contacted, so the weekly
+# run cannot hammer production. Real requestAnimationFrame load cannot
+# be measured without a browser; the report states that boundary
+# explicitly instead of fabricating a value.
+#
+# On anomaly the job fails and the owner is notified through the repo's
+# existing alert-issue pattern (health-alerts.yml / #6950: exact-title
+# dedupe, comment on the open alert issue instead of a duplicate).
+# workflow_dispatch simulate=<kind> injects a synthetic anomaly and
+# files a [SIMULATION]-labelled alert to verify that path end to end.
+
+on:
+  schedule:
+    # Weekly, Monday 03:17 UTC (12:17 JST). Off-peak and off the hour.
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      iterations:
+        description: "Planned iterations when no duration budget is set"
+        required: false
+        default: "30"
+        type: string
+      duration_seconds:
+        description: "Wall-clock budget in seconds (0 = use iterations only)"
+        required: false
+        default: "300"
+        type: string
+      interval_seconds:
+        description: "Pause between iterations in seconds"
+        required: false
+        default: "10"
+        type: string
+      simulate:
+        description: "Inject a synthetic anomaly and file a [SIMULATION] alert"
+        required: false
+        default: "none"
+        type: choice
+        options:
+          - "none"
+          - "chatter"
+          - "burst"
+          - "trend"
+
+permissions: {}
+
+concurrency:
+  group: e2e-soak
+  cancel-in-progress: false
+
+jobs:
+  soak:
+    name: E2E soak execution and anomaly detection
+    permissions:
+      contents: read
+      issues: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+
+      - name: Test the soak runner
+        run: python3 scripts/run_e2e_soak_test.py
+
+      - name: Execute the soak and publish the report
+        id: soak
+        continue-on-error: true
+        env:
+          INPUT_ITERATIONS: ${{ github.event.inputs.iterations }}
+          INPUT_DURATION_SECONDS: ${{ github.event.inputs.duration_seconds }}
+          INPUT_INTERVAL_SECONDS: ${{ github.event.inputs.interval_seconds }}
+          INPUT_SIMULATE: ${{ github.event.inputs.simulate }}
+        run: |
+          mkdir -p .ci-logs
+          ITERATIONS="${INPUT_ITERATIONS:-30}"
+          DURATION_SECONDS="${INPUT_DURATION_SECONDS:-300}"
+          INTERVAL_SECONDS="${INPUT_INTERVAL_SECONDS:-10}"
+          SIMULATE="${INPUT_SIMULATE:-none}"
+          ARGS=(
+            --iterations "$ITERATIONS"
+            --duration-seconds "$DURATION_SECONDS"
+            --interval-seconds "$INTERVAL_SECONDS"
+            --out-json .ci-logs/e2e-soak-report.json
+            --out-md .ci-logs/e2e-soak-report.md
+          )
+          if [ "$SIMULATE" != "none" ]; then
+            ARGS+=(--simulate "$SIMULATE")
+          fi
+          python3 scripts/run_e2e_soak.py "${ARGS[@]}"
+          cat .ci-logs/e2e-soak-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload soak report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: e2e-soak-report
+          path: .ci-logs/
+          if-no-files-found: warn
+
+      - name: Build alert issue text
+        if: steps.soak.outcome == 'failure'
+        env:
+          SIMULATE_INPUT: ${{ github.event.inputs.simulate }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          PREFIX=""
+          if [ -n "$SIMULATE_INPUT" ] && [ "$SIMULATE_INPUT" != "none" ]; then
+            PREFIX="[SIMULATION] "
+          fi
+          echo "${PREFIX}[alert][soak] E2E soak: anomaly detected" \
+            > .ci-logs/alert-title.txt
+          {
+            if [ -n "$PREFIX" ]; then
+              echo "> **This is a simulation.** It is not a real failure."
+              echo "> A synthetic anomaly was injected via workflow_dispatch"
+              echo "> to verify the soak detection and alert path (#6831)."
+              echo ""
+            fi
+            echo "The E2E soak workflow (#6831) detected an anomaly in the"
+            echo "repeated standard-set execution (recorded responses only;"
+            echo "no production endpoint was contacted)."
+            echo ""
+            echo "## Anomalies"
+            echo ""
+            jq -r '.anomalies[] | "- **\(.kind)**: \(.detail)"' \
+              .ci-logs/e2e-soak-report.json
+            echo ""
+            echo "## Summary"
+            echo ""
+            jq -r '"- iterations: \(.summary.iterations)\n- passed: \(.summary.passed)\n- failed: \(.summary.failed)\n- anomaly kinds: \(.summary.anomaly_kinds | join(", "))"' \
+              .ci-logs/e2e-soak-report.json
+            echo ""
+            echo "Full report: Job Summary / artifact of $RUN_URL"
+          } > .ci-logs/alert-body.md
+          cat .ci-logs/alert-body.md
+
+      - name: Notify owner via GitHub issue (anomaly only)
+        if: steps.soak.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TITLE=$(cat .ci-logs/alert-title.txt)
+          gh issue list --search "E2E soak in:title is:open" --limit 50 \
+            --json number,title > /tmp/open-soak-alerts.json
+          EXISTING=$(jq -r --arg t "$TITLE" \
+            '[.[] | select(.title == $t)] | .[0].number // empty' \
+            /tmp/open-soak-alerts.json)
+          if [ -n "$EXISTING" ]; then
+            echo "Alert issue #$EXISTING already open - adding a comment instead."
+            gh issue comment "$EXISTING" --body-file .ci-logs/alert-body.md
+          else
+            gh issue create --title "$TITLE" --body-file .ci-logs/alert-body.md
+          fi
+
+      - name: Fail the job on anomaly
+        if: steps.soak.outcome == 'failure'
+        run: |
+          echo "::error::E2E soak detected an anomaly; see the report above."
+          exit 1

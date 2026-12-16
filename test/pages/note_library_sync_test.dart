@@ -7,6 +7,7 @@ import 'package:my_web_app/models/note_draft.dart';
 import 'package:my_web_app/pages/note_library_edit_page.dart';
 import 'package:my_web_app/pages/note_library_page.dart';
 import 'package:my_web_app/services/note_repository.dart';
+import 'package:my_web_app/services/note_search.dart';
 
 /// Issue #6920: realtime refresh of the library and the edit-page
 /// conflict flow, driven through a fake repository whose change stream
@@ -112,7 +113,8 @@ void main() {
       },
     );
 
-    testWidgets('realtime event while editing raises the banner; loading the '
+    testWidgets(
+        'realtime event while editing raises the banner; loading the '
         'server version then saves cleanly', (tester) async {
       final created = await repository.create(
         userId: 'user-a',
@@ -192,6 +194,15 @@ class _SyncFakeNoteRepository implements NoteRepository {
     final notes = _notes.values.where((note) => note.userId == userId).toList()
       ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     return List<Note>.unmodifiable(notes);
+  }
+
+  @override
+  Future<List<Note>> search({
+    required String userId,
+    required String query,
+  }) async {
+    final notes = await fetchByUser(userId: userId);
+    return List<Note>.unmodifiable(NoteSearch.filter(notes, query));
   }
 
   @override

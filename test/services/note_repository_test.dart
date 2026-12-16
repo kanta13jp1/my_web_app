@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:my_web_app/models/note.dart';
 import 'package:my_web_app/models/note_draft.dart';
 import 'package:my_web_app/services/note_repository.dart';
+import 'package:my_web_app/services/note_search.dart';
 
 void main() {
   group('NoteDraft', () {
@@ -179,6 +180,15 @@ class _FakeNoteRepository implements NoteRepository {
   Future<List<Note>> fetchByUser({required String userId}) async {
     final notes = _rows.values.where((note) => note.userId == userId).toList();
     return List<Note>.unmodifiable(notes);
+  }
+
+  @override
+  Future<List<Note>> search({
+    required String userId,
+    required String query,
+  }) async {
+    final notes = await fetchByUser(userId: userId);
+    return List<Note>.unmodifiable(NoteSearch.filter(notes, query));
   }
 
   @override

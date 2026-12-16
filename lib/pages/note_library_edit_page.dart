@@ -93,17 +93,16 @@ class _NoteLibraryEditPageState extends State<NoteLibraryEditPage> {
     final note = widget.note;
     if (note == null) return;
     try {
-      _syncSubscription = widget.repository
-          .watchByUser(userId: widget.userId)
-          .listen(
-            (change) {
-              if (change.noteId != null && change.noteId != note.id) return;
-              unawaited(_handleRemoteChange(change));
-            },
-            onError: (_) {
-              // Realtime is best-effort; the save-time guard still applies.
-            },
-          );
+      _syncSubscription =
+          widget.repository.watchByUser(userId: widget.userId).listen(
+        (change) {
+          if (change.noteId != null && change.noteId != note.id) return;
+          unawaited(_handleRemoteChange(change));
+        },
+        onError: (_) {
+          // Realtime is best-effort; the save-time guard still applies.
+        },
+      );
     } catch (_) {
       // Realtime unavailable — editing keeps working without it.
     }
@@ -297,9 +296,8 @@ class _NoteLibraryEditPageState extends State<NoteLibraryEditPage> {
               children: [
                 if (serverNote != null)
                   FilledButton.tonal(
-                    onPressed: _isSaving
-                        ? null
-                        : () => _adoptServerNote(serverNote),
+                    onPressed:
+                        _isSaving ? null : () => _adoptServerNote(serverNote),
                     child: const Text('サーバー版を読み込む'),
                   ),
                 FilledButton.tonal(
