@@ -9,8 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
   group('SupabaseTaskMgmtRepository sprint operations (Issue #6948)', () {
-    test('runs the sprint lifecycle planned to active to completed',
-        () async {
+    test('runs the sprint lifecycle planned to active to completed', () async {
       final store = _Store();
       final repository = _repository(store.handle);
 
@@ -239,9 +238,8 @@ class _Store {
 
     if (request.method == 'POST') {
       final payload = jsonDecode(request.body) as Map<String, dynamic>;
-      final id = isSprints
-          ? 'sprint-${_nextSprintId++}'
-          : 'task-${_nextTaskId++}';
+      final id =
+          isSprints ? 'sprint-${_nextSprintId++}' : 'task-${_nextTaskId++}';
       final row = <String, dynamic>{
         ...payload,
         'id': id,

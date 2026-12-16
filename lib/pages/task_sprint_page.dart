@@ -157,9 +157,8 @@ class _TaskSprintPageState extends State<TaskSprintPage> {
       builder: (context) => _AssignTasksDialog(
         sprint: sprint,
         candidates: candidates,
-        initiallySelected: _tasksForSprint(sprint)
-            .map((task) => task.id)
-            .toSet(),
+        initiallySelected:
+            _tasksForSprint(sprint).map((task) => task.id).toSet(),
       ),
     );
     if (selected == null) return;

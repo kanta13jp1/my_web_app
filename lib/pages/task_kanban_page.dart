@@ -203,7 +203,8 @@ class _TaskKanbanPageState extends State<TaskKanbanPage> {
   Future<void> _openSprintPage() async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => TaskSprintPage(repository: _repository, userId: _userId),
+        builder: (_) =>
+            TaskSprintPage(repository: _repository, userId: _userId),
         settings: const RouteSettings(name: '/task-sprints'),
       ),
     );
@@ -260,7 +261,8 @@ class _TaskKanbanPageState extends State<TaskKanbanPage> {
           IconButton(
             icon: const Icon(Icons.directions_run),
             tooltip: 'スプリント管理',
-            onPressed: userId == null || userId.isEmpty ? null : _openSprintPage,
+            onPressed:
+                userId == null || userId.isEmpty ? null : _openSprintPage,
           ),
           IconButton(
             icon: const Icon(Icons.refresh),

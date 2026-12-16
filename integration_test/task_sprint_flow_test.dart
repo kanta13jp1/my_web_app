@@ -214,9 +214,10 @@ class _FakeTaskMgmtRepository implements TaskMgmtRepository {
   Future<List<TaskMgmtSprint>> fetchSprintsByUser({
     required String userId,
   }) async {
-    final sprints =
-        _sprints.values.where((sprint) => sprint.userId == userId).toList()
-          ..sort((a, b) => a.id.compareTo(b.id));
+    final sprints = _sprints.values
+        .where((sprint) => sprint.userId == userId)
+        .toList()
+      ..sort((a, b) => a.id.compareTo(b.id));
     return List<TaskMgmtSprint>.unmodifiable(sprints);
   }
 

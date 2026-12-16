@@ -83,8 +83,7 @@ void main() {
       expect(stored.single.status, TaskMgmtSprintStatus.completed);
     });
 
-    testWidgets('assigns and unassigns a task from the dialog',
-        (tester) async {
+    testWidgets('assigns and unassigns a task from the dialog', (tester) async {
       final sprint = await repository.createSprint(
         userId: 'user-a',
         draft: const TaskMgmtSprintDraft(name: 'Sprint 1'),
@@ -273,9 +272,10 @@ class _FakeTaskMgmtRepository implements TaskMgmtRepository {
   Future<List<TaskMgmtSprint>> fetchSprintsByUser({
     required String userId,
   }) async {
-    final sprints =
-        _sprints.values.where((sprint) => sprint.userId == userId).toList()
-          ..sort((a, b) => a.id.compareTo(b.id));
+    final sprints = _sprints.values
+        .where((sprint) => sprint.userId == userId)
+        .toList()
+      ..sort((a, b) => a.id.compareTo(b.id));
     return List<TaskMgmtSprint>.unmodifiable(sprints);
   }
 
