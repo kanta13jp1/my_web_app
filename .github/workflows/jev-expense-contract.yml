@@ -2,13 +2,22 @@ name: Jev expense contract
 on:
   pull_request:
     paths:
-      - 'supabase/functions/ai-hub/**'
+      - 'supabase/functions/ai-hub/jev_expense*'
+      - 'supabase/functions/ai-hub/index.ts'
+      - 'supabase/functions/ai-hub/action_access_policy.ts'
+      - 'supabase/functions/deno.json'
       - 'supabase/migrations/*jev_expense*'
-      - 'lib/services/jev*'
+      - 'lib/services/jev_client.dart'
+      - 'lib/services/jev_expense_proxy_client.dart'
+      - 'lib/services/jev_input_cost_comparison.dart'
+      - 'lib/services/jev_instant_classifier_service.dart'
+      - 'lib/services/jev_semantic_expense_search_service.dart'
       - 'lib/widgets/expense_classification_review.dart'
       - 'lib/widgets/expense_semantic_search.dart'
       - 'test/widgets/expense_semantic_search_test.dart'
       - '.github/workflows/jev-expense-contract.yml'
+      - 'scripts/ci/install_deno_from_github.sh'
+      - 'scripts/test_jev_workflow_scope_contract.py'
       - 'integration_test/jev_expense_review*'
       - 'test_driver/jev_expense_screenshots.dart'
   workflow_dispatch:
@@ -17,10 +26,6 @@ concurrency:
   group: jev-expense-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  mario-lab:
-    permissions:
-      contents: read
-    uses: ./.github/workflows/jev-mario-lab.yml
   quota:
     permissions:
       contents: read
@@ -71,6 +76,8 @@ jobs:
           PY
       - name: Install Deno
         run: bash scripts/ci/install_deno_from_github.sh
+      - name: Verify Jev workflow scope contract
+        run: python3 -B scripts/test_jev_workflow_scope_contract.py
       - name: Typecheck and test provider contract
         run: deno test --config supabase/functions/deno.json supabase/functions/ai-hub/jev_expense_test.ts
   browser:
