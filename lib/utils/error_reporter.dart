@@ -21,6 +21,8 @@ import 'package:flutter/foundation.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:my_web_app/services/auth_callback_url.dart';
+
 typedef SentryCaptureCallback = FutureOr<void> Function(
   String message, {
   Object? error,
@@ -599,10 +601,32 @@ class ErrorReporter {
     final supabase = _supabaseOrNull;
     if (supabase == null) return;
 
-    _authSubscription ??= supabase.auth.onAuthStateChange.listen((_) {
-      _syncSentryUser();
-    });
+    _authSubscription ??= supabase.auth.onAuthStateChange.listen(
+      (_) {
+        _syncSentryUser();
+      },
+      onError: _handleAuthStateError,
+    );
   }
+
+  /// onAuthStateChange は最後のエラーを後から購読した listener にも再送する
+  /// (BehaviorSubject)。onError が無いと Sentry の zone で未処理の fatal に
+  /// なるため、ここで受け止める (MY-WEB-APP-D)。
+  void _handleAuthStateError(Object error, StackTrace stackTrace) {
+    final hasSession = _supabaseOrNull?.auth.currentSession != null;
+    if (AuthCallbackUrl.isStaleCallbackError(error, hasSession: hasSession)) {
+      return;
+    }
+    _captureSentryException(
+      'Supabase auth state error',
+      error: error,
+      stackTrace: stackTrace,
+    );
+  }
+
+  @visibleForTesting
+  void handleAuthStateErrorForTesting(Object error, StackTrace stackTrace) =>
+      _handleAuthStateError(error, stackTrace);
 
   void _syncSentryUser() {
     if (!_sentryEnabled) return;
