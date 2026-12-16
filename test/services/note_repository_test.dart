@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:my_web_app/models/note.dart';
 import 'package:my_web_app/models/note_draft.dart';
 import 'package:my_web_app/services/note_repository.dart';
+import 'package:my_web_app/services/note_search.dart';
 
 void main() {
   group('NoteDraft', () {
@@ -107,40 +108,42 @@ void main() {
       expect(await repository.fetchByUser(userId: 'user-a'), isEmpty);
     });
 
-    test('one user cannot read, update, or delete another user\'s notes',
-        () async {
-      final created = await repository.create(
-        userId: 'user-a',
-        draft: const NoteDraft(title: 'Private', content: 'secret'),
-      );
+    test(
+      'one user cannot read, update, or delete another user\'s notes',
+      () async {
+        final created = await repository.create(
+          userId: 'user-a',
+          draft: const NoteDraft(title: 'Private', content: 'secret'),
+        );
 
-      // Read isolation: listing and single fetch are scoped to the caller.
-      expect(await repository.fetchByUser(userId: 'user-b'), isEmpty);
-      expect(
-        await repository.fetchById(userId: 'user-b', noteId: created.id),
-        isNull,
-      );
+        // Read isolation: listing and single fetch are scoped to the caller.
+        expect(await repository.fetchByUser(userId: 'user-b'), isEmpty);
+        expect(
+          await repository.fetchById(userId: 'user-b', noteId: created.id),
+          isNull,
+        );
 
-      // Update isolation: another user's update finds no matching row.
-      await expectLater(
-        repository.update(
-          userId: 'user-b',
+        // Update isolation: another user's update finds no matching row.
+        await expectLater(
+          repository.update(
+            userId: 'user-b',
+            noteId: created.id,
+            draft: const NoteDraft(title: 'Hijacked'),
+          ),
+          throwsStateError,
+        );
+
+        // Delete isolation: another user's delete leaves the row intact.
+        await repository.delete(userId: 'user-b', noteId: created.id);
+
+        final stillThere = await repository.fetchById(
+          userId: 'user-a',
           noteId: created.id,
-          draft: const NoteDraft(title: 'Hijacked'),
-        ),
-        throwsStateError,
-      );
-
-      // Delete isolation: another user's delete leaves the row intact.
-      await repository.delete(userId: 'user-b', noteId: created.id);
-
-      final stillThere = await repository.fetchById(
-        userId: 'user-a',
-        noteId: created.id,
-      );
-      expect(stillThere?.title, 'Private');
-      expect(stillThere?.content, 'secret');
-    });
+        );
+        expect(stillThere?.title, 'Private');
+        expect(stillThere?.content, 'secret');
+      },
+    );
   });
 }
 
@@ -180,10 +183,16 @@ class _FakeNoteRepository implements NoteRepository {
   }
 
   @override
-  Future<Note?> fetchById({
+  Future<List<Note>> search({
     required String userId,
-    required int noteId,
+    required String query,
   }) async {
+    final notes = await fetchByUser(userId: userId);
+    return List<Note>.unmodifiable(NoteSearch.filter(notes, query));
+  }
+
+  @override
+  Future<Note?> fetchById({required String userId, required int noteId}) async {
     final note = _rows[noteId];
     if (note == null || note.userId != userId) {
       return null;

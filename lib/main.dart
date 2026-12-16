@@ -370,6 +370,7 @@ import 'package:my_web_app/pages/people_help_page.dart';
 import 'package:my_web_app/dev/claude_design/importer_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:my_web_app/services/auth_callback_url.dart';
 import 'package:my_web_app/services/landing_signup_completion_service.dart';
 import 'package:my_web_app/services/legacy_ai_credential_cleanup.dart';
 import 'package:my_web_app/services/notification_service.dart';
@@ -423,6 +424,11 @@ Future<void> main() async {
   );
 
   final authClient = Supabase.instance.client.auth;
+  // 交換済みの `?code=` をアドレスバーから外す。残すと再読み込みのたびに
+  // 「Code verifier could not be found」が起きる (MY-WEB-APP-D)。
+  AuthCallbackUrl.clearUsedCodeFromAddressBar(
+    hasSession: authClient.currentSession != null,
+  );
   final startupAuthErrorSubscription = authClient.onAuthStateChange.listen(
     (_) {},
     onError: (Object error, StackTrace _) {
