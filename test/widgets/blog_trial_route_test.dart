@@ -12,4 +12,25 @@ void main() {
     expect(uri.queryParameters['utm_medium'], 'cta');
     expect(uri.queryParameters['utm_campaign'], 'blog_trial');
   });
+
+  test('placement routes keep the trial landing and add utm_content', () {
+    const placements = [
+      BlogTrialPlacement.topBar,
+      BlogTrialPlacement.listHeader,
+      BlogTrialPlacement.listFooter,
+      BlogTrialPlacement.postInline,
+      BlogTrialPlacement.postEnd,
+      BlogTrialPlacement.postFooter,
+    ];
+    expect(placements.toSet(), hasLength(placements.length));
+    for (final placement in placements) {
+      final uri = Uri.parse(blogTrialRouteFor(placement));
+      expect(uri.path, '/');
+      expect(LandingPage.shouldFocusTrialForUri(uri), isTrue);
+      expect(uri.queryParameters['utm_source'], 'blog');
+      expect(uri.queryParameters['utm_medium'], 'cta');
+      expect(uri.queryParameters['utm_campaign'], 'blog_trial');
+      expect(uri.queryParameters['utm_content'], placement);
+    }
+  });
 }
