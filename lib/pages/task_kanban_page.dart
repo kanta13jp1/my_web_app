@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/task_mgmt.dart';
 import '../services/task_mgmt_repository.dart';
+import 'task_gantt_page.dart';
 import 'task_sprint_page.dart';
 
 /// Kanban board for per-user task management (Issue #6946).
@@ -16,9 +17,9 @@ import 'task_sprint_page.dart';
 /// `completed_at`; moving it out clears the stamp. A user who has no
 /// statuses yet gets [TaskMgmtStatusDraft.defaults] created on first
 /// open. The board can be filtered by sprint (Issue #6948) and links to
-/// the sprint management page. All persistence goes through the
-/// repository, so the per-user scoping and owner-only RLS of #6945
-/// apply unchanged.
+/// the sprint management page and the Gantt chart (Issue #6947). All
+/// persistence goes through the repository, so the per-user scoping
+/// and owner-only RLS of #6945 apply unchanged.
 class TaskKanbanPage extends StatefulWidget {
   const TaskKanbanPage({
     super.key,
@@ -200,6 +201,17 @@ class _TaskKanbanPageState extends State<TaskKanbanPage> {
     }
   }
 
+  Future<void> _openGanttPage() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => TaskGanttPage(repository: _repository, userId: _userId),
+        settings: const RouteSettings(name: '/task-gantt'),
+      ),
+    );
+    if (!mounted) return;
+    await _loadBoard();
+  }
+
   Future<void> _openSprintPage() async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
@@ -257,6 +269,11 @@ class _TaskKanbanPageState extends State<TaskKanbanPage> {
                   child: Text(sprint.name),
                 ),
             ],
+          ),
+          IconButton(
+            icon: const Icon(Icons.timeline),
+            tooltip: 'ガント表示',
+            onPressed: userId == null || userId.isEmpty ? null : _openGanttPage,
           ),
           IconButton(
             icon: const Icon(Icons.directions_run),
