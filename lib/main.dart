@@ -76,7 +76,9 @@ import 'package:my_web_app/pages/reality_check_page.dart';
 import 'package:my_web_app/pages/comparison_page.dart';
 import 'package:my_web_app/pages/competitor_browse_page.dart';
 import 'package:my_web_app/pages/note_library_page.dart';
+import 'package:my_web_app/pages/task_gantt_page.dart';
 import 'package:my_web_app/pages/task_kanban_page.dart';
+import 'package:my_web_app/pages/task_sprint_page.dart';
 import 'package:my_web_app/pages/note_list_page.dart';
 import 'package:my_web_app/pages/note_navigation_page.dart';
 import 'package:my_web_app/pages/note_collections_page.dart';
@@ -369,6 +371,7 @@ import 'package:my_web_app/pages/people_help_page.dart';
 import 'package:my_web_app/dev/claude_design/importer_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:my_web_app/services/auth_callback_url.dart';
 import 'package:my_web_app/services/landing_signup_completion_service.dart';
 import 'package:my_web_app/services/legacy_ai_credential_cleanup.dart';
 import 'package:my_web_app/services/notification_service.dart';
@@ -422,6 +425,11 @@ Future<void> main() async {
   );
 
   final authClient = Supabase.instance.client.auth;
+  // 交換済みの `?code=` をアドレスバーから外す。残すと再読み込みのたびに
+  // 「Code verifier could not be found」が起きる (MY-WEB-APP-D)。
+  AuthCallbackUrl.clearUsedCodeFromAddressBar(
+    hasSession: authClient.currentSession != null,
+  );
   final startupAuthErrorSubscription = authClient.onAuthStateChange.listen(
     (_) {},
     onError: (Object error, StackTrace _) {
@@ -1313,6 +1321,22 @@ Route<dynamic> generateAppRoute(
       // with drag-to-change-status, on top of the #6945 data base.
       return MaterialPageRoute(
         builder: (_) => const TaskKanbanPage(),
+        settings: settings,
+      );
+    case '/task-gantt':
+      // Issue #6947: TaskMgmtRepository-backed Gantt chart
+      // (periods and progress linked to sprints and statuses),
+      // on top of the #6945 data base and the #6946 Kanban board.
+      return MaterialPageRoute(
+        builder: (_) => const TaskGanttPage(),
+        settings: settings,
+      );
+    case '/task-sprints':
+      // Issue #6948: TaskMgmtRepository-backed sprint management
+      // (create / start / complete + task assignment), on top of the
+      // #6945 data base and the #6946 Kanban board.
+      return MaterialPageRoute(
+        builder: (_) => const TaskSprintPage(),
         settings: settings,
       );
     case '/note-collections':

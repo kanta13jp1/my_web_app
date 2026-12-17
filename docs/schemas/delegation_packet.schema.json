@@ -1,0 +1,410 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://my-web-app-b67f4.web.app/schemas/delegation_packet.schema.json",
+  "title": "Delegation Packet (3-lane design review handoff contract)",
+  "description": "Machine-readable format definition for the Delegation Packet exchanged between the L1 (planning / UI exploration), L2 (implementation / test) and L3 (design / architecture review) lanes. Split child of #6718, defined by #6899. Human-readable specification: docs/DELEGATION_PACKET_SCHEMA_SPEC.md. Extends the two-instance packet in docs/AGENT_DELEGATION_PROTOCOL.md without changing its field meanings.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "packetVersion",
+    "packetId",
+    "createdAt",
+    "kind",
+    "fromLane",
+    "toLane",
+    "issueNumber",
+    "objective",
+    "currentOwner",
+    "dueDate",
+    "branch",
+    "worktree",
+    "allowedWriteSet",
+    "prohibitedWriteSet",
+    "requiredValidation",
+    "expectedOutput",
+    "acceptanceCriteria",
+    "artifacts",
+    "interfaceContracts",
+    "riskTriggers"
+  ],
+  "not": {
+    "anyOf": [
+      {
+        "properties": {
+          "fromLane": {
+            "const": "L1"
+          },
+          "toLane": {
+            "const": "L1"
+          }
+        },
+        "required": [
+          "fromLane",
+          "toLane"
+        ]
+      },
+      {
+        "properties": {
+          "fromLane": {
+            "const": "L2"
+          },
+          "toLane": {
+            "const": "L2"
+          }
+        },
+        "required": [
+          "fromLane",
+          "toLane"
+        ]
+      },
+      {
+        "properties": {
+          "fromLane": {
+            "const": "L3"
+          },
+          "toLane": {
+            "const": "L3"
+          }
+        },
+        "required": [
+          "fromLane",
+          "toLane"
+        ]
+      }
+    ]
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "review_result"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "result"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "fromLane": {
+            "const": "L1"
+          }
+        },
+        "required": [
+          "fromLane"
+        ]
+      },
+      "then": {
+        "properties": {
+          "interfaceContracts": {
+            "minItems": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "fromLane": {
+            "const": "L3"
+          }
+        },
+        "required": [
+          "fromLane"
+        ]
+      },
+      "then": {
+        "required": [
+          "result"
+        ]
+      }
+    }
+  ],
+  "properties": {
+    "acceptanceCriteria": {
+      "description": "Verifiable conditions under which the receiving lane's output is accepted. At least one criterion is always required so the return can be judged without re-reading the sender's intent.",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "allowedWriteSet": {
+      "description": "Paths or areas the receiving lane may write. Must not overlap prohibitedWriteSet (validation rule V-07 in the spec; JSON Schema cannot express set disjointness).",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "artifacts": {
+      "description": "Inputs and references the receiving lane needs (prior design notes, PRs, test reports). Present even when empty.",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "issue",
+              "pull_request",
+              "branch",
+              "document",
+              "design_note",
+              "test_report",
+              "other"
+            ],
+            "type": "string"
+          },
+          "uri": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "uri"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "branch": {
+      "description": "Git branch the receiving lane works on.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "createdAt": {
+      "description": "ISO 8601 timestamp of when the sending lane issued the packet.",
+      "format": "date-time",
+      "type": "string"
+    },
+    "currentOwner": {
+      "description": "Instance or person accountable for the work after this handoff, e.g. Claude Code #1 / Codex #1 / User / Automation (docs/AGENT_DELEGATION_PROTOCOL.md).",
+      "minLength": 1,
+      "type": "string"
+    },
+    "dueDate": {
+      "description": "Due date (YYYY-MM-DD). If undecided, the Markdown form writes TBD with a decision owner; the JSON form must instead list dueDate in tbdFields.",
+      "format": "date",
+      "type": "string"
+    },
+    "expectedOutput": {
+      "description": "Deliverable the sending lane expects back (PR, design note, review result, test report, ...).",
+      "minLength": 1,
+      "type": "string"
+    },
+    "fromLane": {
+      "description": "Sending lane. L1 = planning / UI exploration, L2 = implementation / test, L3 = design / architecture review.",
+      "enum": [
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "type": "string"
+    },
+    "interfaceContracts": {
+      "description": "Interfaces the two lanes must agree on (API shape, UI surface, data contract). L1-origin packets must carry at least one entry (enforced by the allOf clause above); other lanes include the contracts they depend on or change.",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "version": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "issueNumber": {
+      "description": "GitHub Issue number this packet belongs to (the WBS / Issue field of the Markdown form).",
+      "minimum": 1,
+      "type": "integer"
+    },
+    "kind": {
+      "description": "handoff: work passes to the next lane. review_request: sender asks L3 for a design/architecture review. review_result: review outcome returned to the requesting lane (requires result). rework_request: receiver returns the work with required changes.",
+      "enum": [
+        "handoff",
+        "review_request",
+        "review_result",
+        "rework_request"
+      ],
+      "type": "string"
+    },
+    "memoryHygiene": {
+      "description": "Optional. Memory/disk hygiene action expected in this session (docs/AGENT_DELEGATION_PROTOCOL.md, Session Hygiene Gate).",
+      "minLength": 1,
+      "type": "string"
+    },
+    "objective": {
+      "description": "What the receiving lane must achieve, in one verifiable statement.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "packetId": {
+      "description": "Unique identifier of this packet. One packet per handoff; a rework or reply is a new packet that references the previous one via supersedesPacketId.",
+      "format": "uuid",
+      "type": "string"
+    },
+    "packetVersion": {
+      "description": "Version of this format definition (semantic versioning). Version 1.x packets must validate against a 1.x schema.",
+      "pattern": "^1\\.[0-9]+\\.[0-9]+$",
+      "type": "string"
+    },
+    "prohibitedWriteSet": {
+      "description": "Paths or areas the receiving lane must not write. Present even when empty; an empty array means no explicit prohibition beyond the allowed set.",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "requiredValidation": {
+      "description": "Commands or checks the receiving lane must run and report before returning the work.",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "result": {
+      "additionalProperties": false,
+      "description": "Result Contract returned with the work. Required when kind is review_result and on every L3-origin packet (enforced by the allOf clauses above); optional on other handoffs until the work returns.",
+      "properties": {
+        "changedFiles": {
+          "description": "Files changed by the work (the Result Contract of docs/AGENT_DELEGATION_PROTOCOL.md). Empty when the result is a review with no file changes.",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "links": {
+          "description": "PR / Issue links produced by the work.",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "nextOwner": {
+          "description": "Who owns the work after this result.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "remainingRisk": {
+          "description": "Unresolved risk the next owner must know. Write 'none' only when there is genuinely none.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "subagentEvidence": {
+          "description": "Evidence from guarded subagents, or 'none' when no subagent was used.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "validationResult": {
+          "description": "Outcome of the requiredValidation commands, with the actual result, not only a claim that they ran.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "changedFiles",
+        "validationResult",
+        "links",
+        "remainingRisk",
+        "nextOwner",
+        "subagentEvidence"
+      ],
+      "type": "object"
+    },
+    "riskTriggers": {
+      "description": "Conditions that must return the work to L3 (design/architecture review) or to the decision owner instead of being decided inside the receiving lane. An empty array means no known triggers; the field itself is always present.",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "subagentPlan": {
+      "description": "Optional. 'none', or the guarded subagent roles, scope, budget and return contract (docs/SUBAGENT_ORCHESTRATION_POLICY.md).",
+      "minLength": 1,
+      "type": "string"
+    },
+    "supersedesPacketId": {
+      "description": "Optional. packetId of the packet this one replaces (rework, corrected handoff, updated review request).",
+      "format": "uuid",
+      "type": "string"
+    },
+    "tbdFields": {
+      "description": "Optional. One entry per field whose value is still undecided (the Markdown form writes TBD for it). Every TBD must name the owner of that decision, per docs/AGENT_DELEGATION_PROTOCOL.md.",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "decisionOwner": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "dueDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "field": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "decisionOwner"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "toLane": {
+      "description": "Receiving lane. Must differ from fromLane (enforced by the not/anyOf clause above).",
+      "enum": [
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "type": "string"
+    },
+    "wbsTaskId": {
+      "description": "Optional WBS task id when the Issue is linked from the WBS, as in the parent Issue #6718.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "worktree": {
+      "description": "Worktree path or identifier the receiving lane works in.",
+      "minLength": 1,
+      "type": "string"
+    }
+  }
+}

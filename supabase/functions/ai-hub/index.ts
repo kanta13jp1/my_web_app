@@ -52,12 +52,16 @@ import {
 } from "./provider_payment_cooldown.ts";
 import { tryBillingFallback } from "./provider_billing_fallback.ts";
 import {
+  aggregateProviderSuccessStats,
   type ModelRoutingConfig,
   parseModelRoutingConfig,
+  type ProviderSuccessStat,
   resolveProviderModel,
   resolveStartTier,
   resolveTierProviders,
   runTierRouting,
+  SUCCESS_RATE_STATS_LIMIT,
+  SUCCESS_RATE_STATS_WINDOW_MS,
 } from "./model_routing_config.ts";
 import {
   AI_CHARACTER_PREAMBLE,
@@ -797,6 +801,32 @@ const TIER_ORDER: Tier[] = ["free", "budget", "performance", "premium"];
 // 完全に同一の挙動になる (docs/AI_MODEL_ROUTING_POLICY.md §3-§5)。
 function loadModelRoutingConfig(): ModelRoutingConfig {
   return parseModelRoutingConfig(Deno.env.get("AI_HUB_ROUTING_CONFIG"));
+}
+
+// Issue #7034: ポリシー §4-2 の直近成功率統計を ai_hub_chat_logs から
+// best-effort で取得する (直近 24 時間・最大 500 件)。取得できない
+// 場合は undefined を返し、runTierRouting は従来順序 (設定 → 既定) に
+// フォールバックする。読み取りは service role のみで、対象は自サービス
+// のログテーブルに限る。
+async function fetchRecentProviderSuccessStats(): Promise<
+  Map<string, ProviderSuccessStat> | undefined
+> {
+  try {
+    if (!SUPABASE_URL || !SERVICE_ROLE_KEY) return undefined;
+    const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+    const since = new Date(Date.now() - SUCCESS_RATE_STATS_WINDOW_MS)
+      .toISOString();
+    const { data, error } = await admin
+      .from("ai_hub_chat_logs")
+      .select("provider, success")
+      .gte("created_at", since)
+      .order("created_at", { ascending: false })
+      .limit(SUCCESS_RATE_STATS_LIMIT);
+    if (error || !data) return undefined;
+    return aggregateProviderSuccessStats(data);
+  } catch {
+    return undefined;
+  }
 }
 
 function effortToTier(effort: "low" | "medium" | "high" | "xhigh"): Tier {
@@ -8415,6 +8445,7 @@ serve(async (req: Request) => {
             startTier: routedTier,
             isProviderKnown: (pid) => pid in PROVIDER_CONFIGS,
             anthropicModel: claudeRoute.model,
+            fetchProviderSuccessStats: fetchRecentProviderSuccessStats,
             beforeAttempt: (pid) => {
               const remainingMs = chatBudgetMs -
                 (performance.now() - requestStartedAt);
@@ -8817,6 +8848,7 @@ serve(async (req: Request) => {
               isProviderKnown: (pid) => pid in PROVIDER_CONFIGS,
               explicitModel,
               anthropicModel: claudeRoute.model,
+              fetchProviderSuccessStats: fetchRecentProviderSuccessStats,
               callProvider: (pid, model) =>
                 callSingleProvider(
                   pid,

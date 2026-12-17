@@ -94,6 +94,11 @@ void main() {
       expect(find.textContaining('3つの確認ポイント'), findsOneWidget);
       expect(find.text('まずは無料で1件、AI体験を試してみませんか？'), findsOneWidget);
       expect(find.text('無料で1件AI体験を試す'), findsOneWidget);
+      // ボタンの直前で登録・費用・所要時間の不安を解消する確認ポイント。
+      expect(find.byKey(const Key('blog_trial_cta_points')), findsOneWidget);
+      expect(find.text('登録不要'), findsOneWidget);
+      expect(find.text('無料で1件'), findsOneWidget);
+      expect(find.text('約1分で完了'), findsOneWidget);
 
       await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));

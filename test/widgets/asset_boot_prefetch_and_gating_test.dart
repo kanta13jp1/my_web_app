@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -141,6 +142,14 @@ void main() {
 
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
+    // supabase_flutter listens to app_links on the VM. Without this mock the
+    // MissingPluginException lands asynchronously and, depending on test
+    // order, is picked up by a later `tester.takeException()`.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('com.llfbandit.app_links/events'),
+      (call) async => null,
+    );
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final payload = base64Url
         .encode(

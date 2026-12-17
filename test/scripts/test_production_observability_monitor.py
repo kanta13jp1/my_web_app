@@ -52,6 +52,38 @@ class ProductionObservabilityMonitorTest(unittest.TestCase):
         self.assertNotIn("prompt", serialized.replace(report["privacy"], ""))
         self.assertNotIn("secret", serialized.replace(report["privacy"], ""))
 
+    def test_error_rate_below_min_requests_does_not_alert(self):
+        # 3/3 errors (100%) with only 3 requests stays below the default
+        # minimum of 10 requests, so no error_rate alert is raised. The
+        # provider row and the threshold are still recorded.
+        report = monitor.build_report(
+            [{"provider": "anthropic", "total_requests": 3, "error_count": 3, "p95_latency_ms": 500}],
+            {"node_load5": 0.5},
+            1,
+            p95_alert_ms=5000,
+            error_rate_alert=0.2,
+            sentry_error_alert=20,
+            resource_alerts={"node_load5": 4},
+        )
+        self.assertFalse(report["breach"])
+        self.assertEqual(report["providers"][0]["error_rate"], 1.0)
+        self.assertEqual(report["thresholds"]["error_rate_min_requests"], 10)
+
+    def test_error_rate_alert_fires_once_min_requests_met(self):
+        report = monitor.build_report(
+            [{"provider": "anthropic", "total_requests": 3, "error_count": 3, "p95_latency_ms": 500}],
+            {},
+            0,
+            p95_alert_ms=5000,
+            error_rate_alert=0.2,
+            error_rate_min_requests=3,
+            sentry_error_alert=20,
+            resource_alerts={},
+        )
+        self.assertTrue(report["breach"])
+        self.assertEqual(report["alerts"][0]["reason"], "error_rate")
+        self.assertEqual(report["thresholds"]["error_rate_min_requests"], 3)
+
     def test_reads_sentry_error_category_stats_v2_totals(self):
         payload = {
             "groups": [
