@@ -134,6 +134,39 @@ void main() {
   });
 
   testWidgets(
+      'embedded module does not overflow at narrow width with '
+      'large text', (tester) async {
+    // CI のブラウザ回帰 (asset_ai_current_input_scenarios) が資産管理を
+    // 狭幅・大文字で描画したとき、KPI カードのラベル行が overflow した
+    // 失敗の再発防止。例外なく描画できることを確認する。
+    tester.view.physicalSize = const Size(280, 700);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(2.0),
+              ),
+              child: const SizedBox(
+                height: 560,
+                child: BudgetPlannerModule(embedded: true),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(BudgetPlannerModule), findsOneWidget);
+  });
+
+  testWidgets(
       'embedded module renders inside a bounded host without the '
       'asset-management shortcut', (tester) async {
     tester.view.physicalSize = const Size(1200, 900);
