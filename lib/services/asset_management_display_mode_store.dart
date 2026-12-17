@@ -36,6 +36,7 @@ enum AssetManagementSectionId {
   netWorthPanel,
   monthlyDashboard,
   savingsPlan,
+  budgetPlanner,
 }
 
 /// セクション単位の表示上書き。auto はティア×モードの既定に従う。
@@ -124,6 +125,8 @@ extension AssetManagementSectionIdMeta on AssetManagementSectionId {
         return '純資産パネル';
       case AssetManagementSectionId.monthlyDashboard:
         return '月次資産ダッシュボード';
+      case AssetManagementSectionId.budgetPlanner:
+        return '予算プランナー';
     }
   }
 
@@ -137,6 +140,7 @@ extension AssetManagementSectionIdMeta on AssetManagementSectionId {
         return AssetManagementSectionTier.essential;
       case AssetManagementSectionId.proposals:
       case AssetManagementSectionId.savingsPlan:
+      case AssetManagementSectionId.budgetPlanner:
       case AssetManagementSectionId.salaryBreakdown:
       case AssetManagementSectionId.recurringFixedCost:
       case AssetManagementSectionId.subscriptionFixedCost:

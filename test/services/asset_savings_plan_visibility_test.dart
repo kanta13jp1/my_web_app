@@ -49,8 +49,9 @@ void main() {
     const store = AssetManagementDisplayModeStore();
     expect(
       AssetManagementSectionId.values.last,
-      AssetManagementSectionId.savingsPlan,
+      AssetManagementSectionId.budgetPlanner,
     );
+    expect(AssetManagementSectionId.budgetPlanner.storageId, 'budgetPlanner');
     expect(AssetManagementSectionId.savingsPlan.storageId, 'savingsPlan');
     final hidden = await store.saveOverride(
       AssetManagementSectionId.savingsPlan,
