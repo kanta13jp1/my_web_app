@@ -497,7 +497,10 @@ class _PostBodyState extends State<_PostBody> {
                     ),
                   // 読了直後に体験導線を見せる（スキ・共有バーより前に置く）。
                   const SizedBox(height: 36),
-                  _TrialCta(onTap: onTrialTap),
+                  _TrialCta(
+                    onTap: onTrialTap,
+                    placement: BlogTrialPlacement.postEnd,
+                  ),
                   if (externalUrl != null && externalUrl.isNotEmpty) ...[
                     const SizedBox(height: 32),
                     const Divider(color: BlogReadingTheme.line),
@@ -563,6 +566,7 @@ class _PostBodyState extends State<_PostBody> {
                     _TrialCta(
                       key: const Key('blog_trial_cta_footer'),
                       onTap: onTrialTap,
+                      placement: BlogTrialPlacement.postFooter,
                     ),
                   ],
                   const SizedBox(height: 40),
@@ -979,7 +983,10 @@ class _InlineTrialCta extends StatelessWidget {
             TextButton.icon(
               onPressed: () {
                 onTap?.call();
-                Navigator.pushNamed(context, blogTrialRoute);
+                Navigator.pushNamed(
+                  context,
+                  blogTrialRouteFor(BlogTrialPlacement.postInline),
+                );
               },
               style: TextButton.styleFrom(
                 foregroundColor: BlogReadingTheme.accent,
@@ -1001,7 +1008,14 @@ class _InlineTrialCta extends StatelessWidget {
 
 class _TrialCta extends StatelessWidget {
   final VoidCallback? onTap;
-  const _TrialCta({super.key, this.onTap});
+
+  /// 計測用の置き場所（[BlogTrialPlacement]）。
+  final String placement;
+  const _TrialCta({
+    super.key,
+    this.onTap,
+    this.placement = BlogTrialPlacement.postEnd,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1045,7 +1059,7 @@ class _TrialCta extends StatelessWidget {
           FilledButton.icon(
             onPressed: () {
               onTap?.call();
-              Navigator.pushNamed(context, blogTrialRoute);
+              Navigator.pushNamed(context, blogTrialRouteFor(placement));
             },
             style: FilledButton.styleFrom(
               backgroundColor: BlogReadingTheme.accent,
