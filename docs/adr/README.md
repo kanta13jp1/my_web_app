@@ -79,5 +79,6 @@ ADR は原則 docs を置き換えない。原則に沿って下した個別判�
 | 2026-06-05 | [Flutter Web + Supabase + Firebase Hosting スタック選定](2026-06-05-flutter-web-supabase-firebase-stack.md) | Accepted |
 | 2026-06-05 | [Edge-Function-first アーキテクチャ (EF-FIRST / EF-CAP-50)](2026-06-05-edge-function-first-architecture.md) | Accepted |
 | 2026-06-05 | [2-instance fleet: Architect + Implementer 役割分担](2026-06-05-two-instance-fleet-architect-implementer.md) | Accepted |
+| 2026-12-18 | [LP A/B テスト基盤として PostHog を選定し、割り付けは自前サービス + Supabase を正とする](2026-12-18-lp-ab-test-tool-selection.md) | Accepted |
 
 > 新しい ADR を追加したら、この表に 1 行追記する (= Index を単一の入口に保つ)。
