@@ -2,8 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-const _migrationPath =
-    'supabase/migrations/20261218020000_monthly_churn.sql';
+const _migrationPath = 'supabase/migrations/20261218020000_monthly_churn.sql';
 const _definitionPath = 'docs/CHURN_DEFINITION.md';
 
 void main() {
