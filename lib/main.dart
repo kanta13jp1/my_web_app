@@ -2049,8 +2049,7 @@ Route<dynamic> generateAppRoute(
           facultyEmoji: providerArgs?['faculty_emoji'] as String? ?? '🎓',
           departmentCode: providerArgs?['department_code'] as String? ?? '',
           departmentName: providerArgs?['department_name'] as String? ?? '',
-          departmentEmoji:
-              providerArgs?['department_emoji'] as String? ?? '📘',
+          departmentEmoji: providerArgs?['department_emoji'] as String? ?? '📘',
         ),
         settings: settings,
       );

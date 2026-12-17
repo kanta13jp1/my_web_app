@@ -62,7 +62,13 @@ class _AiUniversityProviderSelectPageState
     'iac': ['Terraform', 'Pulumi', 'CDK', 'Bicep'],
     'cicd': ['GitHub Actions', 'GitLab CI', 'CircleCI', 'ArgoCD'],
     'container': ['Docker', 'Kubernetes', 'Helm'],
-    'monitoring': ['Datadog', 'Grafana', 'Prometheus', 'New Relic', 'Honeycomb'],
+    'monitoring': [
+      'Datadog',
+      'Grafana',
+      'Prometheus',
+      'New Relic',
+      'Honeycomb'
+    ],
     'database': ['PostgreSQL', 'MySQL', 'Supabase', 'PlanetScale'],
     'warehouse': ['BigQuery', 'Snowflake', 'Redshift', 'Databricks'],
     'stream': ['Kafka', 'Pulsar', 'Kinesis', 'Pub/Sub'],
@@ -105,7 +111,8 @@ class _AiUniversityProviderSelectPageState
               'content_count': entry.value,
             },
         ]..sort(
-            (a, b) => (a['provider'] as String).compareTo(b['provider'] as String),
+            (a, b) =>
+                (a['provider'] as String).compareTo(b['provider'] as String),
           );
         setState(() {
           _providers = result.isEmpty ? _fallback : result;
