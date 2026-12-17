@@ -1015,3 +1015,116 @@ export async function persistKomeitoSnapshot(
     candidateRows: [insertion.row],
   };
 }
+// ---------------------------------------------------------------------------
+// PC-side source bundle ingest.
+//
+// komei.or.jp blocks datacenter IPs at the CDN edge, so the Edge Function
+// can no longer fetch the member pages itself (HTTP 403 since 2026-12-15).
+// A fetcher running on a residential connection downloads the same pages
+// that fetchKomeitoMemberSnapshot would request, packs them into a
+// gzip+base64 JSON bundle, and posts the bundle to the Edge Function. The
+// helpers below decode and validate that bundle and expose it through the
+// same fetchText shape, so every parser and integrity check in this module
+// keeps running unchanged on the server side.
+// ---------------------------------------------------------------------------
+
+export interface KomeitoSourceBundle {
+  version: 1;
+  fetchedAt?: string;
+  pages: Record<string, string>;
+}
+
+export const KOMEITO_SOURCE_BUNDLE_MAX_BASE64_LENGTH = 4_000_000;
+export const KOMEITO_SOURCE_BUNDLE_MAX_JSON_BYTES = 16 * 1024 * 1024;
+
+export async function decodeKomeitoSourceBundle(
+  base64: string,
+): Promise<KomeitoSourceBundle> {
+  const trimmed = typeof base64 === "string" ? base64.trim() : "";
+  if (!trimmed) {
+    throw new Error("Komeito source bundle is empty.");
+  }
+  if (trimmed.length > KOMEITO_SOURCE_BUNDLE_MAX_BASE64_LENGTH) {
+    throw new Error("Komeito source bundle is too large.");
+  }
+  let compressed: Uint8Array;
+  try {
+    const binary = atob(trimmed);
+    compressed = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      compressed[i] = binary.charCodeAt(i);
+    }
+  } catch {
+    throw new Error("Komeito source bundle is not valid base64.");
+  }
+  let jsonBytes: Uint8Array;
+  try {
+    const compressedStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(compressed);
+        controller.close();
+      },
+    }).pipeThrough(new DecompressionStream("gzip"));
+    jsonBytes = new Uint8Array(
+      await new Response(compressedStream).arrayBuffer(),
+    );
+  } catch {
+    throw new Error("Komeito source bundle is not valid gzip data.");
+  }
+  if (jsonBytes.length > KOMEITO_SOURCE_BUNDLE_MAX_JSON_BYTES) {
+    throw new Error(
+      "Komeito source bundle decompresses beyond the size limit.",
+    );
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(new TextDecoder().decode(jsonBytes));
+  } catch {
+    throw new Error("Komeito source bundle is not valid JSON.");
+  }
+  const record = parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    ? parsed as Record<string, unknown>
+    : null;
+  if (!record || record.version !== 1) {
+    throw new Error("Komeito source bundle version is unsupported.");
+  }
+  const rawPages = record.pages;
+  if (!rawPages || typeof rawPages !== "object" || Array.isArray(rawPages)) {
+    throw new Error("Komeito source bundle has no pages map.");
+  }
+  const pages: Record<string, string> = {};
+  for (
+    const [url, html] of Object.entries(rawPages as Record<string, unknown>)
+  ) {
+    if (typeof html !== "string" || html === "") {
+      throw new Error(`Komeito source bundle page is invalid: ${url}`);
+    }
+    pages[url] = html;
+  }
+  if (pages[KOMEITO_MEMBER_PAGE_URL] === undefined) {
+    throw new Error(
+      `Komeito source bundle is missing the root page: ${KOMEITO_MEMBER_PAGE_URL}`,
+    );
+  }
+  return {
+    version: 1,
+    fetchedAt: typeof record.fetchedAt === "string"
+      ? record.fetchedAt
+      : undefined,
+    pages,
+  };
+}
+
+export function createKomeitoBundleFetchText(
+  bundle: KomeitoSourceBundle,
+): (url: string) => Promise<string> {
+  return (url: string) => {
+    const html = bundle.pages[url];
+    if (html === undefined) {
+      return Promise.reject(
+        new Error(`Fetch failed: bundle-missing ${url}`),
+      );
+    }
+    return Promise.resolve(html);
+  };
+}

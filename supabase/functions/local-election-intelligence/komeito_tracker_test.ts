@@ -1,6 +1,7 @@
 import {
   assert,
   assertEquals,
+  assertRejects,
 } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { classifyPostArchetype } from "../growth-hub/x_post_archetype.ts";
 import type {
@@ -11,6 +12,8 @@ import type {
 } from "./snapshot_history.ts";
 import {
   buildKomeitoLiveDirectorySummary,
+  createKomeitoBundleFetchText,
+  decodeKomeitoSourceBundle,
   fetchKomeitoMemberSnapshot,
   KOMEITO_DATASET,
   KOMEITO_MEMBER_PAGE_URL,
@@ -540,4 +543,90 @@ Deno.test("persistKomeitoSnapshot upgrades v1->v2 silently and queues prefecture
     ...((payload.replyTexts as string[]) ?? []),
   ].join("\n");
   assert(thread.includes("東京都: 315→316人 (+1)"));
+});
+async function gzipBase64ForTest(text: string): Promise<string> {
+  const bytes = new TextEncoder().encode(text);
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(bytes);
+      controller.close();
+    },
+  }).pipeThrough(new CompressionStream("gzip"));
+  const compressed = new Uint8Array(
+    await new Response(stream).arrayBuffer(),
+  );
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < compressed.length; i += chunkSize) {
+    binary += String.fromCharCode(...compressed.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+Deno.test("PC source bundle round-trips into a full Komeito snapshot", async () => {
+  const rootHtml = `${REAL_KOMEITO_MEMBER_HTML}\n${REAL_KOMEITO_PREF_SELECT_HTML}`;
+  const entries = parseKomeitoPrefectureDirectory(rootHtml);
+  assertEquals(entries.length, 47);
+  const pages: Record<string, string> = {
+    [KOMEITO_MEMBER_PAGE_URL]: rootHtml,
+    [KOMEITO_SHUGIIN_RESULT_URL]: REAL_KOMEITO_RESULT_P_HTML,
+    [KOMEITO_SANGIIN_RESULT_URL]: REAL_KOMEITO_RESULT_P_HTML,
+  };
+  for (const entry of entries) {
+    pages[entry.sourceUrl] = REAL_KOMEITO_RESULT_P_HTML;
+  }
+  const bundleJson = JSON.stringify({
+    version: 1,
+    fetchedAt: "2026-12-17T00:00:00Z",
+    source: "pc-fetch",
+    pages,
+  });
+  const bundle = await decodeKomeitoSourceBundle(
+    await gzipBase64ForTest(bundleJson),
+  );
+  assertEquals(bundle.version, 1);
+  assertEquals(bundle.fetchedAt, "2026-12-17T00:00:00Z");
+
+  const snapshot = await fetchKomeitoMemberSnapshot(
+    createKomeitoBundleFetchText(bundle),
+  );
+  assertEquals(snapshot.totalMembers, 2886);
+  // Every result page fixture reports 315 members.
+  assertEquals(snapshot.liveDirectory?.totalMembers, 47 * 315);
+  assertEquals(snapshot.liveDirectory?.houseOfRepresentatives, 315);
+  assertEquals(snapshot.liveDirectory?.houseOfCouncillors, 315);
+  assertEquals(snapshot.liveDirectory?.prefectures.length, 47);
+
+  // Fail-closed: a bundle missing one prefecture page cannot snapshot.
+  const incompletePages = { ...pages };
+  delete incompletePages["https://www.komei.or.jp/member/result/pref:47/"];
+  const incompleteBundle = await decodeKomeitoSourceBundle(
+    await gzipBase64ForTest(JSON.stringify({
+      version: 1,
+      pages: incompletePages,
+    })),
+  );
+  await assertRejects(
+    () =>
+      fetchKomeitoMemberSnapshot(
+        createKomeitoBundleFetchText(incompleteBundle),
+      ),
+    Error,
+    "bundle-missing",
+  );
+
+  // Fail-closed: malformed bundles are rejected before any parsing.
+  await assertRejects(
+    () => decodeKomeitoSourceBundle("not valid base64 !!!"),
+    Error,
+    "base64",
+  );
+  const wrongVersionBundle = await gzipBase64ForTest(
+    JSON.stringify({ version: 2, pages }),
+  );
+  await assertRejects(
+    () => decodeKomeitoSourceBundle(wrongVersionBundle),
+    Error,
+    "version",
+  );
 });
