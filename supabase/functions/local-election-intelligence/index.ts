@@ -17,6 +17,8 @@ import {
 } from "./snapshot_history.ts";
 import { normalizeCdpBenchmark } from "./party_gap_ranking.ts";
 import {
+  createKomeitoBundleFetchText,
+  decodeKomeitoSourceBundle,
   fetchKomeitoMemberSnapshot,
   persistKomeitoSnapshot,
 } from "./komeito_tracker.ts";
@@ -521,6 +523,10 @@ interface MemberDetailRequest {
 
 interface KomeitoSnapshotRequest {
   action: "komeitoSnapshot" | "komeitoSnapshotAndQueue";
+  // Optional PC-fetched source bundle (gzip+base64 JSON of the komei.or.jp
+  // pages). When present, the snapshot is built from the bundle instead of
+  // fetching komei.or.jp from the Edge Function (which the site blocks).
+  sourceBundleGzipBase64?: string;
 }
 
 interface IshinSnapshotRequest {
@@ -589,10 +595,22 @@ serve(async (req) => {
       parsedRequest.action === "komeitoSnapshot" ||
       parsedRequest.action === "komeitoSnapshotAndQueue"
     ) {
-      if (parsedRequest.action === "komeitoSnapshotAndQueue") {
+      const sourceBundleGzipBase64 = parsedRequest.sourceBundleGzipBase64;
+      const hasSourceBundle = typeof sourceBundleGzipBase64 === "string" &&
+        sourceBundleGzipBase64.trim() !== "";
+      if (
+        parsedRequest.action === "komeitoSnapshotAndQueue" || hasSourceBundle
+      ) {
         requireServiceRole(req);
       }
-      const komeitoSnapshot = await fetchKomeitoMemberSnapshot(fetchText);
+      const komeitoFetchText = hasSourceBundle
+        ? createKomeitoBundleFetchText(
+          await decodeKomeitoSourceBundle(sourceBundleGzipBase64),
+        )
+        : fetchText;
+      const komeitoSnapshot = await fetchKomeitoMemberSnapshot(
+        komeitoFetchText,
+      );
       const komeitoPersistence =
         parsedRequest.action === "komeitoSnapshotAndQueue"
           ? await persistKomeitoSnapshot(
@@ -1414,17 +1432,27 @@ async function parseRequest(req: Request): Promise<ParsedRequest> {
     };
   }
 
+  const komeitoSourceBundleGzipBase64 =
+    typeof body.sourceBundleGzipBase64 === "string"
+      ? body.sourceBundleGzipBase64
+      : undefined;
   if (
     requestedAction === "komeitoSnapshot" ||
     requestedAction === "komeito_snapshot"
   ) {
-    return { action: "komeitoSnapshot" };
+    return {
+      action: "komeitoSnapshot",
+      sourceBundleGzipBase64: komeitoSourceBundleGzipBase64,
+    };
   }
   if (
     requestedAction === "komeitoSnapshotAndQueue" ||
     requestedAction === "komeito_snapshot_and_queue"
   ) {
-    return { action: "komeitoSnapshotAndQueue" };
+    return {
+      action: "komeitoSnapshotAndQueue",
+      sourceBundleGzipBase64: komeitoSourceBundleGzipBase64,
+    };
   }
   if (
     requestedAction === "ishinSnapshot" ||
