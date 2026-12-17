@@ -11,6 +11,12 @@
 // 課金フォールバック (provider_billing_fallback.ts / QUOTA_FALLBACK_CHAIN)
 // には一切干渉しない。
 //
+// Issue #7034: ポリシー §4-2「同一 Tier 内では直近の成功率が高い
+// プロバイダを優先する」を runTierRouting に統合した。設定の tiers は
+// 候補集合 (と同率時の順序) として尊重し、成功率統計が渡された場合に
+// のみ Tier 内順序を成功率降順に組み替える。統計が無い・取得できない
+// 場合は従来順序 (設定 → 既定) にフォールバックする。
+//
 // 設定フォーマット:
 // {
 //   "default_tier": "performance",
@@ -158,6 +164,77 @@ export function resolveProviderModel(params: {
   return undefined;
 }
 
+// ポリシー §4-2「同一 Tier 内では直近の成功率が高いプロバイダを優先する」
+// のための統計。集計対象は直近 24 時間の ai_hub_chat_logs 最大 500 件。
+// 成功率 = success / (success + failure)。実績のないプロバイダは中立値
+// 0.5 として扱い、測定済みで確実に悪いプロバイダより先、測定済みで
+// 良好なプロバイダより後に置く。同率の場合は入力順 (設定 → 既定の
+// 静的順序) を維持する安定ソートにする。
+export const SUCCESS_RATE_STATS_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const SUCCESS_RATE_STATS_LIMIT = 500;
+export const UNMEASURED_PROVIDER_SUCCESS_RATE = 0.5;
+
+export interface ProviderSuccessStat {
+  provider: string;
+  successCount: number;
+  failureCount: number;
+}
+
+export interface ProviderSuccessLogRow {
+  provider?: unknown;
+  success?: unknown;
+}
+
+// ai_hub_chat_logs の行から provider 別の成功/失敗件数を集計する。
+// 合成行 "all" (chat_auto 全滅時の記録) と型の合わない行は除外する。
+export function aggregateProviderSuccessStats(
+  rows: readonly ProviderSuccessLogRow[],
+): Map<string, ProviderSuccessStat> {
+  const stats = new Map<string, ProviderSuccessStat>();
+  for (const row of rows) {
+    if (!row || typeof row !== "object") continue;
+    const provider = typeof row.provider === "string"
+      ? row.provider.trim().toLowerCase()
+      : "";
+    if (!provider || provider === "all") continue;
+    if (typeof row.success !== "boolean") continue;
+    const stat = stats.get(provider) ??
+      { provider, successCount: 0, failureCount: 0 };
+    if (row.success) {
+      stat.successCount += 1;
+    } else {
+      stat.failureCount += 1;
+    }
+    stats.set(provider, stat);
+  }
+  return stats;
+}
+
+export function providerSuccessRate(
+  stat: ProviderSuccessStat | undefined,
+): number {
+  if (!stat) return UNMEASURED_PROVIDER_SUCCESS_RATE;
+  const total = stat.successCount + stat.failureCount;
+  if (total <= 0) return UNMEASURED_PROVIDER_SUCCESS_RATE;
+  return stat.successCount / total;
+}
+
+// Tier 内の候補順を成功率降順に組み替える。候補集合そのものは変えない
+// (設定の tiers / 既定値は候補集合と同率時の順序として尊重する)。
+export function orderProvidersBySuccessRate(
+  providers: readonly string[],
+  stats: ReadonlyMap<string, ProviderSuccessStat>,
+): string[] {
+  return providers
+    .map((provider, index) => ({
+      provider,
+      index,
+      rate: providerSuccessRate(stats.get(provider.trim().toLowerCase())),
+    }))
+    .sort((a, b) => (b.rate - a.rate) || (a.index - b.index))
+    .map((entry) => entry.provider);
+}
+
 export interface RoutedProviderCallResult {
   ok: boolean;
   text?: string;
@@ -192,6 +269,16 @@ export async function runTierRouting(params: {
   ) => Promise<RoutedProviderCallResult>;
   explicitModel?: string;
   anthropicModel?: string;
+  // ポリシー §4-2: 直近の成功率統計。渡された場合は各 Tier 内の試行順を
+  // 成功率降順に組み替える (候補集合は tierProviders のまま変えない)。
+  // 未指定・空の場合は従来順序 (設定 → 既定) のままになる。
+  providerSuccessStats?: ReadonlyMap<string, ProviderSuccessStat>;
+  // 統計を遅延取得する場合の取得関数。runTierRouting が開始時に一度だけ
+  // 呼び、失敗 (例外 / null / undefined) した場合は従来順序に
+  // フォールバックする (best-effort)。
+  fetchProviderSuccessStats?: () => Promise<
+    ReadonlyMap<string, ProviderSuccessStat> | null | undefined
+  >;
   // false を返すと試行を打ち切る (例: リクエスト全体の時間予算切れ)。
   beforeAttempt?: (providerId: string, tier: RoutingTier) => boolean;
   onAttemptFailed?: (
@@ -203,12 +290,23 @@ export async function runTierRouting(params: {
 }): Promise<RoutedProviderSuccess | null> {
   const startIndex = ROUTING_TIER_ORDER.indexOf(params.startTier);
   if (startIndex === -1) return null;
+  let successStats = params.providerSuccessStats;
+  if (!successStats && params.fetchProviderSuccessStats) {
+    try {
+      successStats = (await params.fetchProviderSuccessStats()) ?? undefined;
+    } catch {
+      successStats = undefined;
+    }
+  }
   const attempted: string[] = [];
   for (let ti = startIndex; ti < ROUTING_TIER_ORDER.length; ti++) {
     const tier = ROUTING_TIER_ORDER[ti];
-    const providers = (params.tierProviders[tier] ?? []).filter((pid) =>
+    const knownProviders = (params.tierProviders[tier] ?? []).filter((pid) =>
       params.isProviderKnown(pid)
     );
+    const providers = successStats
+      ? orderProvidersBySuccessRate(knownProviders, successStats)
+      : knownProviders;
     for (const providerId of providers) {
       if (params.beforeAttempt && !params.beforeAttempt(providerId, tier)) {
         return null;

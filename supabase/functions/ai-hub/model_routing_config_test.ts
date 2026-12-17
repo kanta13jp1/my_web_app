@@ -1,11 +1,18 @@
 import {
+  aggregateProviderSuccessStats,
+  orderProvidersBySuccessRate,
   parseModelRoutingConfig,
+  type ProviderSuccessStat,
+  providerSuccessRate,
   resolveProviderModel,
   resolveStartTier,
   resolveTierProviders,
   type RoutedProviderCallResult,
   type RoutingTier,
   runTierRouting,
+  SUCCESS_RATE_STATS_LIMIT,
+  SUCCESS_RATE_STATS_WINDOW_MS,
+  UNMEASURED_PROVIDER_SUCCESS_RATE,
 } from "./model_routing_config.ts";
 
 function assertEquals<T>(actual: T, expected: T, message?: string): void {
@@ -243,4 +250,166 @@ Deno.test("resolveProviderModel precedence: explicit > config > anthropic route 
     }),
     undefined,
   );
+});
+
+function successStat(
+  provider: string,
+  successCount: number,
+  failureCount: number,
+): ProviderSuccessStat {
+  return { provider, successCount, failureCount };
+}
+
+Deno.test("aggregateProviderSuccessStats counts successes and failures per provider", () => {
+  const stats = aggregateProviderSuccessStats([
+    { provider: "groq", success: true },
+    { provider: "groq", success: true },
+    { provider: "groq", success: false },
+    { provider: "cerebras", success: false },
+    // "all" は chat_auto 全滅時の合成行で実プロバイダではない。
+    { provider: "all", success: false },
+    { provider: "", success: true },
+    { provider: "deepseek" },
+    { success: true },
+    { provider: "novita_ai", success: "yes" },
+  ]);
+  assertEquals(stats.get("groq"), successStat("groq", 2, 1));
+  assertEquals(stats.get("cerebras"), successStat("cerebras", 0, 1));
+  assertEquals(stats.has("all"), false);
+  assertEquals(stats.has("deepseek"), false);
+  assertEquals(stats.has("novita_ai"), false);
+  assertEquals(stats.size, 2);
+});
+
+Deno.test("providerSuccessRate uses the neutral prior for unmeasured providers", () => {
+  assertEquals(
+    providerSuccessRate(undefined),
+    UNMEASURED_PROVIDER_SUCCESS_RATE,
+  );
+  assertEquals(providerSuccessRate(successStat("groq", 0, 0)), 0.5);
+  assertEquals(providerSuccessRate(successStat("groq", 3, 1)), 0.75);
+  assertEquals(providerSuccessRate(successStat("groq", 0, 4)), 0);
+  assertEquals(SUCCESS_RATE_STATS_WINDOW_MS, 24 * 60 * 60 * 1000);
+  assertEquals(SUCCESS_RATE_STATS_LIMIT, 500);
+});
+
+Deno.test("orderProvidersBySuccessRate keeps the configured order when no stats exist", () => {
+  const configured = ["groq", "cerebras", "deepseek"];
+  assertEquals(
+    orderProvidersBySuccessRate(configured, new Map()),
+    configured,
+  );
+});
+
+Deno.test("runTierRouting demotes a recently failing provider within its tier and still returns a response", async () => {
+  const config = parseModelRoutingConfig(null);
+  const stats = new Map<string, ProviderSuccessStat>([
+    // free 先頭の groq が直近で全滅している場合は後順に下がる (§4-2)。
+    ["groq", successStat("groq", 0, 10)],
+    ["cerebras", successStat("cerebras", 9, 1)],
+  ]);
+  const attempted: string[] = [];
+  const result = await runTierRouting({
+    config,
+    tierProviders: resolveTierProviders(config, DEFAULT_TIERS),
+    startTier: "free",
+    isProviderKnown: () => true,
+    providerSuccessStats: stats,
+    callProvider: (providerId) => {
+      attempted.push(providerId);
+      return Promise.resolve(
+        providerId === "cerebras"
+          ? { ok: true, text: "answer from cerebras", modelUsed: "cerebras-x" }
+          : { ok: false, error: "boom" },
+      );
+    },
+  });
+  // cerebras (成功率 0.9) が先に試行され、応答が返る。実績なしの
+  // deepseek (中立値 0.5) が次で、groq (成功率 0) は最後になる。
+  assertEquals(attempted, ["cerebras"]);
+  assertEquals(result?.provider, "cerebras");
+  assertEquals(result?.tier, "free");
+  assertEquals(result?.text, "answer from cerebras");
+
+  const orderStats = new Map<string, ProviderSuccessStat>([
+    ["groq", successStat("groq", 0, 10)],
+    ["cerebras", successStat("cerebras", 9, 1)],
+    ["deepseek", successStat("deepseek", 5, 5)],
+  ]);
+  assertEquals(
+    orderProvidersBySuccessRate(DEFAULT_TIERS.free, orderStats),
+    ["cerebras", "deepseek", "groq"],
+  );
+});
+
+Deno.test("runTierRouting falls back to the configured order when stats are missing or cannot be fetched", async () => {
+  const config = parseModelRoutingConfig(null);
+  const callProvider = (
+    providerId: string,
+  ): Promise<RoutedProviderCallResult> =>
+    Promise.resolve({
+      ok: true,
+      text: `answer from ${providerId}`,
+      modelUsed: `${providerId}-default`,
+    });
+
+  // 統計なし: 従来順序 (既定の先頭 groq) のまま。
+  const noStats = await runTierRouting({
+    config,
+    tierProviders: resolveTierProviders(config, DEFAULT_TIERS),
+    startTier: "free",
+    isProviderKnown: () => true,
+    callProvider,
+  });
+  assertEquals(noStats?.provider, "groq");
+
+  // 統計取得が例外で失敗しても従来順序にフォールバックする。
+  const fetchFails = await runTierRouting({
+    config,
+    tierProviders: resolveTierProviders(config, DEFAULT_TIERS),
+    startTier: "free",
+    isProviderKnown: () => true,
+    fetchProviderSuccessStats: () =>
+      Promise.reject(new Error("stats unavailable")),
+    callProvider,
+  });
+  assertEquals(fetchFails?.provider, "groq");
+  assertEquals(fetchFails?.text, "answer from groq");
+
+  // 統計取得が null を返した場合も従来順序のまま。
+  const fetchNull = await runTierRouting({
+    config,
+    tierProviders: resolveTierProviders(config, DEFAULT_TIERS),
+    startTier: "free",
+    isProviderKnown: () => true,
+    fetchProviderSuccessStats: () => Promise.resolve(null),
+    callProvider,
+  });
+  assertEquals(fetchNull?.provider, "groq");
+});
+
+Deno.test("runTierRouting uses stats fetched lazily when ordering providers", async () => {
+  const config = parseModelRoutingConfig(null);
+  const result = await runTierRouting({
+    config,
+    tierProviders: resolveTierProviders(config, DEFAULT_TIERS),
+    startTier: "free",
+    isProviderKnown: () => true,
+    fetchProviderSuccessStats: () =>
+      Promise.resolve(
+        new Map<string, ProviderSuccessStat>([
+          ["groq", successStat("groq", 0, 5)],
+          ["deepseek", successStat("deepseek", 5, 0)],
+        ]),
+      ),
+    callProvider: (providerId) =>
+      Promise.resolve({
+        ok: true,
+        text: `answer from ${providerId}`,
+        modelUsed: `${providerId}-default`,
+      }),
+  });
+  // deepseek (成功率 1.0) が cerebras (実績なし 0.5) と groq (0) より先。
+  assertEquals(result?.provider, "deepseek");
+  assertEquals(result?.attempted, ["deepseek"]);
 });
