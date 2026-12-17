@@ -36,7 +36,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // トップ冒頭ではなく体験セクションへ直行し、ブログ経由と計測できること。
-    expect(recorder.pushed, [blogTrialRoute]);
-    expect(find.text('route:$blogTrialRoute'), findsOneWidget);
+    final route = blogTrialRouteFor(BlogTrialPlacement.listFooter);
+    expect(recorder.pushed, [route]);
+    expect(find.text('route:$route'), findsOneWidget);
   });
 }

@@ -1,5 +1,6 @@
 import 'package:my_web_app/pages/agent_tool_policy_preview_page.dart';
 import 'package:my_web_app/pages/typing_game_page.dart';
+import 'package:my_web_app/pages/daily_number_game_page.dart';
 import 'package:my_web_app/pages/jev_mario_lab_page.dart';
 import 'package:my_web_app/pages/jwenv_lab_page.dart';
 import 'package:my_web_app/pages/vibe_sim_lab_page.dart';
@@ -1793,6 +1794,11 @@ Route<dynamic> generateAppRoute(
         builder: (_) => const TypingGamePage(),
         settings: settings,
       );
+    case '/daily-number-game':
+      return MaterialPageRoute(
+        builder: (_) => const DailyNumberGamePage(),
+        settings: settings,
+      );
     case '/focus-capture':
       return MaterialPageRoute(
         builder: (_) => const FocusCaptureGamePage(),
@@ -2006,8 +2012,17 @@ Route<dynamic> generateAppRoute(
     case '/daily-judgment':
       return MaterialPageRoute(builder: (_) => const DailyJudgmentPage());
     case '/ai-university-content':
+      final contentArgs = settings.arguments as Map<String, dynamic>?;
       return MaterialPageRoute(
-        builder: (_) => const AiUniversityContentPage(),
+        builder: (_) => AiUniversityContentPage(
+          facultyCode: contentArgs?['faculty_code'] as String?,
+          facultyName: contentArgs?['faculty_name'] as String?,
+          facultyEmoji: contentArgs?['faculty_emoji'] as String?,
+          departmentCode: contentArgs?['department_code'] as String?,
+          departmentName: contentArgs?['department_name'] as String?,
+          departmentEmoji: contentArgs?['department_emoji'] as String?,
+        ),
+        settings: settings,
       );
     case '/ai-university-faculty':
       return MaterialPageRoute(
