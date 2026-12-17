@@ -1,6 +1,21 @@
 name: E2E Smoke
 
+# Issue #6830: run the main-flow Playwright smoke in PR CI, with one job
+# per flow (public routes / visual evidence / Jwenv lab) so a failure is
+# separable per flow in the PR check list instead of hiding behind a
+# single sequential job. All flows are unauthenticated/public and reuse
+# playwright.config.ts; no repository secrets are required.
 on:
+  pull_request:
+    paths:
+      - 'lib/**'
+      - 'web/**'
+      - 'test/e2e/**'
+      - 'playwright.config.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/summarize_playwright_results.mjs'
+      - '.github/workflows/e2e-smoke.yml'
   workflow_dispatch:
     inputs:
       base_url:
@@ -18,7 +33,7 @@ concurrency:
 
 jobs:
   public-smoke:
-    name: Playwright public smoke
+    name: Playwright smoke - public routes
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -48,6 +63,46 @@ jobs:
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/html/public-smoke
           PLAYWRIGHT_TEST_OUTPUT_DIR: test-results/public-smoke
 
+      - name: Summarize Playwright evidence
+        if: always()
+        run: |
+          node scripts/summarize_playwright_results.mjs \
+            playwright-report/results/public-smoke.json \
+            --out playwright-report/issue-summary.md
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: playwright-report-public-smoke
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+
+  visual-evidence:
+    name: Playwright smoke - visual evidence
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
       - name: Run visual evidence smoke tests
         run: npm run e2e:visual -- --project=chromium --project=mobile-chrome --workers=1
         env:
@@ -56,18 +111,10 @@ jobs:
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/html/visual-evidence
           PLAYWRIGHT_TEST_OUTPUT_DIR: test-results/visual-evidence
 
-      - name: Verify production Jwenv input checks
-        run: npx playwright test test/e2e/jwenv_lab.spec.ts --project=chromium --project=mobile-chrome --workers=1 --retries=0
-        env:
-          E2E_BASE_URL: ${{ github.event.inputs.base_url || 'https://my-web-app-b67f4.web.app' }}
-          PLAYWRIGHT_JSON_OUTPUT_NAME: playwright-report/results/jwenv.json
-          PLAYWRIGHT_TEST_OUTPUT_DIR: test-results/jwenv
-
       - name: Summarize Playwright evidence
         if: always()
         run: |
           node scripts/summarize_playwright_results.mjs \
-            playwright-report/results/public-smoke.json \
             playwright-report/results/visual-evidence.json \
             --out playwright-report/issue-summary.md
 
@@ -75,7 +122,47 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: playwright-report
+          name: playwright-report-visual-evidence
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+
+  jwenv:
+    name: Playwright smoke - Jwenv lab
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Verify production Jwenv input checks
+        run: npx playwright test test/e2e/jwenv_lab.spec.ts --project=chromium --project=mobile-chrome --workers=1 --retries=0
+        env:
+          E2E_BASE_URL: ${{ github.event.inputs.base_url || 'https://my-web-app-b67f4.web.app' }}
+          PLAYWRIGHT_JSON_OUTPUT_NAME: playwright-report/results/jwenv.json
+          PLAYWRIGHT_TEST_OUTPUT_DIR: test-results/jwenv
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: playwright-report-jwenv
           path: |
             playwright-report/
             test-results/
