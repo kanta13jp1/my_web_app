@@ -154,6 +154,7 @@ const List<String> kAllAppRoutes = <String>[
   '/financial-report',
   '/fitness-health-tracker',
   '/typing-game',
+  '/daily-number-game',
   '/focus-capture',
   '/echo-pump',
   '/focus-timer',
