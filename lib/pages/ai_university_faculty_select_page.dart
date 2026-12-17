@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'ai_university_department_select_page.dart';
 
 class AiUniversityFacultySelectPage extends StatefulWidget {
   const AiUniversityFacultySelectPage({super.key});
@@ -164,18 +163,14 @@ class _AiUniversityFacultySelectPageState
                         )
                       : null,
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.push(
+                  onTap: () => Navigator.pushNamed(
                     context,
-                    MaterialPageRoute(
-                      settings: const RouteSettings(
-                        name: '/ai-university-department',
-                      ),
-                      builder: (_) => AiUniversityDepartmentSelectPage(
-                        facultyCode: f['faculty_code'] as String,
-                        facultyName: f['name_ja'] as String? ?? '',
-                        facultyEmoji: f['emoji'] as String? ?? '🎓',
-                      ),
-                    ),
+                    '/ai-university-department',
+                    arguments: <String, dynamic>{
+                      'faculty_code': f['faculty_code'] as String? ?? '',
+                      'faculty_name': f['name_ja'] as String? ?? '',
+                      'faculty_emoji': f['emoji'] as String? ?? '🎓',
+                    },
                   ),
                 );
               },
