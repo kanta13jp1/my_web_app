@@ -118,6 +118,13 @@ iOS / TestFlight:
 
 ## Release Checklist
 
+The definitive go/no-go checklist is
+[`MOBILE_SIMULTANEOUS_RELEASE_CHECKLIST.md`](MOBILE_SIMULTANEOUS_RELEASE_CHECKLIST.md)
+(Issue #6842), and release notes are written from
+[`release-notes/MOBILE_RELEASE_NOTES_TEMPLATE.md`](release-notes/MOBILE_RELEASE_NOTES_TEMPLATE.md).
+The summary below stays as a quick reference; if the two differ, the
+checklist document governs.
+
 - [ ] Confirm final Android applicationId and iOS bundle identifier.
 - [ ] Confirm app display name, icon, splash, screenshots, and store category.
 - [ ] Run `python scripts/check_mobile_release_readiness.py`.
