@@ -289,4 +289,52 @@ class _FakeTaskMgmtRepository implements TaskMgmtRepository {
   }) {
     throw UnimplementedError();
   }
+
+  @override
+  Future<List<TaskMgmtTask>> fetchTasksBySprint({
+    required String userId,
+    required String sprintId,
+  }) async {
+    final tasks = _tasks.values
+        .where((task) => task.userId == userId && task.sprintId == sprintId)
+        .toList()
+      ..sort((a, b) {
+        final byPosition = a.position.compareTo(b.position);
+        return byPosition != 0 ? byPosition : a.id.compareTo(b.id);
+      });
+    return List<TaskMgmtTask>.unmodifiable(tasks);
+  }
+
+  @override
+  Future<TaskMgmtSprint> startSprint({
+    required String userId,
+    required String sprintId,
+  }) {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<TaskMgmtSprint> completeSprint({
+    required String userId,
+    required String sprintId,
+  }) {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<TaskMgmtTask> assignTaskToSprint({
+    required String userId,
+    required String taskId,
+    required String sprintId,
+  }) {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<TaskMgmtTask> unassignTaskFromSprint({
+    required String userId,
+    required String taskId,
+  }) {
+    throw UnimplementedError();
+  }
 }

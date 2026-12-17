@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -13,12 +15,13 @@ import 'note_library_edit_page.dart';
 /// and opens [NoteLibraryEditPage] to create or edit a note (title, body,
 /// and tags). All persistence goes through the repository created for
 /// Issue #6918, so the per-user scoping and RLS boundary apply unchanged.
+///
+/// Issue #6920: the list also subscribes to realtime note changes and
+/// silently reloads when another device changes a note. Realtime is
+/// additive — if it is unavailable the page keeps working with the manual
+/// refresh button exactly as before.
 class NoteLibraryPage extends StatefulWidget {
-  const NoteLibraryPage({
-    super.key,
-    this.repository,
-    this.userId,
-  });
+  const NoteLibraryPage({super.key, this.repository, this.userId});
 
   /// Persistence layer. Defaults to [SupabaseNoteRepository].
   final NoteRepository? repository;
@@ -38,6 +41,13 @@ class _NoteLibraryPageState extends State<NoteLibraryPage> {
   bool _isLoading = true;
   String? _errorMessage;
   String? _selectedTag;
+  StreamSubscription<NoteRemoteChange>? _syncSubscription;
+
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+  List<Note>? _searchResults;
+  bool _isSearching = false;
+  Timer? _searchDebounce;
 
   @override
   void initState() {
@@ -45,9 +55,40 @@ class _NoteLibraryPageState extends State<NoteLibraryPage> {
     _repository = widget.repository ?? SupabaseNoteRepository();
     _userId = widget.userId ?? Supabase.instance.client.auth.currentUser?.id;
     _loadNotes();
+    _subscribeToRemoteChanges();
   }
 
-  Future<void> _loadNotes() async {
+  @override
+  void dispose() {
+    unawaited(_syncSubscription?.cancel());
+    _searchDebounce?.cancel();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  /// Reloads the list whenever another device changes a note. Any failure
+  /// (realtime not configured, channel closed) is ignored: the manual
+  /// refresh path remains the fallback.
+  void _subscribeToRemoteChanges() {
+    final userId = _userId;
+    if (userId == null || userId.isEmpty) return;
+    try {
+      _syncSubscription = _repository.watchByUser(userId: userId).listen(
+        (_) {
+          if (mounted) {
+            unawaited(_loadNotes(silent: true));
+          }
+        },
+        onError: (_) {
+          // Realtime is best-effort; keep the loaded list as-is.
+        },
+      );
+    } catch (_) {
+      // Realtime unavailable — manual refresh still works.
+    }
+  }
+
+  Future<void> _loadNotes({bool silent = false}) async {
     final userId = _userId;
     if (userId == null || userId.isEmpty) {
       setState(() {
@@ -58,7 +99,7 @@ class _NoteLibraryPageState extends State<NoteLibraryPage> {
       return;
     }
     setState(() {
-      _isLoading = true;
+      _isLoading = !silent;
       _errorMessage = null;
     });
     try {
@@ -71,6 +112,9 @@ class _NoteLibraryPageState extends State<NoteLibraryPage> {
           _selectedTag = null;
         }
       });
+      if (_searchQuery.isNotEmpty) {
+        await _runSearch();
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -93,11 +137,63 @@ class _NoteLibraryPageState extends State<NoteLibraryPage> {
   }
 
   List<Note> get _visibleNotes {
+    // Full-text search (Issue #6921) narrows the list first; the tag
+    // filter then composes on top of the search results.
+    final base = _searchResults ?? _notes;
     final tag = _selectedTag;
-    if (tag == null) return _notes;
-    return _notes
+    if (tag == null) return base;
+    return base
         .where((note) => NoteTagService.containsTag(note.tags, tag))
         .toList();
+  }
+
+  void _onSearchChanged(String value) {
+    final query = value.trim();
+    setState(() {
+      _searchQuery = query;
+      if (query.isEmpty) {
+        _searchResults = null;
+        _isSearching = false;
+      }
+    });
+    _searchDebounce?.cancel();
+    if (query.isEmpty) return;
+    _searchDebounce = Timer(const Duration(milliseconds: 250), _runSearch);
+  }
+
+  Future<void> _runSearch() async {
+    final userId = _userId;
+    final query = _searchQuery;
+    if (userId == null || userId.isEmpty || query.isEmpty) return;
+    setState(() {
+      _isSearching = true;
+    });
+    try {
+      final results = await _repository.search(userId: userId, query: query);
+      if (!mounted || _searchQuery != query) return;
+      setState(() {
+        _searchResults = results;
+        _isSearching = false;
+      });
+    } catch (_) {
+      if (!mounted || _searchQuery != query) return;
+      // A failed search must not blank the library: fall back to the
+      // already loaded notes so the user can still browse and retry.
+      setState(() {
+        _searchResults = null;
+        _isSearching = false;
+      });
+    }
+  }
+
+  void _clearSearch() {
+    _searchDebounce?.cancel();
+    _searchController.clear();
+    setState(() {
+      _searchQuery = '';
+      _searchResults = null;
+      _isSearching = false;
+    });
   }
 
   Future<void> _openEditor({Note? note}) async {
@@ -142,15 +238,15 @@ class _NoteLibraryPageState extends State<NoteLibraryPage> {
     try {
       await _repository.delete(userId: userId, noteId: note.id);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('ノートを削除しました')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('ノートを削除しました')));
       await _loadNotes();
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('ノートの削除に失敗しました')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('ノートの削除に失敗しました')));
     }
   }
 
@@ -204,10 +300,7 @@ class _NoteLibraryPageState extends State<NoteLibraryPage> {
           children: [
             Text(_errorMessage!),
             const SizedBox(height: 12),
-            FilledButton(
-              onPressed: _loadNotes,
-              child: const Text('再試行'),
-            ),
+            FilledButton(onPressed: _loadNotes, child: const Text('再試行')),
           ],
         ),
       );
@@ -226,6 +319,33 @@ class _NoteLibraryPageState extends State<NoteLibraryPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+          child: TextField(
+            key: const ValueKey<String>('note-search-field'),
+            controller: _searchController,
+            onChanged: _onSearchChanged,
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              hintText: 'タイトルと本文を検索',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: _searchQuery.isEmpty
+                  ? null
+                  : IconButton(
+                      icon: const Icon(Icons.clear),
+                      tooltip: '検索をクリア',
+                      onPressed: _clearSearch,
+                    ),
+              border: const OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+        ),
+        if (_isSearching)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(12, 8, 12, 0),
+            child: LinearProgressIndicator(),
+          ),
         if (tags.isNotEmpty)
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -250,7 +370,13 @@ class _NoteLibraryPageState extends State<NoteLibraryPage> {
           ),
         Expanded(
           child: visible.isEmpty
-              ? const Center(child: Text('このタグのノートはありません'))
+              ? Center(
+                  child: Text(
+                    _searchQuery.isNotEmpty
+                        ? '「$_searchQuery」に一致するノートはありません'
+                        : 'このタグのノートはありません',
+                  ),
+                )
               : ListView.builder(
                   itemCount: visible.length,
                   itemBuilder: (context, index) {
@@ -290,25 +416,14 @@ class _NoteCard extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
       child: ListTile(
-        title: Text(
-          displayTitle,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
+        title: Text(displayTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (preview.isNotEmpty)
-              Text(
-                preview,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
+              Text(preview, maxLines: 2, overflow: TextOverflow.ellipsis),
             const SizedBox(height: 4),
-            Text(
-              '更新: $updated',
-              style: theme.textTheme.bodySmall,
-            ),
+            Text('更新: $updated', style: theme.textTheme.bodySmall),
             if (note.tags.isNotEmpty) ...[
               const SizedBox(height: 6),
               Wrap(

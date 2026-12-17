@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_web_app/utils/error_reporter.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
   test(
@@ -163,6 +164,37 @@ at RenderFlex.performLayout (main.dart.js:3:1)
       expect(snap.suppressedDuplicateCount, 1);
       expect(snap.suppressedThrottleCount, 3);
       expect(hubPayloads.length, 10);
+    });
+  });
+
+  group('auth state stream errors (MY-WEB-APP-D)', () {
+    tearDown(() => ErrorReporter.instance.resetForTesting());
+
+    test('reports a failed sign-in as a handled error when signed out', () {
+      final sentryErrors = <Object?>[];
+      ErrorReporter.instance.resetForTesting();
+      ErrorReporter.instance.setTestSinks(
+        sentrySink: (
+          final message, {
+          final Object? error,
+          final StackTrace? stackTrace,
+        }) {
+          sentryErrors.add(error);
+        },
+        supabaseSink: (_) {},
+        sentryEnabled: true,
+        authenticated: false,
+      );
+
+      const error = AuthException(
+        'Code verifier could not be found in local storage.',
+      );
+      ErrorReporter.instance.handleAuthStateErrorForTesting(
+        error,
+        StackTrace.empty,
+      );
+
+      expect(sentryErrors, <Object?>[error]);
     });
   });
 

@@ -55,6 +55,42 @@ abstract class TaskMgmtRepository {
   });
 
   Future<void> deleteSprint({required String userId, required String sprintId});
+
+  /// Tasks currently assigned to [sprintId], in board order.
+  Future<List<TaskMgmtTask>> fetchTasksBySprint({
+    required String userId,
+    required String sprintId,
+  });
+
+  /// Moves a sprint from `planned` to `active`. Throws [StateError] when
+  /// the sprint does not exist for the user or is not planned.
+  Future<TaskMgmtSprint> startSprint({
+    required String userId,
+    required String sprintId,
+  });
+
+  /// Moves a sprint from `active` to `completed`. Throws [StateError]
+  /// when the sprint does not exist for the user or is not active.
+  Future<TaskMgmtSprint> completeSprint({
+    required String userId,
+    required String sprintId,
+  });
+
+  /// Assigns a task to a sprint. Throws [StateError] when the task or
+  /// sprint does not exist for the user, or when the sprint no longer
+  /// accepts assignments (completed / cancelled).
+  Future<TaskMgmtTask> assignTaskToSprint({
+    required String userId,
+    required String taskId,
+    required String sprintId,
+  });
+
+  /// Removes a task from whichever sprint it is assigned to. A task that
+  /// is not assigned to any sprint is returned unchanged.
+  Future<TaskMgmtTask> unassignTaskFromSprint({
+    required String userId,
+    required String taskId,
+  });
 }
 
 class SupabaseTaskMgmtRepository implements TaskMgmtRepository {
@@ -282,6 +318,214 @@ class SupabaseTaskMgmtRepository implements TaskMgmtRepository {
         .delete()
         .eq('id', normalizedSprintId)
         .eq('user_id', normalizedUserId);
+  }
+
+  @override
+  Future<List<TaskMgmtTask>> fetchTasksBySprint({
+    required String userId,
+    required String sprintId,
+  }) async {
+    final normalizedUserId = _requiredId(userId, 'userId');
+    final normalizedSprintId = _requiredId(sprintId, 'sprintId');
+    final tasks = <TaskMgmtTask>[];
+    var offset = 0;
+    while (true) {
+      final rows = await _client
+          .from(tasksTableName)
+          .select(taskSelectColumns)
+          .eq('user_id', normalizedUserId)
+          .eq('sprint_id', normalizedSprintId)
+          .order('position', ascending: true)
+          .order('id', ascending: true)
+          .range(offset, offset + _pageSize - 1);
+      final page = rows as List;
+      tasks.addAll(
+        page.whereType<Map>().map(
+              (row) => TaskMgmtTask.fromMap(row.cast<String, dynamic>()),
+            ),
+      );
+      if (page.length < _pageSize) break;
+      offset += page.length;
+    }
+    return List<TaskMgmtTask>.unmodifiable(tasks);
+  }
+
+  @override
+  Future<TaskMgmtSprint> startSprint({
+    required String userId,
+    required String sprintId,
+  }) async {
+    final normalizedUserId = _requiredId(userId, 'userId');
+    final normalizedSprintId = _requiredId(sprintId, 'sprintId');
+    final sprint = await _fetchSprint(
+      userId: normalizedUserId,
+      sprintId: normalizedSprintId,
+    );
+    if (sprint == null) {
+      throw StateError('Task management sprint not found');
+    }
+    if (!sprint.canStart) {
+      throw StateError('Only a planned sprint can be started');
+    }
+    return updateSprint(
+      userId: normalizedUserId,
+      sprintId: normalizedSprintId,
+      draft: TaskMgmtSprintDraft(
+        name: sprint.name,
+        goal: sprint.goal,
+        startsOn: sprint.startsOn,
+        endsOn: sprint.endsOn,
+        status: TaskMgmtSprintStatus.active,
+      ),
+    );
+  }
+
+  @override
+  Future<TaskMgmtSprint> completeSprint({
+    required String userId,
+    required String sprintId,
+  }) async {
+    final normalizedUserId = _requiredId(userId, 'userId');
+    final normalizedSprintId = _requiredId(sprintId, 'sprintId');
+    final sprint = await _fetchSprint(
+      userId: normalizedUserId,
+      sprintId: normalizedSprintId,
+    );
+    if (sprint == null) {
+      throw StateError('Task management sprint not found');
+    }
+    if (!sprint.canComplete) {
+      throw StateError('Only an active sprint can be completed');
+    }
+    return updateSprint(
+      userId: normalizedUserId,
+      sprintId: normalizedSprintId,
+      draft: TaskMgmtSprintDraft(
+        name: sprint.name,
+        goal: sprint.goal,
+        startsOn: sprint.startsOn,
+        endsOn: sprint.endsOn,
+        status: TaskMgmtSprintStatus.completed,
+      ),
+    );
+  }
+
+  @override
+  Future<TaskMgmtTask> assignTaskToSprint({
+    required String userId,
+    required String taskId,
+    required String sprintId,
+  }) async {
+    final normalizedUserId = _requiredId(userId, 'userId');
+    final normalizedTaskId = _requiredId(taskId, 'taskId');
+    final normalizedSprintId = _requiredId(sprintId, 'sprintId');
+    final sprint = await _fetchSprint(
+      userId: normalizedUserId,
+      sprintId: normalizedSprintId,
+    );
+    if (sprint == null) {
+      throw StateError('Task management sprint not found');
+    }
+    if (!sprint.acceptsTaskAssignments) {
+      throw StateError(
+        'Tasks cannot be assigned to a ${sprint.status.storageKey} sprint',
+      );
+    }
+    final task = await _fetchTask(
+      userId: normalizedUserId,
+      taskId: normalizedTaskId,
+    );
+    if (task == null) {
+      throw StateError('Task management task not found');
+    }
+    if (task.sprintId == normalizedSprintId) {
+      return task;
+    }
+    return updateTask(
+      userId: normalizedUserId,
+      taskId: normalizedTaskId,
+      draft: _taskDraftWithSprint(task, normalizedSprintId),
+    );
+  }
+
+  @override
+  Future<TaskMgmtTask> unassignTaskFromSprint({
+    required String userId,
+    required String taskId,
+  }) async {
+    final normalizedUserId = _requiredId(userId, 'userId');
+    final normalizedTaskId = _requiredId(taskId, 'taskId');
+    final task = await _fetchTask(
+      userId: normalizedUserId,
+      taskId: normalizedTaskId,
+    );
+    if (task == null) {
+      throw StateError('Task management task not found');
+    }
+    if (task.sprintId == null) {
+      return task;
+    }
+    return updateTask(
+      userId: normalizedUserId,
+      taskId: normalizedTaskId,
+      draft: _taskDraftWithSprint(task, null),
+    );
+  }
+
+  Future<TaskMgmtSprint?> _fetchSprint({
+    required String userId,
+    required String sprintId,
+  }) async {
+    final rows = await _client
+        .from(sprintsTableName)
+        .select(sprintSelectColumns)
+        .eq('id', sprintId)
+        .eq('user_id', userId);
+    final page = rows as List;
+    if (page.isEmpty) {
+      return null;
+    }
+    final row = page.first;
+    if (row is! Map) {
+      return null;
+    }
+    return TaskMgmtSprint.fromMap(row.cast<String, dynamic>());
+  }
+
+  Future<TaskMgmtTask?> _fetchTask({
+    required String userId,
+    required String taskId,
+  }) async {
+    final rows = await _client
+        .from(tasksTableName)
+        .select(taskSelectColumns)
+        .eq('id', taskId)
+        .eq('user_id', userId);
+    final page = rows as List;
+    if (page.isEmpty) {
+      return null;
+    }
+    final row = page.first;
+    if (row is! Map) {
+      return null;
+    }
+    return TaskMgmtTask.fromMap(row.cast<String, dynamic>());
+  }
+
+  TaskMgmtTaskDraft _taskDraftWithSprint(
+    TaskMgmtTask task,
+    String? sprintId,
+  ) {
+    return TaskMgmtTaskDraft(
+      title: task.title,
+      description: task.description,
+      statusId: task.statusId,
+      sprintId: sprintId,
+      priority: task.priority,
+      position: task.position,
+      dueDate: task.dueDate,
+      completedAt: task.completedAt,
+    );
   }
 }
 

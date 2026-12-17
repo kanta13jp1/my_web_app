@@ -6,6 +6,7 @@ import 'package:my_web_app/models/note_draft.dart';
 import 'package:my_web_app/pages/note_library_edit_page.dart';
 import 'package:my_web_app/pages/note_library_page.dart';
 import 'package:my_web_app/services/note_repository.dart';
+import 'package:my_web_app/services/note_search.dart';
 
 /// Minimal black-box E2E for the notes list/editor UI (Issue #6919).
 ///
@@ -148,6 +149,15 @@ class _FakeNoteRepository implements NoteRepository {
   }
 
   @override
+  Future<List<Note>> search({
+    required String userId,
+    required String query,
+  }) async {
+    final notes = await fetchByUser(userId: userId);
+    return List<Note>.unmodifiable(NoteSearch.filter(notes, query));
+  }
+
+  @override
   Future<Note?> fetchById({
     required String userId,
     required int noteId,
@@ -199,6 +209,28 @@ class _FakeNoteRepository implements NoteRepository {
     );
     _notes[noteId] = updated;
     return updated;
+  }
+
+  @override
+  Future<Note> updateIfUnchanged({
+    required String userId,
+    required int noteId,
+    required NoteDraft draft,
+    required DateTime expectedUpdatedAt,
+  }) async {
+    final existing = await fetchById(userId: userId, noteId: noteId);
+    if (existing == null) {
+      throw StateError('Note not found');
+    }
+    if (existing.updatedAt != expectedUpdatedAt) {
+      throw NoteConflictException(noteId: noteId, serverNote: existing);
+    }
+    return update(userId: userId, noteId: noteId, draft: draft);
+  }
+
+  @override
+  Stream<NoteRemoteChange> watchByUser({required String userId}) {
+    return const Stream<NoteRemoteChange>.empty();
   }
 
   @override

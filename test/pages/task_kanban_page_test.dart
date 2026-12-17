@@ -78,6 +78,42 @@ void main() {
       expect(find.text('作業中のタスク'), findsOneWidget);
     });
 
+    testWidgets('filters the board by sprint', (tester) async {
+      await seedStatuses();
+      final statuses = await repository.fetchStatusesByUser(userId: 'user-a');
+      final sprint = await repository.createSprint(
+        userId: 'user-a',
+        draft: const TaskMgmtSprintDraft(name: 'Sprint 1'),
+      );
+      await repository.createTask(
+        userId: 'user-a',
+        draft: TaskMgmtTaskDraft(
+          title: 'スプリントのタスク',
+          statusId: statuses[0].id,
+          sprintId: sprint.id,
+        ),
+      );
+      await repository.createTask(
+        userId: 'user-a',
+        draft: TaskMgmtTaskDraft(
+          title: 'スプリント外のタスク',
+          statusId: statuses[0].id,
+        ),
+      );
+
+      await pumpPage(tester);
+      expect(find.text('スプリントのタスク'), findsOneWidget);
+      expect(find.text('スプリント外のタスク'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.filter_list));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sprint 1').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('スプリントのタスク'), findsOneWidget);
+      expect(find.text('スプリント外のタスク'), findsNothing);
+    });
+
     testWidgets('dragging a card to another column persists the status',
         (tester) async {
       await seedStatuses();
@@ -138,8 +174,10 @@ void main() {
 class _FakeTaskMgmtRepository implements TaskMgmtRepository {
   final Map<String, TaskMgmtStatus> _statuses = <String, TaskMgmtStatus>{};
   final Map<String, TaskMgmtTask> _tasks = <String, TaskMgmtTask>{};
+  final Map<String, TaskMgmtSprint> _sprints = <String, TaskMgmtSprint>{};
   int _nextStatusId = 1;
   int _nextTaskId = 1;
+  int _nextSprintId = 1;
 
   @override
   Future<List<TaskMgmtTask>> fetchTasksByUser({required String userId}) async {
@@ -286,15 +324,32 @@ class _FakeTaskMgmtRepository implements TaskMgmtRepository {
   Future<List<TaskMgmtSprint>> fetchSprintsByUser({
     required String userId,
   }) async {
-    return const <TaskMgmtSprint>[];
+    final sprints = _sprints.values
+        .where((sprint) => sprint.userId == userId)
+        .toList()
+      ..sort((a, b) => a.id.compareTo(b.id));
+    return List<TaskMgmtSprint>.unmodifiable(sprints);
   }
 
   @override
   Future<TaskMgmtSprint> createSprint({
     required String userId,
     required TaskMgmtSprintDraft draft,
-  }) {
-    throw UnimplementedError();
+  }) async {
+    final now = DateTime.now();
+    final sprint = TaskMgmtSprint(
+      id: 'sprint-${_nextSprintId++}',
+      userId: userId,
+      name: draft.name,
+      goal: draft.goal,
+      startsOn: draft.startsOn,
+      endsOn: draft.endsOn,
+      status: draft.status,
+      createdAt: now,
+      updatedAt: now,
+    );
+    _sprints[sprint.id] = sprint;
+    return sprint;
   }
 
   @override
@@ -302,15 +357,153 @@ class _FakeTaskMgmtRepository implements TaskMgmtRepository {
     required String userId,
     required String sprintId,
     required TaskMgmtSprintDraft draft,
-  }) {
-    throw UnimplementedError();
+  }) async {
+    final existing = _sprints[sprintId];
+    if (existing == null || existing.userId != userId) {
+      throw StateError('Task management sprint not found');
+    }
+    final updated = TaskMgmtSprint(
+      id: existing.id,
+      userId: existing.userId,
+      name: draft.name,
+      goal: draft.goal,
+      startsOn: draft.startsOn,
+      endsOn: draft.endsOn,
+      status: draft.status,
+      createdAt: existing.createdAt,
+      updatedAt: DateTime.now(),
+    );
+    _sprints[sprintId] = updated;
+    return updated;
   }
 
   @override
   Future<void> deleteSprint({
     required String userId,
     required String sprintId,
-  }) {
-    throw UnimplementedError();
+  }) async {
+    final existing = _sprints[sprintId];
+    if (existing != null && existing.userId == userId) {
+      _sprints.remove(sprintId);
+    }
+  }
+
+  @override
+  Future<List<TaskMgmtTask>> fetchTasksBySprint({
+    required String userId,
+    required String sprintId,
+  }) async {
+    final tasks = await fetchTasksByUser(userId: userId);
+    return tasks.where((task) => task.sprintId == sprintId).toList();
+  }
+
+  @override
+  Future<TaskMgmtSprint> startSprint({
+    required String userId,
+    required String sprintId,
+  }) async {
+    final existing = _sprints[sprintId];
+    if (existing == null || existing.userId != userId) {
+      throw StateError('Task management sprint not found');
+    }
+    if (!existing.canStart) {
+      throw StateError('Only a planned sprint can be started');
+    }
+    return updateSprint(
+      userId: userId,
+      sprintId: sprintId,
+      draft: TaskMgmtSprintDraft(
+        name: existing.name,
+        goal: existing.goal,
+        startsOn: existing.startsOn,
+        endsOn: existing.endsOn,
+        status: TaskMgmtSprintStatus.active,
+      ),
+    );
+  }
+
+  @override
+  Future<TaskMgmtSprint> completeSprint({
+    required String userId,
+    required String sprintId,
+  }) async {
+    final existing = _sprints[sprintId];
+    if (existing == null || existing.userId != userId) {
+      throw StateError('Task management sprint not found');
+    }
+    if (!existing.canComplete) {
+      throw StateError('Only an active sprint can be completed');
+    }
+    return updateSprint(
+      userId: userId,
+      sprintId: sprintId,
+      draft: TaskMgmtSprintDraft(
+        name: existing.name,
+        goal: existing.goal,
+        startsOn: existing.startsOn,
+        endsOn: existing.endsOn,
+        status: TaskMgmtSprintStatus.completed,
+      ),
+    );
+  }
+
+  @override
+  Future<TaskMgmtTask> assignTaskToSprint({
+    required String userId,
+    required String taskId,
+    required String sprintId,
+  }) async {
+    final sprint = _sprints[sprintId];
+    if (sprint == null || sprint.userId != userId) {
+      throw StateError('Task management sprint not found');
+    }
+    if (!sprint.acceptsTaskAssignments) {
+      throw StateError('Tasks cannot be assigned to a closed sprint');
+    }
+    final existing = _tasks[taskId];
+    if (existing == null || existing.userId != userId) {
+      throw StateError('Task management task not found');
+    }
+    return updateTask(
+      userId: userId,
+      taskId: taskId,
+      draft: TaskMgmtTaskDraft(
+        title: existing.title,
+        description: existing.description,
+        statusId: existing.statusId,
+        sprintId: sprintId,
+        priority: existing.priority,
+        position: existing.position,
+        dueDate: existing.dueDate,
+        completedAt: existing.completedAt,
+      ),
+    );
+  }
+
+  @override
+  Future<TaskMgmtTask> unassignTaskFromSprint({
+    required String userId,
+    required String taskId,
+  }) async {
+    final existing = _tasks[taskId];
+    if (existing == null || existing.userId != userId) {
+      throw StateError('Task management task not found');
+    }
+    if (existing.sprintId == null) {
+      return existing;
+    }
+    return updateTask(
+      userId: userId,
+      taskId: taskId,
+      draft: TaskMgmtTaskDraft(
+        title: existing.title,
+        description: existing.description,
+        statusId: existing.statusId,
+        priority: existing.priority,
+        position: existing.position,
+        dueDate: existing.dueDate,
+        completedAt: existing.completedAt,
+      ),
+    );
   }
 }
