@@ -67,7 +67,7 @@ class _AiUniversityProviderSelectPageState
       'Grafana',
       'Prometheus',
       'New Relic',
-      'Honeycomb'
+      'Honeycomb',
     ],
     'database': ['PostgreSQL', 'MySQL', 'Supabase', 'PlanetScale'],
     'warehouse': ['BigQuery', 'Snowflake', 'Redshift', 'Databricks'],
