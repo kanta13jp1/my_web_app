@@ -1997,8 +1997,17 @@ Route<dynamic> generateAppRoute(
     case '/daily-judgment':
       return MaterialPageRoute(builder: (_) => const DailyJudgmentPage());
     case '/ai-university-content':
+      final contentArgs = settings.arguments as Map<String, dynamic>?;
       return MaterialPageRoute(
-        builder: (_) => const AiUniversityContentPage(),
+        builder: (_) => AiUniversityContentPage(
+          facultyCode: contentArgs?['faculty_code'] as String?,
+          facultyName: contentArgs?['faculty_name'] as String?,
+          facultyEmoji: contentArgs?['faculty_emoji'] as String?,
+          departmentCode: contentArgs?['department_code'] as String?,
+          departmentName: contentArgs?['department_name'] as String?,
+          departmentEmoji: contentArgs?['department_emoji'] as String?,
+        ),
+        settings: settings,
       );
     case '/ai-university-faculty':
       return MaterialPageRoute(
