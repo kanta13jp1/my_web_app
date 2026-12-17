@@ -13,8 +13,10 @@ void main() {
       repository = _FakeTaskMgmtRepository();
     });
 
-    Future<void> pumpPage(WidgetTester tester,
-        {String userId = 'user-a'}) async {
+    Future<void> pumpPage(
+      WidgetTester tester, {
+      String userId = 'user-a',
+    }) async {
       tester.view.physicalSize = const Size(1200, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
