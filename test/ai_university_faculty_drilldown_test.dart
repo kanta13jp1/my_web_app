@@ -56,7 +56,8 @@ void main() {
     expect(find.text('画像生成学科'), findsOneWidget);
   });
 
-  testWidgets('a different faculty drills down to its own departments '
+  testWidgets(
+      'a different faculty drills down to its own departments '
       'and back returns to the faculty layer', (tester) async {
     await tester.pumpWidget(_drillDownApp());
     await tester.pumpAndSettle();
