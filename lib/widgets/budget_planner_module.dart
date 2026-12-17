@@ -122,7 +122,13 @@ class _BudgetPlannerModuleState extends State<BudgetPlannerModule>
   void initState() {
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
-    _loadData();
+    // 埋め込み時は自動で読み込まない。資産管理ページは表示だけで多数の
+    // セクションが初期化されるため、ここで Edge Function を呼ぶと
+    // ホスト側の想定外の通信になる。読み込みは更新ボタンや記録追加など
+    // ユーザー操作から行う (単体ページでは従来どおり自動読み込み)。
+    if (!widget.embedded) {
+      _loadData();
+    }
   }
 
   @override
