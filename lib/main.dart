@@ -1,5 +1,6 @@
 import 'package:my_web_app/pages/agent_tool_policy_preview_page.dart';
 import 'package:my_web_app/pages/typing_game_page.dart';
+import 'package:my_web_app/pages/daily_number_game_page.dart';
 import 'package:my_web_app/pages/jev_mario_lab_page.dart';
 import 'package:my_web_app/pages/jwenv_lab_page.dart';
 import 'package:my_web_app/pages/vibe_sim_lab_page.dart';
@@ -1782,6 +1783,11 @@ Route<dynamic> generateAppRoute(
     case '/typing-game':
       return MaterialPageRoute(
         builder: (_) => const TypingGamePage(),
+        settings: settings,
+      );
+    case '/daily-number-game':
+      return MaterialPageRoute(
+        builder: (_) => const DailyNumberGamePage(),
         settings: settings,
       );
     case '/focus-capture':
