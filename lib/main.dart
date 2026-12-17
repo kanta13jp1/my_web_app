@@ -77,6 +77,7 @@ import 'package:my_web_app/pages/reality_check_page.dart';
 import 'package:my_web_app/pages/comparison_page.dart';
 import 'package:my_web_app/pages/competitor_browse_page.dart';
 import 'package:my_web_app/pages/note_library_page.dart';
+import 'package:my_web_app/pages/task_gantt_page.dart';
 import 'package:my_web_app/pages/task_kanban_page.dart';
 import 'package:my_web_app/pages/task_sprint_page.dart';
 import 'package:my_web_app/pages/note_list_page.dart';
@@ -1321,6 +1322,14 @@ Route<dynamic> generateAppRoute(
       // with drag-to-change-status, on top of the #6945 data base.
       return MaterialPageRoute(
         builder: (_) => const TaskKanbanPage(),
+        settings: settings,
+      );
+    case '/task-gantt':
+      // Issue #6947: TaskMgmtRepository-backed Gantt chart
+      // (periods and progress linked to sprints and statuses),
+      // on top of the #6945 data base and the #6946 Kanban board.
+      return MaterialPageRoute(
+        builder: (_) => const TaskGanttPage(),
         settings: settings,
       );
     case '/task-sprints':
