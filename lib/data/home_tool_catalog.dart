@@ -1988,6 +1988,17 @@ List<HomeToolEntry> buildHomeToolCatalog({
       onOpen: (context) => Navigator.of(context).pushNamed('/typing-game'),
     ),
     HomeToolEntry(
+      id: 'daily-number-game',
+      sectionId: 'personal',
+      title: '日替わり数字当て',
+      subtitle: '1日1問だけ。重複のない4桁の数字を6回以内に当てる日替わりゲーム',
+      icon: Icons.dialpad_outlined,
+      color: const Color(0xFF7C3AED),
+      keywords: const <String>['ゲーム', '数字', '日替わり', '推測', 'デイリー', 'daily'],
+      onOpen: (context) =>
+          Navigator.of(context).pushNamed('/daily-number-game'),
+    ),
+    HomeToolEntry(
       id: 'focus-capture',
       sectionId: 'personal',
       title: 'フォーカス捕獲ゲーム',
