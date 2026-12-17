@@ -220,7 +220,7 @@ class _DailyNumberGamePageState extends State<DailyNumberGamePage> {
 
 /// 遊び方とヒント色の凡例。
 class _RulesCard extends StatelessWidget {
-  const _RulesCard({super.key});
+  const _RulesCard();
 
   @override
   Widget build(BuildContext context) {
@@ -248,7 +248,7 @@ class _RulesCard extends StatelessWidget {
 }
 
 class _LegendRow extends StatelessWidget {
-  const _LegendRow({super.key, required this.color, required this.label});
+  const _LegendRow({required this.color, required this.label});
 
   final Color color;
   final String label;
@@ -274,7 +274,7 @@ class _LegendRow extends StatelessWidget {
 
 /// これまでの予想と桁ごとのヒント。
 class _GuessHistory extends StatelessWidget {
-  const _GuessHistory({super.key, required this.game});
+  const _GuessHistory({required this.game});
 
   final DailyNumberGame game;
 
@@ -307,7 +307,7 @@ class _GuessHistory extends StatelessWidget {
 }
 
 class _DigitTile extends StatelessWidget {
-  const _DigitTile({super.key, required this.digit, required this.hint});
+  const _DigitTile({required this.digit, required this.hint});
 
   final int digit;
   final DigitHint hint;
@@ -348,7 +348,7 @@ class _DigitTile extends StatelessWidget {
 
 /// 終了時の結果表示。正解・回数切れのどちらでも答えを開示する。
 class _ResultPanel extends StatelessWidget {
-  const _ResultPanel({super.key, required this.game});
+  const _ResultPanel({required this.game});
 
   final DailyNumberGame game;
 
