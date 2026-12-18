@@ -3,13 +3,68 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main]
-    paths: ['.github/actions/prepare-sea-shelter-arena/**', 'scripts/verify_sea_shelter_arena.mjs', 'scripts/sea_shelter_arena_build.test.mjs', 'test/e2e/sea_shelter_arena_host.spec.ts', 'scripts/build_sea_shelter_arena.mjs', 'package.json', 'package-lock.json', 'test/e2e/sea_shelter_arena.spec.ts', 'test/e2e/sea_shelter_arena_component.spec.ts', 'web/labs/sea-shelter/**', 'test/e2e/sea_shelter.spec.ts', 'test/e2e/sea_shelter_farm.spec.ts', 'test/e2e/sea_shelter_viewport.spec.ts', 'test/e2e/sea_shelter_storage.spec.ts', 'test/fixtures/sea_shelter_v2269/**', '.github/workflows/sea-shelter-checks.yml', 'lib/pages/sea_shelter_page.dart', 'lib/ui/features/sea_shelter/**', 'test/e2e/sea_shelter_route.spec.ts', 'lib/data/home_tool_catalog.dart', 'lib/main.dart', 'test/widgets/sea_shelter_page_test.dart', 'test/fixtures/sea_shelter_lifecycle_app.dart', 'test/e2e/sea_shelter_lifecycle.spec.ts']
+    paths:
+      - '.github/actions/prepare-sea-shelter-arena/**'
+      - '.github/workflows/sea-shelter-checks.yml'
+      - 'scripts/classify_sea_shelter_scope.py'
+      - 'scripts/classify_sea_shelter_scope_test.py'
+      - 'scripts/build_sea_shelter_arena.mjs'
+      - 'scripts/verify_sea_shelter_arena.mjs'
+      - 'scripts/sea_shelter_arena_build.test.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'web/labs/sea-shelter/**'
+      - 'test/fixtures/sea_shelter_v2269/**'
+      - 'test/fixtures/sea_shelter_lifecycle_app.dart'
+      - 'test/widgets/sea_shelter_page_test.dart'
+      - 'test/e2e/sea_shelter.spec.ts'
+      - 'test/e2e/sea_shelter_farm.spec.ts'
+      - 'test/e2e/sea_shelter_viewport.spec.ts'
+      - 'test/e2e/sea_shelter_storage.spec.ts'
+      - 'test/e2e/sea_shelter_residents.spec.ts'
+      - 'test/e2e/sea_shelter_residents_component.spec.ts'
+      - 'test/e2e/sea_shelter_arena.spec.ts'
+      - 'test/e2e/sea_shelter_arena_component.spec.ts'
+      - 'test/e2e/sea_shelter_arena_host.spec.ts'
+      - 'test/e2e/sea_shelter_route.spec.ts'
+      - 'test/e2e/sea_shelter_lifecycle.spec.ts'
+      - 'lib/pages/sea_shelter_page.dart'
+      - 'lib/ui/features/sea_shelter/**'
+      - 'lib/data/home_tool_catalog.dart'
+      - 'lib/main.dart'
 permissions: {}
 concurrency:
   group: sea-shelter-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  scope:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run_model: ${{ steps.classify.outputs.run_model }}
+      run_integrated: ${{ steps.classify.outputs.run_integrated }}
+      reason: ${{ steps.classify.outputs.reason }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Run scope classifier contract tests
+        run: python3 -B scripts/classify_sea_shelter_scope_test.py
+      - name: Classify Sea Shelter verification scope
+        id: classify
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          python3 -B scripts/classify_sea_shelter_scope.py \
+            --event-name "$EVENT_NAME" \
+            --github-output "$GITHUB_OUTPUT"
+
   model:
+    needs: scope
+    if: needs.scope.outputs.run_model == 'true'
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -48,8 +103,9 @@ jobs:
             playwright-report/
           retention-days: 7
 
-
   integrated:
+    needs: scope
+    if: needs.scope.outputs.run_integrated == 'true'
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -71,7 +127,6 @@ jobs:
           flutter analyze lib/pages/sea_shelter_page.dart lib/ui/features/sea_shelter
           flutter test test/widgets/sea_shelter_page_test.dart
           flutter build web --release --pwa-strategy=none --dart-define=ENVIRONMENT=visual-test --dart-define=SUPABASE_URL=http://127.0.0.1:54321 --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_visual_regression_fixture
-          npm ci --ignore-scripts
           npx playwright install --with-deps chromium
       - uses: ./.github/actions/prepare-sea-shelter-arena
         with:
