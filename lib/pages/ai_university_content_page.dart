@@ -11,6 +11,8 @@ class AiUniversityContentPage extends StatefulWidget {
   final String? departmentCode;
   final String? departmentName;
   final String? departmentEmoji;
+  final String? providerCode;
+  final String? providerName;
 
   const AiUniversityContentPage({
     super.key,
@@ -20,6 +22,8 @@ class AiUniversityContentPage extends StatefulWidget {
     this.departmentCode,
     this.departmentName,
     this.departmentEmoji,
+    this.providerCode,
+    this.providerName,
   });
 
   @override
@@ -38,6 +42,9 @@ class _AiUniversityContentPageState extends State<AiUniversityContentPage> {
       widget.facultyCode != null && widget.facultyCode!.isNotEmpty;
   bool get _hasDeptFilter =>
       widget.departmentCode != null && widget.departmentCode!.isNotEmpty;
+  String get _providerFilterValue =>
+      widget.providerName ?? widget.providerCode ?? '';
+  bool get _hasProviderFilter => _providerFilterValue.isNotEmpty;
 
   Future<void> _fetch() async {
     if (Supabase.instance.client.auth.currentUser == null) {
@@ -87,11 +94,22 @@ class _AiUniversityContentPageState extends State<AiUniversityContentPage> {
   }
 
   void _applyFilter() {
+    var base = _items;
+    if (_hasProviderFilter) {
+      // The ai-hub content actions filter by faculty/department only, so
+      // the provider layer (Issue #6958) is applied client-side on the
+      // provider string each content row already carries.
+      final provider = _providerFilterValue.toLowerCase();
+      base = base.where((item) {
+        final m = item as Map<String, dynamic>? ?? {};
+        return m['provider']?.toString().toLowerCase() == provider;
+      }).toList();
+    }
     if (_searchQuery.isEmpty) {
-      _filtered = _items;
+      _filtered = base;
     } else {
       final q = _searchQuery.toLowerCase();
-      _filtered = _items.where((item) {
+      _filtered = base.where((item) {
         final m = item as Map<String, dynamic>? ?? {};
         return (m['provider']?.toString().toLowerCase().contains(q) ?? false) ||
             (m['title']?.toString().toLowerCase().contains(q) ?? false) ||
@@ -107,6 +125,9 @@ class _AiUniversityContentPageState extends State<AiUniversityContentPage> {
   }
 
   String get _pageTitle {
+    if (_hasProviderFilter) {
+      return _providerFilterValue;
+    }
     if (_hasDeptFilter) {
       return '${widget.departmentEmoji ?? ''} ${widget.departmentName ?? '学科'}';
     }
@@ -250,6 +271,9 @@ class _AiUniversityContentPageState extends State<AiUniversityContentPage> {
       parts.add(
         '${widget.departmentEmoji ?? ''} ${widget.departmentName ?? ''}',
       );
+    }
+    if (_hasProviderFilter) {
+      parts.add(_providerFilterValue);
     }
 
     return Padding(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_web_app/pages/ai_university_content_page.dart';
 import 'package:my_web_app/pages/ai_university_department_select_page.dart';
+import 'package:my_web_app/pages/ai_university_provider_select_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -12,9 +13,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// the content page renders its empty state. That exercises exactly the
 /// user-visible contract of the department layer: the department list for
 /// the selected faculty is shown and tapping a department drills down to
-/// the content layer for that department through the
-/// '/ai-university-content' named route, using the same argument keys that
-/// lib/main.dart's route table consumes.
+/// the next layer for that department through the
+/// '/ai-university-provider' named route (Issue #6958 inserted the
+/// provider layer between department and content), using the same
+/// argument keys that lib/main.dart's route table consumes.
 Widget _departmentApp({
   required String facultyCode,
   required String facultyName,
@@ -26,6 +28,20 @@ Widget _departmentApp({
       facultyEmoji: '🎓',
     ),
     onGenerateRoute: (settings) {
+      if (settings.name == '/ai-university-provider') {
+        final args = settings.arguments as Map<String, dynamic>?;
+        return MaterialPageRoute(
+          settings: settings,
+          builder: (_) => AiUniversityProviderSelectPage(
+            facultyCode: args?['faculty_code'] as String? ?? '',
+            facultyName: args?['faculty_name'] as String? ?? '',
+            facultyEmoji: args?['faculty_emoji'] as String? ?? '🎓',
+            departmentCode: args?['department_code'] as String? ?? '',
+            departmentName: args?['department_name'] as String? ?? '',
+            departmentEmoji: args?['department_emoji'] as String? ?? '📘',
+          ),
+        );
+      }
       if (settings.name == '/ai-university-content') {
         final args = settings.arguments as Map<String, dynamic>?;
         return MaterialPageRoute(
@@ -37,6 +53,8 @@ Widget _departmentApp({
             departmentCode: args?['department_code'] as String?,
             departmentName: args?['department_name'] as String?,
             departmentEmoji: args?['department_emoji'] as String?,
+            providerCode: args?['provider_code'] as String?,
+            providerName: args?['provider_name'] as String?,
           ),
         );
       }
@@ -68,7 +86,7 @@ void main() {
     expect(find.text('動画生成学科'), findsOneWidget);
   });
 
-  testWidgets('tapping a department drills down to its content layer',
+  testWidgets('tapping a department drills down to its provider layer',
       (tester) async {
     await tester.pumpWidget(
       _departmentApp(facultyCode: 'ai', facultyName: 'AI 学部'),
@@ -78,8 +96,15 @@ void main() {
     await tester.tap(find.text('LLM 学科'));
     await tester.pumpAndSettle();
 
+    expect(find.byType(AiUniversityProviderSelectPage), findsOneWidget);
+    expect(find.text('AI大学 › AI 学部 › LLM 学科'), findsOneWidget);
+    expect(find.text('OpenAI'), findsOneWidget);
+
+    await tester.tap(find.text('OpenAI'));
+    await tester.pumpAndSettle();
+
     expect(find.byType(AiUniversityContentPage), findsOneWidget);
-    expect(find.text('🧠 LLM 学科'), findsWidgets);
+    expect(find.text('OpenAI'), findsWidgets);
     expect(find.text('コンテンツなし'), findsOneWidget);
   });
 
@@ -98,8 +123,9 @@ void main() {
     await tester.tap(find.text('AWS 学科'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(AiUniversityContentPage), findsOneWidget);
-    expect(find.text('🟠 AWS 学科'), findsWidgets);
+    expect(find.byType(AiUniversityProviderSelectPage), findsOneWidget);
+    expect(find.text('AI大学 › クラウド学部 › AWS 学科'), findsOneWidget);
+    expect(find.text('Lambda'), findsOneWidget);
 
     await tester.pageBack();
     await tester.pumpAndSettle();
