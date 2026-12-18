@@ -1,0 +1,135 @@
+name: Cloud Build
+
+# Issue #6905 (split from #6727): the Flutter Web build must be fully
+# reproducible on GitHub Actions alone, with no local-machine steps,
+# no local files and no repository secrets. This workflow is the
+# standalone, deploy-free counterpart of the build steps that are
+# otherwise embedded in ci.yml / deploy-prod.yml: it checks out one
+# exact commit, builds build/web in the cloud, verifies the artifact,
+# records a SHA-256 manifest and uploads the artifact so the exact
+# output of that commit can be downloaded and inspected.
+# Production deployment stays in deploy-prod.yml; this workflow
+# never deploys and never enables a production flag.
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/cloud-build.yml'
+      - 'scripts/cloud_build_workflow_test.py'
+      - 'docs/CLOUD_FIRST_BUILD.md'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+  workflow_dispatch:
+    inputs:
+      build_name:
+        description: 'Flutter build name, for example 1.0.0. Defaults to the pubspec version.'
+        required: false
+        default: ''
+        type: string
+      build_number:
+        description: 'Flutter build number. Defaults to the GitHub run number.'
+        required: false
+        default: ''
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: cloud-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.38.x'
+
+jobs:
+  cloud-build-web:
+    name: Cloud build - Flutter Web artifact
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup Flutter
+        uses: ./.github/actions/setup-flutter-sdk
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+
+      - name: Get Flutter version
+        run: flutter --version
+
+      - name: Cache Flutter pub
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.pub-cache
+          key: ${{ runner.os }}-pub-${{ hashFiles('**/pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-pub-
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Verify the cloud-build contract
+        run: python scripts/cloud_build_workflow_test.py
+
+      - name: Resolve build version
+        shell: bash
+        env:
+          BUILD_NAME_INPUT: ${{ inputs.build_name || '' }}
+          BUILD_NUMBER_INPUT: ${{ inputs.build_number || '' }}
+        run: |
+          build_name="$BUILD_NAME_INPUT"
+          build_number="$BUILD_NUMBER_INPUT"
+          if [ -z "$build_name" ]; then
+            build_name="$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d '+' -f 1)"
+          fi
+          if [ -z "$build_number" ]; then
+            build_number="${GITHUB_RUN_NUMBER}"
+          fi
+          echo "BUILD_NAME=$build_name" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=$build_number" >> "$GITHUB_ENV"
+
+      - name: Build Flutter Web (cloud only, no secrets)
+        run: >
+          flutter build web --release --pwa-strategy=none
+          --build-name "$BUILD_NAME"
+          --build-number "$BUILD_NUMBER"
+          --dart-define=ENVIRONMENT=cloud-build
+          --dart-define=LANDING_GOOGLE_LOGIN_ENABLED=true
+          --dart-define=APP_VERSION=$BUILD_NAME
+          --dart-define=BUILD_NUMBER=$BUILD_NUMBER
+
+      - name: Verify build output and write build metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          for required in index.html main.dart.js flutter.js manifest.json version.json; do
+            if [ "$required" = "version.json" ]; then
+              printf '{"version":"%s","buildNumber":"%s","commit":"%s","builtBy":"github-actions-cloud-build"}\n' \
+                "$BUILD_NAME" "$BUILD_NUMBER" "$GITHUB_SHA" > build/web/version.json
+              continue
+            fi
+            if [ ! -s "build/web/$required" ]; then
+              echo "::error::Cloud build artifact is missing build/web/$required"
+              exit 1
+            fi
+          done
+          ls -la build/web
+
+      - name: Write SHA-256 manifest of the artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd build/web && find . -type f -print0 | sort -z | xargs -0 sha256sum) \
+            > build/web/SHA256SUMS.txt
+          cat build/web/SHA256SUMS.txt
+
+      - name: Upload cloud build artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cloud-build-web-${{ github.sha }}
+          path: build/web
+          if-no-files-found: error
+          retention-days: 14
