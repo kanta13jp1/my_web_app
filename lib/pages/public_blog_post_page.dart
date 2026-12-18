@@ -1054,7 +1054,7 @@ class _TrialCta extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           // 押す前の不安（登録・費用・所要時間）をボタンの直前で短く解消する。
-          const _TrialCtaPoints(),
+          const BlogTrialCtaPoints(key: Key('blog_trial_cta_points')),
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: () {
@@ -1077,44 +1077,6 @@ class _TrialCta extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// 体験ボタンの直前に置く、押す前の確認ポイント（登録不要・無料で1件・約1分）。
-class _TrialCtaPoints extends StatelessWidget {
-  const _TrialCtaPoints();
-
-  static const List<String> points = ['登録不要', '無料で1件', '約1分で完了'];
-
-  @override
-  Widget build(BuildContext context) {
-    return Wrap(
-      key: const Key('blog_trial_cta_points'),
-      spacing: 14,
-      runSpacing: 6,
-      children: [
-        for (final point in points)
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.check_circle,
-                size: 16,
-                color: BlogReadingTheme.accent,
-              ),
-              const SizedBox(width: 4),
-              Text(
-                point,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: BlogReadingTheme.ink,
-                ),
-              ),
-            ],
-          ),
-      ],
     );
   }
 }
