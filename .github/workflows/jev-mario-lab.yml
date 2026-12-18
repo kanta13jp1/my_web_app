@@ -9,8 +9,12 @@ on:
       - 'supabase/functions/ai-hub/jev_mario*'
       - 'supabase/functions/ai-hub/index.ts'
       - 'supabase/functions/ai-hub/action_access_policy.ts'
+      - 'supabase/functions/deno.json'
+      - 'supabase/migrations/*jev_expense*'
       - 'supabase/migrations/*jev_mario*'
       - 'test/**/jev_mario*'
+      - 'scripts/ci/install_deno_from_github.sh'
+      - 'scripts/test_jev_workflow_scope_contract.py'
       - '.github/workflows/jev-mario-lab.yml'
   workflow_dispatch:
     inputs:
@@ -61,6 +65,8 @@ jobs:
             test-results/jev-water*.json
             test-results/jev-prediction*.json
           retention-days: 7
+      - name: Verify Jev workflow scope contract
+        run: python3 -B scripts/test_jev_workflow_scope_contract.py
       - run: bash scripts/ci/install_deno_from_github.sh
       - run: |
           deno lint supabase/functions/ai-hub/jev_mario.ts supabase/functions/ai-hub/jev_mario_test.ts
