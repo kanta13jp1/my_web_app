@@ -1,5 +1,6 @@
 import 'package:my_web_app/pages/agent_tool_policy_preview_page.dart';
 import 'package:my_web_app/pages/typing_game_page.dart';
+import 'package:my_web_app/pages/daily_number_game_page.dart';
 import 'package:my_web_app/pages/jev_mario_lab_page.dart';
 import 'package:my_web_app/pages/jwenv_lab_page.dart';
 import 'package:my_web_app/pages/vibe_sim_lab_page.dart';
@@ -76,6 +77,7 @@ import 'package:my_web_app/pages/reality_check_page.dart';
 import 'package:my_web_app/pages/comparison_page.dart';
 import 'package:my_web_app/pages/competitor_browse_page.dart';
 import 'package:my_web_app/pages/note_library_page.dart';
+import 'package:my_web_app/pages/task_gantt_page.dart';
 import 'package:my_web_app/pages/task_kanban_page.dart';
 import 'package:my_web_app/pages/task_sprint_page.dart';
 import 'package:my_web_app/pages/note_list_page.dart';
@@ -1322,6 +1324,14 @@ Route<dynamic> generateAppRoute(
         builder: (_) => const TaskKanbanPage(),
         settings: settings,
       );
+    case '/task-gantt':
+      // Issue #6947: TaskMgmtRepository-backed Gantt chart
+      // (periods and progress linked to sprints and statuses),
+      // on top of the #6945 data base and the #6946 Kanban board.
+      return MaterialPageRoute(
+        builder: (_) => const TaskGanttPage(),
+        settings: settings,
+      );
     case '/task-sprints':
       // Issue #6948: TaskMgmtRepository-backed sprint management
       // (create / start / complete + task assignment), on top of the
@@ -1784,6 +1794,11 @@ Route<dynamic> generateAppRoute(
         builder: (_) => const TypingGamePage(),
         settings: settings,
       );
+    case '/daily-number-game':
+      return MaterialPageRoute(
+        builder: (_) => const DailyNumberGamePage(),
+        settings: settings,
+      );
     case '/focus-capture':
       return MaterialPageRoute(
         builder: (_) => const FocusCaptureGamePage(),
@@ -1997,8 +2012,17 @@ Route<dynamic> generateAppRoute(
     case '/daily-judgment':
       return MaterialPageRoute(builder: (_) => const DailyJudgmentPage());
     case '/ai-university-content':
+      final contentArgs = settings.arguments as Map<String, dynamic>?;
       return MaterialPageRoute(
-        builder: (_) => const AiUniversityContentPage(),
+        builder: (_) => AiUniversityContentPage(
+          facultyCode: contentArgs?['faculty_code'] as String?,
+          facultyName: contentArgs?['faculty_name'] as String?,
+          facultyEmoji: contentArgs?['faculty_emoji'] as String?,
+          departmentCode: contentArgs?['department_code'] as String?,
+          departmentName: contentArgs?['department_name'] as String?,
+          departmentEmoji: contentArgs?['department_emoji'] as String?,
+        ),
+        settings: settings,
       );
     case '/ai-university-faculty':
       return MaterialPageRoute(

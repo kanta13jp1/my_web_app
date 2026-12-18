@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../widgets/material_tts_button.dart';
+
 class AiUniversityContentPage extends StatefulWidget {
   final String? facultyCode;
   final String? facultyName;
@@ -324,6 +326,9 @@ class _AiUniversityContentPageState extends State<AiUniversityContentPage> {
                     if (publishedAt.isNotEmpty) _MetaChip(label: publishedAt),
                   ],
                 ),
+                const SizedBox(height: 14),
+                // Issue #6935: 教材テキストの音声再生 (TTS)
+                MaterialTtsButton(title: title, bodyText: content),
                 const SizedBox(height: 18),
                 MarkdownBody(
                   data: content,
