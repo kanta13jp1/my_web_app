@@ -189,7 +189,7 @@ class _AiUniversityDepartmentSelectPageState
                           trailing: const Icon(Icons.chevron_right),
                           onTap: () => Navigator.pushNamed(
                             context,
-                            '/ai-university-content',
+                            '/ai-university-provider',
                             arguments: <String, dynamic>{
                               'faculty_code': widget.facultyCode,
                               'faculty_name': widget.facultyName,

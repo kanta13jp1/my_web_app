@@ -52,6 +52,7 @@ const List<String> kAllAppRoutes = <String>[
   '/ai-university-content',
   '/ai-university-department',
   '/ai-university-faculty',
+  '/ai-university-provider',
   '/ai-university-ranking',
   '/ai-university-streaks',
   '/ai-university-toeic',
