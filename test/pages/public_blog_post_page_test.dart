@@ -94,6 +94,11 @@ void main() {
       expect(find.textContaining('3つの確認ポイント'), findsOneWidget);
       expect(find.text('まずは無料で1件、AI体験を試してみませんか？'), findsOneWidget);
       expect(find.text('無料で1件AI体験を試す'), findsOneWidget);
+      // ボタンの直前で登録・費用・所要時間の不安を解消する確認ポイント。
+      expect(find.byKey(const Key('blog_trial_cta_points')), findsOneWidget);
+      expect(find.text('登録不要'), findsOneWidget);
+      expect(find.text('無料で1件'), findsOneWidget);
+      expect(find.text('約1分で完了'), findsOneWidget);
 
       await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
@@ -105,7 +110,10 @@ void main() {
 
       expect(find.text('トップ体験画面'), findsOneWidget);
       // LP 冒頭ではなく体験セクションへ直行し、ブログ経由と計測できること。
-      expect(find.text('route:$blogTrialRoute'), findsOneWidget);
+      expect(
+        find.text('route:${blogTrialRouteFor(BlogTrialPlacement.postEnd)}'),
+        findsOneWidget,
+      );
     } finally {
       handle.dispose();
     }
@@ -278,7 +286,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('トップ体験画面'), findsOneWidget);
     // 途中の導線も末尾と同じく体験セクションへ直行すること。
-    expect(find.text('route:$blogTrialRoute'), findsOneWidget);
+    expect(
+      find.text('route:${blogTrialRouteFor(BlogTrialPlacement.postInline)}'),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(
