@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import fnmatch
 from pathlib import Path
 import sys
 import tempfile
@@ -133,6 +134,125 @@ class GenerateE2EViewpointsTest(unittest.TestCase):
         self.assertIn("pull-requests: write", workflow)
         self.assertIn("issues: write", workflow)
 
+
+    @staticmethod
+    def _extract_pr_paths(workflow_text: str) -> list[str]:
+        """Extract on.pull_request.paths entries using stdlib only."""
+        lines = workflow_text.splitlines()
+        in_pr = False
+        in_paths = False
+        paths_indent = -1
+        items: list[str] = []
+        for line in lines:
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            indent = len(line) - len(line.lstrip(" "))
+            if indent == 2 and stripped == "pull_request:":
+                in_pr = True
+                in_paths = False
+                continue
+            if in_pr and indent <= 2 and stripped.endswith(":"):
+                break
+            if in_pr and stripped == "paths:":
+                in_paths = True
+                paths_indent = indent
+                continue
+            if in_paths:
+                if indent <= paths_indent:
+                    break
+                if stripped.startswith("- "):
+                    value = stripped[2:].strip().strip('"').strip("'")
+                    items.append(value)
+        return items
+
+    @staticmethod
+    def _matches_workflow_paths(path: str, patterns: list[str]) -> bool:
+        """Evaluate GitHub Actions ordered include/exclude path globs."""
+        normalized = gen.normalize_path(path)
+        matched = False
+        for pattern in patterns:
+            negated = pattern.startswith("!")
+            glob = pattern[1:] if negated else pattern
+            if glob.endswith("/**"):
+                prefix = glob[:-3]
+                if "*" in prefix:
+                    hit = fnmatch.fnmatchcase(normalized, f"{prefix}/*")
+                else:
+                    hit = normalized.startswith(f"{prefix}/")
+            else:
+                hit = fnmatch.fnmatchcase(normalized, glob)
+            if hit:
+                matched = not negated
+        return matched
+
+    def test_workflow_paths_align_with_generator_scope(self) -> None:
+        workflow = self.read(".github/workflows/e2e-viewpoint-checklist.yml")
+        paths = self._extract_pr_paths(workflow)
+        flutter_glob = f"{gen.FLUTTER_PREFIX}**"
+        edge_glob = f"{gen.EDGE_FUNCTION_PREFIX}**"
+        helper_exclude = f"!{gen.EDGE_FUNCTION_PREFIX}_*/**"
+        self.assertIn(flutter_glob, paths)
+        self.assertIn(edge_glob, paths)
+        self.assertIn(helper_exclude, paths)
+        self.assertLess(
+            paths.index(edge_glob),
+            paths.index(helper_exclude),
+            "helper exclusion must follow the broad edge function glob",
+        )
+        for self_file in (
+            ".github/workflows/e2e-viewpoint-checklist.yml",
+            "scripts/generate_e2e_viewpoints.py",
+            "scripts/generate_e2e_viewpoints_test.py",
+        ):
+            self.assertIn(self_file, paths)
+            self.assertTrue(self._matches_workflow_paths(self_file, paths))
+
+        for target_path in (
+            "lib/pages/asset_management_page.dart",
+            "supabase/functions/ai-hub/index.ts",
+            "supabase/functions/growth-hub/x_growth_data_report.ts",
+            "supabase/functions/shop-checkout/index.ts",
+        ):
+            self.assertIsNotNone(gen.classify_file(target_path))
+            self.assertTrue(
+                self._matches_workflow_paths(target_path, paths),
+                f"target path must trigger workflow: {target_path}",
+            )
+
+        for skipped_path in (
+            "docs/README.md",
+            "scripts/some_tool.py",
+            ".github/workflows/ci.yml",
+            "supabase/functions/_shared/auth.ts",
+            "supabase/functions/_shared/nested/helper.ts",
+        ):
+            self.assertIsNone(gen.classify_file(skipped_path))
+            self.assertFalse(
+                self._matches_workflow_paths(skipped_path, paths),
+                f"non-target path must skip workflow: {skipped_path}",
+            )
+
+    def test_workflow_uses_shallow_sparse_checkout_and_env_diff_refs(self) -> None:
+        workflow = self.read(".github/workflows/e2e-viewpoint-checklist.yml")
+        self.assertNotIn("fetch-depth: 0", workflow)
+        self.assertIn("fetch-depth: 2", workflow)
+        self.assertIn("persist-credentials: false", workflow)
+        self.assertIn("sparse-checkout:", workflow)
+        self.assertIn("sparse-checkout-cone-mode: false", workflow)
+        for sparse_file in (
+            ".github/workflows/e2e-viewpoint-checklist.yml",
+            "scripts/generate_e2e_viewpoints.py",
+            "scripts/generate_e2e_viewpoints_test.py",
+        ):
+            self.assertIn(f"            {sparse_file}", workflow)
+        self.assertIn("git diff --no-renames --name-only HEAD^1 HEAD", workflow)
+        self.assertNotIn(
+            "${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}",
+            workflow,
+        )
+        self.assertIn("PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}", workflow)
+        self.assertIn("PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}", workflow)
 
 if __name__ == "__main__":
     unittest.main()
