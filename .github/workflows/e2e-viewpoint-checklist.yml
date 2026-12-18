@@ -1,11 +1,11 @@
 name: E2E Viewpoint Checklist
 
-# Issue #6827: on every PR, generate the standard E2E viewpoint set
-# (1 happy path, 2 major error cases, 1 permission/auth boundary) from the
-# PR diff for the target areas (growth-hub / ai-hub Edge Functions, other
-# Edge Functions, Flutter lib/) and present it as a PR comment checklist.
-# Comment-only and non-blocking by design: every step is continue-on-error
-# so this workflow can never become a merge gate.
+# Issue #6827: on PRs touching target areas (growth-hub / ai-hub Edge Functions,
+# other non-helper Edge Functions, Flutter lib/, or this generator/workflow),
+# generate the standard E2E viewpoint set (1 happy path, 2 major error cases,
+# 1 permission/auth boundary) from the PR diff and present it as a PR comment
+# checklist. Comment-only and non-blocking by design: every step is
+# continue-on-error so this workflow can never become a merge gate.
 
 on:
   pull_request:
@@ -15,6 +15,13 @@ on:
       - opened
       - synchronize
       - reopened
+    paths:
+      - "lib/**"
+      - "supabase/functions/**"
+      - "!supabase/functions/_*/**"
+      - ".github/workflows/e2e-viewpoint-checklist.yml"
+      - "scripts/generate_e2e_viewpoints.py"
+      - "scripts/generate_e2e_viewpoints_test.py"
 
 permissions: {}
 
@@ -37,16 +44,27 @@ jobs:
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: 0
+          fetch-depth: 2
+          sparse-checkout: |
+            .github/workflows/e2e-viewpoint-checklist.yml
+            scripts/generate_e2e_viewpoints.py
+            scripts/generate_e2e_viewpoints_test.py
+          sparse-checkout-cone-mode: false
           persist-credentials: false
 
       - name: Collect changed files
         continue-on-error: true
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           mkdir -p .ci-logs
-          git diff --name-only \
-            "${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}" \
-            > .ci-logs/changed-files.txt
+          if git rev-parse --verify --quiet HEAD^1 >/dev/null; then
+            git diff --no-renames --name-only HEAD^1 HEAD > .ci-logs/changed-files.txt
+          else
+            git fetch --no-tags --depth=1 origin "$PR_BASE_SHA" "$PR_HEAD_SHA"
+            git diff --no-renames --name-only "$PR_BASE_SHA" "$PR_HEAD_SHA" > .ci-logs/changed-files.txt
+          fi
 
       - name: Test the viewpoint generator
         continue-on-error: true
