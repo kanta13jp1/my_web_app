@@ -2558,8 +2558,7 @@ List<HomeToolEntry> buildHomeToolCatalog({
       id: 'manekko-light',
       sectionId: 'growth',
       title: 'まねっこライト',
-      subtitle:
-          '光った順番をおぼえて、同じ順にタップする記憶ゲーム（まいにち1本ゲーム Day 2）',
+      subtitle: '光った順番をおぼえて、同じ順にタップする記憶ゲーム（まいにち1本ゲーム Day 2）',
       icon: Icons.sports_esports_outlined,
       color: const Color(0xFF7C4DFF),
       keywords: const <String>[
