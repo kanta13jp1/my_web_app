@@ -75,6 +75,7 @@ const Map<String, String> _consolidatedFeatureLabels = <String, String>{
   '/philosophy': '自分株式会社とは',
   '/privacy': 'プライバシーポリシー',
   '/procrastination-reset': '先延ばしリセット',
+  '/pillar-records': '生活系柱の実施記録',
   '/proactive-form-check': '入力チェックアシスタント',
   '/profile-settings': 'プロフィール設定',
   '/project-gantt': 'WBS ガントチャート',

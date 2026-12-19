@@ -723,13 +723,16 @@ class BlogListFooterCta extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           const Text(
-            '登録不要・無料で1件、記事の内容をアプリで1分体験できます。',
+            '記事で読んだ手順を、そのままアプリで試せます。',
             style: TextStyle(
               fontSize: 13,
               color: BlogReadingTheme.sub,
               height: 1.7,
             ),
           ),
+          const SizedBox(height: 10),
+          // 記事末尾の導線と同じ確認ポイントで、押す前の不安を解消する。
+          const BlogTrialCtaPoints(key: Key('blog_list_footer_cta_points')),
           const SizedBox(height: 14),
           FilledButton.icon(
             key: const Key('blog_list_footer_trial_button'),

@@ -239,6 +239,46 @@ abstract final class BlogTrialPlacement {
 String blogTrialRouteFor(String placement) =>
     '$blogTrialRoute&utm_content=${Uri.encodeQueryComponent(placement)}';
 
+/// 体験ボタンの直前に置く、押す前の確認ポイント（登録不要・無料で1件・約1分）。
+///
+/// 押す前の不安（登録・費用・所要時間）をボタンの直前で短く解消する。
+/// 記事末尾と一覧末尾の導線で同じ文言を使い、案内の食い違いを防ぐ。
+class BlogTrialCtaPoints extends StatelessWidget {
+  const BlogTrialCtaPoints({super.key});
+
+  static const List<String> points = ['登録不要', '無料で1件', '約1分で完了'];
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 14,
+      runSpacing: 6,
+      children: [
+        for (final point in points)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.check_circle,
+                size: 16,
+                color: BlogReadingTheme.accent,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                point,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: BlogReadingTheme.ink,
+                ),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
 /// 「無料で1件AI体験」導線ボタン。狭幅では短いラベルにする。
 class BlogTrialButton extends StatelessWidget {
   final bool compact;
