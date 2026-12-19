@@ -26,11 +26,14 @@ const TOKEN_SHA256 =
 function reqWithToken(token: string | null): Request {
   const headers = new Headers({ "Content-Type": "application/json" });
   if (token !== null) headers.set("X-Ingest-Token", token);
-  return new Request("https://example.invalid/functions/v1/x", {
-    method: "POST",
-    headers,
-    body: "{}",
-  });
+  return new Request(
+    "https://example.invalid/functions/v1/local-election-intelligence",
+    {
+      method: "POST",
+      headers,
+      body: "{}",
+    },
+  );
 }
 
 class FakeAttemptStore implements KomeitoIngestAttemptStore {
