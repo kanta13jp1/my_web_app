@@ -7,6 +7,7 @@ import 'package:my_web_app/pages/vibe_sim_lab_page.dart';
 import 'dart:async';
 
 import 'package:my_web_app/pages/aero_lab_page.dart';
+import 'package:my_web_app/pages/manekko_light_page.dart';
 import 'package:my_web_app/features/vision_benchmark/vision_benchmark_container.dart';
 import 'package:my_web_app/pages/neon_showcase_page.dart';
 import 'package:my_web_app/pages/sound_bloom_page.dart';
@@ -27,6 +28,7 @@ import 'package:my_web_app/utils/route_document_title.dart';
 import 'package:my_web_app/services/spa_route_title_observer.dart';
 import 'package:my_web_app/models/site_guide_catalog_item.dart';
 import 'package:my_web_app/pages/abstinence_guard_page.dart';
+import 'package:my_web_app/pages/pillar_records_page.dart';
 import 'package:my_web_app/pages/self_touch_tracker_page.dart';
 import 'package:my_web_app/pages/agent_org_page.dart';
 import 'package:my_web_app/pages/agent_board_page.dart';
@@ -1372,6 +1374,10 @@ Route<dynamic> generateAppRoute(
       return MaterialPageRoute(
         builder: (_) => const AssetManagementPage(),
       );
+    case '/pillar-records':
+      return MaterialPageRoute(
+        builder: (_) => const PillarRecordsPage(),
+      );
     case '/asset-chat-history':
       return MaterialPageRoute(
         builder: (_) => const AssetChatHistoryPage(),
@@ -1599,6 +1605,11 @@ Route<dynamic> generateAppRoute(
     case '/aero-lab':
       return MaterialPageRoute(
         builder: (_) => const AeroLabPage(),
+        settings: settings,
+      );
+    case '/manekko-light':
+      return MaterialPageRoute(
+        builder: (_) => const ManekkoLightPage(),
         settings: settings,
       );
     case '/neon-showcase':
