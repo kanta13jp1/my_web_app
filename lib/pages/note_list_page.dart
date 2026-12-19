@@ -14,6 +14,7 @@ import '../services/note_tag_hierarchy_service.dart';
 import '../services/note_tag_service.dart';
 import '../services/note_wiki_link_service.dart';
 import '../services/public_memo_service.dart';
+import '../utils/note_route_parameters.dart';
 import '../widgets/note_hierarchy_tree_view.dart';
 import 'note_editor_page.dart';
 
@@ -2257,7 +2258,11 @@ class _NoteListPageState extends State<NoteListPage> {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        settings: const RouteSettings(name: '/note-editor'),
+        settings: RouteSettings(
+          name: NoteRouteParameters(
+            noteId: int.tryParse(noteId ?? ''),
+          ).location('/note-editor'),
+        ),
         builder: (_) => NoteEditorPage(
           noteId: noteId,
           initialParentNoteId: parentNoteId,

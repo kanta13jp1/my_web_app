@@ -26,6 +26,7 @@ import '../services/undo_redo_service.dart';
 import '../utils/note_clipboard_helper.dart';
 import '../utils/note_image_clipboard.dart';
 import '../utils/note_image_drop.dart';
+import '../utils/note_route_parameters.dart';
 import '../widgets/attachment_list_widget.dart';
 import '../widgets/ai_free_limit_upgrade_dialog.dart';
 import '../widgets/markdown_preview.dart';
@@ -680,7 +681,11 @@ class _NoteEditorPageState extends State<NoteEditorPage> {
   Future<void> _openLinkedNote(NoteSummary target) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        settings: const RouteSettings(name: '/note-editor'),
+        settings: RouteSettings(
+          name: NoteRouteParameters(
+            noteId: int.tryParse(target.id),
+          ).location('/note-editor'),
+        ),
         builder: (_) => NoteEditorPage(
           noteId: target.id,
           supabaseClient: _supabase,
@@ -1844,7 +1849,11 @@ class _NoteEditorPageState extends State<NoteEditorPage> {
   Future<void> _openRelatedNote(NoteSearchResult note) async {
     await Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
-        settings: const RouteSettings(name: '/note-editor'),
+        settings: RouteSettings(
+          name: NoteRouteParameters(
+            noteId: int.tryParse(note.id),
+          ).location('/note-editor'),
+        ),
         builder: (_) => NoteEditorPage(
           noteId: note.id,
           supabaseClient: _supabase,
