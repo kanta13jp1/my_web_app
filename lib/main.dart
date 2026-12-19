@@ -763,6 +763,7 @@ Route<dynamic> generateAppRoute(
       );
     case '/manual':
     case '/user-manual':
+    case '/faq':
       return MaterialPageRoute(
         builder: (_) => const UserManualPage(),
         settings: settings,
@@ -818,13 +819,14 @@ Route<dynamic> generateAppRoute(
         settings: const RouteSettings(name: '/privacy'),
       );
     case '/tokusho':
+    case '/tokushoho':
       return MaterialPageRoute(
         builder: (_) => const LegalDocumentPage(
           assetPath: 'assets/legal/tokushoho.md',
           appBarTitle: '特定商取引法に基づく表記',
           heading: 'Commercial Transaction Act',
         ),
-        settings: const RouteSettings(name: '/tokusho'),
+        settings: RouteSettings(name: routePath),
       );
     case '/terms':
       return MaterialPageRoute(
@@ -1504,6 +1506,7 @@ Route<dynamic> generateAppRoute(
         builder: (_) => SubscriptionBillingPage(initialUri: uri),
       );
     case '/billing':
+    case '/pricing':
       return MaterialPageRoute(
         builder: (_) => SubscriptionBillingPage(initialUri: uri),
       );
