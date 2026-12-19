@@ -27,6 +27,7 @@ import 'package:my_web_app/utils/route_document_title.dart';
 import 'package:my_web_app/services/spa_route_title_observer.dart';
 import 'package:my_web_app/models/site_guide_catalog_item.dart';
 import 'package:my_web_app/pages/abstinence_guard_page.dart';
+import 'package:my_web_app/pages/pillar_records_page.dart';
 import 'package:my_web_app/pages/self_touch_tracker_page.dart';
 import 'package:my_web_app/pages/agent_org_page.dart';
 import 'package:my_web_app/pages/agent_board_page.dart';
@@ -1371,6 +1372,10 @@ Route<dynamic> generateAppRoute(
     case '/asset-management':
       return MaterialPageRoute(
         builder: (_) => const AssetManagementPage(),
+      );
+    case '/pillar-records':
+      return MaterialPageRoute(
+        builder: (_) => const PillarRecordsPage(),
       );
     case '/asset-chat-history':
       return MaterialPageRoute(

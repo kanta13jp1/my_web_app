@@ -281,6 +281,7 @@ const List<String> kAllAppRoutes = <String>[
   '/pet-care',
   '/philosophy',
   '/photo-gallery',
+  '/pillar-records',
   '/podcast-manager',
   '/poll-survey',
   '/pomodoro-timer',
