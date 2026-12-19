@@ -46,6 +46,7 @@ const Map<String, String> kCanonicalFeatureRouteAliases = <String, String>{
 
 const Map<String, String> _consolidatedFeatureLabels = <String, String>{
   '/typing-game': 'ことばのタイピング',
+  '/daily-number-game': '日替わり数字当て',
   '/sea-shelter': '潮灯のシェルター',
   '/palm-reading': '手相AI占い',
   '/flow-city': '交通実験室 · FLOW CITY',
@@ -53,6 +54,8 @@ const Map<String, String> _consolidatedFeatureLabels = <String, String>{
   '/lumen-path': '光の道 · LUMEN PATH',
   '/sound-bloom': '音と光の庭 · SOUND BLOOM',
   '/aero-lab': '3D実験室 · AERO LAB',
+  '/manekko-light': 'まねっこライト',
+  '/hosikuzu': 'ほしくずキャッチ',
   '/neon-showcase': 'Gemini 4 作品館 · NEON SHOWCASE',
   '/ai-observability': 'AI 可観測性',
   '/ai-writing-assistant': 'AI文章・要約・PDFアシスタント',
@@ -74,6 +77,7 @@ const Map<String, String> _consolidatedFeatureLabels = <String, String>{
   '/philosophy': '自分株式会社とは',
   '/privacy': 'プライバシーポリシー',
   '/procrastination-reset': '先延ばしリセット',
+  '/pillar-records': '生活系柱の実施記録',
   '/proactive-form-check': '入力チェックアシスタント',
   '/profile-settings': 'プロフィール設定',
   '/project-gantt': 'WBS ガントチャート',

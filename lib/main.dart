@@ -1,11 +1,14 @@
 import 'package:my_web_app/pages/agent_tool_policy_preview_page.dart';
 import 'package:my_web_app/pages/typing_game_page.dart';
+import 'package:my_web_app/pages/daily_number_game_page.dart';
 import 'package:my_web_app/pages/jev_mario_lab_page.dart';
 import 'package:my_web_app/pages/jwenv_lab_page.dart';
 import 'package:my_web_app/pages/vibe_sim_lab_page.dart';
 import 'dart:async';
 
 import 'package:my_web_app/pages/aero_lab_page.dart';
+import 'package:my_web_app/pages/manekko_light_page.dart';
+import 'package:my_web_app/pages/hosikuzu_page.dart';
 import 'package:my_web_app/features/vision_benchmark/vision_benchmark_container.dart';
 import 'package:my_web_app/pages/neon_showcase_page.dart';
 import 'package:my_web_app/pages/sound_bloom_page.dart';
@@ -26,6 +29,7 @@ import 'package:my_web_app/utils/route_document_title.dart';
 import 'package:my_web_app/services/spa_route_title_observer.dart';
 import 'package:my_web_app/models/site_guide_catalog_item.dart';
 import 'package:my_web_app/pages/abstinence_guard_page.dart';
+import 'package:my_web_app/pages/pillar_records_page.dart';
 import 'package:my_web_app/pages/self_touch_tracker_page.dart';
 import 'package:my_web_app/pages/agent_org_page.dart';
 import 'package:my_web_app/pages/agent_board_page.dart';
@@ -75,6 +79,10 @@ import 'package:my_web_app/pages/content_dubbing_page.dart';
 import 'package:my_web_app/pages/reality_check_page.dart';
 import 'package:my_web_app/pages/comparison_page.dart';
 import 'package:my_web_app/pages/competitor_browse_page.dart';
+import 'package:my_web_app/pages/note_library_page.dart';
+import 'package:my_web_app/pages/task_gantt_page.dart';
+import 'package:my_web_app/pages/task_kanban_page.dart';
+import 'package:my_web_app/pages/task_sprint_page.dart';
 import 'package:my_web_app/pages/note_list_page.dart';
 import 'package:my_web_app/pages/note_navigation_page.dart';
 import 'package:my_web_app/pages/note_collections_page.dart';
@@ -169,6 +177,7 @@ import 'package:my_web_app/pages/ai_form_assistant_page.dart';
 import 'package:my_web_app/pages/theme_selector_page.dart';
 import 'package:my_web_app/pages/ai_university_faculty_select_page.dart';
 import 'package:my_web_app/pages/ai_university_department_select_page.dart';
+import 'package:my_web_app/pages/ai_university_provider_select_page.dart';
 import 'package:my_web_app/pages/team_workspace_page.dart';
 import 'package:my_web_app/pages/ai_status_page.dart';
 import 'package:my_web_app/pages/tiger_review_lane_status_page.dart';
@@ -367,6 +376,7 @@ import 'package:my_web_app/pages/people_help_page.dart';
 import 'package:my_web_app/dev/claude_design/importer_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:my_web_app/services/auth_callback_url.dart';
 import 'package:my_web_app/services/landing_signup_completion_service.dart';
 import 'package:my_web_app/services/legacy_ai_credential_cleanup.dart';
 import 'package:my_web_app/services/notification_service.dart';
@@ -420,6 +430,11 @@ Future<void> main() async {
   );
 
   final authClient = Supabase.instance.client.auth;
+  // 交換済みの `?code=` をアドレスバーから外す。残すと再読み込みのたびに
+  // 「Code verifier could not be found」が起きる (MY-WEB-APP-D)。
+  AuthCallbackUrl.clearUsedCodeFromAddressBar(
+    hasSession: authClient.currentSession != null,
+  );
   final startupAuthErrorSubscription = authClient.onAuthStateChange.listen(
     (_) {},
     onError: (Object error, StackTrace _) {
@@ -1299,6 +1314,36 @@ Route<dynamic> generateAppRoute(
         ),
         settings: settings,
       );
+    case '/notes-library':
+      // Issue #6919: NoteRepository-backed note list/editor
+      // with tagging, on top of the #6918 data base.
+      return MaterialPageRoute(
+        builder: (_) => const NoteLibraryPage(),
+        settings: settings,
+      );
+    case '/task-kanban':
+      // Issue #6946: TaskMgmtRepository-backed Kanban board
+      // with drag-to-change-status, on top of the #6945 data base.
+      return MaterialPageRoute(
+        builder: (_) => const TaskKanbanPage(),
+        settings: settings,
+      );
+    case '/task-gantt':
+      // Issue #6947: TaskMgmtRepository-backed Gantt chart
+      // (periods and progress linked to sprints and statuses),
+      // on top of the #6945 data base and the #6946 Kanban board.
+      return MaterialPageRoute(
+        builder: (_) => const TaskGanttPage(),
+        settings: settings,
+      );
+    case '/task-sprints':
+      // Issue #6948: TaskMgmtRepository-backed sprint management
+      // (create / start / complete + task assignment), on top of the
+      // #6945 data base and the #6946 Kanban board.
+      return MaterialPageRoute(
+        builder: (_) => const TaskSprintPage(),
+        settings: settings,
+      );
     case '/note-collections':
       return MaterialPageRoute(
         builder: (_) => const NoteCollectionsPage(),
@@ -1329,6 +1374,10 @@ Route<dynamic> generateAppRoute(
     case '/asset-management':
       return MaterialPageRoute(
         builder: (_) => const AssetManagementPage(),
+      );
+    case '/pillar-records':
+      return MaterialPageRoute(
+        builder: (_) => const PillarRecordsPage(),
       );
     case '/asset-chat-history':
       return MaterialPageRoute(
@@ -1559,6 +1608,16 @@ Route<dynamic> generateAppRoute(
         builder: (_) => const AeroLabPage(),
         settings: settings,
       );
+    case '/manekko-light':
+      return MaterialPageRoute(
+        builder: (_) => const ManekkoLightPage(),
+        settings: settings,
+      );
+    case '/hosikuzu':
+      return MaterialPageRoute(
+        builder: (_) => const HosikuzuPage(),
+        settings: settings,
+      );
     case '/neon-showcase':
       return MaterialPageRoute(
         builder: (_) => const NeonShowcasePage(),
@@ -1751,6 +1810,11 @@ Route<dynamic> generateAppRoute(
     case '/typing-game':
       return MaterialPageRoute(
         builder: (_) => const TypingGamePage(),
+        settings: settings,
+      );
+    case '/daily-number-game':
+      return MaterialPageRoute(
+        builder: (_) => const DailyNumberGamePage(),
         settings: settings,
       );
     case '/focus-capture':
@@ -1966,8 +2030,19 @@ Route<dynamic> generateAppRoute(
     case '/daily-judgment':
       return MaterialPageRoute(builder: (_) => const DailyJudgmentPage());
     case '/ai-university-content':
+      final contentArgs = settings.arguments as Map<String, dynamic>?;
       return MaterialPageRoute(
-        builder: (_) => const AiUniversityContentPage(),
+        builder: (_) => AiUniversityContentPage(
+          facultyCode: contentArgs?['faculty_code'] as String?,
+          facultyName: contentArgs?['faculty_name'] as String?,
+          facultyEmoji: contentArgs?['faculty_emoji'] as String?,
+          departmentCode: contentArgs?['department_code'] as String?,
+          departmentName: contentArgs?['department_name'] as String?,
+          departmentEmoji: contentArgs?['department_emoji'] as String?,
+          providerCode: contentArgs?['provider_code'] as String?,
+          providerName: contentArgs?['provider_name'] as String?,
+        ),
+        settings: settings,
       );
     case '/ai-university-faculty':
       return MaterialPageRoute(
@@ -1981,6 +2056,19 @@ Route<dynamic> generateAppRoute(
           facultyName: args?['faculty_name'] as String? ?? '',
           facultyEmoji: args?['faculty_emoji'] as String? ?? '🎓',
         ),
+      );
+    case '/ai-university-provider':
+      final providerArgs = settings.arguments as Map<String, dynamic>?;
+      return MaterialPageRoute(
+        builder: (_) => AiUniversityProviderSelectPage(
+          facultyCode: providerArgs?['faculty_code'] as String? ?? '',
+          facultyName: providerArgs?['faculty_name'] as String? ?? '',
+          facultyEmoji: providerArgs?['faculty_emoji'] as String? ?? '🎓',
+          departmentCode: providerArgs?['department_code'] as String? ?? '',
+          departmentName: providerArgs?['department_name'] as String? ?? '',
+          departmentEmoji: providerArgs?['department_emoji'] as String? ?? '📘',
+        ),
+        settings: settings,
       );
     case '/development-achievements':
       return MaterialPageRoute(

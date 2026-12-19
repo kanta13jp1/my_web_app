@@ -3,8 +3,13 @@ name: Evernote Migration Cloud Check
 on:
   pull_request:
     paths:
-      - 'lib/**/evernote*.dart'
-      - 'lib/**/enex*.dart'
+      - '.github/workflows/evernote-migration-cloud-check.yml'
+      - 'scripts/classify_evernote_migration_scope.py'
+      - 'scripts/classify_evernote_migration_scope_test.py'
+      - 'lib/**/*evernote*.dart'
+      - 'lib/**/*enex*.dart'
+      - 'test/**/*evernote*.dart'
+      - 'test/**/*enex*.dart'
       - 'lib/pages/import_page.dart'
       - 'lib/pages/note_editor_page.dart'
       - 'lib/services/auto_save_service.dart'
@@ -21,47 +26,58 @@ on:
       - 'lib/pages/note_navigation_page.dart'
       - 'lib/pages/note_collections_page.dart'
       - 'lib/pages/space_sharing_page.dart'
+      - 'lib/pages/note_tags_page.dart'
       - 'lib/services/space_sharing_service.dart'
       - 'lib/services/note_task_service.dart'
+      - 'lib/services/note_tag_hierarchy_service.dart'
       - 'lib/services/note_navigation_service.dart'
       - 'lib/services/note_collection_service.dart'
       - 'lib/widgets/note_tasks_panel.dart'
       - 'lib/pages/note_list_page.dart'
-      - 'lib/main.dart'
       - 'lib/utils/note_route_parameters.dart'
       - 'test/utils/note_route_parameters_test.dart'
-      - 'test/routes/*.dart'
+      - 'test/routes/route_url_sync_test.dart'
+      - 'test/routes/direct_path_routes_test.dart'
       - 'lib/services/import_service.dart'
       - 'test/services/import_service_test.dart'
       - 'test/services/notification_service_web_guard_test.dart'
       - 'lib/widgets/markdown_preview.dart'
-      - 'test/**/evernote*.dart'
-      - 'test/**/enex*.dart'
       - 'test/pages/import_page_test.dart'
       - 'test/pages/note_editor_page_test.dart'
       - 'test/pages/note_tasks_page_test.dart'
       - 'test/pages/note_navigation_page_test.dart'
       - 'test/pages/note_collections_page_test.dart'
       - 'test/pages/space_sharing_page_test.dart'
+      - 'test/pages/note_tags_page_test.dart'
       - 'test/services/note_collection_service_test.dart'
       - 'test/services/business_csv_import_service_test.dart'
       - 'test/services/business_csv_import_schema_test.dart'
+      - 'test/services/note_tag_hierarchy_service_test.dart'
       - 'test/widgets/note_tasks_panel_test.dart'
       - 'test/pages/note_list_page_test.dart'
       - 'test/widgets/markdown_preview_test.dart'
       - 'pubspec.yaml'
       - 'pubspec.lock'
-      - 'docs/CLOUD_FIRST_DEVELOPMENT.md'
-      - 'docs/technical/EVERNOTE_*.md'
+      - '**/*.enex'
+      - '**/*.enex.gz'
+      - '**/*.enex.zip'
       - 'supabase/migrations/*evernote*.sql'
+      - 'supabase/migrations/20260831023000_add_note_task_assignees.sql'
+      - 'supabase/migrations/20260831031500_add_note_feature_notifications.sql'
       - 'supabase/tests/evernote_*.sql'
-      - '.github/workflows/evernote-migration-cloud-check.yml'
+      - 'lib/main.dart'
+      - 'test/routes/app_route_names.dart'
   push:
     branches:
       - 'codex/evernote-*'
     paths:
-      - 'lib/**/evernote*.dart'
-      - 'lib/**/enex*.dart'
+      - '.github/workflows/evernote-migration-cloud-check.yml'
+      - 'scripts/classify_evernote_migration_scope.py'
+      - 'scripts/classify_evernote_migration_scope_test.py'
+      - 'lib/**/*evernote*.dart'
+      - 'lib/**/*enex*.dart'
+      - 'test/**/*evernote*.dart'
+      - 'test/**/*enex*.dart'
       - 'lib/pages/import_page.dart'
       - 'lib/pages/note_editor_page.dart'
       - 'lib/services/auto_save_service.dart'
@@ -78,40 +94,47 @@ on:
       - 'lib/pages/note_navigation_page.dart'
       - 'lib/pages/note_collections_page.dart'
       - 'lib/pages/space_sharing_page.dart'
+      - 'lib/pages/note_tags_page.dart'
       - 'lib/services/space_sharing_service.dart'
       - 'lib/services/note_task_service.dart'
+      - 'lib/services/note_tag_hierarchy_service.dart'
       - 'lib/services/note_navigation_service.dart'
       - 'lib/services/note_collection_service.dart'
       - 'lib/widgets/note_tasks_panel.dart'
       - 'lib/pages/note_list_page.dart'
-      - 'lib/main.dart'
       - 'lib/utils/note_route_parameters.dart'
       - 'test/utils/note_route_parameters_test.dart'
-      - 'test/routes/*.dart'
+      - 'test/routes/route_url_sync_test.dart'
+      - 'test/routes/direct_path_routes_test.dart'
       - 'lib/services/import_service.dart'
       - 'test/services/import_service_test.dart'
       - 'test/services/notification_service_web_guard_test.dart'
       - 'lib/widgets/markdown_preview.dart'
-      - 'test/**/evernote*.dart'
-      - 'test/**/enex*.dart'
       - 'test/pages/import_page_test.dart'
       - 'test/pages/note_editor_page_test.dart'
       - 'test/pages/note_tasks_page_test.dart'
       - 'test/pages/note_navigation_page_test.dart'
       - 'test/pages/note_collections_page_test.dart'
       - 'test/pages/space_sharing_page_test.dart'
+      - 'test/pages/note_tags_page_test.dart'
       - 'test/services/note_collection_service_test.dart'
       - 'test/services/business_csv_import_service_test.dart'
       - 'test/services/business_csv_import_schema_test.dart'
+      - 'test/services/note_tag_hierarchy_service_test.dart'
       - 'test/widgets/note_tasks_panel_test.dart'
       - 'test/pages/note_list_page_test.dart'
       - 'test/widgets/markdown_preview_test.dart'
       - 'pubspec.yaml'
       - 'pubspec.lock'
-      - 'docs/technical/EVERNOTE_*.md'
+      - '**/*.enex'
+      - '**/*.enex.gz'
+      - '**/*.enex.zip'
       - 'supabase/migrations/*evernote*.sql'
+      - 'supabase/migrations/20260831023000_add_note_task_assignees.sql'
+      - 'supabase/migrations/20260831031500_add_note_feature_notifications.sql'
       - 'supabase/tests/evernote_*.sql'
-      - '.github/workflows/evernote-migration-cloud-check.yml'
+      - 'lib/main.dart'
+      - 'test/routes/app_route_names.dart'
   workflow_dispatch:
     inputs:
       expected_head_sha:
@@ -136,17 +159,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  validate:
-    name: Format, analyze, and test on runner
+  scope:
+    name: Classify Evernote verification scope
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
     permissions:
       contents: read
-
+    outputs:
+      run_validate: ${{ steps.classify.outputs.run_validate }}
+      run_db_contract: ${{ steps.classify.outputs.run_db_contract }}
+      reason: ${{ steps.classify.outputs.reason }}
     steps:
       - name: Checkout immutable event revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Verify manual handoff SHA
@@ -176,6 +203,36 @@ jobs:
             printf '%s\n' "$tracked_archives"
             exit 1
           fi
+
+      - name: Run scope classifier contract tests
+        shell: bash
+        run: python3 -B scripts/classify_evernote_migration_scope_test.py
+
+      - name: Classify Evernote migration verification scope
+        id: classify
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          python3 -B scripts/classify_evernote_migration_scope.py \
+            --event-name "$EVENT_NAME" \
+            --github-output "$GITHUB_OUTPUT"
+
+  validate:
+    name: Format, analyze, and test on runner
+    needs: scope
+    if: needs.scope.outputs.run_validate == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout immutable event revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
 
       - name: Setup Flutter
         uses: ./.github/actions/setup-flutter-sdk
@@ -256,7 +313,8 @@ jobs:
             fi
           done | sort -u > .ci-logs/evernote-dart-files.txt
 
-          grep '^test/.*_test\.dart$' .ci-logs/evernote-dart-files.txt             > .ci-logs/evernote-test-files.txt || true
+          grep '^test/.*_test\.dart$' .ci-logs/evernote-dart-files.txt \
+            > .ci-logs/evernote-test-files.txt || true
 
           if [ -s .ci-logs/evernote-dart-files.txt ]; then
             echo 'has_dart=true' >> "$GITHUB_OUTPUT"
@@ -277,7 +335,8 @@ jobs:
           set -euo pipefail
           mapfile -t dart_files < .ci-logs/evernote-dart-files.txt
           dart format "${dart_files[@]}"
-          git diff --binary -- "${dart_files[@]}"             > .ci-logs/evernote-cloud-format.patch
+          git diff --binary -- "${dart_files[@]}" \
+            > .ci-logs/evernote-cloud-format.patch
           if [ -s .ci-logs/evernote-cloud-format.patch ]; then
             echo 'mismatch=true' >> "$GITHUB_OUTPUT"
             echo "::warning::Formatting differs; download the patch artifact."
@@ -332,9 +391,10 @@ jobs:
           echo "::error::Apply and review the evernote-cloud-format-patch artifact."
           exit 1
 
-
   hierarchy-db-contract:
     name: Evernote hierarchy, navigation, nested-tag, history, and Task database contract
+    needs: scope
+    if: needs.scope.outputs.run_db_contract == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -362,6 +422,8 @@ jobs:
     steps:
       - name: Checkout immutable event revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Apply hierarchy, navigation, nested-tag, history, and Task migrations to disposable Postgres
         shell: bash

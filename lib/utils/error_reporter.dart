@@ -21,6 +21,8 @@ import 'package:flutter/foundation.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:my_web_app/services/auth_callback_url.dart';
+
 typedef SentryCaptureCallback = FutureOr<void> Function(
   String message, {
   Object? error,
@@ -389,8 +391,9 @@ class ErrorReporter {
     String message,
     StackTrace? stackTrace, {
     FlutterErrorDetails? details,
+    bool? isWebOverride,
   }) {
-    if (!kIsWeb) return false;
+    if (!(isWebOverride ?? kIsWeb)) return false;
     if (!message.contains('Null check operator used on a null value')) {
       return false;
     }
@@ -413,14 +416,60 @@ class ErrorReporter {
             stack.contains('.ge2') &&
             stack.contains('.aEM') &&
             stack.contains('.aTV') &&
-            stack.contains('.asE'));
+            stack.contains('.asE')) ||
+        // Release 1.0.2730 (2026-12-19, /blog/post): the scheduler-delivered
+        // events Q/R share the dispatch tail from d1b.$1 onward and differ
+        // only in the head frames, so pair the shared tail tokens with
+        // each head.
+        (stack.contains('.et0') &&
+            stack.contains('.c5f') &&
+            stack.contains('.bT6') &&
+            stack.contains('.d1J') &&
+            stack.contains('.aTI') &&
+            stack.contains('.bvd')) ||
+        (stack.contains('.et0') &&
+            stack.contains('.c5f') &&
+            stack.contains('.bT6') &&
+            stack.contains('.d1J') &&
+            stack.contains('.aVg')) ||
+        // Release 1.0.2730: event S took the runZonedGuarded route.
+        (stack.contains('.iIE') &&
+            stack.contains('.bPV') &&
+            stack.contains('.cXe') &&
+            stack.contains('.iZr') &&
+            stack.contains('.j0g'));
+
+    // Older signature sets were only reachable from the widgets library,
+    // but the 1.0.2730 Q/R events arrived via the scheduler (library
+    // 'scheduler library', context 'thrown during a scheduler callback'),
+    // so the signature branch never fired for them. Widen the route gate
+    // only in combination with a signature match; a scheduler origin by
+    // itself never suppresses an error.
+    final hasKnownFrameworkRoute = details == null ||
+        library.contains('widgets') ||
+        library.contains('scheduler') ||
+        context.contains('scheduler callback');
 
     return stack.contains('_InkResponseState') ||
         stack.contains('InkResponse') ||
         stack.contains('MouseTracker') ||
         context.contains('MouseTracker') ||
         context.contains('mouse') ||
-        hasReleaseInkStack && (details == null || library.contains('widgets'));
+        hasReleaseInkStack && hasKnownFrameworkRoute;
+  }
+
+  @visibleForTesting
+  bool isIgnorableFlutterWebInkHoverErrorForTesting(
+    String message,
+    StackTrace? stackTrace, {
+    FlutterErrorDetails? details,
+  }) {
+    return _isIgnorableFlutterWebInkHoverError(
+      message,
+      stackTrace,
+      details: details,
+      isWebOverride: true,
+    );
   }
 
   @visibleForTesting
@@ -599,10 +648,32 @@ class ErrorReporter {
     final supabase = _supabaseOrNull;
     if (supabase == null) return;
 
-    _authSubscription ??= supabase.auth.onAuthStateChange.listen((_) {
-      _syncSentryUser();
-    });
+    _authSubscription ??= supabase.auth.onAuthStateChange.listen(
+      (_) {
+        _syncSentryUser();
+      },
+      onError: _handleAuthStateError,
+    );
   }
+
+  /// onAuthStateChange は最後のエラーを後から購読した listener にも再送する
+  /// (BehaviorSubject)。onError が無いと Sentry の zone で未処理の fatal に
+  /// なるため、ここで受け止める (MY-WEB-APP-D)。
+  void _handleAuthStateError(Object error, StackTrace stackTrace) {
+    final hasSession = _supabaseOrNull?.auth.currentSession != null;
+    if (AuthCallbackUrl.isStaleCallbackError(error, hasSession: hasSession)) {
+      return;
+    }
+    _captureSentryException(
+      'Supabase auth state error',
+      error: error,
+      stackTrace: stackTrace,
+    );
+  }
+
+  @visibleForTesting
+  void handleAuthStateErrorForTesting(Object error, StackTrace stackTrace) =>
+      _handleAuthStateError(error, stackTrace);
 
   void _syncSentryUser() {
     if (!_sentryEnabled) return;

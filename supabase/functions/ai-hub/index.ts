@@ -13,6 +13,20 @@ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { checkAndRecordAiUsage, supabaseUsageStore } from "./usage_gate.ts";
 import {
+  checkAiCostAnomaly,
+  checkAiCostCircuitBreaker,
+  consoleAiCostAnomalyAlertSink,
+  estimateMaxAiRequestCostUsd,
+  loadAiCostAnomalyAlertConfig,
+  loadAiCostCircuitBreakerConfig,
+  recordAiCallCost,
+  resolveAiCallCostSummaryQuery,
+  supabaseAiCallCostStore,
+  supabaseAiCostCircuitBreakerHistoryStore,
+  summarizeAiCallCosts,
+  type AiCallCostRecord,
+} from "../_shared/ai_call_cost_middleware.ts";
+import {
   createSupabaseDailyQuotaStore,
   enforceDailyAiQuota,
   readDailyAiQuotaStatus,
@@ -29,12 +43,26 @@ import {
 } from "./action_access_policy.ts";
 import {
   DEFAULT_BUDGET_TIER_PROVIDERS,
+  isBillingFallbackEnabled,
   isProviderPaymentRequired,
   ProviderPaymentCooldownTracker,
   QUOTA_FALLBACK_CHAIN,
   selectEligibleProviders,
   shouldSkipProviderForBilling,
 } from "./provider_payment_cooldown.ts";
+import { tryBillingFallback } from "./provider_billing_fallback.ts";
+import {
+  aggregateProviderSuccessStats,
+  type ModelRoutingConfig,
+  parseModelRoutingConfig,
+  type ProviderSuccessStat,
+  resolveProviderModel,
+  resolveStartTier,
+  resolveTierProviders,
+  runTierRouting,
+  SUCCESS_RATE_STATS_LIMIT,
+  SUCCESS_RATE_STATS_WINDOW_MS,
+} from "./model_routing_config.ts";
 import {
   AI_CHARACTER_PREAMBLE,
   buildAiSystemPrompt,
@@ -767,6 +795,39 @@ const TIER_PROVIDERS: Record<Tier, string[]> = {
 };
 
 const TIER_ORDER: Tier[] = ["free", "budget", "performance", "premium"];
+
+// Issue #6867: AI_HUB_ROUTING_CONFIG (JSON) による設定駆動ルーティング。
+// 未設定・不正な設定では空の設定となり、TIER_PROVIDERS 等の既定値と
+// 完全に同一の挙動になる (docs/AI_MODEL_ROUTING_POLICY.md §3-§5)。
+function loadModelRoutingConfig(): ModelRoutingConfig {
+  return parseModelRoutingConfig(Deno.env.get("AI_HUB_ROUTING_CONFIG"));
+}
+
+// Issue #7034: ポリシー §4-2 の直近成功率統計を ai_hub_chat_logs から
+// best-effort で取得する (直近 24 時間・最大 500 件)。取得できない
+// 場合は undefined を返し、runTierRouting は従来順序 (設定 → 既定) に
+// フォールバックする。読み取りは service role のみで、対象は自サービス
+// のログテーブルに限る。
+async function fetchRecentProviderSuccessStats(): Promise<
+  Map<string, ProviderSuccessStat> | undefined
+> {
+  try {
+    if (!SUPABASE_URL || !SERVICE_ROLE_KEY) return undefined;
+    const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+    const since = new Date(Date.now() - SUCCESS_RATE_STATS_WINDOW_MS)
+      .toISOString();
+    const { data, error } = await admin
+      .from("ai_hub_chat_logs")
+      .select("provider, success")
+      .gte("created_at", since)
+      .order("created_at", { ascending: false })
+      .limit(SUCCESS_RATE_STATS_LIMIT);
+    if (error || !data) return undefined;
+    return aggregateProviderSuccessStats(data);
+  } catch {
+    return undefined;
+  }
+}
 
 function effortToTier(effort: "low" | "medium" | "high" | "xhigh"): Tier {
   switch (effort) {
@@ -7609,16 +7670,29 @@ serve(async (req: Request) => {
           providerPaymentCooldown,
           Deno.env.get("AI_HUB_DISABLED_PROVIDERS"),
         );
+        // 2026-12-14 オーナー判断: 課金・quota 枯渇時はエラーを返さず
+        // Gemini 先頭のキュレーション済み連鎖へフォールバックする
+        // (docs/AI_MODEL_ROUTING_POLICY.md §2)。AI_HUB_BILLING_FALLBACK=off
+        // で従来の fail-closed に戻る。フォールバックは入力ガードレール
+        // 適用後に行うため、ここでは理由だけ保持して処理を続ける。
+        const billingFallbackEnabled = isBillingFallbackEnabled(
+          Deno.env.get("AI_HUB_BILLING_FALLBACK"),
+        );
+        let pendingBillingSkipReason: string | null = null;
         if (directBillingSkip.skip) {
-          return json({
-            success: false,
-            status: "paidPlanRequired",
-            provider: providerId,
-            cooldown_skipped: true,
-            skip_reason: directBillingSkip.reason,
-            message:
-              `${cfg.displayName} はプロバイダー側で課金残高不足のため一時スキップ中です。`,
-          });
+          if (!billingFallbackEnabled) {
+            return json({
+              success: false,
+              status: "paidPlanRequired",
+              provider: providerId,
+              cooldown_skipped: true,
+              skip_reason: directBillingSkip.reason,
+              message:
+                `${cfg.displayName} はプロバイダー側で課金残高不足のため一時スキップ中です。`,
+            });
+          }
+          pendingBillingSkipReason = directBillingSkip.reason ??
+            "payment_cooldown";
         }
         if (userId) {
           const usage = await checkAndRecordAiUsage(
@@ -7691,13 +7765,15 @@ serve(async (req: Request) => {
               outputChars?: number | null;
               estimatedCostUsd?: number | null;
               errorMessage?: string | null;
+              // フォールバック時は実際に応答したプロバイダを記録する。
+              provider?: string | null;
             },
           ) => {
             try {
               const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
               await admin.from("ai_hub_chat_logs").insert({
-                provider: providerId,
-                tier: providerTier(providerId) ?? "direct",
+                provider: params.provider ?? providerId,
+                tier: providerTier(params.provider ?? providerId) ?? "direct",
                 success: params.success,
                 estimated_cost_usd: params.estimatedCostUsd ?? null,
                 model: params.model ?? requestedModel,
@@ -7715,6 +7791,105 @@ serve(async (req: Request) => {
             } catch {
               // ignore logging errors
             }
+          };
+          // 課金・quota 枯渇時のフォールバック。chat_auto と同じ
+          // QUOTA_FALLBACK_CHAIN (Gemini 先頭) を辿り、成功時は通常の
+          // 成功レスポンスと同じ形で返す (observability に fallback 元を
+          // 残す)。フォールバック応答にも出力ガードレールを適用する。
+          // 全候補が失敗したら null を返し、呼び出し側は従来の
+          // paidPlanRequired を返す (fail-closed)。
+          let fbGuardrailAction = "allowed";
+          let fbGuardrailCategories: string[] = [];
+          const attemptBillingFallback = async (
+            reason: string,
+          ): Promise<Response | null> => {
+            const fb = await tryBillingFallback({
+              failedProvider: providerId,
+              tracker: providerPaymentCooldown,
+              disabledRaw: Deno.env.get("AI_HUB_DISABLED_PROVIDERS"),
+              callProvider: (pid) =>
+                callSingleProvider(pid, finalMessages, undefined, undefined, {
+                  maxTokens: requestedMaxTokens,
+                }),
+              acceptText: async (pid, text) => {
+                const check = evaluateComplianceGuardrail(text, {
+                  stage: "output",
+                  mode: guardrailMode,
+                });
+                if (!check.allowed) {
+                  await logProviderChat({
+                    provider: pid,
+                    success: false,
+                    statusCode: 422,
+                    outputChars: text.length,
+                    errorMessage: check.auditSummary,
+                  });
+                  return null;
+                }
+                fbGuardrailAction = check.action;
+                fbGuardrailCategories = check.categories;
+                return check.sanitizedText;
+              },
+            });
+            if (!fb) return null;
+            const fbModel = fb.modelUsed ??
+              PROVIDER_CONFIGS[fb.provider]?.defaultModel ?? null;
+            const fbCost = calculateApiCost(
+              fbModel ?? "",
+              estimateTokensFromChars(inputChars),
+              estimateTokensFromChars(fb.text.length),
+            );
+            await logProviderChat({
+              provider: fb.provider,
+              success: true,
+              statusCode: 200,
+              model: fbModel,
+              outputChars: fb.text.length,
+              estimatedCostUsd: fbCost,
+              errorMessage: fbGuardrailAction === "masked"
+                ? "output guardrail masked (billing fallback)"
+                : null,
+            });
+            await recordSpend("ef", "ai-hub", fbCost);
+            console.warn(
+              `[ai-hub] provider.chat billing fallback: ${providerId} -> ${fb.provider} (${reason})`,
+            );
+            return json({
+              success: true,
+              provider: fb.provider,
+              requested_provider: providerId,
+              status: "implemented",
+              text: fb.text,
+              model: fbModel,
+              fallback: { from: providerId, reason, kind: "billing" },
+              guardrail: {
+                checked: true,
+                action: fbGuardrailAction !== "allowed"
+                  ? fbGuardrailAction
+                  : inputCheck.action,
+                categories: [
+                  ...new Set([
+                    ...inputCheck.categories,
+                    ...fbGuardrailCategories,
+                  ]),
+                ],
+              },
+              observability: {
+                provider: fb.provider,
+                model: fbModel,
+                estimated_cost_usd: fbCost,
+                trace_id: traceId,
+                session_id: sessionId,
+                input_chars: inputChars,
+                output_chars: fb.text.length,
+                action: "provider.chat",
+                status_code: 200,
+                provider_choice_reason: providerChoiceReason,
+                routing_use_case: routingUseCase,
+                fallback_from: providerId,
+                fallback_reason: reason,
+              },
+            });
           };
           const inputCheck = evaluateMessagesGuardrail(
             finalMessages,
@@ -7741,6 +7916,21 @@ serve(async (req: Request) => {
             finalMessages.length,
             ...inputCheck.sanitizedMessages,
           );
+          if (pendingBillingSkipReason) {
+            const fbResponse = await attemptBillingFallback(
+              pendingBillingSkipReason,
+            );
+            if (fbResponse) return fbResponse;
+            return json({
+              success: false,
+              status: "paidPlanRequired",
+              provider: providerId,
+              cooldown_skipped: true,
+              skip_reason: pendingBillingSkipReason,
+              message:
+                `${cfg.displayName} はプロバイダー側で課金残高不足のため一時スキップ中です。`,
+            });
+          }
           const resp = await fetchWithProviderTimeout(fetchUrl, {
             method: "POST",
             headers: {
@@ -7766,6 +7956,12 @@ serve(async (req: Request) => {
                 statusCode: resp.status,
                 errorMessage: respText.slice(0, 500),
               });
+              if (billingFallbackEnabled) {
+                const fbResponse = await attemptBillingFallback(
+                  "paidPlanRequired",
+                );
+                if (fbResponse) return fbResponse;
+              }
               return json({
                 success: false,
                 status: "paidPlanRequired",
@@ -8071,9 +8267,88 @@ serve(async (req: Request) => {
             }, 429);
           }
         }
+        // コスト・サーキットブレーカー (#6836 / 親 #1380): 4 層閾値
+        // (リクエスト単位 / エージェント 1 時間 / ビジネス 1 日 /
+        // 全体 1 時間) のいずれかを超過していたら、プロバイダ呼び出し
+        // の前に後続リクエストをブロックする。既定は無効で、
+        // AI_COST_CIRCUIT_BREAKER_ENABLED=true のときだけ有効になる
+        // (本番有効化と初期閾値の確定は後続 #6838 の範囲)。
+        // 履歴は #6835 の ai_call_cost_records を読み、per_request 層は
+        // 登録済み最大単価による保守的な上限見積りで事前判定する
+        // (出力トークンの上限は max_tokens、未指定時は 1024 と仮定)。
+        const costCircuitBreakerConfig = loadAiCostCircuitBreakerConfig(
+          (name) => Deno.env.get(name) ?? undefined,
+        );
+        if (costCircuitBreakerConfig.enabled) {
+          const cbInputChars = precheckMessages
+            .map((m) => typeof m.content === "string" ? m.content.length : 0)
+            .reduce((a, b) => a + b, 0);
+          const cbDecision = await checkAiCostCircuitBreaker(
+            supabaseAiCostCircuitBreakerHistoryStore(admin),
+            {
+              agentName: asString(body.agent_name) || asString(body.agent) ||
+                "ai-hub",
+              estimatedRequestCostUsd: estimateMaxAiRequestCostUsd(
+                estimateTokensFromChars(cbInputChars),
+                normalizeMaxTokens(body.max_tokens ?? body.maxTokens) ?? 1024,
+              ),
+              thresholds: costCircuitBreakerConfig.thresholds,
+            },
+          );
+          if (!cbDecision.allowed) {
+            return json({
+              success: false,
+              status: "costCircuitBreakerTripped",
+              code: "cost_circuit_breaker_tripped",
+              blocked_layer: cbDecision.blockedLayer,
+              observed_usd: cbDecision.observedUsd,
+              limit_usd: cbDecision.limitUsd,
+              agent_name: cbDecision.agentName,
+              message:
+                `コスト・サーキットブレーカーが作動しました (${cbDecision.blockedLayer}: ${cbDecision.observedUsd} USD > ${cbDecision.limitUsd} USD)。しばらくしてから再試行してください。`,
+            }, 429);
+          }
+        }
+        // コスト異常検知アラート (#6837 / 親 #1380): 同一エージェントの
+        // 過去コスト分布 (平均 μ・標準偏差 σ) から、今回の推定コストが
+        // μ + 2σ 以上に逸脱していたらアラートを構造化ログへ出力する。
+        // 検知のみで遮断はしない。既定は無効で、
+        // AI_COST_ANOMALY_ALERT_ENABLED=true のときだけ有効になる
+        // (本番有効化は後続 #6838 の範囲)。履歴は #6835 の
+        // ai_call_cost_records を読み、推定コストはサーキットブレーカーと
+        // 同じ最大単価ベースの保守的な上限見積りを使う。
+        const costAnomalyConfig = loadAiCostAnomalyAlertConfig(
+          (name) => Deno.env.get(name) ?? undefined,
+        );
+        if (costAnomalyConfig.enabled) {
+          const anomalyInputChars = precheckMessages
+            .map((m) => typeof m.content === "string" ? m.content.length : 0)
+            .reduce((a, b) => a + b, 0);
+          await checkAiCostAnomaly(
+            supabaseAiCostCircuitBreakerHistoryStore(admin),
+            {
+              agentName: asString(body.agent_name) || asString(body.agent) ||
+                "ai-hub",
+              candidateCostUsd: estimateMaxAiRequestCostUsd(
+                estimateTokensFromChars(anomalyInputChars),
+                normalizeMaxTokens(body.max_tokens ?? body.maxTokens) ?? 1024,
+              ),
+              sigmaMultiplier: costAnomalyConfig.anomaly.sigmaMultiplier,
+              minSamples: costAnomalyConfig.anomaly.minSamples,
+              baselineWindowHours: costAnomalyConfig.anomaly.baselineWindowHours,
+            },
+            consoleAiCostAnomalyAlertSink,
+          );
+        }
         const finalMessages = messages ?? [{ role: "user", content: userMsg }];
-        const routedTier = requestedTier ??
-          effortToTier(effortSelection.effort);
+        // Issue #6867: 設定 (AI_HUB_ROUTING_CONFIG) の default_tier が
+        // あれば effort 由来の Tier より優先する。未設定時は従来どおり。
+        const routingConfig = loadModelRoutingConfig();
+        const routedTier = resolveStartTier(
+          routingConfig,
+          requestedTier,
+          effortToTier(effortSelection.effort),
+        );
         const startTierIndex = TIER_ORDER.indexOf(routedTier);
         if (startTierIndex === -1) return json({ error: "invalid tier" }, 400);
 
@@ -8123,6 +8398,10 @@ serve(async (req: Request) => {
               manualPreference.provider,
               finalMessages,
               manualPreference.model ??
+                resolveProviderModel({
+                  config: routingConfig,
+                  providerId: manualPreference.provider,
+                }) ??
                 (manualPreference.provider === "anthropic"
                   ? claudeRoute.model
                   : undefined),
@@ -8160,25 +8439,37 @@ serve(async (req: Request) => {
           }
         }
         if (!resultText) {
-          outerLoop:
-          for (let ti = startTierIndex; ti < TIER_ORDER.length; ti++) {
-            const tier = TIER_ORDER[ti];
-            const providers = TIER_PROVIDERS[tier].filter((p) =>
-              p in PROVIDER_CONFIGS
-            );
-            for (const pid of providers) {
+          const routed = await runTierRouting({
+            config: routingConfig,
+            tierProviders: resolveTierProviders(routingConfig, TIER_PROVIDERS),
+            startTier: routedTier,
+            isProviderKnown: (pid) => pid in PROVIDER_CONFIGS,
+            anthropicModel: claudeRoute.model,
+            fetchProviderSuccessStats: fetchRecentProviderSuccessStats,
+            beforeAttempt: (pid) => {
               const remainingMs = chatBudgetMs -
                 (performance.now() - requestStartedAt);
               if (remainingMs < 2_000) {
                 budgetExhausted = true;
                 attemptTrail.push(`budget-stop before ${pid}`);
-                break outerLoop;
+                return false;
               }
-              const attemptStartedAt = performance.now();
-              const result = await callSingleProvider(
+              return true;
+            },
+            onAttemptFailed: (pid, tier, result, attemptMs) => {
+              const attemptError = (result.error ?? "unknown").slice(0, 80);
+              attemptTrail.push(`${pid}:${attemptMs}ms ${attemptError}`);
+              console.warn(
+                `[chat_auto] provider failed: ${pid} tier=${tier} ${attemptMs}ms ${attemptError}`,
+              );
+            },
+            callProvider: async (pid, model) => {
+              const remainingMs = chatBudgetMs -
+                (performance.now() - requestStartedAt);
+              return await callSingleProvider(
                 pid,
                 finalMessages,
-                pid === "anthropic" ? claudeRoute.model : undefined,
+                model,
                 undefined,
                 {
                   maxTokens: requestedMaxTokens,
@@ -8189,24 +8480,15 @@ serve(async (req: Request) => {
                   ),
                 },
               );
-              if (result.ok && result.text) {
-                resultText = result.text;
-                usedProvider = pid;
-                usedTier = tier;
-                usedModel = result.modelUsed;
-                usedInputTokens = result.inputTokens;
-                usedOutputTokens = result.outputTokens;
-                break outerLoop;
-              }
-              const attemptMs = Math.round(
-                performance.now() - attemptStartedAt,
-              );
-              const attemptError = (result.error ?? "unknown").slice(0, 80);
-              attemptTrail.push(`${pid}:${attemptMs}ms ${attemptError}`);
-              console.warn(
-                `[chat_auto] provider failed: ${pid} tier=${tier} ${attemptMs}ms ${attemptError}`,
-              );
-            }
+            },
+          });
+          if (routed) {
+            resultText = routed.text;
+            usedProvider = routed.provider;
+            usedTier = routed.tier;
+            usedModel = routed.modelUsed;
+            usedInputTokens = routed.inputTokens;
+            usedOutputTokens = routed.outputTokens;
           }
         }
 
@@ -8292,6 +8574,19 @@ serve(async (req: Request) => {
             routing_use_case: routingUseCase,
           });
           await recordSpend("ef", "ai-hub", estimatedCost);
+          // #6835: 呼び出し単位のコスト記録 (best-effort、失敗しても応答に影響しない)
+          await recordAiCallCost(supabaseAiCallCostStore(admin), {
+            agentName: asString(body.agent_name) || asString(body.agent) ||
+              "ai-hub",
+            action: "provider.chat_auto",
+            provider: usedProvider,
+            model: usedModel ??
+              PROVIDER_CONFIGS[usedProvider]?.defaultModel ?? "",
+            userId: userId ?? null,
+            inputTokens,
+            outputTokens,
+            latencyMs,
+          });
         } catch { /* ignore logging errors */ }
 
         return json({
@@ -8311,6 +8606,7 @@ serve(async (req: Request) => {
 
       case "edge_llm.invoke": {
         const effortSelection = await selectEffort("edge_llm.invoke", body);
+        const routingConfig = loadModelRoutingConfig();
         const claudeRoute = routedClaudeModel(effortSelection.effort);
         const offlinePolicy = parseOfflineSecureModePolicy(body);
         const requestedTier = normalizeProviderTier(body.tier);
@@ -8374,7 +8670,7 @@ serve(async (req: Request) => {
             ? "Respond in concise Japanese Markdown. Put code snippets in fenced code blocks and include the language tag."
             : "Respond in concise Japanese plain text.",
         );
-        const finalMessages = [];
+        const finalMessages: { role: string; content: string }[] = [];
         // Keep the stable character/application prefix before the request-time
         // UTC context so prompt caches can still reuse the longest prefix.
         const composedSystemPrompt = buildAiSystemPrompt({
@@ -8435,6 +8731,7 @@ serve(async (req: Request) => {
             providerId,
             finalMessages,
             explicitModel ??
+              resolveProviderModel({ config: routingConfig, providerId }) ??
               (providerId === "anthropic" ? claudeRoute.model : undefined),
             undefined,
             structuredOutputOpts,
@@ -8458,7 +8755,11 @@ serve(async (req: Request) => {
               const fbResult = await callSingleProvider(
                 fbPid,
                 finalMessages,
-                fbPid === "anthropic" ? claudeRoute.model : undefined,
+                resolveProviderModel({
+                  config: routingConfig,
+                  providerId: fbPid,
+                }) ??
+                  (fbPid === "anthropic" ? claudeRoute.model : undefined),
                 undefined,
                 structuredOutputOpts,
               );
@@ -8484,8 +8785,11 @@ serve(async (req: Request) => {
             failureDetail = result.error ?? "provider failed";
           }
         } else {
-          const routedTier = requestedTier ??
-            effortToTier(effortSelection.effort);
+          const routedTier = resolveStartTier(
+            routingConfig,
+            requestedTier,
+            effortToTier(effortSelection.effort),
+          );
           const startTierIndex = TIER_ORDER.indexOf(routedTier);
           if (startTierIndex === -1) {
             return json({ error: "invalid tier" }, 400);
@@ -8500,6 +8804,10 @@ serve(async (req: Request) => {
               manualPreference.provider,
               finalMessages,
               manualPreference.model ??
+                resolveProviderModel({
+                  config: routingConfig,
+                  providerId: manualPreference.provider,
+                }) ??
                 (manualPreference.provider === "anthropic"
                   ? claudeRoute.model
                   : undefined),
@@ -8521,35 +8829,45 @@ serve(async (req: Request) => {
           }
 
           if (!resultText) {
-            outerLoop:
-            for (let ti = startTierIndex; ti < TIER_ORDER.length; ti++) {
-              const tier = TIER_ORDER[ti];
-              const providers = selectEligibleProviders(
-                TIER_PROVIDERS[tier],
+            const effectiveTierProviders = resolveTierProviders(
+              routingConfig,
+              TIER_PROVIDERS,
+            );
+            const eligibleTierProviders = {} as Record<Tier, string[]>;
+            for (const tier of TIER_ORDER) {
+              eligibleTierProviders[tier] = selectEligibleProviders(
+                effectiveTierProviders[tier],
                 providerPaymentCooldown,
                 Deno.env.get("AI_HUB_DISABLED_PROVIDERS"),
-              ).filter((p) => p in PROVIDER_CONFIGS);
-              for (const pid of providers) {
-                const result = await callSingleProvider(
+              );
+            }
+            const routed = await runTierRouting({
+              config: routingConfig,
+              tierProviders: eligibleTierProviders,
+              startTier: routedTier,
+              isProviderKnown: (pid) => pid in PROVIDER_CONFIGS,
+              explicitModel,
+              anthropicModel: claudeRoute.model,
+              fetchProviderSuccessStats: fetchRecentProviderSuccessStats,
+              callProvider: (pid, model) =>
+                callSingleProvider(
                   pid,
                   finalMessages,
-                  explicitModel ??
-                    (pid === "anthropic" ? claudeRoute.model : undefined),
+                  model,
                   undefined,
                   structuredOutputOpts,
-                );
-                if (result.ok && result.text) {
-                  resultText = result.text;
-                  usedProvider = pid;
-                  usedTier = tier;
-                  usedModel = result.modelUsed;
-                  usedInputTokens = result.inputTokens;
-                  usedOutputTokens = result.outputTokens;
-                  break outerLoop;
-                }
-              }
+                ),
+            });
+            if (routed) {
+              resultText = routed.text;
+              usedProvider = routed.provider;
+              usedTier = routed.tier;
+              usedModel = routed.modelUsed;
+              usedInputTokens = routed.inputTokens;
+              usedOutputTokens = routed.outputTokens;
             }
           }
+
           if (!resultText) {
             failureDetail = "all tiers exhausted";
           }
@@ -9612,6 +9930,40 @@ serve(async (req: Request) => {
           )
           .slice(0, limit);
         return json({ success: true, features });
+      }
+
+      // ── コスト集計の読み出し口 (Issue #7042 / #6835 後続) ─────────────
+      // ai_call_cost_records (#6835) の呼び出し単位記録を action 別・
+      // provider 別・時間別 (hour/day) に集計して返す。集計ロジックは
+      // _shared/ai_call_cost_middleware.ts の純関数に委譲する。
+      case "ai_hub.cost_summary": {
+        const { days, granularity } = resolveAiCallCostSummaryQuery({
+          days: body.days,
+          granularity: body.granularity,
+        });
+        const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000)
+          .toISOString();
+        const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+        const { data, error } = await admin
+          .from("ai_call_cost_records")
+          .select(
+            "agent_name, action, provider, model, user_id, input_tokens, " +
+              "output_tokens, total_tokens, estimated_cost_usd, " +
+              "known_pricing, latency_ms, recorded_at",
+          )
+          .gte("recorded_at", since)
+          .order("recorded_at", { ascending: false })
+          .limit(5000);
+        if (error) return json({ error: error.message }, 400);
+        const rows = (data ?? []) as unknown as AiCallCostRecord[];
+        const summary = summarizeAiCallCosts(rows, granularity);
+        return json({
+          success: true,
+          days,
+          granularity,
+          sampled_calls: rows.length,
+          ...summary,
+        });
       }
 
       // ── Observability (Win版#131 part 4 / NotebookLM f56cc07c) ────────────────

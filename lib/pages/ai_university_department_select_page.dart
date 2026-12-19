@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'ai_university_content_page.dart';
 
 class AiUniversityDepartmentSelectPage extends StatefulWidget {
   final String facultyCode;
@@ -188,22 +187,18 @@ class _AiUniversityDepartmentSelectPageState
                                 )
                               : null,
                           trailing: const Icon(Icons.chevron_right),
-                          onTap: () => Navigator.push(
+                          onTap: () => Navigator.pushNamed(
                             context,
-                            MaterialPageRoute(
-                              settings: const RouteSettings(
-                                name: '/ai-university-content',
-                              ),
-                              builder: (_) => AiUniversityContentPage(
-                                facultyCode: widget.facultyCode,
-                                facultyName: widget.facultyName,
-                                facultyEmoji: widget.facultyEmoji,
-                                departmentCode:
-                                    d['department_code'] as String? ?? '',
-                                departmentName: d['name_ja'] as String? ?? '',
-                                departmentEmoji: d['emoji'] as String? ?? '📘',
-                              ),
-                            ),
+                            '/ai-university-provider',
+                            arguments: <String, dynamic>{
+                              'faculty_code': widget.facultyCode,
+                              'faculty_name': widget.facultyName,
+                              'faculty_emoji': widget.facultyEmoji,
+                              'department_code':
+                                  d['department_code'] as String? ?? '',
+                              'department_name': d['name_ja'] as String? ?? '',
+                              'department_emoji': d['emoji'] as String? ?? '📘',
+                            },
                           ),
                         );
                       },

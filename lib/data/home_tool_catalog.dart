@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import '../pages/aero_lab_page.dart';
+import '../pages/manekko_light_page.dart';
+import '../pages/hosikuzu_page.dart';
 import '../pages/neon_showcase_page.dart';
 import '../pages/sound_bloom_page.dart';
 import '../pages/lumen_path_page.dart';
@@ -1921,6 +1923,24 @@ List<HomeToolEntry> buildHomeToolCatalog({
       onOpen: (context) => Navigator.of(context).pushNamed('/deadline-weight'),
     ),
     HomeToolEntry(
+      id: 'pillar-records',
+      sectionId: 'personal',
+      title: '生活系柱の実施記録',
+      subtitle: '8柱の日々の実施・未達・未報告を記録する',
+      icon: Icons.fact_check_outlined,
+      color: const Color(0xFF4CAF50),
+      keywords: const <String>[
+        '柱',
+        '実施記録',
+        'チェックイン',
+        '生活',
+        '習慣',
+        '禁煙',
+        'pillar',
+      ],
+      onOpen: (context) => Navigator.of(context).pushNamed('/pillar-records'),
+    ),
+    HomeToolEntry(
       id: 'procrastination-reset',
       sectionId: 'personal',
       title: '先延ばしリセット',
@@ -1986,6 +2006,17 @@ List<HomeToolEntry> buildHomeToolCatalog({
       color: const Color(0xFF2563EB),
       keywords: const <String>['ゲーム', 'タイピング', 'ローマ字', 'キーボード', 'typing'],
       onOpen: (context) => Navigator.of(context).pushNamed('/typing-game'),
+    ),
+    HomeToolEntry(
+      id: 'daily-number-game',
+      sectionId: 'personal',
+      title: '日替わり数字当て',
+      subtitle: '1日1問だけ。重複のない4桁の数字を6回以内に当てる日替わりゲーム',
+      icon: Icons.dialpad_outlined,
+      color: const Color(0xFF7C3AED),
+      keywords: const <String>['ゲーム', '数字', '日替わり', '推測', 'デイリー', 'daily'],
+      onOpen: (context) =>
+          Navigator.of(context).pushNamed('/daily-number-game'),
     ),
     HomeToolEntry(
       id: 'focus-capture',
@@ -2523,6 +2554,38 @@ List<HomeToolEntry> buildHomeToolCatalog({
       color: const Color(0xFF00838F),
       keywords: const <String>['3D', 'AERO LAB', 'エンジン', '実験', 'Astra'],
       onOpen: (context) => _pushPage(context, const AeroLabPage()),
+    ),
+    HomeToolEntry(
+      id: 'manekko-light',
+      sectionId: 'growth',
+      title: 'まねっこライト',
+      subtitle: '光った順番をおぼえて、同じ順にタップする記憶ゲーム（まいにち1本ゲーム Day 2）',
+      icon: Icons.sports_esports_outlined,
+      color: const Color(0xFF7C4DFF),
+      keywords: const <String>[
+        'まねっこライト',
+        'ゲーム',
+        '記憶',
+        'まいにち1本ゲーム',
+        'Day 2',
+      ],
+      onOpen: (context) => _pushPage(context, const ManekkoLightPage()),
+    ),
+    HomeToolEntry(
+      id: 'hosikuzu',
+      sectionId: 'growth',
+      title: 'ほしくずキャッチ',
+      subtitle: '落ちてくる星をかごでキャッチする反射ゲーム。オンラインランキングつき（まいにち1本ゲーム Day 1）',
+      icon: Icons.sports_esports_outlined,
+      color: const Color(0xFF3949AB),
+      keywords: const <String>[
+        'ほしくずキャッチ',
+        'ゲーム',
+        'ランキング',
+        'まいにち1本ゲーム',
+        'Day 1',
+      ],
+      onOpen: (context) => _pushPage(context, const HosikuzuPage()),
     ),
     HomeToolEntry(
       id: 'neon-showcase',

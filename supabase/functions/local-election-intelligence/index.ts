@@ -17,6 +17,15 @@ import {
 } from "./snapshot_history.ts";
 import { normalizeCdpBenchmark } from "./party_gap_ranking.ts";
 import {
+  enforceKomeitoIngestDailyCap,
+  hasKomeitoIngestToken,
+  IngestAuthError,
+  type KomeitoIngestAttemptStore,
+  requireKomeitoIngestToken,
+} from "./komeito_ingest_auth.ts";
+import {
+  createKomeitoBundleFetchText,
+  decodeKomeitoSourceBundle,
   fetchKomeitoMemberSnapshot,
   persistKomeitoSnapshot,
 } from "./komeito_tracker.ts";
@@ -48,6 +57,12 @@ import {
   parseCdpSnapshotRecord,
   persistCdpSnapshot,
 } from "./cdp_tracker.ts";
+import {
+  buildJcpMemberSnapshot,
+  JCP_DATASET,
+  parseJcpSnapshotRecord,
+  persistJcpSnapshot,
+} from "./jcp_tracker.ts";
 import {
   buildElectionIntelligenceSnapshot,
   type ElectionModeId,
@@ -515,6 +530,10 @@ interface MemberDetailRequest {
 
 interface KomeitoSnapshotRequest {
   action: "komeitoSnapshot" | "komeitoSnapshotAndQueue";
+  // Optional PC-fetched source bundle (gzip+base64 JSON of the komei.or.jp
+  // pages). When present, the snapshot is built from the bundle instead of
+  // fetching komei.or.jp from the Edge Function (which the site blocks).
+  sourceBundleGzipBase64?: string;
 }
 
 interface IshinSnapshotRequest {
@@ -544,6 +563,11 @@ interface CdpSnapshotRequest {
   snapshotPayload?: unknown;
 }
 
+interface JcpSnapshotRequest {
+  action: "jcpSnapshot" | "jcpSnapshotAndQueue";
+  snapshotPayload?: unknown;
+}
+
 type ParsedRequest =
   | SnapshotRequest
   | MemberDetailRequest
@@ -553,7 +577,8 @@ type ParsedRequest =
   | InochinotoSnapshotRequest
   | KokuminAnnouncementSnapshotRequest
   | KokuminCandidateCounterSnapshotRequest
-  | CdpSnapshotRequest;
+  | CdpSnapshotRequest
+  | JcpSnapshotRequest;
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -577,10 +602,41 @@ serve(async (req) => {
       parsedRequest.action === "komeitoSnapshot" ||
       parsedRequest.action === "komeitoSnapshotAndQueue"
     ) {
-      if (parsedRequest.action === "komeitoSnapshotAndQueue") {
+      const sourceBundleGzipBase64 = parsedRequest.sourceBundleGzipBase64;
+      const hasSourceBundle = typeof sourceBundleGzipBase64 === "string" &&
+        sourceBundleGzipBase64.trim() !== "";
+      if (hasSourceBundle && hasKomeitoIngestToken(req)) {
+        // 案2改良版 send-only token branch (PC fetcher): the request
+        // passes the gateway with the public anon key and carries the
+        // ingest token in a dedicated header. Token requests never
+        // fall back to service-role auth: verification is fail-closed
+        // (503 unconfigured / 401 mismatch), and each accepted ingest
+        // counts against the daily cap before the bundle is parsed.
+        try {
+          await requireKomeitoIngestToken(req);
+          await enforceKomeitoIngestDailyCap(
+            createKomeitoIngestAttemptStore(),
+            new Date(),
+          );
+        } catch (error) {
+          if (error instanceof IngestAuthError) {
+            throw new HttpError(error.status, error.message);
+          }
+          throw error;
+        }
+      } else if (
+        parsedRequest.action === "komeitoSnapshotAndQueue" || hasSourceBundle
+      ) {
         requireServiceRole(req);
       }
-      const komeitoSnapshot = await fetchKomeitoMemberSnapshot(fetchText);
+      const komeitoFetchText = hasSourceBundle
+        ? createKomeitoBundleFetchText(
+          await decodeKomeitoSourceBundle(sourceBundleGzipBase64),
+        )
+        : fetchText;
+      const komeitoSnapshot = await fetchKomeitoMemberSnapshot(
+        komeitoFetchText,
+      );
       const komeitoPersistence =
         parsedRequest.action === "komeitoSnapshotAndQueue"
           ? await persistKomeitoSnapshot(
@@ -825,6 +881,79 @@ serve(async (req) => {
               candidatesCreated: cdpPersistence.candidatesCreated,
               snapshotId: cdpPersistence.snapshotRow.id,
               candidateIds: cdpPersistence.candidateRows.map((row) => row.id),
+            },
+          }
+          : {}),
+      });
+    }
+    if (
+      parsedRequest.action === "jcpSnapshot" ||
+      parsedRequest.action === "jcpSnapshotAndQueue"
+    ) {
+      if (parsedRequest.action === "jcpSnapshotAndQueue") {
+        requireServiceRole(req);
+      }
+      if (
+        parsedRequest.action === "jcpSnapshot" &&
+        parsedRequest.snapshotPayload === undefined
+      ) {
+        const latestRow = await createLocalElectionHubStore().getLatestSnapshot(
+          JCP_DATASET,
+        );
+        const persisted = latestRow
+          ? parseJcpSnapshotRecord(latestRow.metadata.snapshot)
+          : null;
+        if (!latestRow || !persisted) {
+          throw new HttpError(
+            404,
+            "No persisted JCP member snapshot found.",
+          );
+        }
+        const rawObservedAt = latestRow.metadata.observed_at;
+        const observedAt =
+          typeof rawObservedAt === "string" && rawObservedAt.trim() !== ""
+            ? rawObservedAt.trim()
+            : latestRow.created_at;
+        return jsonResponse({
+          success: true,
+          snapshot: persisted,
+          snapshotId: latestRow.id,
+          observedAt,
+        });
+      }
+      const jcpSnapshot = buildJcpMemberSnapshot(parsedRequest.snapshotPayload);
+      if (!jcpSnapshot) {
+        throw new HttpError(
+          400,
+          "JCP member snapshot payload is invalid or below sanity thresholds.",
+        );
+      }
+      const jcpPersistence = parsedRequest.action === "jcpSnapshotAndQueue"
+        ? await persistJcpSnapshot(
+          createLocalElectionHubStore(),
+          jcpSnapshot,
+          new Date().toISOString(),
+        )
+        : null;
+      return jsonResponse({
+        success: true,
+        snapshot: jcpSnapshot,
+        ...(jcpPersistence
+          ? {
+            persistence: {
+              dataset: jcpPersistence.dataset,
+              datasetVersion: jcpPersistence.datasetVersion,
+              snapshotHash: jcpPersistence.snapshotHash,
+              previousSnapshotId: jcpPersistence.previousSnapshotId,
+              previousSnapshotHash: jcpPersistence.previousSnapshotHash,
+              baselineCreated: jcpPersistence.baselineCreated,
+              snapshotCreated: jcpPersistence.snapshotCreated,
+              deduplicated: jcpPersistence.deduplicated,
+              hasChanges: jcpPersistence.hasChanges,
+              candidateCount: jcpPersistence.candidateCount,
+              candidatesCreated: jcpPersistence.candidatesCreated,
+              snapshotId: jcpPersistence.snapshotRow.id,
+              candidateIds: jcpPersistence.candidateRows.map((row) => row.id),
             },
           }
           : {}),
@@ -1329,17 +1458,27 @@ async function parseRequest(req: Request): Promise<ParsedRequest> {
     };
   }
 
+  const komeitoSourceBundleGzipBase64 =
+    typeof body.sourceBundleGzipBase64 === "string"
+      ? body.sourceBundleGzipBase64
+      : undefined;
   if (
     requestedAction === "komeitoSnapshot" ||
     requestedAction === "komeito_snapshot"
   ) {
-    return { action: "komeitoSnapshot" };
+    return {
+      action: "komeitoSnapshot",
+      sourceBundleGzipBase64: komeitoSourceBundleGzipBase64,
+    };
   }
   if (
     requestedAction === "komeitoSnapshotAndQueue" ||
     requestedAction === "komeito_snapshot_and_queue"
   ) {
-    return { action: "komeitoSnapshotAndQueue" };
+    return {
+      action: "komeitoSnapshotAndQueue",
+      sourceBundleGzipBase64: komeitoSourceBundleGzipBase64,
+    };
   }
   if (
     requestedAction === "ishinSnapshot" ||
@@ -1419,6 +1558,24 @@ async function parseRequest(req: Request): Promise<ParsedRequest> {
       snapshotPayload: body.snapshotPayload,
     };
   }
+  if (
+    requestedAction === "jcpSnapshot" ||
+    requestedAction === "jcp_snapshot"
+  ) {
+    return {
+      action: "jcpSnapshot",
+      snapshotPayload: body.snapshotPayload,
+    };
+  }
+  if (
+    requestedAction === "jcpSnapshotAndQueue" ||
+    requestedAction === "jcp_snapshot_and_queue"
+  ) {
+    return {
+      action: "jcpSnapshotAndQueue",
+      snapshotPayload: body.snapshotPayload,
+    };
+  }
 
   if (req.method === "GET") {
     const url = new URL(req.url);
@@ -1464,6 +1621,12 @@ async function parseRequest(req: Request): Promise<ParsedRequest> {
       queryAction === "cdp_snapshot"
     ) {
       return { action: "cdpSnapshot" };
+    }
+    if (
+      queryAction === "jcpSnapshot" ||
+      queryAction === "jcp_snapshot"
+    ) {
+      return { action: "jcpSnapshot" };
     }
     return {
       action: "snapshot",
@@ -1527,6 +1690,40 @@ function asHubDataRow(value: unknown): HubDataRow {
   const createdAt = typeof row.created_at === "string" ? row.created_at : "";
   if (!id) throw new Error("hub_data row is missing id");
   return { id, metadata, created_at: createdAt };
+}
+
+const KOMEITO_INGEST_ATTEMPT_HUB_SOURCE = "komeito_ingest_attempt";
+
+// Marker-row store for the 案2改良版 daily acceptance cap: one hub_data
+// row per accepted token-auth ingest, written only after the token has
+// verified, so unauthenticated traffic cannot consume the cap.
+function createKomeitoIngestAttemptStore(): KomeitoIngestAttemptStore {
+  const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  return {
+    async countAcceptedOn(jstDate: string): Promise<number> {
+      const { count, error } = await admin
+        .from("hub_data")
+        .select("id", { count: "exact", head: true })
+        .eq("source", KOMEITO_INGEST_ATTEMPT_HUB_SOURCE)
+        .filter("metadata->>jst_date", "eq", jstDate);
+      if (error) throw new Error(error.message);
+      return count ?? 0;
+    },
+    async recordAccepted(
+      jstDate: string,
+      acceptedAtIso: string,
+    ): Promise<void> {
+      const { error } = await admin
+        .from("hub_data")
+        .insert({
+          source: KOMEITO_INGEST_ATTEMPT_HUB_SOURCE,
+          metadata: { jst_date: jstDate, accepted_at: acceptedAtIso },
+        });
+      if (error) throw new Error(error.message);
+    },
+  };
 }
 
 function createLocalElectionHubStore(): LocalElectionHubStore {

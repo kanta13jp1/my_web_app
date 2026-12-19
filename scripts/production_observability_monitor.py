@@ -85,6 +85,7 @@ def build_report(
     p95_alert_ms: float,
     error_rate_alert: float,
     sentry_error_alert: int,
+    error_rate_min_requests: int = 10,
     resource_alerts: dict[str, float],
     sentry_status: str = "configured",
     forced_alert_label: str | None = None,
@@ -115,7 +116,7 @@ def build_report(
         summarized_providers.append(summary)
         if p95 >= p95_alert_ms:
             alerts.append({"source": "ai_hub", "reason": "p95_latency", "label": provider})
-        if total > 0 and error_rate >= error_rate_alert:
+        if total >= error_rate_min_requests and error_rate >= error_rate_alert:
             alerts.append({"source": "ai_hub", "reason": "error_rate", "label": provider})
 
     if sentry_status == "configured" and sentry_errors >= sentry_error_alert:
@@ -169,6 +170,7 @@ def build_report(
         "thresholds": {
             "p95_alert_ms": p95_alert_ms,
             "error_rate_alert": error_rate_alert,
+            "error_rate_min_requests": error_rate_min_requests,
             "sentry_error_alert": sentry_error_alert,
             "landing_trial_failure_alert": landing_trial_failure_alert,
             "resource_alerts": resource_alerts,
@@ -244,6 +246,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output-md", type=Path, required=True)
     parser.add_argument("--p95-alert-ms", type=float, default=5000)
     parser.add_argument("--error-rate-alert", type=float, default=0.2)
+    parser.add_argument("--error-rate-min-requests", type=int, default=10)
     parser.add_argument("--sentry-error-alert", type=int, default=20)
     parser.add_argument("--resource-alert", action="append", default=[])
     parser.add_argument(
@@ -262,6 +265,7 @@ def main(argv: list[str] | None = None) -> int:
         load_sentry_count(args.sentry_json),
         p95_alert_ms=args.p95_alert_ms,
         error_rate_alert=args.error_rate_alert,
+        error_rate_min_requests=args.error_rate_min_requests,
         sentry_error_alert=args.sentry_error_alert,
         resource_alerts=parse_resource_alerts(args.resource_alert),
         sentry_status=args.sentry_status,

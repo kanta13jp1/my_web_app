@@ -150,3 +150,15 @@ Never clean:
 - Two-instance constraint: canonical roles reduce live human agents to Claude Code #1 and Codex #1.
 - Guarded orchestration: subagents may be child workers under those two leads,
   with bounded scope, evidence, and cleanup requirements.
+
+## Three-Lane Design Review Packets
+
+For the three-lane design-review automation (parent Issue #6718), the packet
+format is defined by `docs/DELEGATION_PACKET_SCHEMA_SPEC.md` with the
+machine-readable schema `docs/schemas/delegation_packet.schema.json`
+(Issue #6899). That definition extends the packet above with lane
+identifiers (L1 planning/UI exploration, L2 implementation/test, L3
+design/architecture review), a packet kind, acceptance criteria, interface
+contracts, and a machine-readable TBD representation. It does not change
+the meaning of any field in this protocol.
+

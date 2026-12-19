@@ -94,6 +94,11 @@ void main() {
       expect(find.textContaining('3つの確認ポイント'), findsOneWidget);
       expect(find.text('まずは無料で1件、AI体験を試してみませんか？'), findsOneWidget);
       expect(find.text('無料で1件AI体験を試す'), findsOneWidget);
+      // ボタンの直前で登録・費用・所要時間の不安を解消する確認ポイント。
+      expect(find.byKey(const Key('blog_trial_cta_points')), findsOneWidget);
+      expect(find.text('登録不要'), findsOneWidget);
+      expect(find.text('無料で1件'), findsOneWidget);
+      expect(find.text('約1分で完了'), findsOneWidget);
 
       await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
@@ -105,7 +110,10 @@ void main() {
 
       expect(find.text('トップ体験画面'), findsOneWidget);
       // LP 冒頭ではなく体験セクションへ直行し、ブログ経由と計測できること。
-      expect(find.text('route:$blogTrialRoute'), findsOneWidget);
+      expect(
+        find.text('route:${blogTrialRouteFor(BlogTrialPlacement.postEnd)}'),
+        findsOneWidget,
+      );
     } finally {
       handle.dispose();
     }
@@ -277,6 +285,11 @@ void main() {
     await tester.tap(find.text('いま試す'));
     await tester.pumpAndSettle();
     expect(find.text('トップ体験画面'), findsOneWidget);
+    // 途中の導線も末尾と同じく体験セクションへ直行すること。
+    expect(
+      find.text('route:${blogTrialRouteFor(BlogTrialPlacement.postInline)}'),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(
@@ -418,6 +431,32 @@ void main() {
     await tester.tap(sideEntry);
     await tester.pumpAndSettle();
     expect(find.text('最後の本文です。'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('shows an author card at the end of the article', (tester) async {
+    await tester.pumpWidget(
+      buildApp(
+        loader: (_) async => {
+          'id': 'post-1',
+          'title': '収支棚卸し手順',
+          'posted_at': '2026-11-27T00:00:00Z',
+          'status': 'posted',
+          'content': '## 手順\n\nまずは1件だけ試せます。',
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final card = find.byKey(const Key('blog_author_card'));
+    expect(card, findsOneWidget);
+    expect(
+      find.descendant(
+        of: card,
+        matching: find.text('家計・習慣・タスク・AI活用の実践記録と開発ログを毎日公開しています。'),
+      ),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(card);
     expect(tester.takeException(), isNull);
   });
 }

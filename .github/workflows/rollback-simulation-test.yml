@@ -1,0 +1,36 @@
+name: Rollback simulation tests
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/rollback_simulation.py
+      - scripts/rollback_simulation_test.py
+      - scripts/health_alerts.py
+      - .github/workflows/rollback-simulation-test.yml
+permissions: {}
+concurrency:
+  group: rollback-simulation-test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: python3 scripts/rollback_simulation_test.py
+      - name: Run the rollback simulation harness ([SIMULATION] only)
+        run: |
+          mkdir -p tmp/rollback-simulation
+          python3 scripts/rollback_simulation.py \
+            --out tmp/rollback-simulation/report.json
+          {
+            echo "## [SIMULATION] Rollback simulation report (#6951)"
+            echo ""
+            echo '```json'
+            cat tmp/rollback-simulation/report.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

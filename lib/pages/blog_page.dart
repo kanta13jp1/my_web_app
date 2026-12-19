@@ -201,7 +201,15 @@ class _BlogPageState extends State<BlogPage> {
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             _centeredSliver(gutter, _buildHeader(compact)),
-            _centeredSliver(gutter, _buildFilterBar()),
+            // 絞り込みバーはスクロールしても上部に固定し、読みながら
+            // 切り替えられるようにする（Zenn / note のスティッキーバー）。
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: _BlogFilterHeaderDelegate(
+                gutter: gutter,
+                child: _buildFilterBar(),
+              ),
+            ),
             ..._buildBodySlivers(gutter, compact),
             const SliverToBoxAdapter(child: SizedBox(height: 64)),
           ],
@@ -259,9 +267,13 @@ class _BlogPageState extends State<BlogPage> {
           ),
           const SizedBox(height: 16),
           // 説明文だけでは押せないため、同じ文言のボタンを置いて体験へつなぐ。
+          // トップ冒頭ではなく体験セクションへ直行させる（記事末尾の導線と同じ遷移先）。
           FilledButton.icon(
             key: const Key('blog_header_trial_cta'),
-            onPressed: () => Navigator.pushNamed(context, '/'),
+            onPressed: () => Navigator.pushNamed(
+              context,
+              blogTrialRouteFor(BlogTrialPlacement.listHeader),
+            ),
             style: FilledButton.styleFrom(
               backgroundColor: BlogReadingTheme.accent,
               foregroundColor: Colors.white,
@@ -377,15 +389,8 @@ class _BlogPageState extends State<BlogPage> {
 
   List<Widget> _buildBodySlivers(double gutter, bool compact) {
     if (_loading) {
-      return const [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.only(top: 64),
-            child: Center(
-              child: CircularProgressIndicator(color: BlogReadingTheme.accent),
-            ),
-          ),
-        ),
+      return [
+        _centeredSliver(gutter, const BlogListSkeleton()),
       ];
     }
     if (_error != null) {
@@ -688,6 +693,8 @@ class _BlogListItem extends StatelessWidget {
 }
 
 /// ブログ一覧の末尾に置く無料体験の導線。
+///
+/// 遷移先は記事末尾の導線と同じ体験セクション（[blogTrialRouteFor]、UTM 付き）。
 class BlogListFooterCta extends StatelessWidget {
   const BlogListFooterCta({super.key});
 
@@ -716,17 +723,23 @@ class BlogListFooterCta extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           const Text(
-            '登録不要・無料で1件、記事の内容をアプリで1分体験できます。',
+            '記事で読んだ手順を、そのままアプリで試せます。',
             style: TextStyle(
               fontSize: 13,
               color: BlogReadingTheme.sub,
               height: 1.7,
             ),
           ),
+          const SizedBox(height: 10),
+          // 記事末尾の導線と同じ確認ポイントで、押す前の不安を解消する。
+          const BlogTrialCtaPoints(key: Key('blog_list_footer_cta_points')),
           const SizedBox(height: 14),
           FilledButton.icon(
             key: const Key('blog_list_footer_trial_button'),
-            onPressed: () => Navigator.pushNamed(context, '/'),
+            onPressed: () => Navigator.pushNamed(
+              context,
+              blogTrialRouteFor(BlogTrialPlacement.listFooter),
+            ),
             style: FilledButton.styleFrom(
               backgroundColor: BlogReadingTheme.accent,
               foregroundColor: Colors.white,
@@ -744,5 +757,151 @@ class BlogListFooterCta extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// 一覧の読み込み中に、実アイテムと同じ骨格のプレースホルダを行で見せる
+/// スケルトンローディング（note / Medium 型）。
+///
+/// スピナーだけでは読み込み後に一覧の形が分からず、表示が切り替わった
+/// ときのレイアウトの跳ねも大きい。行の骨格（メタ行・タイトル・要約）を
+/// 先に出し、明滅で読み込み中であることを伝える。
+class BlogListSkeleton extends StatefulWidget {
+  const BlogListSkeleton({super.key});
+
+  @override
+  State<BlogListSkeleton> createState() => _BlogListSkeletonState();
+}
+
+class _BlogListSkeletonState extends State<BlogListSkeleton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeSemantics(
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          return Opacity(
+            opacity: 0.45 + 0.55 * _controller.value,
+            child: const Column(
+              key: Key('blog_list_skeleton'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _BlogSkeletonRow(),
+                _BlogSkeletonRow(),
+                _BlogSkeletonRow(),
+                _BlogSkeletonRow(),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// スケルトンの1行分。実アイテム（メタ行・タイトル2行・要約2行）の
+/// 骨格に合わせ、下端の罫線で区切る。
+class _BlogSkeletonRow extends StatelessWidget {
+  const _BlogSkeletonRow();
+
+  Widget _bar({required double height, double width = double.infinity}) {
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: BlogReadingTheme.line,
+        borderRadius: BorderRadius.circular(4),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 26),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: BlogReadingTheme.line)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _bar(height: 10, width: 150),
+          const SizedBox(height: 14),
+          _bar(height: 20),
+          const SizedBox(height: 8),
+          FractionallySizedBox(
+            widthFactor: 0.55,
+            alignment: Alignment.centerLeft,
+            child: _bar(height: 20),
+          ),
+          const SizedBox(height: 12),
+          _bar(height: 12),
+          const SizedBox(height: 6),
+          FractionallySizedBox(
+            widthFactor: 0.7,
+            alignment: Alignment.centerLeft,
+            child: _bar(height: 12),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 絞り込みバーを一覧の上部に固定表示するためのデリゲート。
+///
+/// バー本体は通常のスライバと同じ中央カラム幅に揃え、背景色で本文と
+/// 重なっても読めるようにする。高さはバーの実寸（タブの最小高さ 44 +
+/// 下端の罫線）に余白を見て固定する。
+class _BlogFilterHeaderDelegate extends SliverPersistentHeaderDelegate {
+  final double gutter;
+  final Widget child;
+
+  const _BlogFilterHeaderDelegate({required this.gutter, required this.child});
+
+  @override
+  double get minExtent => 46;
+
+  @override
+  double get maxExtent => 46;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return Container(
+      color: BlogReadingTheme.background,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: BlogReadingTheme.listMaxWidth + gutter * 2,
+          ),
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: gutter),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _BlogFilterHeaderDelegate oldDelegate) {
+    return oldDelegate.child != child || oldDelegate.gutter != gutter;
   }
 }

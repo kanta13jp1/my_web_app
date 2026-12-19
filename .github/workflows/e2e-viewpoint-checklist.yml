@@ -1,0 +1,117 @@
+name: E2E Viewpoint Checklist
+
+# Issue #6827: on PRs touching target areas (growth-hub / ai-hub Edge Functions,
+# other non-helper Edge Functions, Flutter lib/, or this generator/workflow),
+# generate the standard E2E viewpoint set (1 happy path, 2 major error cases,
+# 1 permission/auth boundary) from the PR diff and present it as a PR comment
+# checklist. Comment-only and non-blocking by design: every step is
+# continue-on-error so this workflow can never become a merge gate.
+
+on:
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - synchronize
+      - reopened
+    paths:
+      - "lib/**"
+      - "supabase/functions/**"
+      - "!supabase/functions/_*/**"
+      - ".github/workflows/e2e-viewpoint-checklist.yml"
+      - "scripts/generate_e2e_viewpoints.py"
+      - "scripts/generate_e2e_viewpoints_test.py"
+
+permissions: {}
+
+concurrency:
+  group: e2e-viewpoint-checklist-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  viewpoint-checklist:
+    name: E2E viewpoint checklist comment
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - name: Checkout code
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
+          sparse-checkout: |
+            .github/workflows/e2e-viewpoint-checklist.yml
+            scripts/generate_e2e_viewpoints.py
+            scripts/generate_e2e_viewpoints_test.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Collect changed files
+        continue-on-error: true
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mkdir -p .ci-logs
+          if git rev-parse --verify --quiet HEAD^1 >/dev/null; then
+            git diff --no-renames --name-only HEAD^1 HEAD > .ci-logs/changed-files.txt
+          else
+            git fetch --no-tags --depth=1 origin "$PR_BASE_SHA" "$PR_HEAD_SHA"
+            git diff --no-renames --name-only "$PR_BASE_SHA" "$PR_HEAD_SHA" > .ci-logs/changed-files.txt
+          fi
+
+      - name: Test the viewpoint generator
+        continue-on-error: true
+        run: python -B scripts/generate_e2e_viewpoints_test.py
+
+      - name: Generate viewpoint checklist
+        continue-on-error: true
+        run: |
+          python -B scripts/generate_e2e_viewpoints.py \
+            --changed-files .ci-logs/changed-files.txt \
+            --out .ci-logs/e2e-viewpoint-checklist.md
+          if [ -s .ci-logs/e2e-viewpoint-checklist.md ]; then
+            echo "Checklist generated:"
+            cat .ci-logs/e2e-viewpoint-checklist.md
+          else
+            echo "No target-area files in this diff; no comment will be posted."
+          fi
+
+      - name: Create or update the checklist comment
+        continue-on-error: true
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- e2e-viewpoint-checklist -->';
+            const path = '.ci-logs/e2e-viewpoint-checklist.md';
+            if (!fs.existsSync(path)) {
+              core.info('No checklist file; skipping comment.');
+              return;
+            }
+            const body = fs.readFileSync(path, 'utf8').trim();
+            if (!body) {
+              core.info('Empty checklist (no target-area changes); skipping comment.');
+              return;
+            }
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments,
+              { owner, repo, issue_number, per_page: 100 });
+            const existing = comments.find(comment =>
+              comment.user?.type === 'Bot' && comment.body?.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment(
+                { owner, repo, comment_id: existing.id, body });
+              core.info(`Updated checklist comment ${existing.id} on PR #${issue_number}.`);
+            } else {
+              const created = await github.rest.issues.createComment(
+                { owner, repo, issue_number, body });
+              core.info(`Created checklist comment ${created.data.id} on PR #${issue_number}.`);
+            }

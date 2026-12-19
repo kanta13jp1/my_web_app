@@ -221,6 +221,64 @@ class BlogTopBar extends StatelessWidget implements PreferredSizeWidget {
 const String blogTrialRoute = '/?lp_intent=trial'
     '&utm_source=blog&utm_medium=cta&utm_campaign=blog_trial';
 
+/// 体験導線の置き場所ごとの `utm_content`。
+///
+/// どの導線（記事途中・記事末尾・ページ末尾・一覧など）から体験・有料化に
+/// つながったかを課金側の流入記録（`utm_content` / `variant`）で比べられる
+/// ようにする。遷移先そのものは [blogTrialRoute] と同じ体験セクション。
+abstract final class BlogTrialPlacement {
+  static const String topBar = 'blog_top_bar';
+  static const String listHeader = 'blog_list_header';
+  static const String listFooter = 'blog_list_footer';
+  static const String postInline = 'blog_post_inline';
+  static const String postEnd = 'blog_post_end';
+  static const String postFooter = 'blog_post_footer';
+}
+
+/// [placement] を `utm_content` に付けた体験導線の遷移先。
+String blogTrialRouteFor(String placement) =>
+    '$blogTrialRoute&utm_content=${Uri.encodeQueryComponent(placement)}';
+
+/// 体験ボタンの直前に置く、押す前の確認ポイント（登録不要・無料で1件・約1分）。
+///
+/// 押す前の不安（登録・費用・所要時間）をボタンの直前で短く解消する。
+/// 記事末尾と一覧末尾の導線で同じ文言を使い、案内の食い違いを防ぐ。
+class BlogTrialCtaPoints extends StatelessWidget {
+  const BlogTrialCtaPoints({super.key});
+
+  static const List<String> points = ['登録不要', '無料で1件', '約1分で完了'];
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 14,
+      runSpacing: 6,
+      children: [
+        for (final point in points)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.check_circle,
+                size: 16,
+                color: BlogReadingTheme.accent,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                point,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: BlogReadingTheme.ink,
+                ),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
 /// 「無料で1件AI体験」導線ボタン。狭幅では短いラベルにする。
 class BlogTrialButton extends StatelessWidget {
   final bool compact;
@@ -233,7 +291,10 @@ class BlogTrialButton extends StatelessWidget {
       key: const Key('blog_top_trial_button'),
       onPressed: () {
         onTap?.call();
-        Navigator.pushNamed(context, blogTrialRoute);
+        Navigator.pushNamed(
+          context,
+          blogTrialRouteFor(BlogTrialPlacement.topBar),
+        );
       },
       style: FilledButton.styleFrom(
         backgroundColor: BlogReadingTheme.ink,

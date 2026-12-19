@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:web/web.dart' as web_api;
 
 import '../services/ai_fsrs_service.dart';
+import '../widgets/voice_stt_button.dart';
 
 class AiUniversityVoicePage extends StatefulWidget {
   const AiUniversityVoicePage({super.key});
@@ -179,6 +180,14 @@ class _AiUniversityVoicePageState extends State<AiUniversityVoicePage> {
     }
   }
 
+  /// Issue #6936: STT で文字起こしした発話を回答欄へ反映する。
+  /// 学習者が内容を確認・修正してから送信すると、既存の
+  /// `quiz.evaluate` フローで評価フィードバックが返る。
+  void _handleTranscript(String transcript) {
+    _textController.text = transcript;
+    setState(() => _useTextInput = true);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -325,29 +334,8 @@ class _AiUniversityVoicePageState extends State<AiUniversityVoicePage> {
 
               // 回答エリア
               if (!_useTextInput) ...[
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF1E1E1E),
-                      side: const BorderSide(color: Color(0xFF3D5AFE)),
-                      padding: const EdgeInsets.symmetric(vertical: 18),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    icon: const Icon(Icons.mic, color: Color(0xFF3D5AFE)),
-                    label: const Text(
-                      '話して回答',
-                      style: TextStyle(
-                        color: Color(0xFF3D5AFE),
-                        fontSize: 16,
-                        height: 1.5,
-                      ),
-                    ),
-                    onPressed: () => setState(() => _useTextInput = true),
-                  ),
-                ),
+                // Issue #6936: 発話を STT で文字起こしして回答する
+                VoiceSttButton(onTranscript: _handleTranscript),
                 const SizedBox(height: 8),
                 Center(
                   child: TextButton(

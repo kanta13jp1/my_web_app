@@ -3,12 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:my_web_app/models/election_intelligence.dart';
 import 'package:my_web_app/ui/features/election_victory/widgets/kokumin_candidate_counter_card.dart';
+import 'package:my_web_app/ui/features/election_victory/widgets/kokumin_representative_announcement_card.dart';
 import 'package:my_web_app/ui/features/election_victory/widgets/official_endorsement_summary_card.dart';
 
-/// Pins the user-visible strings of the two Kokumin counter cards after the
-/// headline-KPI restyle: the totals are promoted to a hero figure and the
-/// prefecture counts are emphasised, but every rendered string (and thus
-/// every semantics label) must stay byte-identical.
+/// Pins the user-visible strings of the Kokumin cards after the headline-KPI
+/// restyles: totals are promoted to a hero figure and chip values / digit
+/// runs are emphasised, but every rendered string (and thus every semantics
+/// label) must stay byte-identical.
 void main() {
   setUpAll(() async {
     await initializeDateFormatting('ja_JP');
@@ -30,6 +31,24 @@ void main() {
     expect(find.text('現職 198人'), findsOneWidget);
     expect(find.text('新人 320人'), findsOneWidget);
     expect(find.text('元職 14人'), findsOneWidget);
+  });
+
+  testWidgets('announcement card keeps the exact title and fact labels',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: KokuminRepresentativeAnnouncementCard(onOpenSource: (_) {}),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('党代表発表（2026/12/11）'), findsOneWidget);
+    expect(find.text('現職 426人'), findsOneWidget);
+    expect(find.text('新人・元職 335人'), findsOneWidget);
+    expect(find.text('全国自治体議員 700人目標'), findsOneWidget);
   });
 
   testWidgets('summary card keeps the exact total and prefecture labels',
