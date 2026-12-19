@@ -134,12 +134,12 @@ class AssetLegacyConflictRecord {
   final DateTime preservedAt;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'prefKey': prefKey,
-    'localValue': localValue,
-    'serverValue': serverValue,
-    'ownerId': ownerId,
-    'preservedAt': preservedAt.toUtc().toIso8601String(),
-  };
+        'prefKey': prefKey,
+        'localValue': localValue,
+        'serverValue': serverValue,
+        'ownerId': ownerId,
+        'preservedAt': preservedAt.toUtc().toIso8601String(),
+      };
 
   static AssetLegacyConflictRecord? fromJson(Object? raw) {
     if (raw is! Map) return null;
@@ -384,11 +384,12 @@ class AssetLegacyMigrationApplier {
   }) async {
     AssetLegacyMigrationApplyResult blocked(
       AssetLegacyMigrationApplyStatus status,
-    ) => AssetLegacyMigrationApplyResult(
-      status: status,
-      mergedByKey: const <String, Object?>{},
-      preservedConflicts: const <AssetLegacyConflictRecord>[],
-    );
+    ) =>
+        AssetLegacyMigrationApplyResult(
+          status: status,
+          mergedByKey: const <String, Object?>{},
+          preservedConflicts: const <AssetLegacyConflictRecord>[],
+        );
 
     // Owner-unknown legacy data is never uploaded without confirmation.
     if (!confirmed) {

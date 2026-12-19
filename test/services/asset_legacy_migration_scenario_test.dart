@@ -24,7 +24,8 @@ void main() {
   const conflictStore = AssetLegacyConflictStore();
 
   group('legacy migration scenarios (#6851)', () {
-    test('device A/B: A previews and confirms, empty B sees the migrated '
+    test(
+        'device A/B: A previews and confirms, empty B sees the migrated '
         'values as serverOnly and nothing is lost', () async {
       // Device A: owner-unknown legacy data exists only locally.
       final prefsA = await _switchClient();
@@ -121,7 +122,8 @@ void main() {
       },
     );
 
-    test('offline: server fetch failure blocks migration and local data '
+    test(
+        'offline: server fetch failure blocks migration and local data '
         'stays untouched (failed fetch is not an empty server)', () async {
       final prefsA = await _switchClient();
       final preview = planner.buildPreview(
@@ -146,7 +148,8 @@ void main() {
       expect(await conflictStore.loadAll(prefs: prefsA), isEmpty);
     });
 
-    test('logout then account-switch: a preview built for user A cannot '
+    test(
+        'logout then account-switch: a preview built for user A cannot '
         'be applied while logged out or as user B', () async {
       final prefsA = await _switchClient();
       final preview = planner.buildPreview(
