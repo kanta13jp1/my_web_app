@@ -17,6 +17,13 @@ import {
 } from "./snapshot_history.ts";
 import { normalizeCdpBenchmark } from "./party_gap_ranking.ts";
 import {
+  enforceKomeitoIngestDailyCap,
+  hasKomeitoIngestToken,
+  IngestAuthError,
+  type KomeitoIngestAttemptStore,
+  requireKomeitoIngestToken,
+} from "./komeito_ingest_auth.ts";
+import {
   createKomeitoBundleFetchText,
   decodeKomeitoSourceBundle,
   fetchKomeitoMemberSnapshot,
@@ -598,7 +605,26 @@ serve(async (req) => {
       const sourceBundleGzipBase64 = parsedRequest.sourceBundleGzipBase64;
       const hasSourceBundle = typeof sourceBundleGzipBase64 === "string" &&
         sourceBundleGzipBase64.trim() !== "";
-      if (
+      if (hasSourceBundle && hasKomeitoIngestToken(req)) {
+        // 案2改良版 send-only token branch (PC fetcher): the request
+        // passes the gateway with the public anon key and carries the
+        // ingest token in a dedicated header. Token requests never
+        // fall back to service-role auth: verification is fail-closed
+        // (503 unconfigured / 401 mismatch), and each accepted ingest
+        // counts against the daily cap before the bundle is parsed.
+        try {
+          await requireKomeitoIngestToken(req);
+          await enforceKomeitoIngestDailyCap(
+            createKomeitoIngestAttemptStore(),
+            new Date(),
+          );
+        } catch (error) {
+          if (error instanceof IngestAuthError) {
+            throw new HttpError(error.status, error.message);
+          }
+          throw error;
+        }
+      } else if (
         parsedRequest.action === "komeitoSnapshotAndQueue" || hasSourceBundle
       ) {
         requireServiceRole(req);
@@ -1664,6 +1690,40 @@ function asHubDataRow(value: unknown): HubDataRow {
   const createdAt = typeof row.created_at === "string" ? row.created_at : "";
   if (!id) throw new Error("hub_data row is missing id");
   return { id, metadata, created_at: createdAt };
+}
+
+const KOMEITO_INGEST_ATTEMPT_HUB_SOURCE = "komeito_ingest_attempt";
+
+// Marker-row store for the 案2改良版 daily acceptance cap: one hub_data
+// row per accepted token-auth ingest, written only after the token has
+// verified, so unauthenticated traffic cannot consume the cap.
+function createKomeitoIngestAttemptStore(): KomeitoIngestAttemptStore {
+  const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  return {
+    async countAcceptedOn(jstDate: string): Promise<number> {
+      const { count, error } = await admin
+        .from("hub_data")
+        .select("id", { count: "exact", head: true })
+        .eq("source", KOMEITO_INGEST_ATTEMPT_HUB_SOURCE)
+        .filter("metadata->>jst_date", "eq", jstDate);
+      if (error) throw new Error(error.message);
+      return count ?? 0;
+    },
+    async recordAccepted(
+      jstDate: string,
+      acceptedAtIso: string,
+    ): Promise<void> {
+      const { error } = await admin
+        .from("hub_data")
+        .insert({
+          source: KOMEITO_INGEST_ATTEMPT_HUB_SOURCE,
+          metadata: { jst_date: jstDate, accepted_at: acceptedAtIso },
+        });
+      if (error) throw new Error(error.message);
+    },
+  };
 }
 
 function createLocalElectionHubStore(): LocalElectionHubStore {
