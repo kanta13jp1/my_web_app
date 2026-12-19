@@ -211,6 +211,7 @@ import 'package:my_web_app/widgets/asset_net_worth_panel_card.dart';
 import 'package:my_web_app/widgets/asset_obsidian_vault_import_dialog.dart';
 import 'package:my_web_app/widgets/asset_category_budget_card.dart';
 import 'package:my_web_app/widgets/budget_planner_module.dart';
+import 'package:my_web_app/widgets/money_forward_sync_module.dart';
 import 'package:my_web_app/widgets/asset_external_points_card.dart';
 import 'package:my_web_app/widgets/asset_subscription_statement_scan_dialog.dart';
 import 'package:my_web_app/widgets/asset_subscription_login_dialog.dart';
@@ -771,6 +772,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   final _keyRecurringIncomeEditorButton = GlobalKey();
   final _keyCategoryBudgetCard = GlobalKey();
   final _keyBudgetPlannerSection = GlobalKey();
+  final _keyMoneyForwardSyncSection = GlobalKey();
   final _keyExternalPointsCard = GlobalKey();
   // 負債コントロールレビュー (原資未設定一覧) へのスクロール用 (原資未設定バナーからのジャンプ)。
   final _keyDebtControlReviewSection = GlobalKey();
@@ -9532,6 +9534,19 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       );
     }
 
+    if (_isSectionShown(AssetManagementSectionId.moneyForwardSync) &&
+        _keyMoneyForwardSyncSection.currentContext != null &&
+        matches('MoneyForward マネーフォワード 同期 口座 取引履歴 CSVインポート')) {
+      entries.add(
+        _AssetSectionSearchEntry(
+          label: 'MoneyForward同期詳細',
+          sublabel: 'MoneyForward同期詳細へ移動',
+          icon: Icons.sync,
+          onTap: () => _scrollTo(_keyMoneyForwardSyncSection),
+        ),
+      );
+    }
+
     if (_keyExternalPointsCard.currentContext != null &&
         matches('京王ポイント ポイント 外部ポイント Vポイント 楽天ポイント ポイント残高 ポイント記録')) {
       entries.add(
@@ -14825,6 +14840,12 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                       AssetManagementSectionId.budgetPlanner)) ...[
                     _sectionAnchor(AssetManagementSectionId.budgetPlanner),
                     _buildBudgetPlannerSection(),
+                    const SizedBox(height: 16),
+                  ],
+                  if (_isSectionShown(
+                      AssetManagementSectionId.moneyForwardSync)) ...[
+                    _sectionAnchor(AssetManagementSectionId.moneyForwardSync),
+                    _buildMoneyForwardSyncSection(),
                     const SizedBox(height: 16),
                   ],
                   if (_isSectionShown(
@@ -25537,6 +25558,51 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
             const SizedBox(
               height: 560,
               child: BudgetPlannerModule(embedded: true),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// MoneyForward同期詳細セクション (#6874)。旧「MoneyForward 連携」
+  /// ページの同期詳細 (連携状態 / 総資産 / 口座内訳 / 取引履歴) を
+  /// [MoneyForwardSyncModule] として資産管理内に統合したもの。旧ページは
+  /// 資産管理への導線として退役し、データ取得・同期の意味は変えない。
+  Widget _buildMoneyForwardSyncSection() {
+    final cs = Theme.of(context).colorScheme;
+    return Card(
+      key: _keyMoneyForwardSyncSection,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.account_balance_wallet_outlined, color: cs.primary),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'MoneyForward同期詳細',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      height: 1.5,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'MoneyForward の連携状態、総資産、口座内訳、取引履歴を資産管理の中で確認できます。',
+              style: TextStyle(fontSize: 12, height: 1.5),
+            ),
+            const SizedBox(height: 12),
+            const SizedBox(
+              height: 560,
+              child: MoneyForwardSyncModule(embedded: true),
             ),
           ],
         ),

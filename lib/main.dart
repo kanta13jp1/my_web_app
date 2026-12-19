@@ -27,6 +27,7 @@ import 'package:my_web_app/utils/route_document_title.dart';
 import 'package:my_web_app/services/spa_route_title_observer.dart';
 import 'package:my_web_app/models/site_guide_catalog_item.dart';
 import 'package:my_web_app/pages/abstinence_guard_page.dart';
+import 'package:my_web_app/pages/pillar_records_page.dart';
 import 'package:my_web_app/pages/self_touch_tracker_page.dart';
 import 'package:my_web_app/pages/agent_org_page.dart';
 import 'package:my_web_app/pages/agent_board_page.dart';
@@ -174,6 +175,7 @@ import 'package:my_web_app/pages/ai_form_assistant_page.dart';
 import 'package:my_web_app/pages/theme_selector_page.dart';
 import 'package:my_web_app/pages/ai_university_faculty_select_page.dart';
 import 'package:my_web_app/pages/ai_university_department_select_page.dart';
+import 'package:my_web_app/pages/ai_university_provider_select_page.dart';
 import 'package:my_web_app/pages/team_workspace_page.dart';
 import 'package:my_web_app/pages/ai_status_page.dart';
 import 'package:my_web_app/pages/tiger_review_lane_status_page.dart';
@@ -1371,6 +1373,10 @@ Route<dynamic> generateAppRoute(
       return MaterialPageRoute(
         builder: (_) => const AssetManagementPage(),
       );
+    case '/pillar-records':
+      return MaterialPageRoute(
+        builder: (_) => const PillarRecordsPage(),
+      );
     case '/asset-chat-history':
       return MaterialPageRoute(
         builder: (_) => const AssetChatHistoryPage(),
@@ -2021,6 +2027,8 @@ Route<dynamic> generateAppRoute(
           departmentCode: contentArgs?['department_code'] as String?,
           departmentName: contentArgs?['department_name'] as String?,
           departmentEmoji: contentArgs?['department_emoji'] as String?,
+          providerCode: contentArgs?['provider_code'] as String?,
+          providerName: contentArgs?['provider_name'] as String?,
         ),
         settings: settings,
       );
@@ -2036,6 +2044,19 @@ Route<dynamic> generateAppRoute(
           facultyName: args?['faculty_name'] as String? ?? '',
           facultyEmoji: args?['faculty_emoji'] as String? ?? '🎓',
         ),
+      );
+    case '/ai-university-provider':
+      final providerArgs = settings.arguments as Map<String, dynamic>?;
+      return MaterialPageRoute(
+        builder: (_) => AiUniversityProviderSelectPage(
+          facultyCode: providerArgs?['faculty_code'] as String? ?? '',
+          facultyName: providerArgs?['faculty_name'] as String? ?? '',
+          facultyEmoji: providerArgs?['faculty_emoji'] as String? ?? '🎓',
+          departmentCode: providerArgs?['department_code'] as String? ?? '',
+          departmentName: providerArgs?['department_name'] as String? ?? '',
+          departmentEmoji: providerArgs?['department_emoji'] as String? ?? '📘',
+        ),
+        settings: settings,
       );
     case '/development-achievements':
       return MaterialPageRoute(
