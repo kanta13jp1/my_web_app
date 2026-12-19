@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../pages/aero_lab_page.dart';
 import '../pages/manekko_light_page.dart';
+import '../pages/hosikuzu_page.dart';
 import '../pages/neon_showcase_page.dart';
 import '../pages/sound_bloom_page.dart';
 import '../pages/lumen_path_page.dart';
@@ -2569,6 +2570,22 @@ List<HomeToolEntry> buildHomeToolCatalog({
         'Day 2',
       ],
       onOpen: (context) => _pushPage(context, const ManekkoLightPage()),
+    ),
+    HomeToolEntry(
+      id: 'hosikuzu',
+      sectionId: 'growth',
+      title: 'ほしくずキャッチ',
+      subtitle: '落ちてくる星をかごでキャッチする反射ゲーム。オンラインランキングつき（まいにち1本ゲーム Day 1）',
+      icon: Icons.sports_esports_outlined,
+      color: const Color(0xFF3949AB),
+      keywords: const <String>[
+        'ほしくずキャッチ',
+        'ゲーム',
+        'ランキング',
+        'まいにち1本ゲーム',
+        'Day 1',
+      ],
+      onOpen: (context) => _pushPage(context, const HosikuzuPage()),
     ),
     HomeToolEntry(
       id: 'neon-showcase',
