@@ -39,7 +39,7 @@ class _BlogPageState extends State<BlogPage> {
 
   late final BlogEngagementService _engagementService =
       widget.engagementService ??
-          BlogEngagementService(client: widget.supabaseClient);
+      BlogEngagementService(client: widget.supabaseClient);
 
   @override
   void initState() {
@@ -126,8 +126,9 @@ class _BlogPageState extends State<BlogPage> {
             return platforms.contains(_platformFilter);
           }).toList();
     if (_view == 'saved') {
-      list =
-          list.where((p) => _bookmarked.contains(p['id']?.toString())).toList();
+      list = list
+          .where((p) => _bookmarked.contains(p['id']?.toString()))
+          .toList();
     } else if (_view == 'popular') {
       final scores = {for (final p in list) p: _popularity(p)};
       list.sort((a, b) => scores[b]!.compareTo(scores[a]!));
@@ -266,28 +267,7 @@ class _BlogPageState extends State<BlogPage> {
             ),
           ),
           const SizedBox(height: 16),
-          // 説明文だけでは押せないため、同じ文言のボタンを置いて体験へつなぐ。
-          // トップ冒頭ではなく体験セクションへ直行させる（記事末尾の導線と同じ遷移先）。
-          FilledButton.icon(
-            key: const Key('blog_header_trial_cta'),
-            onPressed: () => Navigator.pushNamed(
-              context,
-              blogTrialRouteFor(BlogTrialPlacement.listHeader),
-            ),
-            style: FilledButton.styleFrom(
-              backgroundColor: BlogReadingTheme.accent,
-              foregroundColor: Colors.white,
-              minimumSize: const Size(48, 48),
-              shape: const StadiumBorder(),
-              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
-              textStyle: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            icon: const Icon(Icons.auto_awesome, size: 18),
-            label: const Text('無料で1件AI体験を試す'),
-          ),
+          const BlogListHeaderCta(),
         ],
       ),
     );
@@ -338,8 +318,9 @@ class _BlogPageState extends State<BlogPage> {
                               color: selected
                                   ? BlogReadingTheme.ink
                                   : BlogReadingTheme.mute,
-                              fontWeight:
-                                  selected ? FontWeight.w700 : FontWeight.w500,
+                              fontWeight: selected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
                             ),
                           ),
                         ),
@@ -389,9 +370,7 @@ class _BlogPageState extends State<BlogPage> {
 
   List<Widget> _buildBodySlivers(double gutter, bool compact) {
     if (_loading) {
-      return [
-        _centeredSliver(gutter, const BlogListSkeleton()),
-      ];
+      return [_centeredSliver(gutter, const BlogListSkeleton())];
     }
     if (_error != null) {
       return [
@@ -416,8 +395,8 @@ class _BlogPageState extends State<BlogPage> {
     if (posts.isEmpty) {
       final emptyText = _view == 'saved'
           ? (_engagementService.currentUserId == null
-              ? 'ログインすると、保存した記事をここで読み返せます'
-              : '保存した記事はまだありません。記事の「保存」から追加できます')
+                ? 'ログインすると、保存した記事をここで読み返せます'
+                : '保存した記事はまだありません。記事の「保存」から追加できます')
           : '記事がまだありません';
       return [
         _centeredSliver(
@@ -541,8 +520,9 @@ class _BlogListItem extends StatelessWidget {
     final excerpt = extractBlogExcerpt(post);
     final postId = post['id']?.toString() ?? '';
     final minutes = estimateBlogReadingMinutes(post['content']?.toString());
-    final double titleFontSize =
-        featured ? (compact ? 22 : 27) : (compact ? 18 : 21);
+    final double titleFontSize = featured
+        ? (compact ? 22 : 27)
+        : (compact ? 18 : 21);
     final metaParts = <String>[
       if (dateLabel.isNotEmpty) dateLabel,
       compact ? '$minutes分' : '$minutes分で読める',
@@ -558,10 +538,10 @@ class _BlogListItem extends StatelessWidget {
       onTap: postId.isEmpty
           ? null
           : () => Navigator.pushNamed(
-                context,
-                '/blog/post',
-                arguments: {'id': postId},
-              ),
+              context,
+              '/blog/post',
+              arguments: {'id': postId},
+            ),
       borderRadius: featured ? BorderRadius.circular(14) : null,
       child: Container(
         width: double.infinity,
@@ -585,10 +565,7 @@ class _BlogListItem extends StatelessWidget {
           children: [
             if (featured) ...[
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 2,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
                   color: BlogReadingTheme.accent,
                   borderRadius: BorderRadius.circular(999),
@@ -689,6 +666,47 @@ class _BlogListItem extends StatelessWidget {
     if (value >= 1000000) return '${(value / 1000000).toStringAsFixed(1)}M';
     if (value >= 1000) return '${(value / 1000).toStringAsFixed(0)}K';
     return '$value';
+  }
+}
+
+/// ブログ一覧の冒頭（説明文の直下）に置く無料体験の導線。
+///
+/// 説明文だけでは押せないため、同じ文言のボタンを置いて体験へつなぐ。
+/// トップ冒頭ではなく体験セクションへ直行させる（記事末尾の導線と同じ遷移先）。
+/// 最初に目に入る導線なので、記事末尾・一覧末尾と同じ確認ポイント
+/// （登録不要・無料で1件・約1分）をボタンの直前に置き、押す前の不安を解消する。
+class BlogListHeaderCta extends StatelessWidget {
+  const BlogListHeaderCta({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const BlogTrialCtaPoints(key: Key('blog_header_trial_cta_points')),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          key: const Key('blog_header_trial_cta'),
+          onPressed: () => Navigator.pushNamed(
+            context,
+            blogTrialRouteFor(BlogTrialPlacement.listHeader),
+          ),
+          style: FilledButton.styleFrom(
+            backgroundColor: BlogReadingTheme.accent,
+            foregroundColor: Colors.white,
+            minimumSize: const Size(48, 48),
+            shape: const StadiumBorder(),
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+            textStyle: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          icon: const Icon(Icons.auto_awesome, size: 18),
+          label: const Text('無料で1件AI体験を試す'),
+        ),
+      ],
+    );
   }
 }
 
