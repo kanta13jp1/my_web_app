@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../widgets/material_tts_button.dart';
+
 class AiUniversityContentPage extends StatefulWidget {
   final String? facultyCode;
   final String? facultyName;
@@ -9,6 +11,8 @@ class AiUniversityContentPage extends StatefulWidget {
   final String? departmentCode;
   final String? departmentName;
   final String? departmentEmoji;
+  final String? providerCode;
+  final String? providerName;
 
   const AiUniversityContentPage({
     super.key,
@@ -18,6 +22,8 @@ class AiUniversityContentPage extends StatefulWidget {
     this.departmentCode,
     this.departmentName,
     this.departmentEmoji,
+    this.providerCode,
+    this.providerName,
   });
 
   @override
@@ -36,6 +42,9 @@ class _AiUniversityContentPageState extends State<AiUniversityContentPage> {
       widget.facultyCode != null && widget.facultyCode!.isNotEmpty;
   bool get _hasDeptFilter =>
       widget.departmentCode != null && widget.departmentCode!.isNotEmpty;
+  String get _providerFilterValue =>
+      widget.providerName ?? widget.providerCode ?? '';
+  bool get _hasProviderFilter => _providerFilterValue.isNotEmpty;
 
   Future<void> _fetch() async {
     if (Supabase.instance.client.auth.currentUser == null) {
@@ -85,11 +94,22 @@ class _AiUniversityContentPageState extends State<AiUniversityContentPage> {
   }
 
   void _applyFilter() {
+    var base = _items;
+    if (_hasProviderFilter) {
+      // The ai-hub content actions filter by faculty/department only, so
+      // the provider layer (Issue #6958) is applied client-side on the
+      // provider string each content row already carries.
+      final provider = _providerFilterValue.toLowerCase();
+      base = base.where((item) {
+        final m = item as Map<String, dynamic>? ?? {};
+        return m['provider']?.toString().toLowerCase() == provider;
+      }).toList();
+    }
     if (_searchQuery.isEmpty) {
-      _filtered = _items;
+      _filtered = base;
     } else {
       final q = _searchQuery.toLowerCase();
-      _filtered = _items.where((item) {
+      _filtered = base.where((item) {
         final m = item as Map<String, dynamic>? ?? {};
         return (m['provider']?.toString().toLowerCase().contains(q) ?? false) ||
             (m['title']?.toString().toLowerCase().contains(q) ?? false) ||
@@ -105,6 +125,9 @@ class _AiUniversityContentPageState extends State<AiUniversityContentPage> {
   }
 
   String get _pageTitle {
+    if (_hasProviderFilter) {
+      return _providerFilterValue;
+    }
     if (_hasDeptFilter) {
       return '${widget.departmentEmoji ?? ''} ${widget.departmentName ?? '学科'}';
     }
@@ -240,44 +263,34 @@ class _AiUniversityContentPageState extends State<AiUniversityContentPage> {
   }
 
   Widget _buildBreadcrumb(BuildContext context, ColorScheme colorScheme) {
+    // Issue #6959: the content layer is the fourth layer of the drill-down,
+    // so its breadcrumb uses the same single-text form as the faculty,
+    // department, and provider layers (Issues #6956-#6958):
+    // 'AI大学 › faculty › department › provider'.
     final parts = <String>['AI大学'];
     if (_hasFacultyFilter) {
-      parts.add('${widget.facultyEmoji ?? ''} ${widget.facultyName ?? ''}');
+      parts.add(widget.facultyName ?? '');
     }
     if (_hasDeptFilter) {
-      parts.add(
-        '${widget.departmentEmoji ?? ''} ${widget.departmentName ?? ''}',
-      );
+      parts.add(widget.departmentName ?? '');
+    }
+    if (_hasProviderFilter) {
+      parts.add(_providerFilterValue);
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
       child: Row(
-        children: parts.asMap().entries.expand((entry) {
-          final idx = entry.key;
-          final label = entry.value;
-          final isLast = idx == parts.length - 1;
-          return [
-            Text(
-              label,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: isLast
-                        ? colorScheme.primary
-                        : colorScheme.onSurface.withValues(alpha: 0.5),
-                    fontWeight: isLast ? FontWeight.w700 : FontWeight.normal,
-                  ),
-            ),
-            if (!isLast)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Icon(
-                  Icons.chevron_right,
-                  size: 14,
-                  color: colorScheme.onSurface.withValues(alpha: 0.4),
+        children: [
+          const Icon(Icons.school_outlined, size: 16),
+          const SizedBox(width: 6),
+          Text(
+            parts.join(' › '),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurface.withValues(alpha: 0.6),
                 ),
-              ),
-          ];
-        }).toList(),
+          ),
+        ],
       ),
     );
   }
@@ -324,6 +337,9 @@ class _AiUniversityContentPageState extends State<AiUniversityContentPage> {
                     if (publishedAt.isNotEmpty) _MetaChip(label: publishedAt),
                   ],
                 ),
+                const SizedBox(height: 14),
+                // Issue #6935: 教材テキストの音声再生 (TTS)
+                MaterialTtsButton(title: title, bodyText: content),
                 const SizedBox(height: 18),
                 MarkdownBody(
                   data: content,
