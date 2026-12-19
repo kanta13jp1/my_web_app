@@ -36,11 +36,7 @@ class PillarRecordsService {
         .lte('record_date', pillarRecordDateKey(to))
         .order('record_date', ascending: false)
         .limit(1000);
-    final rows = data is List ? data : const <dynamic>[];
-    return rows
-        .whereType<Map<String, dynamic>>()
-        .map(PillarDailyRecord.fromRow)
-        .toList();
+    return data.map(PillarDailyRecord.fromRow).toList();
   }
 
   /// 1項目の状態を記録・訂正する (upsert)。
@@ -53,17 +49,20 @@ class PillarRecordsService {
     Map<String, dynamic> detail = const <String, dynamic>{},
     String? note,
   }) async {
-    await _client.from('pillar_daily_records').upsert(<String, dynamic>{
-      'user_id': _userId,
-      'record_date': pillarRecordDateKey(date),
-      'item_key': item.key,
-      'pillar_no': item.pillarNo,
-      'status': status.dbValue,
-      'detail': detail,
-      'note': note,
-      'source': 'app',
-      'reported_at': DateTime.now().toIso8601String(),
-    }, onConflict: 'user_id,record_date,item_key');
+    await _client.from('pillar_daily_records').upsert(
+      <String, dynamic>{
+        'user_id': _userId,
+        'record_date': pillarRecordDateKey(date),
+        'item_key': item.key,
+        'pillar_no': item.pillarNo,
+        'status': status.dbValue,
+        'detail': detail,
+        'note': note,
+        'source': 'app',
+        'reported_at': DateTime.now().toIso8601String(),
+      },
+      onConflict: 'user_id,record_date,item_key',
+    );
   }
 
   /// 1項目の記録を取り消し、未報告に戻す。
