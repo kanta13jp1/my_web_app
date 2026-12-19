@@ -3,9 +3,12 @@ name: Komeito Member Tracker Queue
 # Issue #4026: Fetches official Komeito member summary (komei.or.jp/member/)
 # daily and creates HITL review candidates when counts change. Never calls x.post.
 on:
-  schedule:
-    # Daily 23:15 UTC (= 08:15 JST).
-    - cron: "15 23 * * *"
+  # Schedule moved to the PC-side fetcher (komei.or.jp blocks datacenter
+  # IPs, so the Edge Function can no longer fetch the pages itself and
+  # this workflow's scheduled runs only produced 403 failures).
+  # The PC fetcher posts a source bundle to the same Edge Function daily
+  # at 08:15 JST. Manual runs remain available for the legacy server-side
+  # fetch path (expected to fail while the IP block is in place).
   workflow_dispatch:
     inputs:
       dry_run:
