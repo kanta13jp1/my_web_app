@@ -72,6 +72,7 @@ supabase secrets unset AI_COST_CIRCUIT_BREAKER_ENABLED AI_COST_ANOMALY_ALERT_ENA
 
 ## 7. 運用手順
 
+- 有効化フラグ2件（`AI_COST_CIRCUIT_BREAKER_ENABLED` / `AI_COST_ANOMALY_ALERT_ENABLED`）は `supabase/required_secrets.json` に recommended として登録済みであり、supabase-secrets-validation の日次実行で存在を追跡する。未設定のまま日次検証で検出された場合は、本書 §4 の手順で設定する。
 - 月次: `get_ai_call_cost_aggregates` でエージェント別・時間帯別の実績を集計し、初期閾値が通常利用に干渉していないか、逆に緩すぎないかを見直す。閾値の変更は環境変数の更新のみで完結し、本書の §2 表をあわせて更新する。
 - 遮断が発生した場合: 429 の `blocked_layer` と `observed_usd` / `limit_usd` を確認し、対象エージェントの呼び出し履歴（`ai_call_cost_records`）から暴走か正当な需要増かを切り分ける。正当な需要増であれば閾値を引き上げ、暴走であれば呼び出し側を停止する。
 - 関連: モデル別コスト計測とルーティングの本番適用は #6870、`docs/AI_MODEL_ROUTING_POLICY.md` を参照。
