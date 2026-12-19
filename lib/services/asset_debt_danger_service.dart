@@ -90,6 +90,33 @@ class AssetDebtDangerSettingsStore {
       // 保存失敗時も画面操作自体はブロックしない。
     }
   }
+
+  /// 既定値の暗黙利用ではなく、本人が一度でも設定を保存したか (#7027 の
+  /// ミラー復元で「未設定の端末だけサーバ値を採用する」判定に使う)。
+  static Future<bool> isConfigured() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.containsKey(prefsKey);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 危険度設定を `asset_pref_mirror.value` (jsonb) 形へ変換する。
+  /// ローカル保存形 ([DebtDangerSettings.toJson]) と同一のフラット形。
+  static Map<String, dynamic> encodeMirrorValue(DebtDangerSettings settings) {
+    return settings.toJson();
+  }
+
+  /// `asset_pref_mirror.value` (jsonb) から危険度設定を復元する。
+  /// 形が不正なら null (未設定として扱う)。値のクランプは
+  /// [DebtDangerSettings.fromJson] の既存規約に従う。
+  static DebtDangerSettings? decodeMirrorValue(dynamic value) {
+    if (value is Map) {
+      return DebtDangerSettings.fromJson(Map<String, dynamic>.from(value));
+    }
+    return null;
+  }
 }
 
 /// 返済負担・残高推移の注意レベル (#1370)。
