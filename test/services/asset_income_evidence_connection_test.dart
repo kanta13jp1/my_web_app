@@ -110,6 +110,87 @@ void main() {
     );
     expect(value.ownerMismatchCountsByKind, isEmpty);
   });
+  test(
+      'payslip-injected plan links to its payslip by ID provenance, so the cycle total resolves',
+      () {
+    final value = project(
+      payslips: [
+        {'id': 'p1', 'pay_date': '2026-06-20', 'net_amount': 100},
+      ],
+      salaries: [
+        {
+          'id': 's1',
+          'pay_date': '2026-06-20',
+          'amount': 100,
+          'payslip_id': 'p1',
+          'source': 'payslip',
+        },
+      ],
+      plans: [
+        AssetLiabilityIncomePlan(
+          id: 'payslip_2026-06-20',
+          date: DateTime(2026, 6, 20),
+          name: '給料',
+          amount: 100,
+          destinationAccountId: null,
+          destinationAccountName: null,
+          received: true,
+        ),
+      ],
+    );
+    // 明細・給与収入・注入計画は同一イベントとして 1 回だけ数える。
+    expect(value.combinedRecordedTotal, 100);
+    expect(value.matchedEventSubtotal, 100);
+    expect(value.unresolvedRelationshipCount, 0);
+    expect(value.issues, isEmpty);
+  });
+  test('hand-edited injected plan amount conflicts instead of resolving',
+      () {
+    final value = project(
+      payslips: [
+        {'id': 'p1', 'pay_date': '2026-06-20', 'net_amount': 100},
+      ],
+      plans: [
+        AssetLiabilityIncomePlan(
+          id: 'payslip_2026-06-20',
+          date: DateTime(2026, 6, 20),
+          name: '給料',
+          amount: 120,
+          destinationAccountId: null,
+          destinationAccountName: null,
+          received: true,
+        ),
+      ],
+    );
+    expect(value.combinedRecordedTotal, isNull);
+    expect(
+      value.issues.any(
+        (issue) => issue.problem == IncomeEvidenceProblem.eventAmountConflict,
+      ),
+      isTrue,
+    );
+  });
+  test('user-created plan is never linked to a payslip by inference', () {
+    final value = project(
+      payslips: [
+        {'id': 'p1', 'pay_date': '2026-06-20', 'net_amount': 100},
+      ],
+      plans: [
+        AssetLiabilityIncomePlan(
+          id: 'plan-1',
+          date: DateTime(2026, 6, 20),
+          name: '給料',
+          amount: 100,
+          destinationAccountId: null,
+          destinationAccountName: null,
+          received: true,
+        ),
+      ],
+    );
+    // 日付・金額が一致しても、来歴のない計画は未照合ペアのまま残る。
+    expect(value.combinedRecordedTotal, isNull);
+    expect(value.unresolvedRelationshipCount, 1);
+  });
   test('record owned by a different user still withholds the total', () {
     final value = project(
       flows: [

@@ -51,6 +51,43 @@ void main() {
     );
   });
 
+  test('existing FK also resolves a received plan generated from a payslip',
+      () {
+    final result = _project([
+      _row(IncomeSourceKind.payslip, 'p'),
+      _row(
+        IncomeSourceKind.receivedPlan,
+        'payslip_2026-01-25',
+        payslipId: 'p',
+      ),
+    ]);
+    expect(result.combinedRecordedTotal, 1000);
+    expect(result.matchedEventSubtotal, 1000);
+    expect(result.issues, isEmpty);
+    expect(
+      result.matchedEvents.single.evidence,
+      {IncomeLinkEvidence.existingPayslipFk},
+    );
+  });
+
+  test('received plan FK with a different amount conflicts, never merges',
+      () {
+    final result = _project([
+      _row(IncomeSourceKind.payslip, 'p'),
+      _row(
+        IncomeSourceKind.receivedPlan,
+        'payslip_2026-01-25',
+        amount: 1200,
+        payslipId: 'p',
+      ),
+    ]);
+    expect(result.combinedRecordedTotal, isNull);
+    expect(
+      result.issues.map((issue) => issue.problem),
+      contains(IncomeEvidenceProblem.eventAmountConflict),
+    );
+  });
+
   test('same amount across unlinked sources preserves both and has no total',
       () {
     final result = _project([

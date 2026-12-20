@@ -283,8 +283,13 @@ class AssetIncomeSourceEvidence {
       return true;
     }
 
+    // 既存 FK (payslipId) による自動リンクは、FK を保持する全レコードに
+    // 適用する。給与明細から照合サービスが注入した受取済み計画
+    // (receivedPlan) も生成元の給与明細への FK を持つため、salaryIncome と
+    // 同じ経路で同一イベントとして統合する。金額・日付・精度の一致は
+    // merge() が引き続き強制し、不一致は conflict として表面化する
+    // (日付・金額の一致からの推測では統合しない)。
     for (final row in byKey.values) {
-      if (row.kind != IncomeSourceKind.salaryIncome) continue;
       final id = row.payslipId;
       if (id == null || id.isEmpty) {
         if (row.requiresPayslipLink) {
@@ -293,6 +298,7 @@ class AssetIncomeSourceEvidence {
         continue;
       }
       final target = 'payslip:$id';
+      if (target == row.key) continue;
       if (!byKey.containsKey(target)) {
         issue(IncomeEvidenceProblem.missingPayslipTarget, [row.key!]);
       } else {
