@@ -21,6 +21,20 @@
 | `watchlist_entries_deleted` | `{ids:[assetType]}` | ウォッチリスト項目の削除tombstone(clear伝播 / union マージでの復活防止) | `_mirrorWatchlistDeleted` | `_pullWatchlistDeleted` |
 | `external_points_v1` | `{version: 1, records: [{id, programName, observedAt, balanceAfter, deltaPoints, ...}]}` | 京王ポイント等の外部ポイント記録履歴・残高(純資産・支出計上外) | `_saveExternalPoints` | `_loadExternalPoints` |
 | `account_balance_history` | `{monthKey: {accountId: 残高}}` | 口座別月末残高履歴(負債トレンドの前月比用) | `_mirrorAssetBalanceHistory` | `_restoreAssetBalanceHistoryFromMirror` |
+| `asset_medical_expense_entries_v1` | `{entries: [{id, date, category, amount, reimbursement_amount, memo}]}` | 医療費控除の明細エントリ (#7027 / 和集合マージ・同一 id はローカル優先) | `_mirrorMedicalExpenses` | `_restoreMedicalExpensesFromMirror` |
+| `medical_expense_entries_deleted` | `{ids: [entryId]}` | 医療費明細の削除トゥームストーン (#7027) | `_mirrorMedicalExpenseDeleted` | `_pullMedicalExpenseDeleted` |
+| `asset_creditor_contact_logs_v1` | `{logs: [{id, account_id, ...}]}` | 債権者への連絡ログ (#7027 / 追記専用・和集合マージ) | `_mirrorCreditorContactLogs` | `_restoreCreditorContactLogsFromMirror` |
+| `asset_spending_value_custom_entries_v1` | `{entries: [{id, date, amount, description, category, sourceLabel}]}` | 支出価値のカスタム分類エントリ (#7027 / 和集合マージ) | `_mirrorSpendingValueCustomEntries` | `_restoreSpendingValueFromMirror` |
+| `spending_value_custom_entries_deleted` | `{ids: [entryId]}` | 支出カスタム分類の削除トゥームストーン (#7027) | `_mirrorSpendingCustomDeleted` | `_pullSpendingCustomDeleted` |
+| `asset_spending_value_overrides_v1` | `{fingerprint: categoryName}` | 支出価値の手動上書き (#7027 / キー和集合・ローカル優先) | `_mirrorSpendingValueOverrides` | `_restoreSpendingValueFromMirror` |
+| `asset_auto_transfer_settings_v1` | `{enabled, execution_mode, notify_on_execution, extra_safety_buffer}` | 自動振替 (口座間) の設定 (#7027 / 未設定端末のみ採用) | `_mirrorAutoTransferSettings` | `_restoreAutoTransferSettingsFromMirror` |
+| `asset_debt_danger_settings_v1` | `{repayment_to_income_threshold, stagnant_months_threshold, banner_dismissed}` | 借入危険度アラート設定 (#7027 / 未設定端末のみ採用) | `_mirrorDebtDangerSettings` | `_restoreDebtDangerSettingsFromMirror` |
+| `asset_payment_reminder_settings_v1` | `{enabled, daysBefore, pushEnabled, emailDigestEnabled, customLateFeeAnnualRates}` | 支払リマインダー設定 (#7027 / 未設定端末のみ採用) | `_mirrorPaymentReminderSettings` | `_restorePaymentReminderSettingsFromMirror` |
+| `asset_minimum_safety_balance_v1` | `{amount: N}` | 最低安全残高 (#7027 / 未設定端末のみ採用) | `_mirrorMinimumSafetyBalance` | `_restoreSafetyPrefsFromMirror` |
+| `asset_safety_envelope_enabled_v1` | `{enabled: bool}` | 生活防衛費エンベロープ有効フラグ (#7027 / 未設定端末のみ採用) | `_mirrorSafetyEnvelopeEnabled` | `_restoreSafetyPrefsFromMirror` |
+| `asset_safety_envelope_amount_v1` | `{amount: N}` | 生活防衛費エンベロープ金額 (#7027 / 未設定端末のみ採用) | `_mirrorSafetyEnvelopeAmount` | `_restoreSafetyPrefsFromMirror` |
+| `asset_suspended_debt_accounts_v1` | `{ids: [accountId]}` | 返済停止 (suspended) 口座の指定 (#7027 / 和集合マージ) | `_mirrorSuspendedDebtAccounts` | `_restoreSafetyPrefsFromMirror` |
+| `asset_lump_sum_requested_accounts_v1` | `{ids: [accountId]}` | 一括返済リクエスト済み口座 (#7027 / 和集合マージ) | `_mirrorLumpSumRequestedAccounts` | `_restoreSafetyPrefsFromMirror` |
 
 > `account_balance_history` の書込は全量 upsert (行置換) のため、送信前に
 > サーバ現在値を `mergeRemote` でローカルへ和集合マージし、ローカル ∪ サーバ
@@ -70,13 +84,26 @@ best-effort delete される(Phase 2)。読みは集約行が無い場合のみ�
 ## tombstone (削除伝播) の構成
 
 「一度消したものを他端末/サーバ残存から復活させない」ため、削除 ID 集合を
-`MirrorTombstoneStore`(GC 付き)で管理し mirror 往復する。5 ドメイン:
+`MirrorTombstoneStore`(GC 付き)で管理し mirror 往復する。7 ドメイン:
 
 1. 入金予定削除 → `asset_inflow_prefs_v1.deleted_ids`
 2. セクション上書き削除 → `asset_display_prefs_v1.section_override_deleted`
 3. 支払日上書き削除 → `debt_payment_day_override_deleted`
 4. ウォッチリスト項目削除 → `watchlist_entries_deleted`(PR #3402)
 5. リボ設定削除 → `revolving_credit_configs_deleted`(PR #3400)
+6. 医療費明細削除 → `medical_expense_entries_deleted`(#7027)
+7. 支出カスタム分類削除 → `spending_value_custom_entries_deleted`(#7027)
+
+> #7027 の移行メモ: リスト型の書込は残高履歴と同じく「送信前にサーバ現在値を
+> 和集合マージしてから upsert」し、取得失敗時は upsert しない (非破壊)。
+> 設定値・スカラ (自動振替 / 危険度 / リマインダー / 最低安全残高 /
+> エンベロープ) はメイン口座と同じ安全側復元 (ローカル未設定の端末だけ
+> サーバ値を採用し、サーバ行が無ければローカルをバックフィル)。
+> 返済停止・一括依頼の ID 集合は追加のみの UI のため和集合マージで足り、
+> トゥームストーンは不要。サブスク監査の未確認トゥームストーン
+> (`asset_subscription_audit_unconfirmed_v1`) は `subscription_audit_state`
+> の v2 payload (`{v:2, checked, unconfirmed}`) に既に含まれて往復して
+> いるため、#7027 では追加移行なし (現行どおり)。
 
 #4 / #5 はいずれも復元を「ローカル空のときだけ全置換/全件置換」から **union マージ**
 へ変えた副作用で追加されたもの。additive な union は単体ではキー/項目の削除を

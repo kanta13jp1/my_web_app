@@ -543,6 +543,34 @@ class AssetPaymentReminderStore {
     await prefs.setString(_settingsPrefsKey, jsonEncode(settings.toJson()));
   }
 
+  /// 既定値の暗黙利用ではなく、本人が一度でも設定を保存したか (#7027 の
+  /// ミラー復元で「未設定の端末だけサーバ値を採用する」判定に使う)。
+  static Future<bool> isSettingsConfigured() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.containsKey(_settingsPrefsKey);
+  }
+
+  /// リマインダー設定を `asset_pref_mirror.value` (jsonb) 形へ変換する。
+  /// ローカル保存形 ([AssetPaymentReminderSettings.toJson]) と同一形。
+  static Map<String, dynamic> encodeSettingsMirrorValue(
+    AssetPaymentReminderSettings settings,
+  ) {
+    return settings.toJson();
+  }
+
+  /// `asset_pref_mirror.value` (jsonb) からリマインダー設定を復元する。
+  /// 形が不正なら null (未設定として扱う)。
+  static AssetPaymentReminderSettings? decodeSettingsMirrorValue(
+    dynamic value,
+  ) {
+    if (value is Map) {
+      return AssetPaymentReminderSettings.fromJson(
+        Map<String, dynamic>.from(value),
+      );
+    }
+    return null;
+  }
+
   static Future<Set<String>> loadDeliveredKeys() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_deliveredPrefsKey);
