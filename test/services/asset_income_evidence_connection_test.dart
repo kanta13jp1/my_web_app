@@ -144,8 +144,7 @@ void main() {
     expect(value.unresolvedRelationshipCount, 0);
     expect(value.issues, isEmpty);
   });
-  test('hand-edited injected plan amount conflicts instead of resolving',
-      () {
+  test('hand-edited injected plan amount conflicts instead of resolving', () {
     final value = project(
       payslips: [
         {'id': 'p1', 'pay_date': '2026-06-20', 'net_amount': 100},
