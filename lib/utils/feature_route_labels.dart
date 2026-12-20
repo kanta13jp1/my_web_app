@@ -73,7 +73,6 @@ const Map<String, String> _consolidatedFeatureLabels = <String, String>{
   '/life-goals': '人生目標管理',
   '/local-election-700': '2027 統一地方選 700必達管理室',
   '/daily-habits': '毎日の習慣',
-  '/meal-log': '食事ログ',
   '/mind-map': 'マインドマップ',
   '/note-editor': 'ノート作成',
   '/note-navigation': 'ノートナビゲーション',
