@@ -59,4 +59,22 @@ void main() {
       expect(find.textContaining('実ユーザー比較成果は未検証です'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'shows FAQ section with pricing, cancellation, and legal route guidance',
+    (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: UserManualPage()));
+      await tester.scrollUntilVisible(
+        find.text('よくある質問（FAQ）'),
+        500,
+        maxScrolls: 40,
+      );
+
+      expect(find.text('よくある質問（FAQ）'), findsOneWidget);
+      expect(find.textContaining('Q1. 登録不要・無料で試せますか？'), findsOneWidget);
+      expect(find.textContaining('/pricing・/billing'), findsOneWidget);
+      expect(find.textContaining('/tokushoho'), findsOneWidget);
+      expect(find.textContaining('完全無料'), findsNothing);
+    },
+  );
 }

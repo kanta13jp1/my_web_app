@@ -263,47 +263,34 @@ class _AiUniversityContentPageState extends State<AiUniversityContentPage> {
   }
 
   Widget _buildBreadcrumb(BuildContext context, ColorScheme colorScheme) {
+    // Issue #6959: the content layer is the fourth layer of the drill-down,
+    // so its breadcrumb uses the same single-text form as the faculty,
+    // department, and provider layers (Issues #6956-#6958):
+    // 'AI大学 › faculty › department › provider'.
     final parts = <String>['AI大学'];
     if (_hasFacultyFilter) {
-      parts.add('${widget.facultyEmoji ?? ''} ${widget.facultyName ?? ''}');
+      parts.add(widget.facultyName ?? '');
     }
     if (_hasDeptFilter) {
-      parts.add(
-        '${widget.departmentEmoji ?? ''} ${widget.departmentName ?? ''}',
-      );
+      parts.add(widget.departmentName ?? '');
     }
     if (_hasProviderFilter) {
       parts.add(_providerFilterValue);
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
       child: Row(
-        children: parts.asMap().entries.expand((entry) {
-          final idx = entry.key;
-          final label = entry.value;
-          final isLast = idx == parts.length - 1;
-          return [
-            Text(
-              label,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: isLast
-                        ? colorScheme.primary
-                        : colorScheme.onSurface.withValues(alpha: 0.5),
-                    fontWeight: isLast ? FontWeight.w700 : FontWeight.normal,
-                  ),
-            ),
-            if (!isLast)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Icon(
-                  Icons.chevron_right,
-                  size: 14,
-                  color: colorScheme.onSurface.withValues(alpha: 0.4),
+        children: [
+          const Icon(Icons.school_outlined, size: 16),
+          const SizedBox(width: 6),
+          Text(
+            parts.join(' › '),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurface.withValues(alpha: 0.6),
                 ),
-              ),
-          ];
-        }).toList(),
+          ),
+        ],
       ),
     );
   }

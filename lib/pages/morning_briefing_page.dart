@@ -15,6 +15,7 @@ import 'package:table_calendar/table_calendar.dart';
 import '../services/gamification_service.dart';
 import '../services/completion_goal_service.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:my_web_app/utils/ai_model_selection_utils.dart';
 import 'package:my_web_app/utils/tab_route_url_sync.dart';
 
 class MorningBriefingPage extends StatefulWidget {
@@ -1678,24 +1679,9 @@ class _MorningBriefingPageState extends State<MorningBriefingPage>
         body: const {'action': 'provider.models'},
       );
       final data = Map<String, dynamic>.from(response.data as Map);
-      return (data['models'] as List<dynamic>? ?? const <dynamic>[])
-          .whereType<Map>()
-          .map((model) => Map<String, dynamic>.from(model))
-          .where((model) => model['provider'] == 'google')
-          .where((model) {
-            final methods = model['supportedGenerationMethods'];
-            return methods is List && methods.contains('generateContent');
-          })
-          .map<Map<String, dynamic>>(
-            (model) => <String, dynamic>{
-              'name': model['name']?.toString() ?? '',
-              'methods': List<String>.from(
-                model['supportedGenerationMethods'] as List,
-              ),
-            },
-          )
-          .where((model) => (model['name'] as String).isNotEmpty)
-          .toList();
+      return filterSelectableGoogleChatModels(
+        data['models'] as List<dynamic>? ?? const <dynamic>[],
+      );
     } catch (e) {
       debugPrint('Failed to fetch models: $e');
     }

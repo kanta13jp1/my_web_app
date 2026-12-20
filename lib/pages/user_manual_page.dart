@@ -530,6 +530,25 @@ class UserManualPage extends StatelessWidget {
             '→「Schedule タスク実行状況」カードで最終実行日時・ステータスを確認できます。',
             subColor,
           ),
+          const SizedBox(height: 24),
+          _buildSectionTitle('よくある質問（FAQ）', textColor),
+          _buildContent(
+            'Q1. 登録不要・無料で試せますか？\n'
+            'A. はい。トップページから登録やカード情報なしで、AIによるタスク整理を1件試せます。'
+            '主要機能は無料で始められます。\n\n'
+            'Q2. 有料プランの料金と解約方法を教えてください。\n'
+            'A. Pro（月額980円）・Team（1席あたり月額2,980円）の月額プランに加え、'
+            '1回限りの100円応援があります。内容・料金は「プランと応援」（/pricing・/billing）画面で確認でき、'
+            'Stripe の契約管理画面からいつでも解約できます。\n\n'
+            'Q3. 外部データのインポートに対応していますか？\n'
+            'A. CSV・Excel（XLSX）・Word（DOCX）・Markdown（.md）・テキスト（.txt）に対応しています。'
+            'ZIP 圧縮ファイルは解凍してから該当ファイルを選択してください。\n\n'
+            'Q4. 特定商取引法に基づく表記・規約・お問い合わせ先はどこですか？\n'
+            'A. 特定商取引法に基づく表記は /tokusho（または /tokushoho）、利用規約は /terms、'
+            'プライバシーポリシーは /privacy から確認できます。不具合やご要望はアプリ内のサポート窓口または '
+            'GitHub Issues からご連絡ください。',
+            subColor,
+          ),
           const SizedBox(height: 32),
           Center(
             child: Column(

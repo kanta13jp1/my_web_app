@@ -8,6 +8,7 @@ import 'dart:async';
 
 import 'package:my_web_app/pages/aero_lab_page.dart';
 import 'package:my_web_app/pages/manekko_light_page.dart';
+import 'package:my_web_app/pages/hosikuzu_page.dart';
 import 'package:my_web_app/features/vision_benchmark/vision_benchmark_container.dart';
 import 'package:my_web_app/pages/neon_showcase_page.dart';
 import 'package:my_web_app/pages/sound_bloom_page.dart';
@@ -762,6 +763,7 @@ Route<dynamic> generateAppRoute(
       );
     case '/manual':
     case '/user-manual':
+    case '/faq':
       return MaterialPageRoute(
         builder: (_) => const UserManualPage(),
         settings: settings,
@@ -817,13 +819,14 @@ Route<dynamic> generateAppRoute(
         settings: const RouteSettings(name: '/privacy'),
       );
     case '/tokusho':
+    case '/tokushoho':
       return MaterialPageRoute(
         builder: (_) => const LegalDocumentPage(
           assetPath: 'assets/legal/tokushoho.md',
           appBarTitle: '特定商取引法に基づく表記',
           heading: 'Commercial Transaction Act',
         ),
-        settings: const RouteSettings(name: '/tokusho'),
+        settings: RouteSettings(name: routePath),
       );
     case '/terms':
       return MaterialPageRoute(
@@ -1503,6 +1506,7 @@ Route<dynamic> generateAppRoute(
         builder: (_) => SubscriptionBillingPage(initialUri: uri),
       );
     case '/billing':
+    case '/pricing':
       return MaterialPageRoute(
         builder: (_) => SubscriptionBillingPage(initialUri: uri),
       );
@@ -1610,6 +1614,11 @@ Route<dynamic> generateAppRoute(
     case '/manekko-light':
       return MaterialPageRoute(
         builder: (_) => const ManekkoLightPage(),
+        settings: settings,
+      );
+    case '/hosikuzu':
+      return MaterialPageRoute(
+        builder: (_) => const HosikuzuPage(),
         settings: settings,
       );
     case '/neon-showcase':
