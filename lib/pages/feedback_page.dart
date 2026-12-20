@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../main.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../utils/app_logger.dart';
 
 class FeedbackPage extends StatefulWidget {
@@ -18,8 +18,10 @@ class FeedbackPage extends StatefulWidget {
 class _FeedbackPageState extends State<FeedbackPage> {
   final _formKey = GlobalKey<FormState>();
 
+  SupabaseClient get _supabase => Supabase.instance.client;
+
   bool get _isLoggedIn =>
-      widget.isAuthenticatedOverride ?? supabase.auth.currentSession != null;
+      widget.isAuthenticatedOverride ?? _supabase.auth.currentSession != null;
   final _contentController = TextEditingController();
   String _selectedCategory = 'feature';
   bool _isSubmitting = false;
@@ -48,7 +50,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
 
     setState(() => _isSubmitting = true);
     try {
-      final response = await supabase.functions.invoke(
+      final response = await _supabase.functions.invoke(
         'core-hub',
         body: <String, dynamic>{
           'action': 'feedback.submit',
