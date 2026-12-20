@@ -264,7 +264,8 @@ class _AiUniversityVoicePageState extends State<AiUniversityVoicePage> {
                       ),
                     ),
                     TextButton(
-                      onPressed: () => Navigator.of(context).pushNamed('/login'),
+                      onPressed: () =>
+                          Navigator.of(context).pushNamed('/login'),
                       child: const Text('ログイン'),
                     ),
                   ],

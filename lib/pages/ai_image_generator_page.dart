@@ -218,108 +218,105 @@ class _AiImageGeneratorPageState extends State<AiImageGeneratorPage> {
         const SizedBox(height: 12),
       ],
       _buildPromptField(
-              controller: _sceneSubjectController,
-              label: 'シーンと対象',
-              icon: Icons.image_search,
-            ),
-            const SizedBox(height: 8),
-            _buildPromptField(
-              controller: _detailsStyleController,
-              label: 'スタイル',
-              icon: Icons.palette_outlined,
-            ),
-            const SizedBox(height: 8),
-            _buildPromptField(
-              controller: _constraintsController,
-              label: '制約（維持・除外するもの）',
-              icon: Icons.rule,
-              highlight: true,
-            ),
-            const SizedBox(height: 8),
-            _buildPromptField(
-              controller: _imageTextController,
-              label: '画像内テキスト',
-              icon: Icons.text_fields,
-              maxLines: 1,
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _sizeLabels.entries.map((entry) {
-                return ChoiceChip(
-                  label: Text(entry.value),
-                  selected: _selectedSize == entry.key,
-                  onSelected: _isBusy
-                      ? null
-                      : (_) => setState(() => _selectedSize = entry.key),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 8),
-            SegmentedButton<String>(
-              segments: _styleLabels.entries
-                  .map(
-                    (entry) => ButtonSegment<String>(
-                      value: entry.key,
-                      label: Text(entry.value),
-                      icon: Icon(
-                        entry.key == 'vivid' ? Icons.palette : Icons.landscape,
-                      ),
-                    ),
-                  )
-                  .toList(),
-              selected: {_selectedStyle},
-              onSelectionChanged: _isBusy
-                  ? null
-                  : (selection) =>
-                      setState(() => _selectedStyle = selection.first),
-            ),
-            const SizedBox(height: 8),
-            SegmentedButton<AiImageGenerationQuality>(
-              segments: AiImageGenerationQuality.values
-                  .map(
-                    (quality) => ButtonSegment<AiImageGenerationQuality>(
-                      value: quality,
-                      label: Text(quality.label),
-                      tooltip: quality.description,
-                      icon: Icon(
-                        switch (quality) {
-                          AiImageGenerationQuality.low => Icons.flash_on,
-                          AiImageGenerationQuality.medium =>
-                            Icons.balance_outlined,
-                          AiImageGenerationQuality.high => Icons.high_quality,
-                        },
-                      ),
-                    ),
-                  )
-                  .toList(),
-              selected: {_selectedQuality},
-              onSelectionChanged: _isBusy
-                  ? null
-                  : (selection) =>
-                      setState(() => _selectedQuality = selection.first),
-            ),
-            const SizedBox(height: 12),
-            ElevatedButton.icon(
-              onPressed: _isBusy ? null : _generate,
-              icon: _isGenerating
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.auto_awesome),
-              label: const Text('AI 画像を生成'),
-            ),
-            if (_errorMessage != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _errorMessage!,
-                style: const TextStyle(color: Color(0xFFE53935), height: 1.5),
-                textAlign: TextAlign.center,
+        controller: _sceneSubjectController,
+        label: 'シーンと対象',
+        icon: Icons.image_search,
+      ),
+      const SizedBox(height: 8),
+      _buildPromptField(
+        controller: _detailsStyleController,
+        label: 'スタイル',
+        icon: Icons.palette_outlined,
+      ),
+      const SizedBox(height: 8),
+      _buildPromptField(
+        controller: _constraintsController,
+        label: '制約（維持・除外するもの）',
+        icon: Icons.rule,
+        highlight: true,
+      ),
+      const SizedBox(height: 8),
+      _buildPromptField(
+        controller: _imageTextController,
+        label: '画像内テキスト',
+        icon: Icons.text_fields,
+        maxLines: 1,
+      ),
+      const SizedBox(height: 12),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: _sizeLabels.entries.map((entry) {
+          return ChoiceChip(
+            label: Text(entry.value),
+            selected: _selectedSize == entry.key,
+            onSelected: _isBusy
+                ? null
+                : (_) => setState(() => _selectedSize = entry.key),
+          );
+        }).toList(),
+      ),
+      const SizedBox(height: 8),
+      SegmentedButton<String>(
+        segments: _styleLabels.entries
+            .map(
+              (entry) => ButtonSegment<String>(
+                value: entry.key,
+                label: Text(entry.value),
+                icon: Icon(
+                  entry.key == 'vivid' ? Icons.palette : Icons.landscape,
+                ),
               ),
-            ],
-            const SizedBox(height: 16),
+            )
+            .toList(),
+        selected: {_selectedStyle},
+        onSelectionChanged: _isBusy
+            ? null
+            : (selection) => setState(() => _selectedStyle = selection.first),
+      ),
+      const SizedBox(height: 8),
+      SegmentedButton<AiImageGenerationQuality>(
+        segments: AiImageGenerationQuality.values
+            .map(
+              (quality) => ButtonSegment<AiImageGenerationQuality>(
+                value: quality,
+                label: Text(quality.label),
+                tooltip: quality.description,
+                icon: Icon(
+                  switch (quality) {
+                    AiImageGenerationQuality.low => Icons.flash_on,
+                    AiImageGenerationQuality.medium => Icons.balance_outlined,
+                    AiImageGenerationQuality.high => Icons.high_quality,
+                  },
+                ),
+              ),
+            )
+            .toList(),
+        selected: {_selectedQuality},
+        onSelectionChanged: _isBusy
+            ? null
+            : (selection) => setState(() => _selectedQuality = selection.first),
+      ),
+      const SizedBox(height: 12),
+      ElevatedButton.icon(
+        onPressed: _isBusy ? null : _generate,
+        icon: _isGenerating
+            ? const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.auto_awesome),
+        label: const Text('AI 画像を生成'),
+      ),
+      if (_errorMessage != null) ...[
+        const SizedBox(height: 8),
+        Text(
+          _errorMessage!,
+          style: const TextStyle(color: Color(0xFFE53935), height: 1.5),
+          textAlign: TextAlign.center,
+        ),
+      ],
+      const SizedBox(height: 16),
     ];
     return Scaffold(
       appBar: AppBar(
@@ -357,72 +354,74 @@ class _AiImageGeneratorPageState extends State<AiImageGeneratorPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   ...formFields,
-              const Text(
-                '生成済み画像',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Expanded(
-                child: GridView.builder(
-                  itemCount: _images.length,
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 260,
-                    mainAxisSpacing: 12,
-                    crossAxisSpacing: 12,
-                    childAspectRatio: 0.78,
+                  const Text(
+                    '生成済み画像',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      height: 1.5,
+                    ),
                   ),
-                  itemBuilder: (context, index) {
-                    final item = _images[index];
-                    return Card(
-                      clipBehavior: Clip.antiAlias,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(
-                            child: Image.network(
-                              item.imageUrl,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => const Center(
-                                child: Icon(Icons.broken_image, size: 40),
-                              ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.all(10),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  item.prompt.isEmpty
-                                      ? 'プロンプト ${index + 1}'
-                                      : item.prompt,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.4,
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: GridView.builder(
+                      itemCount: _images.length,
+                      gridDelegate:
+                          const SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: 260,
+                        mainAxisSpacing: 12,
+                        crossAxisSpacing: 12,
+                        childAspectRatio: 0.78,
+                      ),
+                      itemBuilder: (context, index) {
+                        final item = _images[index];
+                        return Card(
+                          clipBehavior: Clip.antiAlias,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(
+                                child: Image.network(
+                                  item.imageUrl,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => const Center(
+                                    child: Icon(Icons.broken_image, size: 40),
                                   ),
                                 ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  item.description(_styleLabels),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.all(10),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      item.prompt.isEmpty
+                                          ? 'プロンプト ${index + 1}'
+                                          : item.prompt,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        height: 1.4,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      item.description(_styleLabels),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style:
+                                          Theme.of(context).textTheme.bodySmall,
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-              ),
+                        );
+                      },
+                    ),
+                  ),
                 ],
               ),
       ),
