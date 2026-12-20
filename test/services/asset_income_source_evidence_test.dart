@@ -70,8 +70,7 @@ void main() {
     );
   });
 
-  test('received plan FK with a different amount conflicts, never merges',
-      () {
+  test('received plan FK with a different amount conflicts, never merges', () {
     final result = _project([
       _row(IncomeSourceKind.payslip, 'p'),
       _row(
