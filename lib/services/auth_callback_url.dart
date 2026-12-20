@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'browser_url_replace.dart';
@@ -22,11 +23,18 @@ class AuthCallbackUrl {
   /// (LandingOAuthCallbackFailure) を優先するため。
   static String? cleanedRelativeUrl(Uri uri, {required bool hasSession}) {
     if (!hasSession) return null;
-    if (!uri.queryParameters.containsKey(codeParameter)) return null;
+    return _withoutCode(uri);
+  }
 
+  static String? _withoutCode(Uri uri) {
+    if (!uri.queryParameters.containsKey(codeParameter)) return null;
+    return _withoutParameters(uri, const {codeParameter});
+  }
+
+  static String _withoutParameters(Uri uri, Set<String> names) {
     final remaining = <String, List<String>>{
       for (final entry in uri.queryParametersAll.entries)
-        if (entry.key != codeParameter) entry.key: entry.value,
+        if (!names.contains(entry.key)) entry.key: entry.value,
     };
     final cleaned = Uri(
       path: uri.path.isEmpty ? '/' : uri.path,
@@ -44,6 +52,91 @@ class AuthCallbackUrl {
     return error.message.toLowerCase().contains('code verifier');
   }
 
+  /// 端末内に code verifier が無くて交換できなかったエラーか。
+  ///
+  /// メールのリンクを、送信したのとは別のブラウザ (iPhone のメールアプリ内
+  /// ブラウザ、既定ブラウザが違う、シークレットタブなど) で開くと起きる。
+  /// verifier は送信したブラウザの localStorage にしか無いため、この URL は
+  /// このブラウザでは二度と使えない。
+  static bool isMissingVerifierError(Object error) {
+    if (error is! AuthException) return false;
+    final message = error.message.toLowerCase();
+    return message.contains('code verifier') &&
+        message.contains('not be found');
+  }
+
+  /// 未ログインで verifier が無く交換できなかった `code` を外した相対 URL。
+  /// 残すと再読み込みのたびに同じ失敗が起き、紹介コードとしても読まれる。
+  static String? unusableCodeRelativeUrl(Uri uri, {required Object error}) {
+    if (!isMissingVerifierError(error)) return null;
+    return _withoutCode(uri);
+  }
+
+  /// 起動時の認証エラーを受けたときに呼ぶ。
+  static void clearUnusableCodeFromAddressBar({
+    required Object error,
+    Uri? currentUri,
+  }) {
+    final cleaned = unusableCodeRelativeUrl(
+      currentUri ?? Uri.base,
+      error: error,
+    );
+    if (cleaned == null) return;
+    replaceBrowserUrl(cleaned);
+  }
+
+  static const String tokenHashParameter = 'token_hash';
+  static const String typeParameter = 'type';
+
+  static const Map<String, OtpType> _emailLinkTypes = {
+    'email': OtpType.email,
+    'magiclink': OtpType.magiclink,
+    'signup': OtpType.signup,
+  };
+
+  /// `?token_hash=...&type=email` 形式のメールのリンクを読む。
+  ///
+  /// PKCE の `?code=` と違い、送信したブラウザの code verifier を要らないため、
+  /// 別のブラウザやメールアプリ内で開いてもログインできる。Supabase の
+  /// メールテンプレートをこの形式に切り替えたときに使われる (切り替えるまでは
+  /// このパラメータが来ないので何もしない)。
+  static EmailTokenHashCallback? emailTokenHashCallback(Uri uri) {
+    final tokenHash = uri.queryParameters[tokenHashParameter]?.trim() ?? '';
+    if (tokenHash.isEmpty) return null;
+    final type = _emailLinkTypes[
+        uri.queryParameters[typeParameter]?.trim().toLowerCase() ?? 'email'];
+    if (type == null) return null;
+    return EmailTokenHashCallback(tokenHash: tokenHash, type: type);
+  }
+
+  /// token_hash 形式のリンクでログインし、アドレスバーから外す。
+  ///
+  /// `Supabase.initialize` の直後、アプリを描画する前に呼ぶ。失敗は
+  /// [onError] に渡し (画面の案内用)、例外は投げない。
+  static Future<void> completeEmailTokenHashSignIn({
+    required bool hasSession,
+    required Future<void> Function(EmailTokenHashCallback callback) verify,
+    required void Function(Object error) onError,
+    Uri? currentUri,
+    void Function(String relativeUrl) replaceUrl = replaceBrowserUrl,
+  }) async {
+    final uri = currentUri ?? Uri.base;
+    final callback = emailTokenHashCallback(uri);
+    if (callback == null) return;
+    try {
+      // すでにログイン済みなら使い捨てのリンクを消費しない。
+      if (!hasSession) {
+        await verify(callback);
+      }
+    } on AuthException catch (error) {
+      onError(error);
+    } finally {
+      replaceUrl(
+        _withoutParameters(uri, const {tokenHashParameter, typeParameter}),
+      );
+    }
+  }
+
   /// `Supabase.initialize` の直後 (URL の code 交換が済んだ後) に呼ぶ。
   static void clearUsedCodeFromAddressBar({
     required bool hasSession,
@@ -56,4 +149,12 @@ class AuthCallbackUrl {
     if (cleaned == null) return;
     replaceBrowserUrl(cleaned);
   }
+}
+
+@immutable
+class EmailTokenHashCallback {
+  const EmailTokenHashCallback({required this.tokenHash, required this.type});
+
+  final String tokenHash;
+  final OtpType type;
 }
