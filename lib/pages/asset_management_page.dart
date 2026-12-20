@@ -8296,6 +8296,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                   destinationAccountId: plan.destinationAccountId,
                   destinationAccountName: plan.destinationAccountName,
                   received: received,
+                  sourcePayslipId: plan.sourcePayslipId,
                 )
               : plan,
       ];
@@ -9054,6 +9055,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                       destinationAccountId: selectedDestinationId,
                       destinationAccountName: destinationName,
                       received: received,
+                      sourcePayslipId: existing?.sourcePayslipId,
                     );
                     setState(() {
                       _monthlyIncomePlans = [
@@ -16675,6 +16677,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
             destinationAccountId: plan.destinationAccountId,
             destinationAccountName: plan.destinationAccountName,
             received: true,
+            sourcePayslipId: plan.sourcePayslipId,
           )
         else
           plan,
@@ -16689,7 +16692,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     for (var i = 0; i < original.length; i++) {
       if (original[i].received != reconciled[i].received ||
           original[i].amount != reconciled[i].amount ||
-          original[i].name != reconciled[i].name) {
+          original[i].name != reconciled[i].name ||
+          original[i].sourcePayslipId != reconciled[i].sourcePayslipId) {
         return true;
       }
     }
