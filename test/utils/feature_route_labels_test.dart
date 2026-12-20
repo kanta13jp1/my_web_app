@@ -53,6 +53,9 @@ void main() {
         featureLabelForRoute('/local-election-schedule'),
         '2027 統一地方選 700必達管理室',
       );
+      expect(featureLabelForRoute('/faq'), 'ユーザーマニュアル・FAQ');
+      expect(featureLabelForRoute('/pricing'), 'サブスクリプション管理');
+      expect(featureLabelForRoute('/tokushoho'), '特定商取引法に基づく表記');
     });
   });
 
@@ -90,6 +93,9 @@ void main() {
         canonicalFeatureRoutePath('/local-election-schedule'),
         '/local-election-700',
       );
+      expect(canonicalFeatureRoutePath('/faq'), '/user-manual');
+      expect(canonicalFeatureRoutePath('/pricing'), '/subscription-billing');
+      expect(canonicalFeatureRoutePath('/tokushoho'), '/tokusho');
     });
 
     test('正規 route と未知 route は変更しない', () {

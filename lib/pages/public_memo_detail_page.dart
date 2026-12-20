@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/public_memo.dart';
 import '../services/growth_acquisition_service.dart';
 import '../services/public_memo_service.dart';
+import '../utils/note_route_parameters.dart';
 import '../utils/seo_meta_helper.dart';
 import '../widgets/markdown_preview.dart';
 import 'landing_page.dart';
@@ -215,7 +216,11 @@ class _PublicMemoDetailPageState extends State<PublicMemoDetailPage> {
       _showMessage('自分のノートへ複製しました');
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
-          settings: const RouteSettings(name: '/note-editor'),
+          settings: RouteSettings(
+            name: NoteRouteParameters(
+              noteId: int.tryParse(clonedNoteId),
+            ).location('/note-editor'),
+          ),
           builder: (_) => NoteEditorPage(noteId: clonedNoteId),
         ),
       );

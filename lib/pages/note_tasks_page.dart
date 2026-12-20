@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../services/note_task_service.dart';
 import '../services/notification_service.dart';
+import '../utils/note_route_parameters.dart';
 import 'note_editor_page.dart';
 
 enum _NoteTasksSection { tasks, notifications }
@@ -350,7 +351,11 @@ class _NoteTasksPageState extends State<NoteTasksPage> {
     }
     await Navigator.of(context).push(
       MaterialPageRoute(
-        settings: const RouteSettings(name: '/note-editor'),
+        settings: RouteSettings(
+          name: NoteRouteParameters(
+            noteId: notification.noteId,
+          ).location('/note-editor'),
+        ),
         builder: (_) => NoteEditorPage(
           noteId: notification.noteId.toString(),
         ),
@@ -369,7 +374,11 @@ class _NoteTasksPageState extends State<NoteTasksPage> {
     }
     await Navigator.of(context).push(
       MaterialPageRoute(
-        settings: const RouteSettings(name: '/note-editor'),
+        settings: RouteSettings(
+          name: NoteRouteParameters(
+            noteId: task.noteId,
+          ).location('/note-editor'),
+        ),
         builder: (_) => NoteEditorPage(noteId: task.noteId.toString()),
       ),
     );

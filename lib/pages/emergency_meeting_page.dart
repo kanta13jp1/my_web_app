@@ -6,6 +6,7 @@ import 'package:my_web_app/services/ai_service.dart';
 import 'package:my_web_app/services/agent_org_service.dart';
 import 'package:my_web_app/services/emergency_meeting_pdca_service.dart';
 import 'package:my_web_app/services/notification_service.dart';
+import 'package:my_web_app/utils/ai_model_selection_utils.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -271,11 +272,10 @@ class _EmergencyMeetingPageState extends State<EmergencyMeetingPage> {
   }
 
   String _normalizeBoardMeetingModel(String? model) {
-    final normalized = model?.trim() ?? '';
-    if (_boardMeetingSupportedModels.contains(normalized)) {
-      return normalized;
-    }
-    return _boardMeetingSupportedModels.first;
+    return resolveSelectedMeetingModel(
+      model,
+      fallbackModel: _boardMeetingSupportedModels.first,
+    );
   }
 
   Future<void> _loadPdcaState() async {
@@ -1285,24 +1285,9 @@ class _EmergencyMeetingPageState extends State<EmergencyMeetingPage> {
         body: const {'action': 'provider.models'},
       );
       final data = Map<String, dynamic>.from(response.data as Map);
-      return (data['models'] as List<dynamic>? ?? const <dynamic>[])
-          .whereType<Map>()
-          .map((model) => Map<String, dynamic>.from(model))
-          .where((model) => model['provider'] == 'google')
-          .where((model) {
-            final methods = model['supportedGenerationMethods'];
-            return methods is List && methods.contains('generateContent');
-          })
-          .map<Map<String, dynamic>>(
-            (model) => <String, dynamic>{
-              'name': model['name']?.toString() ?? '',
-              'methods': List<String>.from(
-                model['supportedGenerationMethods'] as List,
-              ),
-            },
-          )
-          .where((model) => (model['name'] as String).isNotEmpty)
-          .toList();
+      return filterSelectableGoogleChatModels(
+        data['models'] as List<dynamic>? ?? const <dynamic>[],
+      );
     } catch (e) {
       debugPrint('Failed to fetch models: $e');
     }
@@ -1315,7 +1300,9 @@ class _EmergencyMeetingPageState extends State<EmergencyMeetingPage> {
 
     if (!mounted) return;
     setState(() {
-      _selectableModels = _defaultBoardMeetingModels();
+      if (_selectableModels.isEmpty) {
+        _selectableModels = _defaultBoardMeetingModels();
+      }
       _selectedModel = next;
     });
 
@@ -1506,7 +1493,9 @@ class _EmergencyMeetingPageState extends State<EmergencyMeetingPage> {
                   if (mounted) {
                     setState(() {
                       _selectedModel = normalizedSelectedModel;
-                      _selectableModels = _defaultBoardMeetingModels();
+                      _selectableModels = currentSelectableModels.isNotEmpty
+                          ? currentSelectableModels
+                          : _defaultBoardMeetingModels();
                     });
                   }
                   if (context.mounted) Navigator.pop(context);
