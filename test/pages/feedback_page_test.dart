@@ -25,8 +25,8 @@ void main() {
         find.byType(TextFormField),
         'テストのご意見内容です。',
       );
-      await tester.ensureVisible(find.byType(FilledButton));
-      await tester.tap(find.byType(FilledButton));
+      await tester.ensureVisible(find.text('送信する'));
+      await tester.tap(find.text('送信する'));
       await tester.pump();
 
       expect(find.textContaining('Exception:'), findsNothing);
