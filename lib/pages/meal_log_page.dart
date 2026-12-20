@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:my_web_app/utils/tab_route_url_sync.dart';
 
+import 'meal_photo_tab.dart';
+
 /// 食事ログ MVP — 1タップ記録 + 栄養バランスサマリ (#1665/#1744)
 /// meal.log / meal.today / meal.list actions on lifestyle-hub EF (Codex#2担当).
 class MealLogPage extends StatefulWidget {
@@ -14,7 +16,7 @@ class MealLogPage extends StatefulWidget {
 class _MealLogPageState extends State<MealLogPage>
     with SingleTickerProviderStateMixin, TabRouteUrlSync {
   @override
-  List<String> get tabUrlSlugs => const <String>['log', 'summary'];
+  List<String> get tabUrlSlugs => const <String>['log', 'summary', 'photos'];
 
   @override
   TabController get tabUrlController => _tabController;
@@ -57,7 +59,7 @@ class _MealLogPageState extends State<MealLogPage>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
     _fetchData();
   }
 
@@ -173,6 +175,7 @@ class _MealLogPageState extends State<MealLogPage>
           tabs: const [
             Tab(text: '記録'),
             Tab(text: '今日のサマリ'),
+            Tab(text: '写真記録'),
           ],
         ),
       ),
@@ -183,6 +186,7 @@ class _MealLogPageState extends State<MealLogPage>
               children: [
                 _buildLogTab(),
                 _buildSummaryTab(),
+                const MealPhotoTab(),
               ],
             ),
     );
