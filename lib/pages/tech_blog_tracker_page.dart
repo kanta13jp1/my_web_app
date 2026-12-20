@@ -669,14 +669,22 @@ class _TechBlogTrackerPageState extends State<TechBlogTrackerPage> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    const isDark = true;
+    final darkTheme = ThemeData.dark(useMaterial3: true).copyWith(
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: const Color(0xFF3D5AFE),
+        brightness: Brightness.dark,
+      ),
+    );
     final manualPlatforms =
         _todayPosts.map((p) => p['platform']?.toString() ?? '').toSet();
     final autoPlatformsToday = _autoPostedPlatformsToday().toSet();
     final todayCount =
         ({...manualPlatforms, ...autoPlatformsToday}..remove('')).length;
 
-    return Scaffold(
+    return Theme(
+      data: darkTheme,
+      child: Scaffold(
       backgroundColor: const Color(0xFF0A0A0A),
       appBar: AppBar(
         title: const Text('技術ブログ投稿管理'),
@@ -759,6 +767,7 @@ class _TechBlogTrackerPageState extends State<TechBlogTrackerPage> {
                 ],
               ),
             ),
+      ),
     );
   }
 
