@@ -226,6 +226,7 @@
   var best = 0;
   try { best = parseInt(localStorage.getItem("hoshiCatchBest") || "0", 10) || 0; } catch (e) { best = 0; }
   var lastTime = 0;
+  var overAt = 0;        // ゲームオーバー時刻（再スタート誤タップ防止ガード用）
   var pointerX = null;   // ポインタの論理X座標（nullならキー操作）
   var keys = {};
 
@@ -520,6 +521,7 @@
 
   function gameOver() {
     state = STATE_OVER;
+    overAt = performance.now();
     stopBGM();
     seOver();
     logEvent("over");
@@ -920,8 +922,9 @@
   function press(clientX) {
     if (state === STATE_TITLE) { startGame(); return; }
     if (state === STATE_OVER) {
-      // ボタン付近のタップだけ反応（誤タップ防止に少し待つ）
-      startGame(); return;
+      // 誤タップ防止: ゲームオーバー直後 800ms はタップで再スタートしない
+      if (performance.now() - overAt > 800) { startGame(); }
+      return;
     }
     pointerX = toLogicalX(clientX);
   }
@@ -941,9 +944,13 @@
   window.addEventListener("keydown", function (e) {
     // 名前入力中はゲームのショートカット（Space / Enter / 矢印）を無効化する
     if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+    // ランキング表示中はキー操作を受け付けない（Space 版と同一のガード）
+    if (rankPanel && rankPanel.style.display === "block") return;
     keys[e.key] = true;
     if (e.key === " " || e.key === "Enter") {
-      if (state !== STATE_PLAY) { startGame(); }
+      if (state === STATE_TITLE) { startGame(); }
+      // 誤タップ防止: ゲームオーバー直後 800ms は Space / Enter で再スタートしない
+      else if (state === STATE_OVER && performance.now() - overAt > 800) { startGame(); }
       e.preventDefault();
     }
   });
