@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/note_search_demo.dart';
+import '../utils/note_route_parameters.dart';
 import 'note_editor_page.dart';
 
 /// Saved-note search with retained results and an account-free sample.
@@ -101,7 +102,11 @@ class _AiSearchPageState extends State<AiSearchPage> {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         settings: RouteSettings(
-          name: isSample ? '/sample-note' : '/note-editor',
+          name: isSample
+              ? '/sample-note'
+              : NoteRouteParameters(
+                  noteId: int.tryParse(noteId),
+                ).location('/note-editor'),
         ),
         builder: (_) => isSample
             ? Scaffold(

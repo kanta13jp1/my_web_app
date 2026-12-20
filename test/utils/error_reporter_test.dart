@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_web_app/utils/error_reporter.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
@@ -63,6 +64,171 @@ at RenderFlex.performLayout (main.dart.js:3:1)
       ),
       isFalse,
     );
+  });
+
+  group('Flutter web ink hover null errors (release 1.0.2730)', () {
+    const message = 'Null check operator used on a null value';
+
+    // MY-WEB-APP-Q (event 0fdc1d7c): FlutterError via the scheduler.
+    final schedulerStackQ = StackTrace.fromString(r'''
+at a4_.aVg (https://my-web-app-b67f4.web.app/main.dart.js:125433:3)
+at cmP.et0 (https://my-web-app-b67f4.web.app/main.dart.js:126038:3)
+at d1b.$1 (https://my-web-app-b67f4.web.app/main.dart.js:177222:24)
+at aB6.c5f (https://my-web-app-b67f4.web.app/main.dart.js:187244:42)
+at Hh.bT6 (https://my-web-app-b67f4.web.app/main.dart.js:180047:26)
+at bvg.bT6 (https://my-web-app-b67f4.web.app/main.dart.js:180050:3)
+at aEa.bbG (https://my-web-app-b67f4.web.app/main.dart.js:177214:7)
+at aEa.bbG (https://my-web-app-b67f4.web.app/main.dart.js:191523:3)
+at aEa.d43 (https://my-web-app-b67f4.web.app/main.dart.js:177203:13)
+at tear_off.<fn> (https://my-web-app-b67f4.web.app/main.dart.js:4222:65)
+at aEa.byU (https://my-web-app-b67f4.web.app/main.dart.js:186628:7)
+at aEa.byT (https://my-web-app-b67f4.web.app/main.dart.js:186632:22)
+at aEa.aPW (https://my-web-app-b67f4.web.app/main.dart.js:186617:3)
+at aEa.d1J (https://my-web-app-b67f4.web.app/main.dart.js:186589:10)
+at tear_off.<fn> (https://my-web-app-b67f4.web.app/main.dart.js:4221:79)
+at Object.hyA (https://my-web-app-b67f4.web.app/main.dart.js:5889:9)
+at bld.<fn> (https://my-web-app-b67f4.web.app/main.dart.js:499250:66)
+at buK.v7 (https://my-web-app-b67f4.web.app/main.dart.js:132007:12)
+at buK.RN (https://my-web-app-b67f4.web.app/main.dart.js:131982:10)
+at Object.J0 (https://my-web-app-b67f4.web.app/main.dart.js:1220:8)
+at cu4.$1 (https://my-web-app-b67f4.web.app/main.dart.js:121635:3)
+at bHO.Fs (https://my-web-app-b67f4.web.app/main.dart.js:132110:33)
+at h1I.$1 (https://my-web-app-b67f4.web.app/main.dart.js:132127:12)
+at iWc (https://my-web-app-b67f4.web.app/main.dart.js:8489:29)
+at <fn> (https://my-web-app-b67f4.web.app/main.dart.js:8475:43)
+''');
+
+    // MY-WEB-APP-R (event 2f290ee2): FlutterError via the scheduler.
+    final schedulerStackR = StackTrace.fromString(r'''
+at a4_.aTI (https://my-web-app-b67f4.web.app/main.dart.js:125818:81)
+at d5H.$0 (https://my-web-app-b67f4.web.app/main.dart.js:125265:3)
+at cmP.bvd (https://my-web-app-b67f4.web.app/main.dart.js:125946:3)
+at cmP.et0 (https://my-web-app-b67f4.web.app/main.dart.js:126046:17)
+at d1b.$1 (https://my-web-app-b67f4.web.app/main.dart.js:177222:24)
+at aB6.c5f (https://my-web-app-b67f4.web.app/main.dart.js:187244:42)
+at Hh.bT6 (https://my-web-app-b67f4.web.app/main.dart.js:180047:26)
+at bvg.bT6 (https://my-web-app-b67f4.web.app/main.dart.js:180050:3)
+at aEa.bbG (https://my-web-app-b67f4.web.app/main.dart.js:177214:7)
+at aEa.bbG (https://my-web-app-b67f4.web.app/main.dart.js:191523:3)
+at aEa.d43 (https://my-web-app-b67f4.web.app/main.dart.js:177203:13)
+at tear_off.<fn> (https://my-web-app-b67f4.web.app/main.dart.js:4222:65)
+at aEa.byU (https://my-web-app-b67f4.web.app/main.dart.js:186628:7)
+at aEa.byT (https://my-web-app-b67f4.web.app/main.dart.js:186632:22)
+at aEa.aPW (https://my-web-app-b67f4.web.app/main.dart.js:186617:3)
+at aEa.d1J (https://my-web-app-b67f4.web.app/main.dart.js:186589:10)
+at tear_off.<fn> (https://my-web-app-b67f4.web.app/main.dart.js:4221:79)
+at Object.hyA (https://my-web-app-b67f4.web.app/main.dart.js:5889:9)
+at bld.<fn> (https://my-web-app-b67f4.web.app/main.dart.js:499250:66)
+at buK.v7 (https://my-web-app-b67f4.web.app/main.dart.js:132007:12)
+at buK.RN (https://my-web-app-b67f4.web.app/main.dart.js:131982:10)
+at Object.J0 (https://my-web-app-b67f4.web.app/main.dart.js:1220:8)
+at cu4.$1 (https://my-web-app-b67f4.web.app/main.dart.js:121635:3)
+at bHO.Fs (https://my-web-app-b67f4.web.app/main.dart.js:132110:33)
+at h1I.$1 (https://my-web-app-b67f4.web.app/main.dart.js:132127:12)
+at iWc (https://my-web-app-b67f4.web.app/main.dart.js:8489:29)
+at <fn> (https://my-web-app-b67f4.web.app/main.dart.js:8475:43)
+''');
+
+    // MY-WEB-APP-S (event f8c2a6d7): runZonedGuarded, no FlutterErrorDetails.
+    final zonedStackS = StackTrace.fromString(r'''
+at M9.d2 (https://my-web-app-b67f4.web.app/main.dart.js:180219:13)
+at bIK.d2 (https://my-web-app-b67f4.web.app/main.dart.js:206592:27)
+at bld.iIE (https://my-web-app-b67f4.web.app/main.dart.js:35733:23)
+at aR4.bPV (https://my-web-app-b67f4.web.app/main.dart.js:206499:29)
+at aR4.cXe (https://my-web-app-b67f4.web.app/main.dart.js:206162:29)
+at cOp.$1 (https://my-web-app-b67f4.web.app/main.dart.js:206504:16)
+at cOp.$0 (https://my-web-app-b67f4.web.app/main.dart.js:206506:18)
+at Object.hyA (https://my-web-app-b67f4.web.app/main.dart.js:5886:19)
+at bld.<fn> (https://my-web-app-b67f4.web.app/main.dart.js:499250:66)
+at buK.v7 (https://my-web-app-b67f4.web.app/main.dart.js:132007:12)
+at buK.RN (https://my-web-app-b67f4.web.app/main.dart.js:131982:10)
+at evO.$0 (https://my-web-app-b67f4.web.app/main.dart.js:132056:20)
+at Object.hyA (https://my-web-app-b67f4.web.app/main.dart.js:5889:9)
+at bld.<fn> (https://my-web-app-b67f4.web.app/main.dart.js:499250:66)
+at buK.v7 (https://my-web-app-b67f4.web.app/main.dart.js:132007:12)
+at buK.RN (https://my-web-app-b67f4.web.app/main.dart.js:131982:10)
+at evO.$0 (https://my-web-app-b67f4.web.app/main.dart.js:132056:20)
+at Object.iZr (https://my-web-app-b67f4.web.app/main.dart.js:5789:5)
+at bld.j0g (https://my-web-app-b67f4.web.app/main.dart.js:5791:7)
+at eal.$1 (https://my-web-app-b67f4.web.app/main.dart.js:130548:3)
+''');
+
+    FlutterErrorDetails schedulerDetails(StackTrace stack) {
+      return FlutterErrorDetails(
+        exception: StateError(message),
+        stack: stack,
+        library: 'scheduler library',
+        context: ErrorDescription('thrown during a scheduler callback'),
+      );
+    }
+
+    test('ignores Q/R stacks delivered through the scheduler', () {
+      for (final stack in [schedulerStackQ, schedulerStackR]) {
+        expect(
+          ErrorReporter.instance.isIgnorableFlutterWebInkHoverErrorForTesting(
+            message,
+            stack,
+            details: schedulerDetails(stack),
+          ),
+          isTrue,
+        );
+      }
+    });
+
+    test('ignores the S stack captured without FlutterErrorDetails', () {
+      expect(
+        ErrorReporter.instance.isIgnorableFlutterWebInkHoverErrorForTesting(
+          message,
+          zonedStackS,
+        ),
+        isTrue,
+      );
+    });
+
+    test('does not ignore the Q stack from an unrelated error route', () {
+      final details = FlutterErrorDetails(
+        exception: StateError(message),
+        stack: schedulerStackQ,
+        library: 'rendering library',
+      );
+      expect(
+        ErrorReporter.instance.isIgnorableFlutterWebInkHoverErrorForTesting(
+          message,
+          schedulerStackQ,
+          details: details,
+        ),
+        isFalse,
+      );
+    });
+
+    test('does not ignore app null errors on the scheduler route', () {
+      final appStack = StackTrace.fromString('''
+at Object.throwError (main.dart.js:1:1)
+at BlogPostPage.build (main.dart.js:2:1)
+at BlogEngagementBar.build (main.dart.js:3:1)
+''');
+      // Shares only the generic async tail frames with Q/R; none of the
+      // signature tokens are present, so the scheduler route alone must
+      // not suppress it.
+      final genericTailStack = StackTrace.fromString(r'''
+at Object.hyA (https://my-web-app-b67f4.web.app/main.dart.js:5889:9)
+at buK.v7 (https://my-web-app-b67f4.web.app/main.dart.js:132007:12)
+at buK.RN (https://my-web-app-b67f4.web.app/main.dart.js:131982:10)
+at cu4.$1 (https://my-web-app-b67f4.web.app/main.dart.js:121635:3)
+at bHO.Fs (https://my-web-app-b67f4.web.app/main.dart.js:132110:33)
+at iWc (https://my-web-app-b67f4.web.app/main.dart.js:8489:29)
+''');
+      for (final stack in [appStack, genericTailStack]) {
+        expect(
+          ErrorReporter.instance.isIgnorableFlutterWebInkHoverErrorForTesting(
+            message,
+            stack,
+            details: schedulerDetails(stack),
+          ),
+          isFalse,
+        );
+      }
+    });
   });
 
   test('validates Sentry DSN format and rejects malformed commands', () {

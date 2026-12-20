@@ -265,3 +265,33 @@ Issue #6847（親 #5334「資産管理: ローカル依存を解消し全ユー�
   無ければローカルをバックフィルする安全側復元 (メイン口座と同じ)。
 - `asset_subscription_audit_unconfirmed_v1` は `subscription_audit_state`
   の v2 payload に既に含まれて往復していたため追加移行なし。
+
+## #6851 legacy 移行 preview と conflict 保存
+
+（2026-12-19 追記）
+
+所有者不明 legacy ローカルデータは確認なしにアップロードしないため、
+`lib/services/asset_legacy_migration_preview.dart` に移行 preview と
+conflict 保存を追加した。
+
+- preview (`AssetLegacyMigrationPlanner.buildPreview`): ローカル値と
+  サーバ snapshot をキー単位で localOnly / serverOnly / identical /
+  conflict に分類する。表示は
+  `lib/widgets/asset_legacy_migration_preview_card.dart`
+  (`AssetLegacyMigrationPreviewCard`) が担う。
+- conflict 保存: 競合キーは移行前にローカルとサーバの両値を verbatim で
+  `asset_legacy_migration_conflicts_v1`（端末ローカルのみ・アップロード
+  しない）に保存する。マージ値は再帰 union（ローカル優先、サーバのみの
+  エントリは保持）で、#6850 の非破壊マージと同じ規約。
+- ガード: 未確認・ログアウト（所有者なし）・account-switch
+  （preview の所有者と現在ユーザーが異なる）・サーバ取得失敗
+  （offline を空サーバと誤認しない fail-closed）では移行をブロックする。
+- シナリオテスト: `test/services/asset_legacy_migration_scenario_test.dart`
+  が端末A/B・端末A/B競合・offline・logout/account-switch を、
+  `test/services/asset_legacy_migration_preview_test.dart` と
+  `test/widgets/asset_legacy_migration_preview_card_test.dart` が
+  分類・ガード・表示を検証する。
+
+残範囲: 資産管理ページ本体への preview 表示の組み込み（対象キーの
+列挙とサーバ snapshot の受け渡し）は別途行う。本 PR は preview /
+conflict 保存のコアとその表示ウィジェット、シナリオテストまで。
