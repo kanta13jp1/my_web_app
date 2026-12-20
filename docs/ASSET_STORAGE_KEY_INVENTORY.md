@@ -259,7 +259,17 @@ conflict 保存を追加した。
   `test/widgets/asset_legacy_migration_preview_card_test.dart` が
   分類・ガード・表示を検証する。
 
-残範囲: 資産管理ページ本体への preview 表示の組み込み（対象キーの
-列挙とサーバ snapshot の受け渡し）は別途行う。本 PR は preview /
-conflict 保存のコアとその表示ウィジェット、シナリオテストまで。
+ページ組み込み（2026-12-20 追記）: 資産管理ページ本体へ preview
+表示を組み込んだ。対象キーの列挙と snapshot の受け渡しは
+`lib/services/asset_legacy_migration_page_loader.dart`
+（`AssetLegacyMigrationTargets` が local prefs キーと mirror
+pref_key の対応を列挙し、起動時 prefetch の全行をサーバ snapshot
+として planner へ渡す）が担い、ページは「診断・設定」グループ内に
+端末のみ / 競合がある場合だけ `AssetLegacyMigrationPreviewCard` を
+表示する。確認時は Applier が conflict を保存してからマージ値を
+ローカル prefs と `asset_pref_mirror` へ書き戻す。対象はローカル
+保存形と mirror 値の JSON 形が一致する8キーに限る（所有者スコープ
+付きのカテゴリ予算と、mirror payload 形が異なるサブスク監査は除外）。
+
+残範囲: 実セッション（ログイン済み実機）でのページ組み込み確認のみ。
 
