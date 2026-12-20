@@ -54,8 +54,7 @@ class PayslipPreview {
         payload['company_name'] ??
         'unknown';
     payload['taxable_amount'] = amountOf(PayslipPreviewField.taxable);
-    payload['social_insurance_total'] =
-        amountOf(PayslipPreviewField.insurance);
+    payload['social_insurance_total'] = amountOf(PayslipPreviewField.insurance);
     void applyText(PayslipPreviewField field, String key) {
       final value = corrections[field]?.trim();
       if (value != null && value.isNotEmpty) {
@@ -241,8 +240,7 @@ class _PayslipPreviewPanelState extends State<PayslipPreviewPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final canRegister =
-        widget.onRegister != null && widget.preview.canRegister;
+    final canRegister = widget.onRegister != null && widget.preview.canRegister;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
