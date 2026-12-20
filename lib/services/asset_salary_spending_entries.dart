@@ -241,6 +241,33 @@ class AssetSalarySpendingEntries {
     final salaryRows = payslipSalaryIncomes
         .where((row) => belongs(row['pay_date']?.toString() ?? ''))
         .toList();
+    final cyclePayslipRows = payslipRows
+        .where((row) => belongs(row['pay_date']?.toString() ?? ''))
+        .toList();
+
+    // 照合サービス (AssetSalaryReconciliationService) が給与明細から注入した
+    // 受取済み計画は id が `payslip_<yyyy-MM-dd>` で、生成元の給与明細の
+    // 支給日が ID 自体に来歴として埋め込まれている。その来歴から対応する
+    // 給与明細行を引いて FK (payslipId) を記録し、証跡プロジェクションの
+    // 既存 FK マージで同一イベントとして統合できるようにする。これが無いと
+    // 給与明細を登録したサイクルでは計画と明細が常時「未照合ペア」になり、
+    // 収入合計が確定せず「収入は未計算」の注意書きが消えなかった。
+    // 利用者が自分で作った計画 (別 ID) には、日付・金額が一致しても推測で
+    // リンクを付けない (出典の同一性は推測しない、という証跡層の恒常方針)。
+    String? injectedPlanPayslipId(AssetLiabilityIncomePlan plan) {
+      final match =
+          RegExp(r'^payslip_(\d{4}-\d{2}-\d{2})$').firstMatch(plan.id);
+      if (match == null) return null;
+      final dateKey = match.group(1)!;
+      for (final row in [...cyclePayslipRows, ...referencedPayslips]) {
+        final id = row['id']?.toString();
+        if (id == null || id.isEmpty) continue;
+        final payDate = DateTime.tryParse(row['pay_date']?.toString() ?? '');
+        if (payDate != null && _dateKey(payDate) == dateKey) return id;
+      }
+      return null;
+    }
+
     final neededIds = salaryRows
         .map((row) => row['payslip_id']?.toString())
         .whereType<String>()
@@ -280,6 +307,7 @@ class AssetSalarySpendingEntries {
                 ? plan.amount.toInt()
                 : -1,
             observedAmount: plan.amount.toString(),
+            payslipId: injectedPlanPayslipId(plan),
           ),
       for (final row in payslipRows)
         if (belongs(row['pay_date']?.toString() ?? ''))
