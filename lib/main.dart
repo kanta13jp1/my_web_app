@@ -431,6 +431,16 @@ Future<void> main() async {
   );
 
   final authClient = Supabase.instance.client.auth;
+  // `?token_hash=` 形式のメールのリンク (別のブラウザで開いても使える) で
+  // ログインする。メールテンプレートを切り替えるまでは何もしない。
+  await AuthCallbackUrl.completeEmailTokenHashSignIn(
+    hasSession: authClient.currentSession != null,
+    verify: (callback) => authClient.verifyOTP(
+      type: callback.type,
+      tokenHash: callback.tokenHash,
+    ),
+    onError: LandingOAuthCallbackFailure.captureStartupError,
+  );
   // 交換済みの `?code=` をアドレスバーから外す。残すと再読み込みのたびに
   // 「Code verifier could not be found」が起きる (MY-WEB-APP-D)。
   AuthCallbackUrl.clearUsedCodeFromAddressBar(
@@ -440,6 +450,9 @@ Future<void> main() async {
     (_) {},
     onError: (Object error, StackTrace _) {
       LandingOAuthCallbackFailure.captureStartupError(error);
+      // 別ブラウザで開かれたメールのリンクの `?code=` はこのブラウザでは
+      // 使えないので外す。画面の案内は上で受け取り済み。
+      AuthCallbackUrl.clearUnusableCodeFromAddressBar(error: error);
     },
   );
 
