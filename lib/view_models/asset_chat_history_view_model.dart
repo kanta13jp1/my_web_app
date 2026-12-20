@@ -24,6 +24,7 @@ class AssetChatHistoryViewModel extends ChangeNotifier {
   String _searchQuery = '';
   AssetChatThreadSortBy _sortBy = AssetChatThreadSortBy.updatedAt;
   String? _errorMessage;
+  bool _requiresLogin = false;
   AssetChatThreadSummary? _selectedThread;
   int _threadRequestVersion = 0;
   int _messageRequestVersion = 0;
@@ -40,6 +41,7 @@ class AssetChatHistoryViewModel extends ChangeNotifier {
   String get searchQuery => _searchQuery;
   AssetChatThreadSortBy get sortBy => _sortBy;
   String? get errorMessage => _errorMessage;
+  bool get requiresLogin => _requiresLogin;
   AssetChatThreadSummary? get selectedThread => _selectedThread;
 
   Future<void> initialize() => loadThreads(reset: true);
@@ -65,6 +67,7 @@ class AssetChatHistoryViewModel extends ChangeNotifier {
     final requestVersion = ++_threadRequestVersion;
     _isLoadingThreads = true;
     _errorMessage = null;
+    _requiresLogin = false;
     if (reset) {
       _threads.clear();
       _hasMoreThreads = false;
@@ -93,6 +96,7 @@ class AssetChatHistoryViewModel extends ChangeNotifier {
     } catch (error) {
       if (requestVersion == _threadRequestVersion) {
         _errorMessage = _safeError(error);
+        _requiresLogin = _isLoginRequiredError(error);
       }
     } finally {
       if (requestVersion == _threadRequestVersion) {
@@ -109,6 +113,7 @@ class AssetChatHistoryViewModel extends ChangeNotifier {
     _hasOlderMessages = false;
     _isLoadingMessages = true;
     _errorMessage = null;
+    _requiresLogin = false;
     notifyListeners();
 
     try {
@@ -122,6 +127,7 @@ class AssetChatHistoryViewModel extends ChangeNotifier {
     } catch (error) {
       if (requestVersion == _messageRequestVersion) {
         _errorMessage = _safeError(error);
+        _requiresLogin = _isLoginRequiredError(error);
       }
     } finally {
       if (requestVersion == _messageRequestVersion) {
@@ -137,6 +143,7 @@ class AssetChatHistoryViewModel extends ChangeNotifier {
     final requestVersion = ++_messageRequestVersion;
     _isLoadingMessages = true;
     _errorMessage = null;
+    _requiresLogin = false;
     notifyListeners();
 
     try {
@@ -159,6 +166,7 @@ class AssetChatHistoryViewModel extends ChangeNotifier {
     } catch (error) {
       if (requestVersion == _messageRequestVersion) {
         _errorMessage = _safeError(error);
+        _requiresLogin = _isLoginRequiredError(error);
       }
     } finally {
       if (requestVersion == _messageRequestVersion) {
@@ -172,6 +180,7 @@ class AssetChatHistoryViewModel extends ChangeNotifier {
     if (_isDeleting) return false;
     _isDeleting = true;
     _errorMessage = null;
+    _requiresLogin = false;
     notifyListeners();
     try {
       await _repository.deleteThread(thread.id);
@@ -186,6 +195,7 @@ class AssetChatHistoryViewModel extends ChangeNotifier {
       return true;
     } catch (error) {
       _errorMessage = _safeError(error);
+      _requiresLogin = _isLoginRequiredError(error);
       return false;
     } finally {
       _isDeleting = false;
@@ -194,8 +204,9 @@ class AssetChatHistoryViewModel extends ChangeNotifier {
   }
 
   void clearError() {
-    if (_errorMessage == null) return;
+    if (_errorMessage == null && !_requiresLogin) return;
     _errorMessage = null;
+    _requiresLogin = false;
     notifyListeners();
   }
 
@@ -206,6 +217,10 @@ class AssetChatHistoryViewModel extends ChangeNotifier {
     }
   }
 }
+
+bool _isLoginRequiredError(Object error) =>
+    error is AssetChatHistoryRepositoryException &&
+    error.code == 'login_required';
 
 String _safeError(Object error) {
   if (error is AssetChatHistoryRepositoryException) {
