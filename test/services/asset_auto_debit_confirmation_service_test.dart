@@ -133,13 +133,12 @@ void main() {
 
       // 振替元未設定の行は残高を特定できないため警告は出さず、安全側として
       // 一括確認の対象にも含めない (個別確認が必須)。
-      final rentDetail = service
-          .pendingConfirmationDetails(workbook)
-          .firstWhere(
-            (detail) =>
-                detail.row.accountId ==
-                AssetLiabilityPlanningService.rentAccountId,
-          );
+      final rentDetail =
+          service.pendingConfirmationDetails(workbook).firstWhere(
+                (detail) =>
+                    detail.row.accountId ==
+                    AssetLiabilityPlanningService.rentAccountId,
+              );
       expect(rentDetail.sourceAccountBalance, isNull);
       expect(rentDetail.sourceBalanceInsufficient, isFalse);
       expect(rentDetail.isEligibleForBulkConfirm, isFalse);
