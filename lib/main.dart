@@ -8,6 +8,7 @@ import 'dart:async';
 
 import 'package:my_web_app/pages/aero_lab_page.dart';
 import 'package:my_web_app/pages/manekko_light_page.dart';
+import 'package:my_web_app/pages/pittari_stop_page.dart';
 import 'package:my_web_app/pages/hosikuzu_page.dart';
 import 'package:my_web_app/features/vision_benchmark/vision_benchmark_container.dart';
 import 'package:my_web_app/pages/neon_showcase_page.dart';
@@ -764,6 +765,7 @@ Route<dynamic> generateAppRoute(
     case '/manual':
     case '/user-manual':
     case '/faq':
+    case '/features':
       return MaterialPageRoute(
         builder: (_) => const UserManualPage(),
         settings: settings,
@@ -881,7 +883,13 @@ Route<dynamic> generateAppRoute(
         builder: (_) => const TechBlogTrackerPage(),
       );
     case '/ai-search':
-      return MaterialPageRoute(builder: (_) => const AiSearchPage());
+    case '/search':
+      return MaterialPageRoute(
+        builder: (_) => AiSearchPage(
+          initialQuery: uri.queryParameters['q'],
+        ),
+        settings: settings,
+      );
     case '/election-dashboard':
       return MaterialPageRoute(
         builder: (_) => const ElectionManagementDashboard(),
@@ -1002,9 +1010,10 @@ Route<dynamic> generateAppRoute(
         ),
       );
     case '/competitors':
+    case '/comparison':
       return MaterialPageRoute(
         builder: (_) => const CompetitorBrowsePage(),
-        settings: const RouteSettings(name: '/competitors'),
+        settings: RouteSettings(name: routePath),
       );
     case '/activity-feed':
       return MaterialPageRoute(builder: (_) => const ActivityFeedPage());
@@ -1616,6 +1625,11 @@ Route<dynamic> generateAppRoute(
         builder: (_) => const ManekkoLightPage(),
         settings: settings,
       );
+    case '/pittari-stop':
+      return MaterialPageRoute(
+        builder: (_) => const PittariStopPage(),
+        settings: settings,
+      );
     case '/hosikuzu':
       return MaterialPageRoute(
         builder: (_) => const HosikuzuPage(),
@@ -1643,8 +1657,10 @@ Route<dynamic> generateAppRoute(
         builder: (_) => const AudioEffectsProcessorPage(),
       );
     case '/guitar-recording-studio':
+    case '/guitar-studio':
       return MaterialPageRoute(
         builder: (_) => const GuitarRecordingStudioPage(),
+        settings: settings,
       );
     case '/beatles-guitar-tabs':
       return MaterialPageRoute(
@@ -2236,6 +2252,29 @@ Route<dynamic> generateAppRoute(
           builder: (_) => ComparisonPage(
             competitorKey: routePath.replaceFirst('/vs-', ''),
           ),
+          settings: settings,
+        );
+      }
+      if (routePath.startsWith('/comparison/')) {
+        final slug = routePath
+            .replaceFirst('/comparison/', '')
+            .replaceAll(RegExp(r'/+$'), '');
+        if (slug.isEmpty) {
+          return MaterialPageRoute(
+            builder: (_) => const CompetitorBrowsePage(),
+            settings: settings,
+          );
+        }
+        return MaterialPageRoute(
+          builder: (_) => ComparisonPage(
+            competitorKey: slug,
+          ),
+          settings: settings,
+        );
+      }
+      if (routePath.startsWith('/guitar-studio/')) {
+        return MaterialPageRoute(
+          builder: (_) => const GuitarRecordingStudioPage(),
           settings: settings,
         );
       }

@@ -27,6 +27,7 @@
 </head>
 <body>
 <div id="wrap"><canvas id="game"></canvas><button id="muteBtn" type="button">♪ ON</button></div>
+<script src="../common/muse-games-score.js"></script>
 <script>
 (function () {
   "use strict";
@@ -168,6 +169,24 @@
   });
   drawMute();
 
+  // ---- オンラインランキング（共通基盤 muse-games-score.js、保存先は game_scores） ----
+  var mgUI = window.MuseGames ? MuseGames.mountGameUI({
+    canvas: canvas,
+    slug: "manekko-light",
+    theme: {
+      accent: "#ffd94d", accentText: "#4a3200",
+      panel: "rgba(29,20,51,.97)", border: "rgba(178,153,255,.55)",
+      text: "#e6dcff", sub: "#b299ff", input: "rgba(20,16,33,.92)"
+    },
+    getResult: function () {
+      return {
+        score: score,
+        level: level,
+        playSeconds: playT0 ? Math.round((performance.now() - playT0) / 1000) : null
+      };
+    }
+  }) : null;
+
   // ---- ゲーム進行 ----
   function newSequence() {
     seq = [];
@@ -179,6 +198,7 @@
   function startGame() {
     score = 0; level = 1; inputIdx = 0;
     state = STATE_PLAY;
+    if (mgUI) mgUI.hideAll();
     playT0 = performance.now();
     ensureAudio();
     if (audio.ctx && audio.ctx.state === "suspended") audio.ctx.resume();
@@ -197,6 +217,7 @@
       best = score;
       try { localStorage.setItem("memoBest", String(best)); } catch (e) {}
     }
+    if (mgUI) mgUI.showOver();
   }
   function pressPad(i) {
     if (state !== STATE_PLAY || phase !== "input") return;
@@ -348,6 +369,8 @@
   }
   canvas.addEventListener("pointerdown", function (e) {
     e.preventDefault();
+    // ランキング表示中はキャンバス操作を受け付けない
+    if (mgUI && mgUI.isPanelOpen()) return;
     if (audio.ctx && audio.ctx.state === "suspended") audio.ctx.resume();
     var pos = toLogical(e.clientX, e.clientY);
     if (state === STATE_TITLE) { startGame(); return; }
@@ -359,6 +382,9 @@
     if (i >= 0) pressPad(i);
   });
   window.addEventListener("keydown", function (e) {
+    // 名前入力中とランキング表示中はゲームのキー操作を受け付けない
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+    if (mgUI && mgUI.isPanelOpen()) return;
     if (e.key === " " || e.key === "Enter") {
       if (state === STATE_TITLE) startGame();
       else if (state === STATE_OVER && performance.now() - overAt > 800) startGame();

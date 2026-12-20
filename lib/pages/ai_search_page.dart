@@ -13,12 +13,14 @@ class AiSearchPage extends StatefulWidget {
     this.search,
     this.supabaseClient,
     this.notePageBuilder,
+    this.initialQuery,
   });
 
   /// Optional data source for embedding and controlled UI tests.
   final Future<Object?> Function(String query)? search;
   final SupabaseClient? supabaseClient;
   final Widget Function(String noteId)? notePageBuilder;
+  final String? initialQuery;
 
   @override
   State<AiSearchPage> createState() => _AiSearchPageState();
@@ -46,6 +48,10 @@ class _AiSearchPageState extends State<AiSearchPage> {
   @override
   void initState() {
     super.initState();
+    final initial = widget.initialQuery?.trim();
+    if (initial != null && initial.isNotEmpty) {
+      _controller.text = initial;
+    }
     _client = widget.supabaseClient ??
         (widget.search == null ? Supabase.instance.client : null);
     _accountId = _client?.auth.currentUser?.id;

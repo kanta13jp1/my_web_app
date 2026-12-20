@@ -175,4 +175,89 @@ void main() {
     expect(find.text('訂正候補　9007199254740991'), findsOneWidget);
     expect(find.text('手取り額（円）　解析値　37'), findsOneWidget);
   });
+
+  test('登録ペイロードは検証済み行を土台に訂正候補を優先する', () {
+    final preview = _decode(_response())!;
+    expect(preview.canRegister, isTrue);
+    final payload = preview.registrationPayload();
+    expect(payload['user_id'], _owner);
+    expect(payload['source_pdf_path'], _path);
+    expect(payload['review_status'], 'needs_review');
+    expect(payload['pay_date'], '2032-04-01');
+    expect(payload['net_amount'], 37);
+    expect(payload['gross_amount'], 0);
+    expect(payload['company_name'], 'unknown');
+    expect(payload['taxable_amount'], isNull);
+    expect(payload['social_insurance_total'], isNull);
+    final corrected = preview.registrationPayload(
+      corrections: {
+        PayslipPreviewField.net: '41',
+        PayslipPreviewField.company: 'Fixture Corp',
+        PayslipPreviewField.gross: '',
+      },
+    );
+    expect(corrected['net_amount'], 41);
+    expect(corrected['company_name'], 'Fixture Corp');
+    expect(corrected['gross_amount'], 0);
+  });
+
+  testWidgets('登録ボタンはペイロードを渡し、完了状態になる', (tester) async {
+    Map<String, Object?>? captured;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: PayslipPreviewPanel(
+              preview: _decode(_response())!,
+              onDismiss: () {},
+              onRegister: (payload) async => captured = payload,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.textContaining('未提供です'), findsNothing);
+    final button = find.byKey(const ValueKey('payslip-preview-register'));
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(captured, isNotNull);
+    expect(captured!['net_amount'], 37);
+    expect(captured!['pay_date'], '2032-04-01');
+    expect(find.text('この解析結果は登録済みです。'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('payslip-preview-register')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('登録が失敗したら再試行できるエラー表示を出す', (tester) async {
+    var attempts = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: PayslipPreviewPanel(
+              preview: _decode(_response())!,
+              onDismiss: () {},
+              onRegister: (payload) async {
+                attempts++;
+                throw StateError('fixture failure');
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    final button = find.byKey(const ValueKey('payslip-preview-register'));
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(attempts, 1);
+    expect(find.text('登録できませんでした。通信状態を確認して、もう一度お試しください。'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('payslip-preview-register')),
+      findsOneWidget,
+    );
+  });
 }

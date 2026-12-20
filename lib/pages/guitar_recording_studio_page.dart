@@ -331,6 +331,9 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
         if (parsedSessions != null && _practiceSessions.isEmpty) {
           _practiceSessions = parsedSessions;
         }
+        if (_supabase.auth.currentUser == null) {
+          _practiceStats = _buildLocalPracticeStats(_recordings);
+        }
       });
     } catch (e) {
       debugPrint('loadCachedPracticeState failed: $e');
@@ -1183,16 +1186,17 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
   }
 
   Future<void> _fetchPracticeStats() async {
-    if (_supabase.auth.currentUser == null) {
-      setState(() => _isLoadingStudio = false);
-      return;
-    }
     final user = _supabase.auth.currentUser;
     if (user == null) {
-      setState(() {
-        _isLoadingStats = false;
-        _statsError = 'ログインが必要です';
-      });
+      final localStats = _buildLocalPracticeStats(_recordings);
+      if (mounted) {
+        setState(() {
+          _practiceStats = localStats;
+          _isLoadingStats = false;
+          _isLoadingStudio = false;
+          _statsError = null;
+        });
+      }
       return;
     }
     setState(() {
@@ -1290,13 +1294,30 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
     }
   }
 
-  Future<void> _fetchAIAnalysis() async {
-    if (_supabase.auth.currentUser == null) {
-      setState(() => _isLoadingStudio = false);
+  void _showStudioLoginPrompt(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        action: SnackBarAction(
+          label: 'ログイン',
+          onPressed: () => Navigator.of(context).pushNamed('/login'),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _fetchAIAnalysis({bool showLoginPrompt = false}) async {
+    final user = _supabase.auth.currentUser;
+    if (user == null) {
+      if (mounted) {
+        setState(() => _isLoadingStudio = false);
+      }
+      if (showLoginPrompt) {
+        _showStudioLoginPrompt('AI分析はログイン後に利用できます。');
+      }
       return;
     }
-    final user = _supabase.auth.currentUser;
-    if (user == null) return;
     setState(() => _isLoadingAI = true);
     try {
       final res = await _supabase.functions.invoke(
@@ -1316,13 +1337,15 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
   }
 
   Future<void> _generateAvatarCoachFeedback() async {
-    if (_supabase.auth.currentUser == null) {
-      setState(() => _isLoadingStudio = false);
+    final user = _supabase.auth.currentUser;
+    if (user == null) {
+      if (mounted) {
+        setState(() => _isLoadingStudio = false);
+      }
+      _showStudioLoginPrompt('アバター解説の生成はログイン後に利用できます。');
       return;
     }
-    final user = _supabase.auth.currentUser;
     final latestFeedback = (_latestRecordingAiFeedback ?? '').trim();
-    if (user == null) return;
     if (latestFeedback.isEmpty && _aiAnalysis == null) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1845,13 +1868,15 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
   }
 
   Future<void> _saveRecording() async {
-    if (_supabase.auth.currentUser == null) {
-      setState(() => _isLoadingStudio = false);
-      return;
-    }
     final user = _supabase.auth.currentUser;
     if (user == null) {
-      setState(() => _errorMessage = 'ログインが必要です');
+      if (mounted) {
+        setState(() {
+          _isLoadingStudio = false;
+          _errorMessage = 'クラウド保存にはログインが必要です（ローカル録音・再生はこのまま試せます）';
+        });
+      }
+      _showStudioLoginPrompt('クラウド保存にはログインが必要です（ローカル録音・再生はこのまま試せます）。');
       return;
     }
     final title = _titleController.text.trim();
@@ -3802,6 +3827,49 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
         padding: const EdgeInsets.all(24),
         child: Column(
           children: [
+            if (_supabase.auth.currentUser == null) ...[
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 16),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF16213E),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: const Color(0xFFE94560).withValues(alpha: 0.45),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.info_outline,
+                      color: Color(0xFFE94560),
+                      size: 20,
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Text(
+                        '未ログインでもこの端末で練習記録・目標管理をすぐ試せます。クラウド同期するにはログインしてください。',
+                        style: TextStyle(
+                          color: Colors.white70,
+                          fontSize: 12.5,
+                          height: 1.5,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    TextButton(
+                      onPressed: () =>
+                          Navigator.of(context).pushNamed('/login'),
+                      child: const Text(
+                        'ログイン',
+                        style: TextStyle(color: Color(0xFFE94560)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             GuitarPracticeManagerPanel(
               sessions: _practiceSessions,
               recordings: _recordings,
@@ -4003,7 +4071,9 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
                 ),
                 const SizedBox(height: 16),
                 ElevatedButton.icon(
-                  onPressed: _isLoadingAI ? null : _fetchAIAnalysis,
+                  onPressed: _isLoadingAI
+                      ? null
+                      : () => _fetchAIAnalysis(showLoginPrompt: true),
                   icon: _isLoadingAI
                       ? const SizedBox(
                           width: 16,

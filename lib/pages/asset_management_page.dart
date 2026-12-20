@@ -44,6 +44,8 @@ import '../widgets/asset_calendar_shortfall_details.dart';
 import '../widgets/asset_unreconciled_expense_badge.dart';
 import '../widgets/asset_payroll_snapshot_connection.dart';
 import '../widgets/payslip_preview_panel.dart';
+import '../widgets/payslip_manual_entry_panel.dart';
+import '../services/payslip_registration_service.dart';
 import '../services/asset_payroll_snapshot_store.dart';
 import '../widgets/asset_reflection_day_badge.dart';
 import '../models/asset_calendar_reflection.dart';
@@ -118,6 +120,9 @@ import 'package:my_web_app/services/asset_management_fixed_cost_summary_service.
 import 'package:my_web_app/widgets/asset_legacy_fixed_cost_read_boundary.dart';
 import 'package:my_web_app/services/asset_account_balance_history_store.dart';
 import 'package:my_web_app/services/asset_pref_mirror_prefetch.dart';
+import 'package:my_web_app/services/asset_legacy_migration_page_loader.dart';
+import 'package:my_web_app/services/asset_legacy_migration_preview.dart';
+import 'package:my_web_app/widgets/asset_legacy_migration_preview_card.dart';
 import 'package:my_web_app/services/asset_debt_discipline_monitor.dart';
 import 'package:my_web_app/services/asset_debt_trend_analyzer.dart';
 import 'package:my_web_app/widgets/revolving_extra_payment_dialog.dart';
@@ -818,6 +823,13 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   AssetPrefMirrorPrefetchResult _bootPrefMirrorResult =
       const AssetPrefMirrorPrefetchResult.loading();
 
+  /// legacy 移行 preview (#6851 ページ組み込み)。対象キーのローカル値と
+  /// 起動時 prefetch のサーバ snapshot を分類した結果。表示が必要な
+  /// (端末のみ / 競合がある) 場合だけ非 null になる。
+  AssetLegacyMigrationPreview? _legacyMigrationPreview;
+  bool _legacyMigrationDismissed = false;
+  bool _legacyMigrationApplying = false;
+
   /// 起動バーストが収束したらキャッシュを失効させ、以降の読み取りを最新化する。
   Timer? _bootPrefMirrorExpiryTimer;
 
@@ -1049,6 +1061,105 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       _bootPrefMirrorResult = result;
     }
     return result;
+  }
+
+  /// legacy 移行 preview (#6851) を組み立てる。対象キーの列挙と
+  /// サーバ snapshot の受け渡しは [AssetLegacyMigrationPageLoader] /
+  /// [AssetLegacyMigrationTargets] が担い、ここでは起動時 prefetch の
+  /// 結果 (全行) を snapshot として渡す。未ログインでは表示しない。
+  /// prefetch 失敗時は空サーバと誤認せず fail-closed の preview にする。
+  Future<void> _loadLegacyMigrationPreview() async {
+    final ownerId = _supabase.auth.currentUser?.id;
+    if (ownerId == null) {
+      return;
+    }
+    final future = _bootPrefMirrorFuture;
+    if (future == null) {
+      return;
+    }
+    final result = await future;
+    if (!mounted || _supabase.auth.currentUser?.id != ownerId) {
+      return;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted || _supabase.auth.currentUser?.id != ownerId) {
+      return;
+    }
+    final preview = const AssetLegacyMigrationPageLoader().buildPreview(
+      prefs: prefs,
+      serverByKey: result.isFailed
+          ? const <String, Object?>{}
+          : AssetLegacyMigrationTargets.serverByLocalKey(result.rowsByKey),
+      currentOwnerId: ownerId,
+      serverFetchFailed: result.isFailed,
+    );
+    if (!AssetLegacyMigrationPageLoader.shouldDisplay(preview)) {
+      return;
+    }
+    setState(() => _legacyMigrationPreview = preview);
+  }
+
+  /// preview の確認操作 (#6851)。競合の両値は Applier が端末ローカルの
+  /// conflict store へ先に保存し、マージ値だけをローカル prefs と
+  /// `asset_pref_mirror` へ書き戻す。ブロック時は理由を通知して何も
+  /// 書き込まない。
+  Future<void> _applyLegacyMigrationPreview() async {
+    final preview = _legacyMigrationPreview;
+    if (preview == null || _legacyMigrationApplying) {
+      return;
+    }
+    setState(() => _legacyMigrationApplying = true);
+    final ownerId = _supabase.auth.currentUser?.id;
+    try {
+      final result = await const AssetLegacyMigrationApplier().apply(
+        preview: preview,
+        confirmed: true,
+        currentOwnerId: ownerId,
+      );
+      if (!result.isApplied) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('legacy移行を停止しました: ${result.status.name}'),
+            ),
+          );
+        }
+        return;
+      }
+      final prefs = await SharedPreferences.getInstance();
+      for (final entry in result.mergedByKey.entries) {
+        await prefs.setString(entry.key, jsonEncode(entry.value));
+        final mirrorKey = AssetLegacyMigrationTargets.mirrorKeyFor(entry.key);
+        if (mirrorKey == null || ownerId == null) {
+          continue;
+        }
+        await _supabase.from('asset_pref_mirror').upsert(<String, dynamic>{
+          'user_id': ownerId,
+          'pref_key': mirrorKey,
+          'value': entry.value,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        });
+      }
+      if (mounted) {
+        setState(() => _legacyMigrationPreview = null);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('legacyデータを移行しました')),
+        );
+      }
+    } catch (e) {
+      debugPrint('legacy migration apply failed: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('legacy移行に失敗しました。データは保持されています')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _legacyMigrationApplying = false);
+      } else {
+        _legacyMigrationApplying = false;
+      }
+    }
   }
 
   /// `asset_pref_mirror` へ 1 行 upsert する共通処理 (#7027 で追加した
@@ -1788,6 +1899,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   int _payslipPreviewEpoch = 0;
   String? _payslipPreviewOwner;
   PayslipPreview? _payslipPreview;
+  bool _showPayslipManualEntry = false;
+  String? _lastPayslipUploadPath;
   StreamSubscription<AuthState>? _payslipPreviewSubscription;
   String? _payslipIngestionMessage;
   bool _isComputingDisposableBalance = false;
@@ -1958,6 +2071,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       }
     });
     unawaited(_trackInitialLoad(bootPrefMirrorFuture.then<void>((_) {})));
+    unawaited(_loadLegacyMigrationPreview());
     unawaited(_trackInitialLoad(_loadDataFromSupabase()));
     unawaited(_trackInitialLoad(_loadAssetLiabilityBootState()));
     _loadWatchlistEntries();
@@ -12728,6 +12842,23 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     });
   }
 
+  Future<void> _registerPayslip(Map<String, Object?> payload) async {
+    final userId = _supabase.auth.currentUser?.id;
+    if (userId == null || payload['user_id'] != userId) {
+      throw StateError('ログイン状態を確認してください');
+    }
+    await const PayslipRegistrationService().register(_supabase, payload);
+    if (!mounted) {
+      return;
+    }
+    _discardPayslipPreview();
+    setState(() => _showPayslipManualEntry = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('給与明細を登録しました')),
+    );
+    await _loadPayslipFinanceData();
+  }
+
   Future<void> _pickAndUploadPayslipPdf() async {
     if (_isUploadingPayslip) return;
     final userId = _supabase.auth.currentUser?.id;
@@ -12802,6 +12933,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
               upsert: true,
             ),
           );
+      _lastPayslipUploadPath = storagePath;
       if (!isCurrent()) {
         return;
       }
@@ -15304,6 +15436,18 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
               const SizedBox(height: 8),
               _buildSyncStatusBanner(),
               _buildUnsyncedBadgeRow(),
+              if (_legacyMigrationPreview != null &&
+                  !_legacyMigrationDismissed) ...[
+                const SizedBox(height: 16),
+                AssetLegacyMigrationPreviewCard(
+                  preview: _legacyMigrationPreview!,
+                  onConfirm: _legacyMigrationApplying
+                      ? null
+                      : () => unawaited(_applyLegacyMigrationPreview()),
+                  onCancel: () =>
+                      setState(() => _legacyMigrationDismissed = true),
+                ),
+              ],
               const SizedBox(height: 16),
               Text(
                 '表示モード: このページに表示するカードの量を切り替えます。「カスタマイズ」ではカードごとに出す／出さないを選べます。',
@@ -26170,7 +26314,31 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                 key: ObjectKey(_payslipPreview),
                 preview: _payslipPreview!,
                 onDismiss: _discardPayslipPreview,
+                onRegister: _registerPayslip,
               ),
+            if (_payslipPreview == null &&
+                _supabase.auth.currentUser?.id != null) ...[
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () => setState(
+                    () => _showPayslipManualEntry = !_showPayslipManualEntry,
+                  ),
+                  child: Text(
+                    _showPayslipManualEntry ? '手入力登録を閉じる' : '給与明細を手入力で登録',
+                  ),
+                ),
+              ),
+              if (_showPayslipManualEntry)
+                PayslipManualEntryPanel(
+                  ownerId: _supabase.auth.currentUser!.id,
+                  sourcePdfPath: _lastPayslipUploadPath ??
+                      '${_supabase.auth.currentUser!.id}/manual-entry.pdf',
+                  onSubmit: _registerPayslip,
+                  onCancel: () =>
+                      setState(() => _showPayslipManualEntry = false),
+                ),
+            ],
             if (_isLoadingPayslipFinance ||
                 _payslipIngestionMessage != null ||
                 _disposableBalanceMessage != null) ...[

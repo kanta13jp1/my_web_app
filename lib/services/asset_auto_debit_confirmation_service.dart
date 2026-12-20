@@ -158,6 +158,15 @@ class AssetAutoDebitConfirmationService {
   /// `overdue` フラグ自体が「直接支払い対象 かつ 未払い かつ 支払日<=本日」を表すため、
   /// それに「本日より前(本日分は引落が未確定なので除外)」の条件を重ねる。
   /// 金額の大きい順に並べる。
+  ///
+  /// 振替元 (支払原資) が未設定の行も含める。以前は「原資未設定バナーと
+  /// 重複する」として除外していたが、その場合その負債は確認導線のどこにも
+  /// 現れず、実際に口座振替で支払い済みでも未払いのまま期限超過 (延滞) と
+  /// 遅延損害金の見積もりが残り続けた (モビット・横浜銀行で実発生)。
+  /// 振替元が未設定の行は残高を特定できないため残高不足の警告は出さず
+  /// (= 安全側)、一括確認の対象からも外れる
+  /// ([AssetAutoDebitConfirmation.isEligibleForBulkConfirm] が残高 null を
+  /// 除外する) ため、解消には行ごとの個別確認が必須になる。
   List<AssetLiabilityCashflowRow> pendingConfirmations(
     AssetLiabilityWorkbook workbook,
   ) {
@@ -169,14 +178,7 @@ class AssetAutoDebitConfirmationService {
     final rows = workbook.cashflowRows
         .where(
           (row) =>
-              row.isPayment &&
-              row.overdue &&
-              row.paymentDate.isBefore(today) &&
-              // 振替元 (支払原資) 未設定の行は除外する。残高が特定できず引落
-              // 成否を判定できない上、これらは「支払原資口座が未設定」バナーで
-              // 別途修正導線が出るため、確認待ちに重複表示すると同じ行が 2 箇所に
-              // 並ぶ。原資を設定すれば次回から確認待ちに (残高判定付きで) 現れる。
-              (row.paymentSourceAccountId?.trim().isNotEmpty ?? false),
+              row.isPayment && row.overdue && row.paymentDate.isBefore(today),
         )
         .toList();
     rows.sort((a, b) => b.paymentAmount.compareTo(a.paymentAmount));
