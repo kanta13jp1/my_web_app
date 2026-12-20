@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_web_app/pages/legal_document_page.dart';
@@ -21,12 +22,30 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final privacyLink = find.textContaining(
-        'プライバシーポリシー',
-        findRichText: true,
+      final selectableFinder = find.byWidgetPredicate(
+        (widget) =>
+            widget is SelectableText &&
+            (widget.textSpan?.toPlainText().contains('プライバシーポリシー') ?? false),
       );
-      expect(privacyLink, findsWidgets);
-      await tester.tapAt(tester.getCenter(privacyLink.first));
+      expect(selectableFinder, findsWidgets);
+
+      GestureRecognizer? linkRecognizer;
+      for (final element in selectableFinder.evaluate()) {
+        final selectable = element.widget as SelectableText;
+        selectable.textSpan?.visitChildren((span) {
+          if (span is TextSpan &&
+              span.text == 'プライバシーポリシー' &&
+              span.recognizer is TapGestureRecognizer) {
+            linkRecognizer = span.recognizer;
+            return false;
+          }
+          return true;
+        });
+        if (linkRecognizer != null) break;
+      }
+
+      expect(linkRecognizer, isA<TapGestureRecognizer>());
+      (linkRecognizer! as TapGestureRecognizer).onTap?.call();
       await tester.pumpAndSettle();
 
       expect(find.text('プライバシー画面'), findsOneWidget);
