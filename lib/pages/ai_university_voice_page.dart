@@ -45,10 +45,6 @@ class _AiUniversityVoicePageState extends State<AiUniversityVoicePage> {
   }
 
   Future<void> _loadQuestion() async {
-    if (_supabase.auth.currentUser == null) {
-      setState(() => _questionText = 'ログインが必要です');
-      return;
-    }
     setState(() {
       _questionText = '読み込み中...';
       _ttsStatus = 'idle';
@@ -80,6 +76,10 @@ class _AiUniversityVoicePageState extends State<AiUniversityVoicePage> {
   }
 
   Future<void> _playTts(String text) async {
+    if (_supabase.auth.currentUser == null) {
+      _speakViaWebSpeech(text);
+      return;
+    }
     setState(() => _ttsStatus = 'loading');
     try {
       final resp = await _supabase.functions.invoke(
@@ -128,7 +128,20 @@ class _AiUniversityVoicePageState extends State<AiUniversityVoicePage> {
   Future<void> _submitAnswer(String answer) async {
     if (answer.trim().isEmpty) return;
     if (_supabase.auth.currentUser == null) {
-      setState(() => _feedbackText = 'ログインが必要です');
+      setState(
+        () => _feedbackText = 'AIによる回答評価・学習記録の保存にはログインが必要です。',
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('AIによる回答評価・学習記録の保存にはログインが必要です。'),
+            action: SnackBarAction(
+              label: 'ログイン',
+              onPressed: () => Navigator.of(context).pushNamed('/login'),
+            ),
+          ),
+        );
+      }
       return;
     }
     setState(() => _feedbackText = '評価中...');
@@ -218,6 +231,47 @@ class _AiUniversityVoicePageState extends State<AiUniversityVoicePage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (_supabase.auth.currentUser == null) ...[
+              Container(
+                key: const Key('ai_university_voice_guest_banner'),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1A1A1A),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: const Color(0xFF3D5AFE).withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.info_outline,
+                      color: Color(0xFF3D5AFE),
+                      size: 18,
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        '問題の閲覧とブラウザ音声読み上げはログイン不要で試せます。AI採点と学習記録の保存にはログインが必要です。',
+                        style: TextStyle(
+                          color: Colors.white70,
+                          fontSize: 12,
+                          height: 1.5,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pushNamed('/login'),
+                      child: const Text('ログイン'),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
             // プロバイダー選択
             Container(
               decoration: BoxDecoration(

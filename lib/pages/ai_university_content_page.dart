@@ -13,6 +13,7 @@ class AiUniversityContentPage extends StatefulWidget {
   final String? departmentEmoji;
   final String? providerCode;
   final String? providerName;
+  final Future<List<dynamic>> Function()? publicLoader;
 
   const AiUniversityContentPage({
     super.key,
@@ -24,6 +25,7 @@ class AiUniversityContentPage extends StatefulWidget {
     this.departmentEmoji,
     this.providerCode,
     this.providerName,
+    this.publicLoader,
   });
 
   @override
@@ -46,9 +48,100 @@ class _AiUniversityContentPageState extends State<AiUniversityContentPage> {
       widget.providerName ?? widget.providerCode ?? '';
   bool get _hasProviderFilter => _providerFilterValue.isNotEmpty;
 
+  Future<void> _fetchPublicContent() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      List<dynamic> all;
+      if (widget.publicLoader != null) {
+        all = List<dynamic>.from(await widget.publicLoader!());
+      } else {
+        final client = Supabase.instance.client;
+        if (_hasDeptFilter) {
+          final selectColumns = _hasFacultyFilter
+              ? 'id, university_faculties!inner(faculty_code)'
+              : 'id';
+          var departmentQuery = client
+              .from('university_departments')
+              .select(selectColumns)
+              .eq('department_code', widget.departmentCode!);
+          if (_hasFacultyFilter) {
+            departmentQuery = departmentQuery.eq(
+              'university_faculties.faculty_code',
+              widget.facultyCode!,
+            );
+          }
+          final departments = await departmentQuery.limit(1);
+          if (departments.isEmpty) {
+            all = [];
+          } else {
+            final departmentId = departments.first['id']?.toString();
+            all = departmentId == null || departmentId.isEmpty
+                ? []
+                : List<dynamic>.from(
+                    await client
+                        .from('ai_university_content')
+                        .select('*')
+                        .eq('is_active', true)
+                        .eq('department_id', departmentId)
+                        .order('published_at', ascending: false)
+                        .limit(500),
+                  );
+          }
+        } else if (_hasFacultyFilter) {
+          final faculties = await client
+              .from('university_faculties')
+              .select('id')
+              .eq('faculty_code', widget.facultyCode!)
+              .limit(1);
+          if (faculties.isEmpty) {
+            all = [];
+          } else {
+            final facultyId = faculties.first['id']?.toString();
+            all = facultyId == null || facultyId.isEmpty
+                ? []
+                : List<dynamic>.from(
+                    await client
+                        .from('ai_university_content')
+                        .select('*')
+                        .eq('is_active', true)
+                        .eq('faculty_id', facultyId)
+                        .order('published_at', ascending: false)
+                        .limit(500),
+                  );
+          }
+        } else {
+          all = List<dynamic>.from(
+            await client
+                .from('ai_university_content')
+                .select('*')
+                .eq('is_active', true)
+                .order('published_at', ascending: false)
+                .limit(500),
+          );
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _items = all;
+        _applyFilter();
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _items = [];
+        _applyFilter();
+      });
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
   Future<void> _fetch() async {
     if (Supabase.instance.client.auth.currentUser == null) {
-      setState(() => _loading = false);
+      await _fetchPublicContent();
       return;
     }
     setState(() {

@@ -2,7 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class DevelopmentAchievementsPage extends StatefulWidget {
-  const DevelopmentAchievementsPage({super.key});
+  const DevelopmentAchievementsPage({
+    super.key,
+    this.publicLoader,
+  });
+
+  final Future<List<dynamic>> Function()? publicLoader;
 
   @override
   State<DevelopmentAchievementsPage> createState() =>
@@ -15,9 +20,37 @@ class _DevelopmentAchievementsPageState
   List<dynamic> _items = [];
   String? _error;
 
+  Future<void> _fetchPublic() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final List<dynamic> rows;
+      if (widget.publicLoader != null) {
+        rows = List<dynamic>.from(await widget.publicLoader!());
+      } else {
+        rows = List<dynamic>.from(
+          await Supabase.instance.client
+              .from('development_achievements')
+              .select('id, title, description, completed_at')
+              .order('completed_at', ascending: false)
+              .limit(50),
+        );
+      }
+      if (!mounted) return;
+      setState(() => _items = rows);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _error = '開発実績を読み込めませんでした。時間をおいて再試行してください。');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
   Future<void> _fetch() async {
     if (Supabase.instance.client.auth.currentUser == null) {
-      setState(() => _loading = false);
+      await _fetchPublic();
       return;
     }
     setState(() {
@@ -96,6 +129,11 @@ class _DevelopmentAchievementsPageState
                       separatorBuilder: (_, __) => const Divider(),
                       itemBuilder: (context, i) {
                         final item = _items[i] as Map<String, dynamic>? ?? {};
+                        final completedAt =
+                            item['completed_at']?.toString() ?? '';
+                        final dateLabel = completedAt.length >= 10
+                            ? completedAt.substring(0, 10)
+                            : completedAt;
                         return ListTile(
                           leading: const Icon(
                             Icons.check_circle,
@@ -114,8 +152,7 @@ class _DevelopmentAchievementsPageState
                             overflow: TextOverflow.ellipsis,
                           ),
                           trailing: Text(
-                            item['completed_at']?.toString().substring(0, 10) ??
-                                '',
+                            dateLabel,
                             style: const TextStyle(
                               fontSize: 11,
                               color: Color(0xFFB0B0B0),
