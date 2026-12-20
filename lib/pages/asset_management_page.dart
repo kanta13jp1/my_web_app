@@ -12,6 +12,7 @@ import '../models/contact_log.dart';
 import '../services/asset_creditor_contact_service.dart';
 import '../services/card_statement_refetch_service.dart';
 import '../services/card_statement_reconciliation_planner.dart';
+import '../services/asset_safety_settings_store.dart';
 import '../services/asset_safety_transfer_suggestion_service.dart';
 import '../services/payment_confirmation_gate.dart';
 import '../widgets/asset_card_statement_reconciliation_dialogs.dart';
@@ -1050,6 +1051,36 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     return result;
   }
 
+  /// `asset_pref_mirror` へ 1 行 upsert する共通処理 (#7027 で追加した
+  /// ミラー対象用)。未ログイン時は何もしない。失敗時は例外を伝播し、
+  /// 呼び出し側が debugPrint で記録する。
+  Future<void> _upsertPrefMirrorRow(
+    String prefKey,
+    Map<String, dynamic> value,
+  ) async {
+    final userId = _supabase.auth.currentUser?.id;
+    if (userId == null) {
+      return;
+    }
+    await _supabase.from('asset_pref_mirror').upsert(<String, dynamic>{
+      'user_id': userId,
+      'pref_key': prefKey,
+      'value': value,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+  }
+
+  /// 起動プリフェッチ経由で `asset_pref_mirror` 行の value を返す。
+  /// 行が無ければ null。プリフェッチ失敗時は例外を伝播する
+  /// (「サーバが空」と混同して破壊的 upsert や誤復元をしないため)。
+  Future<dynamic> _fetchPrefMirrorValue(String prefKey) async {
+    final rows = await _bootSelectPrefMirror(prefKey);
+    if (rows.isEmpty) {
+      return null;
+    }
+    return rows.first['value'];
+  }
+
   /// 起動時バッチ取得から [prefKey] の行群を返す。個別
   /// `.eq('pref_key', prefKey)` select と同形 (0〜1 行のリスト) を返すため、各
   /// 読み取り側のロジックは不変。バッチ未起動 / 失効後 / 未ログインなら従来どおり
@@ -1617,6 +1648,38 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       'asset_lump_sum_requested_accounts_v1';
   Set<String> _suspendedDebtAccountIds = <String>{};
   Set<String> _lumpSumRequestedAccountIds = <String>{};
+
+  // #7027: ローカルのみだったユーザーデータのサーバミラー
+  // (asset_pref_mirror)。ミラー pref_key は対応するローカルキーと同名に
+  // する (集約行 asset_display_prefs_v1 等の前例)。削除伝播が要る
+  // リスト型 (医療費明細 / 支出カスタム分類) はトゥームストーンを併用する
+  // (ウォッチリストと同じ構成)。
+  static const String _medicalExpenseMirrorKey =
+      AssetMedicalExpenseStore.prefsKey;
+  static const String _creditorContactLogsMirrorKey =
+      AssetContactLogStore.prefsKey;
+  static const String _spendingValueOverridesMirrorKey =
+      'asset_spending_value_overrides_v1';
+  static const String _spendingValueCustomEntriesMirrorKey =
+      'asset_spending_value_custom_entries_v1';
+  static const String _autoTransferSettingsMirrorKey =
+      AssetAutoTransferStore.settingsPrefsKey;
+  static const String _debtDangerSettingsMirrorKey =
+      AssetDebtDangerSettingsStore.prefsKey;
+  static const String _paymentReminderSettingsMirrorKey =
+      'asset_payment_reminder_settings_v1';
+  static const String _medicalExpenseDeletedMirrorKey =
+      'medical_expense_entries_deleted';
+  static const String _spendingCustomDeletedMirrorKey =
+      'spending_value_custom_entries_deleted';
+  static const MirrorTombstoneStore _medicalExpenseTombstones =
+      MirrorTombstoneStore(
+    storageKey: 'asset_medical_expense_entries_deleted_v1',
+  );
+  static const MirrorTombstoneStore _spendingCustomEntryTombstones =
+      MirrorTombstoneStore(
+    storageKey: 'asset_spending_value_custom_entries_deleted_v1',
+  );
   Map<AssetManagementSectionId, AssetManagementSectionVisibilityOverride>
       _sectionOverrides = {};
   // GC 設定をサーバ/ローカルから取得したら差し替えるため非 final (#part287/288)。
@@ -4393,6 +4456,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         _lumpSumRequestedAccountIds = savedLumpSumIds.toSet();
       }
     });
+    // #7027: 安全系スカラ・ID 集合をサーバミラーから復元する。
+    await _restoreSafetyPrefsFromMirror();
   }
 
   Future<void> _suspendDebtAccount(
@@ -4408,6 +4473,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       _suspendedDebtAccountsPrefsKey,
       nextIds.toList(growable: false),
     );
+    unawaited(_mirrorSuspendedDebtAccounts());
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -4429,6 +4495,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       _lumpSumRequestedAccountsPrefsKey,
       nextIds.toList(growable: false),
     );
+    unawaited(_mirrorLumpSumRequestedAccounts());
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('${violation.accountName} の一括払い設定依頼メモを記録しました。')),
@@ -5337,6 +5404,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     });
     final store = await SharedPreferences.getInstance();
     await store.setBool(_safetyEnvelopeEnabledPrefsKey, enabled);
+    unawaited(_mirrorSafetyEnvelopeEnabled());
   }
 
   Future<void> _updateSafetyEnvelopeAmount(String rawValue) async {
@@ -5354,6 +5422,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     });
     final store = await SharedPreferences.getInstance();
     await store.setDouble(_safetyEnvelopeAmountPrefsKey, clamped);
+    unawaited(_mirrorSafetyEnvelopeAmount());
   }
 
   Future<void> _updateMinimumSafetyBalance(String rawValue) async {
@@ -5374,6 +5443,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     });
     final store = await SharedPreferences.getInstance();
     await store.setDouble(_minimumSafetyBalancePrefsKey, clamped);
+    unawaited(_mirrorMinimumSafetyBalance());
   }
 
   void _updateMonthlyPaymentOverride(String accountId, String rawValue) {
@@ -6454,6 +6524,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     setState(() {
       _creditorContactLogs = logs;
     });
+    // #7027: 債権者連絡ログをサーバミラーから復元する (和集合マージ)。
+    await _restoreCreditorContactLogsFromMirror();
   }
 
   Future<void> _saveCreditorContactLog(CreditorContactLog log) async {
@@ -6467,6 +6539,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     setState(() {
       _creditorContactLogs = updated;
     });
+    unawaited(_mirrorCreditorContactLogs());
   }
 
   Future<void> _loadDebtDangerSettings() async {
@@ -6477,6 +6550,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     setState(() {
       _debtDangerSettings = loaded;
     });
+    // #7027: 借入危険度設定をサーバミラーから復元する (未設定端末のみ)。
+    await _restoreDebtDangerSettingsFromMirror();
   }
 
   void _saveDebtDangerSettings(DebtDangerSettings next) {
@@ -6484,6 +6559,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       _debtDangerSettings = next;
     });
     unawaited(AssetDebtDangerSettingsStore.save(next));
+    unawaited(_mirrorDebtDangerSettings());
   }
 
   List<AssetLiabilityMonthlySnapshot> _effectiveDangerSnapshots() {
@@ -6565,6 +6641,870 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       _paymentReminderSettings = reminderSettings;
       _deliveredPaymentReminderKeys = Set<String>.from(deliveredReminderKeys);
     });
+    // #7027: ローカルのみだった設定・明細をサーバミラーから復元する。
+    unawaited(_restoreAutoTransferSettingsFromMirror());
+    unawaited(_restorePaymentReminderSettingsFromMirror());
+    unawaited(_restoreMedicalExpensesFromMirror());
+    unawaited(_restoreSpendingValueFromMirror());
+  }
+
+  // --- #7027 ローカルのみキーのサーバミラー (asset_pref_mirror) ---
+  //
+  // 方針 (#6850 と同じ原則):
+  // - リスト型は和集合マージ (同一 id はローカル優先) で、送信前にサーバ
+  //   現在値をマージしてから upsert する (部分的なローカルでサーバにしか
+  //   無い行を消さない)。サーバ値の取得に失敗したら upsert しない。
+  // - 削除が要るリスト型 (医療費明細 / 支出カスタム分類) は削除
+  //   トゥームストーンを併用し、union 復元で復活させない。
+  // - 設定値・スカラは「ローカル未設定の端末だけサーバ値を採用し、
+  //   サーバ行が無ければローカルをバックフィルする」(メイン口座の
+  //   安全側復元と同じ)。ID 集合は追加のみの UI のため和集合マージ。
+
+  /// 医療費明細をサーバへ反映する (送信前にサーバ現在値と和集合マージ)。
+  Future<void> _mirrorMedicalExpenses() async {
+    if (_supabase.auth.currentUser == null) {
+      return;
+    }
+    try {
+      final remoteValue = await _fetchPrefMirrorValue(
+        _medicalExpenseMirrorKey,
+      );
+      final remote = AssetMedicalExpenseStore.decodeMirrorValue(remoteValue);
+      final tombstoned = _medicalExpenseTombstones.activeIds(
+        await SharedPreferences.getInstance(),
+      );
+      final merged = AssetMedicalExpenseStore.mergeEntries(
+        local: _medicalExpenseEntries,
+        remote: remote,
+        excludedIds: tombstoned,
+      );
+      await _upsertPrefMirrorRow(
+        _medicalExpenseMirrorKey,
+        AssetMedicalExpenseStore.encodeMirrorValue(merged),
+      );
+      // サーバにしか無かった明細はローカルへも収束させる (loadAllForMirrorUpload
+      // がローカルへマージするのと同じ規約)。
+      if (merged.length != _medicalExpenseEntries.length && mounted) {
+        setState(() {
+          _medicalExpenseEntries = merged;
+        });
+        unawaited(AssetMedicalExpenseStore.save(merged));
+      }
+    } catch (e) {
+      debugPrint('medical expense mirror upsert failed: $e');
+    }
+  }
+
+  /// 医療費明細の削除トゥームストーンをサーバへ反映する (削除伝播)。
+  Future<void> _mirrorMedicalExpenseDeleted() async {
+    if (_supabase.auth.currentUser == null) {
+      return;
+    }
+    try {
+      final store = await SharedPreferences.getInstance();
+      final ids = _medicalExpenseTombstones.activeIds(store);
+      await _upsertPrefMirrorRow(
+        _medicalExpenseDeletedMirrorKey,
+        MirrorTombstoneStore.encodeMirror(ids),
+      );
+    } catch (e) {
+      debugPrint('medical expense tombstone mirror upsert failed: $e');
+    }
+  }
+
+  /// 他端末で削除された医療費明細を取り込み、ローカルからも除去する。
+  Future<void> _pullMedicalExpenseDeleted() async {
+    if (_supabase.auth.currentUser == null) {
+      return;
+    }
+    try {
+      final rows = await _bootSelectPrefMirror(
+        _medicalExpenseDeletedMirrorKey,
+      );
+      if (rows.isEmpty) {
+        return;
+      }
+      final raw = rows.first['value'];
+      if (raw is! Map) {
+        return;
+      }
+      final ids = MirrorTombstoneStore.decodeMirror(
+        Map<String, dynamic>.from(raw),
+      );
+      if (ids.isEmpty) {
+        return;
+      }
+      final store = await SharedPreferences.getInstance();
+      final incoming = await _medicalExpenseTombstones.mergeRemoteIds(
+        store,
+        ids,
+      );
+      final next = _medicalExpenseEntries
+          .where((entry) => !incoming.contains(entry.id))
+          .toList(growable: false);
+      if (next.length == _medicalExpenseEntries.length || !mounted) {
+        return;
+      }
+      setState(() {
+        _medicalExpenseEntries = next;
+      });
+      unawaited(AssetMedicalExpenseStore.save(next));
+    } catch (e) {
+      debugPrint('medical expense tombstone pull failed: $e');
+    }
+  }
+
+  /// 医療費明細の追加・削除をトゥームストーンへ記録し、サーバへ反映する。
+  Future<void> _recordMedicalExpenseTombstones({
+    required List<String> removedIds,
+    required List<String> addedIds,
+  }) async {
+    final store = await SharedPreferences.getInstance();
+    for (final id in removedIds) {
+      await _medicalExpenseTombstones.addId(store, id);
+    }
+    for (final id in addedIds) {
+      await _medicalExpenseTombstones.removeId(store, id);
+    }
+    unawaited(_mirrorMedicalExpenseDeleted());
+  }
+
+  /// サーバミラーから医療費明細を復元する (和集合マージ / トゥームストーン
+  /// 済みは復活させない)。サーバ行が無ければローカルをバックフィルする。
+  Future<void> _restoreMedicalExpensesFromMirror() async {
+    if (_supabase.auth.currentUser == null) {
+      return;
+    }
+    try {
+      await _pullMedicalExpenseDeleted();
+      final remoteValue = await _fetchPrefMirrorValue(
+        _medicalExpenseMirrorKey,
+      );
+      if (remoteValue == null) {
+        if (_medicalExpenseEntries.isNotEmpty) {
+          unawaited(_mirrorMedicalExpenses());
+        }
+        return;
+      }
+      final remote = AssetMedicalExpenseStore.decodeMirrorValue(remoteValue);
+      final tombstoned = _medicalExpenseTombstones.activeIds(
+        await SharedPreferences.getInstance(),
+      );
+      final merged = AssetMedicalExpenseStore.mergeEntries(
+        local: _medicalExpenseEntries,
+        remote: remote,
+        excludedIds: tombstoned,
+      );
+      final localIds = _medicalExpenseEntries.map((e) => e.id).toSet();
+      final mergedIds = merged.map((e) => e.id).toSet();
+      if (mergedIds.length != localIds.length && mounted) {
+        setState(() {
+          _medicalExpenseEntries = merged;
+        });
+        unawaited(AssetMedicalExpenseStore.save(merged));
+      }
+      // ローカルにサーバに無い明細があればマージ結果をバックフィルする。
+      final remoteIds = remote.map((e) => e.id).toSet();
+      final localHasExtra = _medicalExpenseEntries.any(
+        (e) => !remoteIds.contains(e.id) && !tombstoned.contains(e.id),
+      );
+      if (localHasExtra) {
+        unawaited(_mirrorMedicalExpenses());
+      }
+    } catch (e) {
+      debugPrint('medical expense mirror restore failed: $e');
+    }
+  }
+
+  /// 債権者連絡ログをサーバへ反映する (送信前にサーバ現在値と和集合
+  /// マージ / ログは追記専用のためトゥームストーン不要)。
+  Future<void> _mirrorCreditorContactLogs() async {
+    if (_supabase.auth.currentUser == null) {
+      return;
+    }
+    try {
+      final remoteValue = await _fetchPrefMirrorValue(
+        _creditorContactLogsMirrorKey,
+      );
+      final remote = AssetContactLogStore.decodeMirrorValue(remoteValue);
+      final merged = AssetContactLogStore.mergeLogs(
+        local: _creditorContactLogs,
+        remote: remote,
+      );
+      await _upsertPrefMirrorRow(
+        _creditorContactLogsMirrorKey,
+        AssetContactLogStore.encodeMirrorValue(merged),
+      );
+      if (merged.length != _creditorContactLogs.length && mounted) {
+        setState(() {
+          _creditorContactLogs = merged;
+        });
+        unawaited(_contactLogStore.replaceAll(merged));
+      }
+    } catch (e) {
+      debugPrint('creditor contact log mirror upsert failed: $e');
+    }
+  }
+
+  /// サーバミラーから債権者連絡ログを復元する (和集合マージ)。
+  /// サーバ行が無ければローカルをバックフィルする。
+  Future<void> _restoreCreditorContactLogsFromMirror() async {
+    if (_supabase.auth.currentUser == null) {
+      return;
+    }
+    try {
+      final remoteValue = await _fetchPrefMirrorValue(
+        _creditorContactLogsMirrorKey,
+      );
+      if (remoteValue == null) {
+        if (_creditorContactLogs.isNotEmpty) {
+          unawaited(_mirrorCreditorContactLogs());
+        }
+        return;
+      }
+      final remote = AssetContactLogStore.decodeMirrorValue(remoteValue);
+      final merged = AssetContactLogStore.mergeLogs(
+        local: _creditorContactLogs,
+        remote: remote,
+      );
+      if (merged.length != _creditorContactLogs.length && mounted) {
+        setState(() {
+          _creditorContactLogs = merged;
+        });
+        unawaited(_contactLogStore.replaceAll(merged));
+      }
+      final remoteIds = remote.map((log) => log.id).toSet();
+      if (_creditorContactLogs.any((log) => !remoteIds.contains(log.id))) {
+        unawaited(_mirrorCreditorContactLogs());
+      }
+    } catch (e) {
+      debugPrint('creditor contact log mirror restore failed: $e');
+    }
+  }
+
+  /// 支出価値の分類上書きをサーバへ反映する (送信前にサーバ現在値と
+  /// 和集合マージ / 同一キーはローカル優先)。
+  Future<void> _mirrorSpendingValueOverrides() async {
+    if (_supabase.auth.currentUser == null) {
+      return;
+    }
+    try {
+      final remoteValue = await _fetchPrefMirrorValue(
+        _spendingValueOverridesMirrorKey,
+      );
+      final remote = AssetSpendingValueOverrideStore.decodeOverridesMirrorValue(
+        remoteValue,
+      );
+      final merged = AssetSpendingValueOverrideStore.mergeOverrides(
+        local: _spendingValueOverrides,
+        remote: remote,
+      );
+      await _upsertPrefMirrorRow(
+        _spendingValueOverridesMirrorKey,
+        AssetSpendingValueOverrideStore.encodeOverridesMirrorValue(merged),
+      );
+    } catch (e) {
+      debugPrint('spending value overrides mirror upsert failed: $e');
+    }
+  }
+
+  /// 支出カスタム分類エントリをサーバへ反映する (送信前にサーバ現在値と
+  /// 和集合マージ / トゥームストーン済みは送らない)。
+  Future<void> _mirrorSpendingValueCustomEntries() async {
+    if (_supabase.auth.currentUser == null) {
+      return;
+    }
+    try {
+      final remoteValue = await _fetchPrefMirrorValue(
+        _spendingValueCustomEntriesMirrorKey,
+      );
+      final remote =
+          AssetSpendingValueOverrideStore.decodeCustomEntriesMirrorValue(
+        remoteValue,
+      );
+      final tombstoned = _spendingCustomEntryTombstones.activeIds(
+        await SharedPreferences.getInstance(),
+      );
+      final merged = AssetSpendingValueOverrideStore.mergeCustomEntries(
+        local: _spendingValueCustomEntries,
+        remote: remote,
+        excludedIds: tombstoned,
+      );
+      await _upsertPrefMirrorRow(
+        _spendingValueCustomEntriesMirrorKey,
+        AssetSpendingValueOverrideStore.encodeCustomEntriesMirrorValue(
+          merged,
+        ),
+      );
+    } catch (e) {
+      debugPrint('spending value custom entries mirror upsert failed: $e');
+    }
+  }
+
+  /// 支出カスタム分類の削除トゥームストーンをサーバへ反映する。
+  Future<void> _mirrorSpendingCustomDeleted() async {
+    if (_supabase.auth.currentUser == null) {
+      return;
+    }
+    try {
+      final store = await SharedPreferences.getInstance();
+      final ids = _spendingCustomEntryTombstones.activeIds(store);
+      await _upsertPrefMirrorRow(
+        _spendingCustomDeletedMirrorKey,
+        MirrorTombstoneStore.encodeMirror(ids),
+      );
+    } catch (e) {
+      debugPrint('spending value custom tombstone mirror upsert failed: $e');
+    }
+  }
+
+  /// 他端末で削除された支出カスタム分類を取り込み、ローカルからも除去する。
+  Future<void> _pullSpendingCustomDeleted() async {
+    if (_supabase.auth.currentUser == null) {
+      return;
+    }
+    try {
+      final rows = await _bootSelectPrefMirror(
+        _spendingCustomDeletedMirrorKey,
+      );
+      if (rows.isEmpty) {
+        return;
+      }
+      final raw = rows.first['value'];
+      if (raw is! Map) {
+        return;
+      }
+      final ids = MirrorTombstoneStore.decodeMirror(
+        Map<String, dynamic>.from(raw),
+      );
+      if (ids.isEmpty) {
+        return;
+      }
+      final store = await SharedPreferences.getInstance();
+      final incoming = await _spendingCustomEntryTombstones.mergeRemoteIds(
+        store,
+        ids,
+      );
+      final next = _spendingValueCustomEntries
+          .where((entry) => !incoming.contains(entry.id))
+          .toList(growable: false);
+      if (next.length == _spendingValueCustomEntries.length || !mounted) {
+        return;
+      }
+      setState(() {
+        _spendingValueCustomEntries = next;
+      });
+      unawaited(AssetSpendingValueOverrideStore.saveCustomEntries(next));
+    } catch (e) {
+      debugPrint('spending value custom tombstone pull failed: $e');
+    }
+  }
+
+  /// 支出カスタム分類の削除・再追加をトゥームストーンへ記録する
+  /// (ウォッチリストの _recordWatchlistTombstone と同じ構成)。
+  Future<void> _recordSpendingCustomTombstone(
+    String entryId, {
+    required bool deleted,
+  }) async {
+    final store = await SharedPreferences.getInstance();
+    if (deleted) {
+      await _spendingCustomEntryTombstones.addId(store, entryId);
+    } else {
+      await _spendingCustomEntryTombstones.removeId(store, entryId);
+    }
+    unawaited(_mirrorSpendingCustomDeleted());
+  }
+
+  /// サーバミラーから支出価値の上書き・カスタム分類を復元する
+  /// (いずれも和集合マージ / カスタム分類はトゥームストーン済みを
+  /// 復活させない)。サーバ行が無ければローカルをバックフィルする。
+  Future<void> _restoreSpendingValueFromMirror() async {
+    if (_supabase.auth.currentUser == null) {
+      return;
+    }
+    try {
+      final overridesValue = await _fetchPrefMirrorValue(
+        _spendingValueOverridesMirrorKey,
+      );
+      if (overridesValue == null) {
+        if (_spendingValueOverrides.isNotEmpty) {
+          unawaited(_mirrorSpendingValueOverrides());
+        }
+      } else {
+        final remote =
+            AssetSpendingValueOverrideStore.decodeOverridesMirrorValue(
+          overridesValue,
+        );
+        final merged = AssetSpendingValueOverrideStore.mergeOverrides(
+          local: _spendingValueOverrides,
+          remote: remote,
+        );
+        if (merged.length != _spendingValueOverrides.length && mounted) {
+          setState(() {
+            _spendingValueOverrides = merged;
+          });
+          unawaited(AssetSpendingValueOverrideStore.saveOverrides(merged));
+        }
+        if (_spendingValueOverrides.keys.any(
+          (key) => !remote.containsKey(key),
+        )) {
+          unawaited(_mirrorSpendingValueOverrides());
+        }
+      }
+
+      await _pullSpendingCustomDeleted();
+      final customValue = await _fetchPrefMirrorValue(
+        _spendingValueCustomEntriesMirrorKey,
+      );
+      if (customValue == null) {
+        if (_spendingValueCustomEntries.isNotEmpty) {
+          unawaited(_mirrorSpendingValueCustomEntries());
+        }
+        return;
+      }
+      final remote =
+          AssetSpendingValueOverrideStore.decodeCustomEntriesMirrorValue(
+        customValue,
+      );
+      final tombstoned = _spendingCustomEntryTombstones.activeIds(
+        await SharedPreferences.getInstance(),
+      );
+      final merged = AssetSpendingValueOverrideStore.mergeCustomEntries(
+        local: _spendingValueCustomEntries,
+        remote: remote,
+        excludedIds: tombstoned,
+      );
+      if (merged.length != _spendingValueCustomEntries.length && mounted) {
+        setState(() {
+          _spendingValueCustomEntries = merged;
+        });
+        unawaited(
+          AssetSpendingValueOverrideStore.saveCustomEntries(merged),
+        );
+      }
+      final remoteIds = remote.map((e) => e.id).toSet();
+      if (_spendingValueCustomEntries.any(
+        (e) => !remoteIds.contains(e.id) && !tombstoned.contains(e.id),
+      )) {
+        unawaited(_mirrorSpendingValueCustomEntries());
+      }
+    } catch (e) {
+      debugPrint('spending value mirror restore failed: $e');
+    }
+  }
+
+  /// 自動振替設定をサーバへ反映する (設定値の全量 upsert / LWW)。
+  Future<void> _mirrorAutoTransferSettings() async {
+    if (_supabase.auth.currentUser == null) {
+      return;
+    }
+    try {
+      await _upsertPrefMirrorRow(
+        _autoTransferSettingsMirrorKey,
+        AssetAutoTransferStore.encodeSettingsMirrorValue(
+          _autoTransferSettings,
+        ),
+      );
+    } catch (e) {
+      debugPrint('auto transfer settings mirror upsert failed: $e');
+    }
+  }
+
+  /// サーバミラーから自動振替設定を復元する。ローカル未設定の端末だけ
+  /// サーバ値を採用し、設定済みの端末はローカルを維持する (安全側復元)。
+  /// サーバ行が無ければローカルをバックフィルする。
+  Future<void> _restoreAutoTransferSettingsFromMirror() async {
+    if (_supabase.auth.currentUser == null) {
+      return;
+    }
+    try {
+      final configured = await AssetAutoTransferStore.isSettingsConfigured();
+      final remoteValue = await _fetchPrefMirrorValue(
+        _autoTransferSettingsMirrorKey,
+      );
+      if (remoteValue == null) {
+        if (configured) {
+          unawaited(_mirrorAutoTransferSettings());
+        }
+        return;
+      }
+      if (configured || !mounted) {
+        return;
+      }
+      final restored = AssetAutoTransferStore.decodeSettingsMirrorValue(
+        remoteValue,
+      );
+      if (restored == null) {
+        return;
+      }
+      setState(() {
+        _autoTransferSettings = restored;
+      });
+      unawaited(AssetAutoTransferStore.saveSettings(restored));
+    } catch (e) {
+      debugPrint('auto transfer settings mirror restore failed: $e');
+    }
+  }
+
+  /// 借入危険度設定をサーバへ反映する (設定値の全量 upsert / LWW)。
+  Future<void> _mirrorDebtDangerSettings() async {
+    if (_supabase.auth.currentUser == null) {
+      return;
+    }
+    try {
+      await _upsertPrefMirrorRow(
+        _debtDangerSettingsMirrorKey,
+        AssetDebtDangerSettingsStore.encodeMirrorValue(_debtDangerSettings),
+      );
+    } catch (e) {
+      debugPrint('debt danger settings mirror upsert failed: $e');
+    }
+  }
+
+  /// サーバミラーから借入危険度設定を復元する (自動振替設定と同じ
+  /// 安全側復元: 未設定の端末だけ採用 / 無ければバックフィル)。
+  Future<void> _restoreDebtDangerSettingsFromMirror() async {
+    if (_supabase.auth.currentUser == null) {
+      return;
+    }
+    try {
+      final configured = await AssetDebtDangerSettingsStore.isConfigured();
+      final remoteValue = await _fetchPrefMirrorValue(
+        _debtDangerSettingsMirrorKey,
+      );
+      if (remoteValue == null) {
+        if (configured) {
+          unawaited(_mirrorDebtDangerSettings());
+        }
+        return;
+      }
+      if (configured || !mounted) {
+        return;
+      }
+      final restored = AssetDebtDangerSettingsStore.decodeMirrorValue(
+        remoteValue,
+      );
+      if (restored == null) {
+        return;
+      }
+      setState(() {
+        _debtDangerSettings = restored;
+      });
+      unawaited(AssetDebtDangerSettingsStore.save(restored));
+    } catch (e) {
+      debugPrint('debt danger settings mirror restore failed: $e');
+    }
+  }
+
+  /// 支払リマインダー設定をサーバへ反映する (設定値の全量 upsert / LWW)。
+  Future<void> _mirrorPaymentReminderSettings() async {
+    if (_supabase.auth.currentUser == null) {
+      return;
+    }
+    try {
+      await _upsertPrefMirrorRow(
+        _paymentReminderSettingsMirrorKey,
+        AssetPaymentReminderStore.encodeSettingsMirrorValue(
+          _paymentReminderSettings,
+        ),
+      );
+    } catch (e) {
+      debugPrint('payment reminder settings mirror upsert failed: $e');
+    }
+  }
+
+  /// サーバミラーから支払リマインダー設定を復元する (自動振替設定と
+  /// 同じ安全側復元: 未設定の端末だけ採用 / 無ければバックフィル)。
+  Future<void> _restorePaymentReminderSettingsFromMirror() async {
+    if (_supabase.auth.currentUser == null) {
+      return;
+    }
+    try {
+      final configured = await AssetPaymentReminderStore.isSettingsConfigured();
+      final remoteValue = await _fetchPrefMirrorValue(
+        _paymentReminderSettingsMirrorKey,
+      );
+      if (remoteValue == null) {
+        if (configured) {
+          unawaited(_mirrorPaymentReminderSettings());
+        }
+        return;
+      }
+      if (configured || !mounted) {
+        return;
+      }
+      final restored = AssetPaymentReminderStore.decodeSettingsMirrorValue(
+        remoteValue,
+      );
+      if (restored == null) {
+        return;
+      }
+      setState(() {
+        _paymentReminderSettings = restored;
+      });
+      unawaited(AssetPaymentReminderStore.saveSettings(restored));
+    } catch (e) {
+      debugPrint('payment reminder settings mirror restore failed: $e');
+    }
+  }
+
+  /// 返済停止口座 ID 集合をサーバへ反映する (送信前にサーバ現在値と
+  /// 和集合マージ / 追加のみの UI のため削除伝播は不要)。
+  Future<void> _mirrorSuspendedDebtAccounts() async {
+    await _mirrorSafetyIdSet(
+      prefKey: _suspendedDebtAccountsPrefsKey,
+      localIds: _suspendedDebtAccountIds,
+      applyMerged: (merged) async {
+        if (mounted) {
+          setState(() {
+            _suspendedDebtAccountIds = merged;
+          });
+        }
+        final store = await SharedPreferences.getInstance();
+        await store.setStringList(
+          _suspendedDebtAccountsPrefsKey,
+          merged.toList(growable: false),
+        );
+      },
+    );
+  }
+
+  /// 一括返済リクエスト済み口座 ID 集合をサーバへ反映する
+  /// (返済停止口座と同じ和集合マージ)。
+  Future<void> _mirrorLumpSumRequestedAccounts() async {
+    await _mirrorSafetyIdSet(
+      prefKey: _lumpSumRequestedAccountsPrefsKey,
+      localIds: _lumpSumRequestedAccountIds,
+      applyMerged: (merged) async {
+        if (mounted) {
+          setState(() {
+            _lumpSumRequestedAccountIds = merged;
+          });
+        }
+        final store = await SharedPreferences.getInstance();
+        await store.setStringList(
+          _lumpSumRequestedAccountsPrefsKey,
+          merged.toList(growable: false),
+        );
+      },
+    );
+  }
+
+  /// ID 集合ミラーの共通処理: サーバ現在値と和集合マージしてから
+  /// upsert し、マージ結果がローカルより大きければ [applyMerged] で
+  /// ローカルへ収束させる。取得失敗時は upsert しない (fail-closed)。
+  Future<void> _mirrorSafetyIdSet({
+    required String prefKey,
+    required Set<String> localIds,
+    required Future<void> Function(Set<String> merged) applyMerged,
+  }) async {
+    if (_supabase.auth.currentUser == null) {
+      return;
+    }
+    try {
+      final remoteValue = await _fetchPrefMirrorValue(prefKey);
+      final remote = AssetSafetySettingsMirror.decodeIdsMirrorValue(
+        remoteValue,
+      );
+      final merged = AssetSafetySettingsMirror.mergeIds(
+        local: localIds,
+        remote: remote,
+      );
+      await _upsertPrefMirrorRow(
+        prefKey,
+        AssetSafetySettingsMirror.encodeIdsMirrorValue(merged),
+      );
+      if (merged.length != localIds.length) {
+        await applyMerged(merged);
+      }
+    } catch (e) {
+      debugPrint('safety id set mirror upsert failed ($prefKey): $e');
+    }
+  }
+
+  /// 最低安全残高をサーバへ反映する (スカラの全量 upsert / LWW)。
+  Future<void> _mirrorMinimumSafetyBalance() async {
+    if (_supabase.auth.currentUser == null) {
+      return;
+    }
+    try {
+      await _upsertPrefMirrorRow(
+        _minimumSafetyBalancePrefsKey,
+        AssetSafetySettingsMirror.encodeAmountMirrorValue(
+          _minimumSafetyBalance,
+        ),
+      );
+    } catch (e) {
+      debugPrint('minimum safety balance mirror upsert failed: $e');
+    }
+  }
+
+  /// 生活防衛費エンベロープ (有効フラグ) をサーバへ反映する。
+  Future<void> _mirrorSafetyEnvelopeEnabled() async {
+    if (_supabase.auth.currentUser == null) {
+      return;
+    }
+    try {
+      await _upsertPrefMirrorRow(
+        _safetyEnvelopeEnabledPrefsKey,
+        AssetSafetySettingsMirror.encodeEnabledMirrorValue(
+          _safetyEnvelopeEnabled,
+        ),
+      );
+    } catch (e) {
+      debugPrint('safety envelope enabled mirror upsert failed: $e');
+    }
+  }
+
+  /// 生活防衛費エンベロープ (金額) をサーバへ反映する。
+  Future<void> _mirrorSafetyEnvelopeAmount() async {
+    if (_supabase.auth.currentUser == null) {
+      return;
+    }
+    try {
+      await _upsertPrefMirrorRow(
+        _safetyEnvelopeAmountPrefsKey,
+        AssetSafetySettingsMirror.encodeAmountMirrorValue(
+          _safetyEnvelopeAmount,
+        ),
+      );
+    } catch (e) {
+      debugPrint('safety envelope amount mirror upsert failed: $e');
+    }
+  }
+
+  /// 安全系スカラ・ID 集合 (最低安全残高 / エンベロープ / 返済停止 /
+  /// 一括依頼) をサーバミラーから復元する。スカラはローカル未設定の
+  /// 端末だけサーバ値を採用し、サーバ行が無ければローカルを
+  /// バックフィルする。ID 集合は和集合マージする。
+  Future<void> _restoreSafetyPrefsFromMirror() async {
+    if (_supabase.auth.currentUser == null) {
+      return;
+    }
+    try {
+      final keys = <String>[
+        _minimumSafetyBalancePrefsKey,
+        _safetyEnvelopeEnabledPrefsKey,
+        _safetyEnvelopeAmountPrefsKey,
+        _suspendedDebtAccountsPrefsKey,
+        _lumpSumRequestedAccountsPrefsKey,
+      ];
+      final rows = await _bootSelectPrefMirrorKeys(keys);
+      final valuesByKey = <String, dynamic>{
+        for (final row in rows)
+          if (row['pref_key'] != null) row['pref_key'].toString(): row['value'],
+      };
+      final store = await SharedPreferences.getInstance();
+
+      // 最低安全残高 (スカラ)。
+      if (valuesByKey.containsKey(_minimumSafetyBalancePrefsKey)) {
+        if (!store.containsKey(_minimumSafetyBalancePrefsKey)) {
+          final restored = AssetSafetySettingsMirror.decodeAmountMirrorValue(
+            valuesByKey[_minimumSafetyBalancePrefsKey],
+          );
+          if (restored != null && mounted) {
+            final normalized = restored.clamp(
+              _minimumSafetyBalanceFloor,
+              _minimumSafetyBalanceCeiling,
+            );
+            setState(() {
+              _minimumSafetyBalance = normalized;
+              _minimumSafetyBalanceController.text =
+                  normalized.round().toString();
+            });
+            await store.setDouble(_minimumSafetyBalancePrefsKey, normalized);
+          }
+        }
+      } else if (store.containsKey(_minimumSafetyBalancePrefsKey)) {
+        unawaited(_mirrorMinimumSafetyBalance());
+      }
+
+      // 生活防衛費エンベロープ (有効フラグ / 金額)。
+      if (valuesByKey.containsKey(_safetyEnvelopeEnabledPrefsKey)) {
+        if (!store.containsKey(_safetyEnvelopeEnabledPrefsKey)) {
+          final restored = AssetSafetySettingsMirror.decodeEnabledMirrorValue(
+            valuesByKey[_safetyEnvelopeEnabledPrefsKey],
+          );
+          if (restored != null && mounted) {
+            setState(() {
+              _safetyEnvelopeEnabled = restored;
+            });
+            await store.setBool(_safetyEnvelopeEnabledPrefsKey, restored);
+          }
+        }
+      } else if (store.containsKey(_safetyEnvelopeEnabledPrefsKey)) {
+        unawaited(_mirrorSafetyEnvelopeEnabled());
+      }
+      if (valuesByKey.containsKey(_safetyEnvelopeAmountPrefsKey)) {
+        if (!store.containsKey(_safetyEnvelopeAmountPrefsKey)) {
+          final restored = AssetSafetySettingsMirror.decodeAmountMirrorValue(
+            valuesByKey[_safetyEnvelopeAmountPrefsKey],
+          );
+          if (restored != null && mounted) {
+            final normalized = restored.clamp(
+              _safetyEnvelopeFloor,
+              _safetyEnvelopeCeiling,
+            );
+            setState(() {
+              _safetyEnvelopeAmount = normalized;
+              _safetyEnvelopeAmountController.text =
+                  normalized.round().toString();
+            });
+            await store.setDouble(_safetyEnvelopeAmountPrefsKey, normalized);
+          }
+        }
+      } else if (store.containsKey(_safetyEnvelopeAmountPrefsKey)) {
+        unawaited(_mirrorSafetyEnvelopeAmount());
+      }
+
+      // 返済停止 / 一括依頼 (ID 集合・和集合マージ)。
+      for (final entry in <(String, Set<String>)>[
+        (_suspendedDebtAccountsPrefsKey, _suspendedDebtAccountIds),
+        (_lumpSumRequestedAccountsPrefsKey, _lumpSumRequestedAccountIds),
+      ]) {
+        final prefKey = entry.$1;
+        final localIds = entry.$2;
+        if (!valuesByKey.containsKey(prefKey)) {
+          if (localIds.isNotEmpty) {
+            unawaited(
+              prefKey == _suspendedDebtAccountsPrefsKey
+                  ? _mirrorSuspendedDebtAccounts()
+                  : _mirrorLumpSumRequestedAccounts(),
+            );
+          }
+          continue;
+        }
+        final remote = AssetSafetySettingsMirror.decodeIdsMirrorValue(
+          valuesByKey[prefKey],
+        );
+        final merged = AssetSafetySettingsMirror.mergeIds(
+          local: localIds,
+          remote: remote,
+        );
+        if (merged.length != localIds.length && mounted) {
+          setState(() {
+            if (prefKey == _suspendedDebtAccountsPrefsKey) {
+              _suspendedDebtAccountIds = merged;
+            } else {
+              _lumpSumRequestedAccountIds = merged;
+            }
+          });
+          await store.setStringList(
+            prefKey,
+            merged.toList(growable: false),
+          );
+        }
+        if (localIds.any((id) => !remote.contains(id))) {
+          unawaited(
+            prefKey == _suspendedDebtAccountsPrefsKey
+                ? _mirrorSuspendedDebtAccounts()
+                : _mirrorLumpSumRequestedAccounts(),
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint('safety prefs mirror restore failed: $e');
+    }
   }
 
   void _reclassifySpendingValueEntry(
@@ -6578,6 +7518,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       _spendingValueOverrides = nextOverrides;
     });
     unawaited(AssetSpendingValueOverrideStore.saveOverrides(nextOverrides));
+    unawaited(_mirrorSpendingValueOverrides());
   }
 
   void _addSpendingValueCustomEntries(
@@ -6594,6 +7535,13 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       _spendingValueCustomEntries = nextEntries;
     });
     unawaited(AssetSpendingValueOverrideStore.saveCustomEntries(nextEntries));
+    // 再追加された id はトゥームストーンから外し、サーバへ反映する。
+    for (final entry in added) {
+      unawaited(
+        _recordSpendingCustomTombstone(entry.id, deleted: false),
+      );
+    }
+    unawaited(_mirrorSpendingValueCustomEntries());
   }
 
   void _removeSpendingValueCustomEntry(String id) {
@@ -6604,6 +7552,9 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       _spendingValueCustomEntries = nextEntries;
     });
     unawaited(AssetSpendingValueOverrideStore.saveCustomEntries(nextEntries));
+    // 削除はトゥームストーンで他端末へ伝播させる (復活防止)。
+    unawaited(_recordSpendingCustomTombstone(id, deleted: true));
+    unawaited(_mirrorSpendingValueCustomEntries());
   }
 
   void _savePaymentReminderSettings(AssetPaymentReminderSettings next) {
@@ -6611,6 +7562,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       _paymentReminderSettings = next;
     });
     unawaited(AssetPaymentReminderStore.saveSettings(next));
+    unawaited(_mirrorPaymentReminderSettings());
   }
 
   Future<void> _dispatchPaymentReminders(
@@ -6652,6 +7604,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       _autoTransferSettings = next;
     });
     unawaited(AssetAutoTransferStore.saveSettings(next));
+    unawaited(_mirrorAutoTransferSettings());
   }
 
   List<AutoTransferPlanCandidate> _effectiveAutoTransferCandidates(
@@ -6765,10 +7718,29 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       taxYear: workbook.baseDate.year,
       annualTotalIncome: annual,
       onEntriesChanged: (next) {
+        final previous = _medicalExpenseEntries;
         setState(() {
           _medicalExpenseEntries = next;
         });
         unawaited(AssetMedicalExpenseStore.save(next));
+        // #7027: 削除はトゥームストーンで伝播し、全体をミラーへ反映する。
+        final removedIds = <String>[
+          for (final entry in previous)
+            if (!next.any((item) => item.id == entry.id)) entry.id,
+        ];
+        final addedIds = <String>[
+          for (final entry in next)
+            if (!previous.any((item) => item.id == entry.id)) entry.id,
+        ];
+        if (removedIds.isNotEmpty || addedIds.isNotEmpty) {
+          unawaited(
+            _recordMedicalExpenseTombstones(
+              removedIds: removedIds,
+              addedIds: addedIds,
+            ),
+          );
+        }
+        unawaited(_mirrorMedicalExpenses());
       },
     );
   }

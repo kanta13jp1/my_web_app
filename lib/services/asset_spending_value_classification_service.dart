@@ -776,4 +776,106 @@ class AssetSpendingValueOverrideStore {
     final encoded = jsonEncode(entries.map((e) => e.toJson()).toList());
     await prefs.setString(_customEntriesPrefsKey, encoded);
   }
+
+  /// 分類上書きを `asset_pref_mirror.value` (jsonb) 形へ変換する。
+  /// ローカル保存形と同じフラットな `{fingerprint: categoryName}` マップ
+  /// (カテゴリ予算と同じ方針 / #7027)。
+  static Map<String, dynamic> encodeOverridesMirrorValue(
+    Map<String, SpendingValueCategory> overrides,
+  ) {
+    return <String, dynamic>{
+      for (final entry in overrides.entries)
+        if (entry.key.isNotEmpty) entry.key: entry.value.name,
+    };
+  }
+
+  /// `asset_pref_mirror.value` (jsonb) から分類上書きを復元する。
+  /// パース不能なカテゴリは捨てる寛容なパース。
+  static Map<String, SpendingValueCategory> decodeOverridesMirrorValue(
+    dynamic value,
+  ) {
+    final result = <String, SpendingValueCategory>{};
+    if (value is! Map) {
+      return result;
+    }
+    value.forEach((dynamic key, dynamic raw) {
+      final fingerprint = key?.toString() ?? '';
+      final category = AssetSpendingValueClassificationService.parseCategory(
+        raw?.toString(),
+      );
+      if (fingerprint.isNotEmpty && category != null) {
+        result[fingerprint] = category;
+      }
+    });
+    return result;
+  }
+
+  /// 端末間マージ: キーの和集合を取り、同一キーの競合はローカル優先
+  /// (残高履歴の mergeRemote と同じ規約 / #6850)。上書きは UI 上
+  /// 追加・変更のみで削除導線が無いためトゥームストーンは不要。
+  static Map<String, SpendingValueCategory> mergeOverrides({
+    required Map<String, SpendingValueCategory> local,
+    required Map<String, SpendingValueCategory> remote,
+  }) {
+    return <String, SpendingValueCategory>{...remote, ...local};
+  }
+
+  /// カスタム支出エントリを `asset_pref_mirror.value` (jsonb) 形へ
+  /// 変換する (`{entries: [...]}` / #7027)。
+  static Map<String, dynamic> encodeCustomEntriesMirrorValue(
+    List<AssetSpendingValueCustomEntry> entries,
+  ) {
+    return <String, dynamic>{
+      'entries': entries.map((e) => e.toJson()).toList(growable: false),
+    };
+  }
+
+  /// `asset_pref_mirror.value` (jsonb) からカスタム支出エントリを復元する。
+  /// パース不能な要素は捨てる寛容なパース ([loadCustomEntries] と同じ)。
+  static List<AssetSpendingValueCustomEntry> decodeCustomEntriesMirrorValue(
+    dynamic value,
+  ) {
+    if (value is! Map) {
+      return const <AssetSpendingValueCustomEntry>[];
+    }
+    final rawEntries = value['entries'];
+    if (rawEntries is! List) {
+      return const <AssetSpendingValueCustomEntry>[];
+    }
+    final entries = <AssetSpendingValueCustomEntry>[];
+    for (final rawItem in rawEntries) {
+      if (rawItem is! Map) {
+        continue;
+      }
+      final item = AssetSpendingValueCustomEntry.fromJson(
+        Map<String, dynamic>.from(rawItem),
+      );
+      if (item != null) {
+        entries.add(item);
+      }
+    }
+    return entries;
+  }
+
+  /// 端末間マージ: id の和集合を取り、同一 id の競合はローカル優先
+  /// (残高履歴の mergeRemote と同じ規約 / #6850)。削除トゥームストーン
+  /// 済み ([excludedIds]) の id は復活させない。
+  static List<AssetSpendingValueCustomEntry> mergeCustomEntries({
+    required List<AssetSpendingValueCustomEntry> local,
+    required List<AssetSpendingValueCustomEntry> remote,
+    Set<String> excludedIds = const <String>{},
+  }) {
+    final byId = <String, AssetSpendingValueCustomEntry>{};
+    for (final entry in remote) {
+      if (entry.id.isNotEmpty && !excludedIds.contains(entry.id)) {
+        byId[entry.id] = entry;
+      }
+    }
+    for (final entry in local) {
+      if (entry.id.isNotEmpty && !excludedIds.contains(entry.id)) {
+        byId[entry.id] = entry;
+      }
+    }
+    return byId.values.toList(growable: false);
+  }
 }
