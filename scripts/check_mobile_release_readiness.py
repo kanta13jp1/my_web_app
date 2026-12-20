@@ -72,6 +72,20 @@ def check_android(failures: list[str], root: Path = ROOT) -> None:
         "Android application label still uses the Flutter placeholder.",
         failures,
     )
+    allow_backup = application.get(f"{ANDROID_NS}allowBackup") if application is not None else None
+    fail_if(
+        allow_backup != "false",
+        'Android manifest must explicitly set android:allowBackup="false".',
+        failures,
+    )
+    uses_cleartext = (
+        application.get(f"{ANDROID_NS}usesCleartextTraffic") if application is not None else None
+    )
+    fail_if(
+        uses_cleartext != "false",
+        'Android manifest must explicitly set android:usesCleartextTraffic="false".',
+        failures,
+    )
 
     permissions = {
         perm.get(f"{ANDROID_NS}name")
