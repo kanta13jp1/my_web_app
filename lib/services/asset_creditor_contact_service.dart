@@ -290,4 +290,81 @@ class AssetContactLogStore {
     await resolved.setString(prefsKey, encoded);
     return updated;
   }
+
+  /// 全件を一括で置き換えて永続化する (ミラー復元時のローカル書き戻し用)。
+  Future<List<CreditorContactLog>> replaceAll(
+    List<CreditorContactLog> logs, {
+    SharedPreferences? prefs,
+  }) async {
+    final resolved = prefs ?? await SharedPreferences.getInstance();
+    final sorted = List<CreditorContactLog>.from(logs)
+      ..sort((a, b) => b.contactedAt.compareTo(a.contactedAt));
+    final encoded = jsonEncode(
+      <Map<String, dynamic>>[
+        for (final item in sorted) item.toJson(),
+      ],
+    );
+    await resolved.setString(prefsKey, encoded);
+    return sorted;
+  }
+
+  /// 連絡ログを `asset_pref_mirror.value` (jsonb) 形へ変換する
+  /// (`{logs: [...]}` / #7027)。
+  static Map<String, dynamic> encodeMirrorValue(
+    List<CreditorContactLog> logs,
+  ) {
+    return <String, dynamic>{
+      'logs': logs.map((log) => log.toJson()).toList(growable: false),
+    };
+  }
+
+  /// `asset_pref_mirror.value` (jsonb) から連絡ログを復元する。
+  /// パース不能な要素は捨てる寛容なパース。並びは [loadLogs] と同じ
+  /// 連絡日時降順に揃える。
+  static List<CreditorContactLog> decodeMirrorValue(dynamic value) {
+    if (value is! Map) {
+      return const <CreditorContactLog>[];
+    }
+    final rawLogs = value['logs'];
+    if (rawLogs is! List) {
+      return const <CreditorContactLog>[];
+    }
+    final logs = <CreditorContactLog>[];
+    for (final item in rawLogs) {
+      if (item is Map) {
+        final parsed = CreditorContactLog.fromJson(
+          Map<String, dynamic>.from(item),
+        );
+        if (parsed != null) {
+          logs.add(parsed);
+        }
+      }
+    }
+    logs.sort((a, b) => b.contactedAt.compareTo(a.contactedAt));
+    return logs;
+  }
+
+  /// 端末間マージ: id の和集合を取り、同一 id の競合はローカル優先
+  /// (残高履歴の mergeRemote と同じ規約 / #6850)。連絡ログは追記専用
+  /// (削除 API 無し) のためトゥームストーンは不要で、和集合マージで
+  /// 他端末のログを取りこぼさない。
+  static List<CreditorContactLog> mergeLogs({
+    required List<CreditorContactLog> local,
+    required List<CreditorContactLog> remote,
+  }) {
+    final byId = <String, CreditorContactLog>{};
+    for (final log in remote) {
+      if (log.id.isNotEmpty) {
+        byId[log.id] = log;
+      }
+    }
+    for (final log in local) {
+      if (log.id.isNotEmpty) {
+        byId[log.id] = log;
+      }
+    }
+    final merged = byId.values.toList()
+      ..sort((a, b) => b.contactedAt.compareTo(a.contactedAt));
+    return merged;
+  }
 }
