@@ -85,6 +85,7 @@ const Map<String, String> _consolidatedFeatureLabels = <String, String>{
   '/privacy': 'プライバシーポリシー',
   '/procrastination-reset': '先延ばしリセット',
   '/pillar-records': '生活系柱の実施記録',
+  '/meal-log': '食事ログ',
   '/proactive-form-check': '入力チェックアシスタント',
   '/profile-settings': 'プロフィール設定',
   '/project-gantt': 'WBS ガントチャート',
