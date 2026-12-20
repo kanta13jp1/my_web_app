@@ -121,34 +121,34 @@ class _AiUniversityBadgesPageState extends State<AiUniversityBadgesPage> {
                     )
                   : _badges.isEmpty
                       ? const Center(child: Text('バッジはまだありません'))
-                  : ListView.builder(
-                      padding: const EdgeInsets.all(16),
-                      itemCount: _badges.length,
-                      itemBuilder: (context, i) {
-                        final badge = _badges[i] as Map<String, dynamic>;
-                        return Card(
-                          child: ListTile(
-                            leading: Text(
-                              badge['icon_emoji'] as String? ?? '🏅',
-                              style: const TextStyle(
-                                fontSize: 28,
-                                height: 1.5,
+                      : ListView.builder(
+                          padding: const EdgeInsets.all(16),
+                          itemCount: _badges.length,
+                          itemBuilder: (context, i) {
+                            final badge = _badges[i] as Map<String, dynamic>;
+                            return Card(
+                              child: ListTile(
+                                leading: Text(
+                                  badge['icon_emoji'] as String? ?? '🏅',
+                                  style: const TextStyle(
+                                    fontSize: 28,
+                                    height: 1.5,
+                                  ),
+                                ),
+                                title: Text(
+                                  badge['badge_name'] as String? ?? '',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    height: 1.5,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  badge['condition'] as String? ?? '',
+                                ),
                               ),
-                            ),
-                            title: Text(
-                              badge['badge_name'] as String? ?? '',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                height: 1.5,
-                              ),
-                            ),
-                            subtitle: Text(
-                              badge['condition'] as String? ?? '',
-                            ),
-                          ),
-                        );
-                      },
-                    ),
+                            );
+                          },
+                        ),
     );
   }
 }

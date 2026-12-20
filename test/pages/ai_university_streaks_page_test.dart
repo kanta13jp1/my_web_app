@@ -28,7 +28,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final banner = find.byKey(const Key('ai_university_streaks_guest_banner'));
+      final banner =
+          find.byKey(const Key('ai_university_streaks_guest_banner'));
       expect(banner, findsOneWidget);
 
       final loginBtn = find.descendant(
