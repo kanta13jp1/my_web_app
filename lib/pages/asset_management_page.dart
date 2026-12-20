@@ -43,6 +43,8 @@ import '../widgets/asset_calendar_shortfall_details.dart';
 import '../widgets/asset_unreconciled_expense_badge.dart';
 import '../widgets/asset_payroll_snapshot_connection.dart';
 import '../widgets/payslip_preview_panel.dart';
+import '../widgets/payslip_manual_entry_panel.dart';
+import '../services/payslip_registration_service.dart';
 import '../services/asset_payroll_snapshot_store.dart';
 import '../widgets/asset_reflection_day_badge.dart';
 import '../models/asset_calendar_reflection.dart';
@@ -1725,6 +1727,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   int _payslipPreviewEpoch = 0;
   String? _payslipPreviewOwner;
   PayslipPreview? _payslipPreview;
+  bool _showPayslipManualEntry = false;
+  String? _lastPayslipUploadPath;
   StreamSubscription<AuthState>? _payslipPreviewSubscription;
   String? _payslipIngestionMessage;
   bool _isComputingDisposableBalance = false;
@@ -11756,6 +11760,23 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     });
   }
 
+  Future<void> _registerPayslip(Map<String, Object?> payload) async {
+    final userId = _supabase.auth.currentUser?.id;
+    if (userId == null || payload['user_id'] != userId) {
+      throw StateError('ログイン状態を確認してください');
+    }
+    await const PayslipRegistrationService().register(_supabase, payload);
+    if (!mounted) {
+      return;
+    }
+    _discardPayslipPreview();
+    setState(() => _showPayslipManualEntry = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('給与明細を登録しました')),
+    );
+    await _loadPayslipFinanceData();
+  }
+
   Future<void> _pickAndUploadPayslipPdf() async {
     if (_isUploadingPayslip) return;
     final userId = _supabase.auth.currentUser?.id;
@@ -11830,6 +11851,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
               upsert: true,
             ),
           );
+      _lastPayslipUploadPath = storagePath;
       if (!isCurrent()) {
         return;
       }
@@ -25198,7 +25220,31 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                 key: ObjectKey(_payslipPreview),
                 preview: _payslipPreview!,
                 onDismiss: _discardPayslipPreview,
+                onRegister: _registerPayslip,
               ),
+            if (_payslipPreview == null &&
+                _supabase.auth.currentUser?.id != null) ...[
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () => setState(
+                    () => _showPayslipManualEntry = !_showPayslipManualEntry,
+                  ),
+                  child: Text(
+                    _showPayslipManualEntry ? '手入力登録を閉じる' : '給与明細を手入力で登録',
+                  ),
+                ),
+              ),
+              if (_showPayslipManualEntry)
+                PayslipManualEntryPanel(
+                  ownerId: _supabase.auth.currentUser!.id,
+                  sourcePdfPath: _lastPayslipUploadPath ??
+                      '${_supabase.auth.currentUser!.id}/manual-entry.pdf',
+                  onSubmit: _registerPayslip,
+                  onCancel: () =>
+                      setState(() => _showPayslipManualEntry = false),
+                ),
+            ],
             if (_isLoadingPayslipFinance ||
                 _payslipIngestionMessage != null ||
                 _disposableBalanceMessage != null) ...[
