@@ -231,6 +231,41 @@ void main() {
       expect(loadedJune.transferTasks, isEmpty);
     });
 
+    test('round-trips income plan payslip provenance', () async {
+      await store.saveMonth(
+        month: DateTime(2026, 5, 13),
+        state: AssetLiabilityMonthlyState(
+          incomePlans: <AssetLiabilityIncomePlan>[
+            AssetLiabilityIncomePlan(
+              id: 'recurring_salary_2026-05',
+              date: DateTime(2026, 5, 25),
+              name: 'Salary',
+              amount: 250000,
+              destinationAccountId: 'custom_bank',
+              destinationAccountName: 'Bank',
+              received: true,
+              sourcePayslipId: 'ps-1',
+            ),
+          ],
+        ),
+      );
+
+      final loaded = await store.loadMonth(DateTime(2026, 5, 20));
+      expect(loaded.incomePlans.single.sourcePayslipId, 'ps-1');
+    });
+
+    test('decodes legacy income plans without provenance as null', () {
+      final decoded = AssetLiabilityMonthlyStateStore.decodeIncomePlans(
+        '{"2026-05":[{"id":"salary","date":"2026-05-25","name":"Salary",'
+        '"amount":250000,"received":true},'
+        '{"id":"blank","date":"2026-05-26","name":"Bonus",'
+        '"amount":1000,"received":true,"sourcePayslipId":"  "}]}',
+      );
+      final plans = decoded['2026-05']!;
+      expect(plans, hasLength(2));
+      expect(plans.every((plan) => plan.sourcePayslipId == null), isTrue);
+    });
+
     test('round-trips canceled transfer task reason', () async {
       await store.saveMonth(
         month: DateTime(2026, 5, 13),
@@ -477,6 +512,7 @@ void main() {
                 destinationAccountId: 'custom_bank',
                 destinationAccountName: 'Bank',
                 received: true,
+                sourcePayslipId: 'ps-may',
               ),
             ],
             transferTasks: <AssetLiabilityTransferTask>[
@@ -510,6 +546,8 @@ void main() {
         expect(copied.transferTasks, isEmpty);
         expect(copied.incomePlans.single.date, DateTime(2026, 6, 30));
         expect(copied.incomePlans.single.received, isFalse);
+        // 翌月分は別イベント。前月の給与明細への来歴は引き継がない。
+        expect(copied.incomePlans.single.sourcePayslipId, isNull);
         expect(loaded.paidAccountNames, isEmpty);
         expect(loaded.annualRateOverrides, <String, double>{'mobit': 0.175});
         expect(loaded.cardBillingAccountIds, <String, String>{

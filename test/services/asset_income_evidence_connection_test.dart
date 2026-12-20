@@ -169,6 +169,77 @@ void main() {
       isTrue,
     );
   });
+  test(
+      'rewritten recurring plan links to its payslip by recorded provenance, so the cycle total resolves',
+      () {
+    // 本番形状: 定期収入テンプレート由来の既存計画 (ID は recurring_...) を
+    // 照合サービスが明細値で書き換え、来歴 sourcePayslipId を記録したもの。
+    final value = project(
+      payslips: [
+        {'id': 'p1', 'pay_date': '2026-06-20', 'net_amount': 100},
+      ],
+      salaries: [
+        {
+          'id': 's1',
+          'pay_date': '2026-06-20',
+          'amount': 100,
+          'payslip_id': 'p1',
+          'source': 'payslip',
+        },
+      ],
+      plans: [
+        AssetLiabilityIncomePlan(
+          id: 'recurring_salary_2026-06',
+          date: DateTime(2026, 6, 20),
+          name: '給料',
+          amount: 100,
+          destinationAccountId: 'bank-1',
+          destinationAccountName: 'Bank',
+          received: true,
+          sourcePayslipId: 'p1',
+        ),
+      ],
+    );
+    expect(value.combinedRecordedTotal, 100);
+    expect(value.unresolvedRelationshipCount, 0);
+    expect(value.issues, isEmpty);
+  });
+  test('rewritten recurring plan with a different amount still conflicts', () {
+    // FK でマージしても金額の一致は強制される (来歴だけで合算を通さない)。
+    final value = project(
+      payslips: [
+        {'id': 'p1', 'pay_date': '2026-06-20', 'net_amount': 100},
+      ],
+      salaries: [
+        {
+          'id': 's1',
+          'pay_date': '2026-06-20',
+          'amount': 100,
+          'payslip_id': 'p1',
+          'source': 'payslip',
+        },
+      ],
+      plans: [
+        AssetLiabilityIncomePlan(
+          id: 'recurring_salary_2026-06',
+          date: DateTime(2026, 6, 20),
+          name: '給料',
+          amount: 120,
+          destinationAccountId: 'bank-1',
+          destinationAccountName: 'Bank',
+          received: true,
+          sourcePayslipId: 'p1',
+        ),
+      ],
+    );
+    expect(value.combinedRecordedTotal, isNull);
+    expect(
+      value.issues.any(
+        (issue) => issue.problem == IncomeEvidenceProblem.eventAmountConflict,
+      ),
+      isTrue,
+    );
+  });
   test('user-created plan is never linked to a payslip by inference', () {
     final value = project(
       payslips: [
