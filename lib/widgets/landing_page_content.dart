@@ -4913,9 +4913,9 @@ class _LandingPageState extends State<LandingPage> with RouteAware {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Google登録を完了できませんでした',
-                      style: TextStyle(
+                    Text(
+                      failure.heading,
+                      style: const TextStyle(
                         color: Color(0xFF713F12),
                         fontWeight: FontWeight.w800,
                         height: 1.4,
@@ -4934,18 +4934,33 @@ class _LandingPageState extends State<LandingPage> with RouteAware {
                   ],
                 ),
               ),
-              OutlinedButton.icon(
-                key: const Key('landing_google_oauth_retry'),
-                onPressed: _isLoading ? null : _signInWithGoogle,
-                icon: const Icon(Icons.refresh, size: 18),
-                label: const Text('Googleでもう一度'),
-              ),
-              TextButton.icon(
-                key: const Key('landing_google_oauth_magic_link'),
-                onPressed: _showSignupAndScroll,
-                icon: const Icon(Icons.email_outlined, size: 18),
-                label: const Text('Magic Linkで続ける'),
-              ),
+              if (failure.isEmailLinkFailure) ...[
+                OutlinedButton.icon(
+                  key: const Key('landing_auth_link_resend'),
+                  onPressed: _isLoading ? null : _showLoginAndScroll,
+                  icon: const Icon(Icons.email_outlined, size: 18),
+                  label: const Text('このブラウザでリンクを送る'),
+                ),
+                TextButton.icon(
+                  key: const Key('landing_google_oauth_retry'),
+                  onPressed: _isLoading ? null : _signInWithGoogle,
+                  icon: const Icon(Icons.login, size: 18),
+                  label: const Text('Googleで続ける'),
+                ),
+              ] else ...[
+                OutlinedButton.icon(
+                  key: const Key('landing_google_oauth_retry'),
+                  onPressed: _isLoading ? null : _signInWithGoogle,
+                  icon: const Icon(Icons.refresh, size: 18),
+                  label: const Text('Googleでもう一度'),
+                ),
+                TextButton.icon(
+                  key: const Key('landing_google_oauth_magic_link'),
+                  onPressed: _showSignupAndScroll,
+                  icon: const Icon(Icons.email_outlined, size: 18),
+                  label: const Text('Magic Linkで続ける'),
+                ),
+              ],
             ],
           ),
         ),

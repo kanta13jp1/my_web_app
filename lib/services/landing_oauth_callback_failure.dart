@@ -9,15 +9,37 @@ enum LandingOAuthCallbackFailureCategory {
   unknown,
 }
 
+/// 画面に出す案内の種類。分析用の [LandingOAuthCallbackFailureCategory] とは
+/// 別に持ち、Google 以外 (メールのリンク) の失敗で Google の案内を出さない。
+enum LandingAuthFailureKind {
+  /// Google ログインの戻りで失敗した (従来どおりの案内)。
+  google,
+
+  /// メールのリンクが、送信したのとは別のブラウザで開かれ、端末内に
+  /// code verifier が無かった (MY-WEB-APP-D, 2026-12-19 iPhone)。
+  linkOpenedInOtherBrowser,
+
+  /// メールのリンクが期限切れ、または使用済み。
+  emailLinkExpired,
+}
+
 @immutable
 class LandingOAuthCallbackFailure {
   const LandingOAuthCallbackFailure({
     required this.category,
     required this.userMessage,
+    this.kind = LandingAuthFailureKind.google,
   });
 
   final LandingOAuthCallbackFailureCategory category;
   final String userMessage;
+  final LandingAuthFailureKind kind;
+
+  /// メールのリンクの失敗か (Google の再試行より、リンクの再送を先に出す)。
+  bool get isEmailLinkFailure => kind != LandingAuthFailureKind.google;
+
+  String get heading =>
+      isEmailLinkFailure ? 'ログインを完了できませんでした' : 'Google登録を完了できませんでした';
 
   static LandingOAuthCallbackFailure? _pendingStartupFailure;
 
@@ -38,6 +60,14 @@ class LandingOAuthCallbackFailure {
 
   static LandingOAuthCallbackFailure fromError(Object error) {
     final signal = error.toString().toLowerCase();
+    final emailLinkKind = _emailLinkKind(signal);
+    if (emailLinkKind != null) {
+      return LandingOAuthCallbackFailure(
+        category: LandingOAuthCallbackFailureCategory.callbackExchange,
+        userMessage: _emailLinkMessageFor(emailLinkKind),
+        kind: emailLinkKind,
+      );
+    }
     final category = _classify(signal);
     return LandingOAuthCallbackFailure(
       category: category,
@@ -89,6 +119,32 @@ class LandingOAuthCallbackFailure {
       category: category,
       userMessage: _messageFor(category),
     );
+  }
+
+  static LandingAuthFailureKind? _emailLinkKind(String signal) {
+    // supabase_flutter: "Code verifier could not be found in local storage."
+    // (code_verifier の不一致 = invalid_grant は Google 側の扱いのまま)。
+    if (signal.contains('code verifier') && signal.contains('not be found')) {
+      return LandingAuthFailureKind.linkOpenedInOtherBrowser;
+    }
+    if (signal.contains('otp_expired') ||
+        signal.contains('email link is invalid or has expired') ||
+        signal.contains('token has expired or is invalid')) {
+      return LandingAuthFailureKind.emailLinkExpired;
+    }
+    return null;
+  }
+
+  static String _emailLinkMessageFor(LandingAuthFailureKind kind) {
+    switch (kind) {
+      case LandingAuthFailureKind.linkOpenedInOtherBrowser:
+        return 'メールのリンクが、送信したのとは別のブラウザ（メールアプリ内のブラウザなど）で開かれました。'
+            'このブラウザでもう一度リンクを送るか、Googleで続けてください。';
+      case LandingAuthFailureKind.emailLinkExpired:
+        return 'メールのリンクが期限切れか、すでに使われています。もう一度リンクを送ってください。';
+      case LandingAuthFailureKind.google:
+        return _messageFor(LandingOAuthCallbackFailureCategory.unknown);
+    }
   }
 
   static LandingOAuthCallbackFailureCategory _classify(String signal) {

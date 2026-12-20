@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_web_app/services/landing_oauth_callback_failure.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
   test('returns null for a normal landing URL', () {
@@ -129,6 +130,43 @@ void main() {
         ).category,
         LandingOAuthCallbackFailureCategory.rateLimited,
       );
+    });
+
+    test('a missing verifier is an email link opened in another browser', () {
+      final failure = LandingOAuthCallbackFailure.fromError(
+        const AuthException(
+          'Code verifier could not be found in local storage.',
+        ),
+      );
+      expect(
+        failure.category,
+        LandingOAuthCallbackFailureCategory.callbackExchange,
+      );
+      expect(failure.kind, LandingAuthFailureKind.linkOpenedInOtherBrowser);
+      expect(failure.isEmailLinkFailure, isTrue);
+      expect(failure.heading, isNot(contains('Google')));
+      expect(failure.userMessage, contains('別のブラウザ'));
+      expect(failure.userMessage, isNot(contains('Google登録')));
+    });
+
+    test('an expired email link gets its own message', () {
+      final failure = LandingOAuthCallbackFailure.fromError(
+        const AuthException(
+          'Email link is invalid or has expired',
+          code: 'otp_expired',
+        ),
+      );
+      expect(failure.kind, LandingAuthFailureKind.emailLinkExpired);
+      expect(failure.userMessage, contains('期限切れ'));
+    });
+
+    test('Google failures keep the Google wording', () {
+      final failure = LandingOAuthCallbackFailure.fromError(
+        Exception('invalid_grant code_verifier mismatch'),
+      );
+      expect(failure.kind, LandingAuthFailureKind.google);
+      expect(failure.isEmailLinkFailure, isFalse);
+      expect(failure.heading, 'Google登録を完了できませんでした');
     });
 
     test('captures and consumes startup auth error once', () {
