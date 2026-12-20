@@ -63,7 +63,10 @@ class _TechBlogTrackerPageState extends State<TechBlogTrackerPage> {
     });
     try {
       final userId = _supabase.auth.currentUser?.id;
-      if (userId == null) return;
+      if (userId == null) {
+        if (mounted) setState(() => _loading = false);
+        return;
+      }
 
       final dateStr = DateFormat('yyyy-MM-dd').format(_selectedDate);
       final thirtyDaysAgo = _selectedDate.subtract(const Duration(days: 30));
@@ -186,9 +189,14 @@ class _TechBlogTrackerPageState extends State<TechBlogTrackerPage> {
     if (userId == null) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('ログインが必要です'),
+          SnackBar(
+            content: const Text('ログインが必要です'),
             backgroundColor: Colors.red,
+            action: SnackBarAction(
+              label: 'ログイン',
+              textColor: Colors.white,
+              onPressed: () => Navigator.of(context).pushNamed('/login'),
+            ),
           ),
         );
       }
@@ -469,6 +477,20 @@ class _TechBlogTrackerPageState extends State<TechBlogTrackerPage> {
   }
 
   Future<void> _showNewDraftDialog() async {
+    if (_supabase.auth.currentUser == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('ドラフト作成にはログインが必要です'),
+            action: SnackBarAction(
+              label: 'ログイン',
+              onPressed: () => Navigator.of(context).pushNamed('/login'),
+            ),
+          ),
+        );
+      }
+      return;
+    }
     final titleCtrl = TextEditingController();
     final contentCtrl = TextEditingController();
     final notesCtrl = TextEditingController();
@@ -680,6 +702,48 @@ class _TechBlogTrackerPageState extends State<TechBlogTrackerPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (_supabase.auth.currentUser == null) ...[
+                    Container(
+                      key: const Key('tech_blog_tracker_guest_banner'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1A1A1A),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: const Color(0xFF3D5AFE).withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.info_outline,
+                            color: Color(0xFF3D5AFE),
+                            size: 18,
+                          ),
+                          const SizedBox(width: 8),
+                          const Expanded(
+                            child: Text(
+                              '記事ドラフトの作成・投稿履歴の記録にはログインが必要です。',
+                              style: TextStyle(
+                                color: Colors.white70,
+                                fontSize: 12,
+                                height: 1.5,
+                              ),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () =>
+                                Navigator.of(context).pushNamed('/login'),
+                            child: const Text('ログイン'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   _buildStreakCard(isDark, todayCount),
                   const SizedBox(height: 16),
                   _buildDateSelector(),

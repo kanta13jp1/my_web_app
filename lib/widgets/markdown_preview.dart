@@ -326,7 +326,13 @@ class _MarkdownPreviewState extends State<MarkdownPreview> {
           widget.onWikiLinkTap?.call(target);
           return;
         }
-        final uri = Uri.tryParse(href.trim());
+        final trimmed = href.trim();
+        if (trimmed.isEmpty) return;
+        if (trimmed.startsWith('/')) {
+          Navigator.of(context).pushNamed(trimmed);
+          return;
+        }
+        final uri = Uri.tryParse(trimmed);
         if (uri != null) {
           launchUrl(uri, mode: LaunchMode.externalApplication);
         }
