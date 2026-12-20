@@ -96,6 +96,12 @@ class _AssetChatHistoryPageState extends State<AssetChatHistoryPage> {
               content: Text(error),
               leading: const Icon(Icons.error_outline),
               actions: [
+                if (_viewModel.requiresLogin)
+                  TextButton(
+                    key: const Key('asset_chat_history_login_button'),
+                    onPressed: () => Navigator.of(context).pushNamed('/login'),
+                    child: const Text('ログイン'),
+                  ),
                 TextButton(
                   onPressed: _viewModel.clearError,
                   child: const Text('閉じる'),

@@ -549,6 +549,16 @@ class UserManualPage extends StatelessWidget {
             'GitHub Issues からご連絡ください。',
             subColor,
           ),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              key: const Key('user_manual_open_feedback_button'),
+              onPressed: () => Navigator.of(context).pushNamed('/feedback'),
+              icon: const Icon(Icons.feedback_outlined, size: 18),
+              label: const Text('ご意見・お問い合わせフォームを開く'),
+            ),
+          ),
           const SizedBox(height: 32),
           Center(
             child: Column(

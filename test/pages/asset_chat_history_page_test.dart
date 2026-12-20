@@ -280,4 +280,70 @@ void main() {
     expect(createdFirstAfter, lessThan(updatedFirstAfter));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('shows login action when history requires login', (
+    tester,
+  ) async {
+    const repository = _LoginRequiredHistoryRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        routes: <String, WidgetBuilder>{
+          '/login': (_) => const Scaffold(body: Text('ログイン画面')),
+        },
+        home: const AssetChatHistoryPage(repository: repository),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('チャット履歴を表示するにはログインしてください。'),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('asset_chat_history_login_button')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const Key('asset_chat_history_login_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('ログイン画面'), findsOneWidget);
+  });
+}
+
+class _LoginRequiredHistoryRepository extends AssetChatHistoryRepository {
+  const _LoginRequiredHistoryRepository();
+
+  @override
+  Future<AssetChatThreadPage> fetchThreads({
+    String searchQuery = '',
+    AssetChatThreadSortBy sortBy = AssetChatThreadSortBy.updatedAt,
+    int offset = 0,
+    int limit = 50,
+  }) async {
+    throw const AssetChatHistoryRepositoryException(
+      'login_required',
+      'Authenticated user required',
+    );
+  }
+
+  @override
+  Future<AssetChatMessagePage> fetchMessages({
+    required String threadId,
+    int offset = 0,
+    int limit = 100,
+  }) async {
+    throw const AssetChatHistoryRepositoryException(
+      'login_required',
+      'Authenticated user required',
+    );
+  }
+
+  @override
+  Future<void> deleteThread(String threadId) async {
+    throw const AssetChatHistoryRepositoryException(
+      'login_required',
+      'Authenticated user required',
+    );
+  }
 }
