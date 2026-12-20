@@ -48,4 +48,24 @@ export const PRESETS = [
 (0.4 2.3 3.2 2.1).2 (0.4 2.3 3.2 2.1).2 |
 `,
   },
+  {
+    id: "steady-picking-70bpm-drill",
+    title: "Steady Picking 70 BPM Drill",
+    description:
+      "オリジナル基礎ドリル（70 BPM）：発音間隔とピッキング強度を均等に保つアルペジオ反復・左手ミュート練習用 SMuFL 五線＋6線TAB。",
+    alphaTex: String.raw`\title "Steady Picking 70 BPM Drill"
+\subtitle "Original 70 BPM Even-Picking & Mute Control Etude"
+\tempo 70
+.
+\track "Acoustic Guitar"
+\instrument 25
+\clef G2
+\ts 4 4
+\ro 0.5.8{ch "Am"} 2.4 2.3 1.2 0.1 1.2 2.3 2.4 |
+0.6.8{ch "Em"} 2.5 2.4 0.3 0.2 0.3 2.4 2.5 |
+1.6.8{ch "Fmaj7"} 3.5 3.4 2.3 1.2 2.3 3.4 3.5 |
+0.6.8{ch "E7"} 2.5 0.4 1.3 0.2 1.3 0.4 2.5 \rc 2 |
+0.5.2{ch "Am"} (0.5 2.4 2.3 1.2 0.1).2 |
+`,
+  },
 ];
