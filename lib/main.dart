@@ -766,6 +766,9 @@ Route<dynamic> generateAppRoute(
     case '/user-manual':
     case '/faq':
     case '/features':
+    case '/support':
+    case '/help':
+    case '/contact':
       return MaterialPageRoute(
         builder: (_) => const UserManualPage(),
         settings: settings,

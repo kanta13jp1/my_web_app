@@ -77,4 +77,31 @@ void main() {
       expect(find.textContaining('完全無料'), findsNothing);
     },
   );
+
+  testWidgets(
+    'opens feedback form route from FAQ support button',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          routes: <String, WidgetBuilder>{
+            '/feedback': (_) => const Scaffold(body: Text('お問い合わせフォーム')),
+          },
+          home: const UserManualPage(),
+        ),
+      );
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('user_manual_open_feedback_button')),
+        500,
+        maxScrolls: 40,
+      );
+
+      expect(find.text('ご意見・お問い合わせフォームを開く'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const Key('user_manual_open_feedback_button')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('お問い合わせフォーム'), findsOneWidget);
+    },
+  );
 }
