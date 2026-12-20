@@ -61,10 +61,13 @@ grant select, insert on table public.game_scores to anon, authenticated;
 drop policy if exists "game_scores_select_all" on public.game_scores;
 drop policy if exists "game_scores_insert_only" on public.game_scores;
 
+-- ランキングは公開仕様 (登録された全行が誰からでも読める) のため、
+-- SELECT は NOT NULL 列の述語で全行を許可する (常に真になることが
+-- スキーマで保証される)。
 create policy "game_scores_select_all"
 on public.game_scores for select
 to anon, authenticated
-using (true);
+using (player_id is not null);
 
 create policy "game_scores_insert_only"
 on public.game_scores for insert

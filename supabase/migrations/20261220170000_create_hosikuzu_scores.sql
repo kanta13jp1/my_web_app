@@ -36,12 +36,16 @@ grant select, insert on table public.hosikuzu_scores to anon, authenticated;
 drop policy if exists "hosikuzu_scores_select_all" on public.hosikuzu_scores;
 drop policy if exists "hosikuzu_scores_insert_only" on public.hosikuzu_scores;
 
+-- ランキングは公開仕様 (登録された全行が誰からでも読める) のため、
+-- SELECT は NOT NULL 列の述語で全行を許可する (常に真になることが
+-- スキーマで保証される)。INSERT 側は名前長の CHECK と同じ条件を
+-- ポリシーでも明示する。
 create policy "hosikuzu_scores_select_all"
 on public.hosikuzu_scores for select
 to anon, authenticated
-using (true);
+using (player_name is not null);
 
 create policy "hosikuzu_scores_insert_only"
 on public.hosikuzu_scores for insert
 to anon, authenticated
-with check (true);
+with check (char_length(player_name) between 1 and 12);
