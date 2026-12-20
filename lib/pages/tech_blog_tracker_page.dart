@@ -685,88 +685,88 @@ class _TechBlogTrackerPageState extends State<TechBlogTrackerPage> {
     return Theme(
       data: darkTheme,
       child: Scaffold(
-      backgroundColor: const Color(0xFF0A0A0A),
-      appBar: AppBar(
-        title: const Text('技術ブログ投稿管理'),
-        backgroundColor: const Color(0xFF1A1A1A),
-        foregroundColor: Colors.white,
-        elevation: 0,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add),
-            tooltip: '新規ドラフト',
-            onPressed: _showNewDraftDialog,
-          ),
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: _load,
-          ),
-        ],
-      ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (_supabase.auth.currentUser == null) ...[
-                    Container(
-                      key: const Key('tech_blog_tracker_guest_banner'),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF1A1A1A),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color:
-                              const Color(0xFF3D5AFE).withValues(alpha: 0.35),
+        backgroundColor: const Color(0xFF0A0A0A),
+        appBar: AppBar(
+          title: const Text('技術ブログ投稿管理'),
+          backgroundColor: const Color(0xFF1A1A1A),
+          foregroundColor: Colors.white,
+          elevation: 0,
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.add),
+              tooltip: '新規ドラフト',
+              onPressed: _showNewDraftDialog,
+            ),
+            IconButton(
+              icon: const Icon(Icons.refresh),
+              onPressed: _load,
+            ),
+          ],
+        ),
+        body: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (_supabase.auth.currentUser == null) ...[
+                      Container(
+                        key: const Key('tech_blog_tracker_guest_banner'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
                         ),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.info_outline,
-                            color: Color(0xFF3D5AFE),
-                            size: 18,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF1A1A1A),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color:
+                                const Color(0xFF3D5AFE).withValues(alpha: 0.35),
                           ),
-                          const SizedBox(width: 8),
-                          const Expanded(
-                            child: Text(
-                              '記事ドラフトの作成・投稿履歴の記録にはログインが必要です。',
-                              style: TextStyle(
-                                color: Colors.white70,
-                                fontSize: 12,
-                                height: 1.5,
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.info_outline,
+                              color: Color(0xFF3D5AFE),
+                              size: 18,
+                            ),
+                            const SizedBox(width: 8),
+                            const Expanded(
+                              child: Text(
+                                '記事ドラフトの作成・投稿履歴の記録にはログインが必要です。',
+                                style: TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 12,
+                                  height: 1.5,
+                                ),
                               ),
                             ),
-                          ),
-                          TextButton(
-                            onPressed: () =>
-                                Navigator.of(context).pushNamed('/login'),
-                            child: const Text('ログイン'),
-                          ),
-                        ],
+                            TextButton(
+                              onPressed: () =>
+                                  Navigator.of(context).pushNamed('/login'),
+                              child: const Text('ログイン'),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
+                      const SizedBox(height: 16),
+                    ],
+                    _buildStreakCard(isDark, todayCount),
                     const SizedBox(height: 16),
+                    _buildDateSelector(),
+                    const SizedBox(height: 16),
+                    _buildAutoPlatformSection(isDark),
+                    const SizedBox(height: 16),
+                    _buildManualPlatformSection(isDark),
+                    const SizedBox(height: 24),
+                    _buildScheduleDrafts(isDark),
+                    const SizedBox(height: 24),
+                    _buildRecentHistory(isDark),
                   ],
-                  _buildStreakCard(isDark, todayCount),
-                  const SizedBox(height: 16),
-                  _buildDateSelector(),
-                  const SizedBox(height: 16),
-                  _buildAutoPlatformSection(isDark),
-                  const SizedBox(height: 16),
-                  _buildManualPlatformSection(isDark),
-                  const SizedBox(height: 24),
-                  _buildScheduleDrafts(isDark),
-                  const SizedBox(height: 24),
-                  _buildRecentHistory(isDark),
-                ],
+                ),
               ),
-            ),
       ),
     );
   }
