@@ -88,4 +88,30 @@ void main() {
       expect(tappedLink, '次のノート');
     },
   );
+
+  testWidgets(
+    'MarkdownPreview safely ignores malformed link URIs without throwing',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: MarkdownPreview(
+                selectable: false,
+                data: '[不正リンク](http://[::1)',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final linkFinder = find.textContaining('不正リンク', findRichText: true);
+      expect(linkFinder, findsOneWidget);
+
+      await tester.tapAt(tester.getTopLeft(linkFinder) + const Offset(12, 8));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../utils/guitar_studio_defaults.dart';
 import 'dart:convert';
 import 'dart:js_interop'
     // ignore: uri_does_not_exist
@@ -1096,7 +1097,14 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
 
   Future<void> _fetchStudioData() async {
     if (_supabase.auth.currentUser == null) {
-      setState(() => _isLoadingStudio = false);
+      if (mounted) {
+        setState(() {
+          _presets = List<String>.of(kDefaultGuitarPresets);
+          _chordNames = List<String>.of(kDefaultGuitarChordNames);
+          _tuningNames = List<String>.of(kDefaultGuitarTunings);
+          _isLoadingStudio = false;
+        });
+      }
       return;
     }
     setState(() => _isLoadingStudio = true);
@@ -1127,18 +1135,9 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _presets = [
-          'acoustic_fingerpicking',
-          'rock_rhythm',
-          'blues_lead',
-          'jazz_clean',
-          'metal_heavy',
-          'classical',
-          'funk_rhythm',
-          'ambient',
-        ];
-        _chordNames = ['C', 'D', 'E', 'F', 'G', 'A', 'B', 'Am', 'Em', 'Dm'];
-        _tuningNames = ['standard', 'drop_d', 'open_g', 'open_d', 'dadgad'];
+        _presets = List<String>.of(kDefaultGuitarPresets);
+        _chordNames = List<String>.of(kDefaultGuitarChordNames);
+        _tuningNames = List<String>.of(kDefaultGuitarTunings);
       });
     } finally {
       if (mounted) setState(() => _isLoadingStudio = false);
@@ -1479,8 +1478,14 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
   }
 
   Future<void> _fetchChordDetail(String chordName) async {
+    final localChord = buildDefaultGuitarChordDetail(chordName);
     if (_supabase.auth.currentUser == null) {
-      setState(() => _isLoadingStudio = false);
+      if (mounted) {
+        setState(() {
+          _chordDetail = localChord;
+          _isLoadingStudio = false;
+        });
+      }
       return;
     }
     setState(() => _chordDetail = null);
@@ -1490,10 +1495,14 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
         queryParameters: {'action': 'chord', 'name': chordName},
       );
       final data = _parseResponse(res.data);
-      if (data != null) {
-        setState(() => _chordDetail = data);
+      if (mounted) {
+        setState(() => _chordDetail = data ?? localChord);
       }
-    } catch (_) {}
+    } catch (_) {
+      if (mounted && localChord != null) {
+        setState(() => _chordDetail = localChord);
+      }
+    }
   }
 
   // ─── 録音 ───────────────────────────────────────────────────
