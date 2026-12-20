@@ -28,6 +28,8 @@ void main() {
     expect(File('web${ManekkoLightPage.assetPath}').existsSync(), isTrue);
     final page = File('web${ManekkoLightPage.assetPath}').readAsStringSync();
     expect(page, contains('まねっこライト'));
+    expect(page, contains('muse-games-score.js'));
+    expect(page, contains('MuseGames'));
     expect(page, isNot(contains('localhost')));
   });
 }

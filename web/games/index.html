@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="まいにち1本ゲームのハブページ。全ゲームの一覧、各ゲームのランキング、総合ランキングと連続プレイ記録（ストリーク）。">
+<meta name="theme-color" content="#10142b">
+<title>まいにち1本ゲーム | ゲーム一覧とランキング</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    background: #10142b;
+    color: #e8ecff;
+    font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif;
+    min-height: 100%;
+  }
+  body { max-width: 880px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 28px; margin-bottom: 4px; }
+  .sub { color: #9fb4ff; font-size: 14px; margin-bottom: 20px; }
+  h2 { font-size: 19px; margin: 28px 0 10px; }
+  .card {
+    background: rgba(23, 30, 66, .9);
+    border: 1px solid rgba(159, 180, 255, .35);
+    border-radius: 14px;
+    padding: 16px 18px;
+    margin-bottom: 14px;
+  }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .grow { flex: 1; }
+  .btn {
+    display: inline-block;
+    background: #ffd94d; color: #4a3200; font-weight: bold;
+    border: none; border-radius: 999px; padding: 8px 18px;
+    font-size: 14px; font-family: inherit; cursor: pointer;
+    text-decoration: none; white-space: nowrap;
+  }
+  .btn.ghost {
+    background: rgba(20, 27, 61, .88); color: #dfe8ff;
+    border: 1px solid rgba(159, 180, 255, .55); font-weight: normal;
+  }
+  .btn:disabled { opacity: .55; cursor: default; }
+  input[type="text"] {
+    background: rgba(11, 16, 38, .92); color: #fff;
+    border: 1px solid rgba(159, 180, 255, .55); border-radius: 999px;
+    padding: 8px 14px; font-size: 14px; font-family: inherit; outline: none;
+    width: 180px; max-width: 60vw;
+  }
+  .muted { color: #9fb4ff; font-size: 13px; }
+  .rankRow {
+    display: flex; align-items: center; gap: 10px;
+    padding: 5px 8px; border-radius: 8px; font-size: 15px;
+  }
+  .rankRow.me { background: rgba(255, 217, 77, .18); color: #ffd94d; font-weight: bold; }
+  .rankNo { width: 3em; color: #9fb4ff; flex-shrink: 0; }
+  .rankRow.me .rankNo { color: #ffd94d; }
+  .rankName { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rankScore { flex-shrink: 0; }
+  .gameTitle { font-size: 17px; font-weight: bold; }
+  .day { color: #ffd94d; font-size: 13px; font-weight: bold; }
+  .desc { color: #c6d2ff; font-size: 13px; margin: 4px 0 8px; }
+  .myBest { font-size: 14px; margin: 6px 0 10px; }
+  .note { color: #8fa1d8; font-size: 12px; line-height: 1.7; margin-top: 24px; }
+  .stat { font-size: 15px; }
+  .stat b { color: #ffd94d; font-size: 19px; }
+</style>
+</head>
+<body>
+<h1>🎮 まいにち1本ゲーム</h1>
+<div class="sub">毎日1本ずつ増えていくゲームシリーズ。スコアは全ゲーム共通のランキングに登録できます。</div>
+
+<div class="card">
+  <div class="row">
+    <div class="grow">
+      <div class="muted">プレイヤー名（全ゲーム共通）</div>
+      <div class="row" style="margin-top:6px;">
+        <input id="nameInput" type="text" maxlength="12" autocomplete="off" placeholder="名前（12文字まで）">
+        <button id="nameSave" class="btn ghost" type="button">保存</button>
+        <span id="nameStatus" class="muted"></span>
+      </div>
+    </div>
+  </div>
+  <div class="row" style="margin-top:12px;" id="streakBox">
+    <span class="stat">🔥 連続登録 <b id="streakCurrent">-</b> 日</span>
+    <span class="stat">最長 <b id="streakLongest">-</b> 日</span>
+    <span class="stat">通算 <b id="streakTotal">-</b> 日</span>
+    <span class="muted" id="streakNote"></span>
+  </div>
+</div>
+
+<h2>🏆 総合ランキング（順位ポイント）</h2>
+<div class="card">
+  <div id="overallBody"><div class="muted">読み込み中…</div></div>
+  <div class="muted" id="overallFoot" style="margin-top:8px;"></div>
+</div>
+
+<h2>🕹️ ゲーム一覧</h2>
+<div id="gameList"></div>
+
+<div class="note">
+  ランキングのルール: 各ゲームのランキングは全期間／今日／今週（ゲーム内のランキングボタンから切替）。<br>
+  総合ランキングは順位ポイント方式です。各ゲームで自分のベストスコアが 1位=10点、2位=8点、3位=6点、4位=5点、5位=4点、6位=3点、7位=2点、8位=1点（9位以下は0点）となり、全ゲームの合計で競います。<br>
+  連続登録（ストリーク）は、スコアを登録した日を Asia/Tokyo 基準で数えたものです。登録しなかった日のプレイは数えられません。
+</div>
+
+<script src="common/muse-games-score.js"></script>
+<script>
+(function () {
+  "use strict";
+  var GAMES = [
+    { slug: "hosikuzu", day: 1, title: "ほしくずキャッチ", desc: "落ちてくる星をかごでキャッチする反射ゲーム。金の星は+30点。", bestKey: "hoshiCatchBest" },
+    { slug: "manekko-light", day: 2, title: "まねっこライト", desc: "光った順番をおぼえて、同じ順にタップする記憶ゲーム。", bestKey: "memoBest" },
+    { slug: "pittari-stop", day: 3, title: "ぴったりストップ", desc: "うごく針を緑のゾーンで止めるタイミングゲーム。", bestKey: "pittariBest" }
+  ];
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function lsGet(key) {
+    try { return localStorage.getItem(key); } catch (e) { return null; }
+  }
+
+  // ---- プレイヤー名 ----
+  var nameInput = document.getElementById("nameInput");
+  var nameSave = document.getElementById("nameSave");
+  var nameStatus = document.getElementById("nameStatus");
+  if (window.MuseGames) {
+    var cur = MuseGames.getPlayerName();
+    if (cur) nameInput.value = cur;
+  }
+  nameSave.addEventListener("click", function () {
+    if (!window.MuseGames) return;
+    var name = MuseGames.cleanName(nameInput.value);
+    nameInput.value = name;
+    MuseGames.setPlayerName(name);
+    nameStatus.textContent = "保存しました";
+    setTimeout(function () { nameStatus.textContent = ""; }, 2000);
+  });
+
+  // ---- ストリーク ----
+  if (window.MuseGames) {
+    MuseGames.fetchStreak().then(function (s) {
+      if (!s) {
+        document.getElementById("streakNote").textContent = "まだ登録がありません。ゲームでスコアを登録すると記録が始まります。";
+        return;
+      }
+      document.getElementById("streakCurrent").textContent = s.current_streak;
+      document.getElementById("streakLongest").textContent = s.longest_streak;
+      document.getElementById("streakTotal").textContent = s.total_days;
+    }).catch(function () {
+      document.getElementById("streakNote").textContent = "記録を取得できませんでした。";
+    });
+  }
+
+  // ---- 総合ランキング ----
+  var overallBody = document.getElementById("overallBody");
+  var overallFoot = document.getElementById("overallFoot");
+  function renderOverall(rows) {
+    overallBody.textContent = "";
+    if (!rows || rows.length === 0) {
+      overallBody.appendChild(el("div", "muted", "まだ登録がありません。"));
+      return;
+    }
+    var myId = MuseGames.getPlayerId();
+    rows.forEach(function (row) {
+      var div = el("div", "rankRow");
+      if (row.player_id === myId) div.className += " me";
+      div.appendChild(el("span", "rankNo", row.rank_no + "位"));
+      div.appendChild(el("span", "rankName", row.player_name));
+      div.appendChild(el("span", "rankScore", row.total_points + "点（" + row.games_played + "ゲーム）"));
+      overallBody.appendChild(div);
+    });
+  }
+  if (window.MuseGames) {
+    MuseGames.fetchOverall(10).then(renderOverall).catch(function () {
+      overallBody.textContent = "";
+      overallBody.appendChild(el("div", "muted", "総合ランキングを取得できませんでした。"));
+    });
+    MuseGames.fetchMyOverall().then(function (mine) {
+      if (mine) {
+        overallFoot.textContent = "あなたは " + mine.rank_no + "位（" + mine.total_points + "点、" + mine.games_played + "ゲーム）です。";
+      }
+    }).catch(function () {});
+  }
+
+  // ---- ゲーム一覧 ----
+  var list = document.getElementById("gameList");
+  GAMES.forEach(function (g) {
+    var card = el("div", "card");
+    var head = el("div", "row");
+    var titleBox = el("div", "grow");
+    var t = el("div");
+    t.appendChild(el("span", "day", "Day " + g.day + " "));
+    t.appendChild(el("span", "gameTitle", g.title));
+    titleBox.appendChild(t);
+    titleBox.appendChild(el("div", "desc", g.desc));
+    head.appendChild(titleBox);
+    var play = el("a", "btn", "▶ 遊ぶ");
+    play.href = g.slug + "/";
+    head.appendChild(play);
+    card.appendChild(head);
+
+    var myBest = el("div", "myBest");
+    myBest.textContent = "読み込み中…";
+    card.appendChild(myBest);
+
+    var top = el("div");
+    top.appendChild(el("div", "muted", "ランキング TOP5（全期間）"));
+    var topBody = el("div");
+    topBody.appendChild(el("div", "muted", "読み込み中…"));
+    top.appendChild(topBody);
+    card.appendChild(top);
+    list.appendChild(card);
+
+    var localBest = parseInt(lsGet(g.bestKey) || "0", 10) || 0;
+    if (!window.MuseGames) {
+      myBest.textContent = localBest > 0 ? "この端末のベスト: " + localBest + "点" : "";
+      topBody.textContent = "";
+      topBody.appendChild(el("div", "muted", "ランキングを取得できませんでした。"));
+      return;
+    }
+    MuseGames.fetchMyRank(g.slug, "all").then(function (mine) {
+      if (mine) {
+        myBest.textContent = "あなたのベスト: " + mine.score + "点（" + mine.rank_no + "位）";
+      } else if (localBest > 0) {
+        myBest.textContent = "この端末のベスト: " + localBest + "点（ランキング未登録）";
+      } else {
+        myBest.textContent = "まだプレイ記録がありません。";
+      }
+    }).catch(function () {
+      myBest.textContent = localBest > 0 ? "この端末のベスト: " + localBest + "点" : "";
+    });
+    MuseGames.fetchRanking({ slug: g.slug, period: "all", limit: 5 }).then(function (rows) {
+      topBody.textContent = "";
+      if (!rows || rows.length === 0) {
+        topBody.appendChild(el("div", "muted", "まだ登録がありません。"));
+        return;
+      }
+      var myId = MuseGames.getPlayerId();
+      rows.forEach(function (row) {
+        var div = el("div", "rankRow");
+        if (row.player_id === myId) div.className += " me";
+        div.appendChild(el("span", "rankNo", row.rank_no + "位"));
+        div.appendChild(el("span", "rankName", row.player_name));
+        div.appendChild(el("span", "rankScore", row.score + "点"));
+        topBody.appendChild(div);
+      });
+    }).catch(function () {
+      topBody.textContent = "";
+      topBody.appendChild(el("div", "muted", "ランキングを取得できませんでした。"));
+    });
+  });
+})();
+</script>
+</body>
+</html>

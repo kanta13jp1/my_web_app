@@ -28,6 +28,8 @@ void main() {
     expect(File('web${PittariStopPage.assetPath}').existsSync(), isTrue);
     final page = File('web${PittariStopPage.assetPath}').readAsStringSync();
     expect(page, contains('ぴったりストップ'));
+    expect(page, contains('muse-games-score.js'));
+    expect(page, contains('MuseGames'));
     expect(page, isNot(contains('localhost')));
   });
 }
