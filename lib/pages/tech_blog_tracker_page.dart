@@ -713,7 +713,8 @@ class _TechBlogTrackerPageState extends State<TechBlogTrackerPage> {
                         color: const Color(0xFF1A1A1A),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: const Color(0xFF3D5AFE).withValues(alpha: 0.35),
+                          color:
+                              const Color(0xFF3D5AFE).withValues(alpha: 0.35),
                         ),
                       ),
                       child: Row(
