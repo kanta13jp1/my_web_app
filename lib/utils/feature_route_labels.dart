@@ -62,6 +62,7 @@ const Map<String, String> _consolidatedFeatureLabels = <String, String>{
   '/sound-bloom': '音と光の庭 · SOUND BLOOM',
   '/aero-lab': '3D実験室 · AERO LAB',
   '/manekko-light': 'まねっこライト',
+  '/pittari-stop': 'ぴったりストップ',
   '/hosikuzu': 'ほしくずキャッチ',
   '/neon-showcase': 'Gemini 4 作品館 · NEON SHOWCASE',
   '/ai-observability': 'AI 可観測性',

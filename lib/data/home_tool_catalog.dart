@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../pages/aero_lab_page.dart';
 import '../pages/manekko_light_page.dart';
+import '../pages/pittari_stop_page.dart';
 import '../pages/hosikuzu_page.dart';
 import '../pages/neon_showcase_page.dart';
 import '../pages/sound_bloom_page.dart';
@@ -2590,6 +2591,22 @@ List<HomeToolEntry> buildHomeToolCatalog({
         'Day 2',
       ],
       onOpen: (context) => _pushPage(context, const ManekkoLightPage()),
+    ),
+    HomeToolEntry(
+      id: 'pittari-stop',
+      sectionId: 'growth',
+      title: 'ぴったりストップ',
+      subtitle: '動く針を緑のゾーンで止めるタイミングゲーム（まいにち1本ゲーム Day 3）',
+      icon: Icons.sports_esports_outlined,
+      color: const Color(0xFF00897B),
+      keywords: const <String>[
+        'ぴったりストップ',
+        'ゲーム',
+        'タイミング',
+        'まいにち1本ゲーム',
+        'Day 3',
+      ],
+      onOpen: (context) => _pushPage(context, const PittariStopPage()),
     ),
     HomeToolEntry(
       id: 'hosikuzu',
