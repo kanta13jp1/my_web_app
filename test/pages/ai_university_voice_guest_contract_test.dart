@@ -14,8 +14,10 @@ void main() {
     expect(playStart, greaterThan(loadStart));
 
     final loadBody = source.substring(loadStart, playStart);
-    expect(loadBody,
-        isNot(contains("setState(() => _questionText = 'ログインが必要です')")));
+    expect(
+      loadBody,
+      isNot(contains("setState(() => _questionText = 'ログインが必要です')")),
+    );
 
     final submitStart = source.indexOf('Future<void> _submitAnswer(');
     final playBody = source.substring(playStart, submitStart);
