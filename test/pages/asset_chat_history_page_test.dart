@@ -284,7 +284,7 @@ void main() {
   testWidgets('shows login action when history requires login', (
     tester,
   ) async {
-    final repository = _LoginRequiredHistoryRepository();
+    const repository = _LoginRequiredHistoryRepository();
     await tester.pumpWidget(
       MaterialApp(
         routes: <String, WidgetBuilder>{
