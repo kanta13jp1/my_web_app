@@ -102,10 +102,12 @@ void main() {
       expect(service.pendingTotal(workbook), 0);
     });
 
-    test('excludes overdue payments whose payment source is unset', () {
-      // 家賃 (支払日25 / 既定では振替元未設定) は 6/26 時点で期日超過だが、
-      // 振替元が未設定なので確認待ちから除外する (原資未設定バナー側で修正)。
-      // ガス (支払日12 / 振替元=三井住友大塚) は従来どおり確認待ちに残る。
+    test('includes overdue payments whose payment source is unset', () {
+      // 家賃 (支払日25 / 既定では振替元未設定) は 6/26 時点で期日超過。
+      // 以前は確認待ちから除外していたが、その場合この支払いは確認導線の
+      // どこにも現れず、支払い済みでも期限超過のまま残り続けたため、
+      // 振替元未設定でも確認待ちに含める。ガス (支払日12 / 振替元=
+      // 三井住友大塚) も従来どおり確認待ちに残る。
       final workbook = planning.buildWorkbook(
         latestSnapshot: const <String, double>{'三井住友銀行大塚支店': 63539},
         baseDate: DateTime(2026, 6, 26),
@@ -126,8 +128,42 @@ void main() {
         isTrue,
       );
 
-      expect(ids, isNot(contains(AssetLiabilityPlanningService.rentAccountId)));
+      expect(ids, contains(AssetLiabilityPlanningService.rentAccountId));
       expect(ids, contains(AssetLiabilityPlanningService.gasBillAccountId));
+
+      // 振替元未設定の行は残高を特定できないため警告は出さず、安全側として
+      // 一括確認の対象にも含めない (個別確認が必須)。
+      final rentDetail =
+          service.pendingConfirmationDetails(workbook).firstWhere(
+                (detail) =>
+                    detail.row.accountId ==
+                    AssetLiabilityPlanningService.rentAccountId,
+              );
+      expect(rentDetail.sourceAccountBalance, isNull);
+      expect(rentDetail.sourceBalanceInsufficient, isFalse);
+      expect(rentDetail.isEligibleForBulkConfirm, isFalse);
+    });
+
+    test('includes overdue card loan whose payment source is unset', () {
+      // モビット (カードローン / 支払日15 / 振替元は既定では未設定) が
+      // 6/16 時点で期日超過のとき、確認待ちに現れること。実際に口座振替で
+      // 支払い済みの負債が、確認導線が無いために延滞表示され続けた実例。
+      final workbook = planning.buildWorkbook(
+        latestSnapshot: const <String, double>{'モビット': -1513085},
+        baseDate: DateTime(2026, 6, 16),
+      );
+      final ids = service
+          .pendingConfirmations(workbook)
+          .map((row) => row.accountId)
+          .toSet();
+      expect(ids, contains('mobit'));
+
+      final detail = service
+          .pendingConfirmationDetails(workbook)
+          .firstWhere((detail) => detail.row.accountId == 'mobit');
+      expect(detail.sourceAccountBalance, isNull);
+      expect(detail.sourceBalanceInsufficient, isFalse);
+      expect(detail.isEligibleForBulkConfirm, isFalse);
     });
   });
 
