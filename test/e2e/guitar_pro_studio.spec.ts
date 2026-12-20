@@ -92,6 +92,20 @@ test('renders SMuFL Bravura score + 6-string TAB, handles presets, dark theme, l
   await page.waitForTimeout(250);
   await page.screenshot({ path: info.outputPath('02-preset2-multitrack.png') });
 
+  // Switch to 70 BPM even-picking foundation drill preset
+  await page
+    .getByRole('button', { name: 'Steady Picking 70 BPM Drill', exact: true })
+    .click();
+  await expect(page.locator('#status-message')).toContainText(
+    'Steady Picking 70 BPM Drill',
+  );
+  await expect(viewport).toHaveAttribute('data-render-state', 'ready', {
+    timeout: 15_000,
+  });
+  if (isMobile) {
+    await viewport.scrollIntoViewIfNeeded();
+  }
+
   // Switch to TAB-only + Dark paper theme
   await page.locator('#stave-profile').selectOption('tab');
   await expect(viewport).toHaveAttribute('data-render-state', 'ready', {
