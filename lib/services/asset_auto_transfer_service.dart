@@ -181,6 +181,36 @@ class AssetAutoTransferStore {
     }
   }
 
+  /// 既定値の暗黙利用ではなく、本人が一度でも設定を保存したか (#7027 の
+  /// ミラー復元で「未設定の端末だけサーバ値を採用する」判定に使う)。
+  static Future<bool> isSettingsConfigured() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.containsKey(settingsPrefsKey);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 自動振替設定を `asset_pref_mirror.value` (jsonb) 形へ変換する。
+  /// ローカル保存形 ([AutoTransferSettings.toJson]) と同一のフラット形。
+  static Map<String, dynamic> encodeSettingsMirrorValue(
+    AutoTransferSettings settings,
+  ) {
+    return settings.toJson();
+  }
+
+  /// `asset_pref_mirror.value` (jsonb) から自動振替設定を復元する。
+  /// 形が不正なら null (未設定として扱う)。
+  static AutoTransferSettings? decodeSettingsMirrorValue(dynamic value) {
+    if (value is Map) {
+      return AutoTransferSettings.fromJson(
+        Map<String, dynamic>.from(value),
+      );
+    }
+    return null;
+  }
+
   static Future<List<AutoTransferAuditEntry>> loadAuditLogs() async {
     try {
       final prefs = await SharedPreferences.getInstance();

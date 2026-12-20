@@ -490,4 +490,65 @@ class AssetMedicalExpenseStore {
       // 保存失敗時もUI状態は保持する。
     }
   }
+
+  /// 医療費明細を `asset_pref_mirror.value` (jsonb) 形へ変換する
+  /// (`{entries: [...]}` / ウォッチリストと同じ集約方針・#7027)。
+  static Map<String, dynamic> encodeMirrorValue(
+    List<MedicalExpenseEntry> entries,
+  ) {
+    return <String, dynamic>{
+      'entries': entries.map((e) => e.toJson()).toList(growable: false),
+    };
+  }
+
+  /// `asset_pref_mirror.value` (jsonb) から医療費明細を復元する。
+  /// 不正な要素は捨てる寛容なパース (前方/後方互換)。並びは [load] と同じ
+  /// 日付降順に揃える。
+  static List<MedicalExpenseEntry> decodeMirrorValue(dynamic value) {
+    if (value is! Map) {
+      return const <MedicalExpenseEntry>[];
+    }
+    final rawEntries = value['entries'];
+    if (rawEntries is! List) {
+      return const <MedicalExpenseEntry>[];
+    }
+    final entries = <MedicalExpenseEntry>[];
+    for (final item in rawEntries) {
+      if (item is Map) {
+        final entry = MedicalExpenseEntry.fromJson(
+          Map<String, dynamic>.from(item),
+        );
+        if (entry.id.isNotEmpty) {
+          entries.add(entry);
+        }
+      }
+    }
+    entries.sort((a, b) => b.date.compareTo(a.date));
+    return entries;
+  }
+
+  /// 端末間マージ: id の和集合を取り、同一 id の競合はローカル優先
+  /// (残高履歴の mergeRemote と同じ規約 / #6850)。削除トゥームストーン済み
+  /// ([excludedIds]) の id は復活させない。部分的なローカルでサーバにしか
+  /// 無い明細を消さないための非破壊マージ。
+  static List<MedicalExpenseEntry> mergeEntries({
+    required List<MedicalExpenseEntry> local,
+    required List<MedicalExpenseEntry> remote,
+    Set<String> excludedIds = const <String>{},
+  }) {
+    final byId = <String, MedicalExpenseEntry>{};
+    for (final entry in remote) {
+      if (entry.id.isNotEmpty && !excludedIds.contains(entry.id)) {
+        byId[entry.id] = entry;
+      }
+    }
+    for (final entry in local) {
+      if (entry.id.isNotEmpty && !excludedIds.contains(entry.id)) {
+        byId[entry.id] = entry;
+      }
+    }
+    final merged = byId.values.toList()
+      ..sort((a, b) => b.date.compareTo(a.date));
+    return merged;
+  }
 }
