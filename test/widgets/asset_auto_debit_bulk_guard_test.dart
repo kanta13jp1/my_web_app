@@ -114,7 +114,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(
-      find.text('引落の確認待ち (2件)'),
+      find.text('引落の確認待ち (4件)'),
       findsOneWidget,
       reason: find
           .byType(Text)
@@ -123,7 +123,7 @@ void main() {
           .join(' / '),
     );
     expect(find.textContaining('件をまとめて引落済み'), findsNothing);
-    expect(find.text('引落済み'), findsNWidgets(2));
+    expect(find.text('引落済み'), findsNWidgets(4));
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });
@@ -159,7 +159,7 @@ void main() {
         .loadMonth(DateTime(2026, 5));
     expect(saved.paidAccountNames, {'gas_bill'});
     expect(
-      find.text('引落の確認待ち (3件)'),
+      find.text('引落の確認待ち (5件)'),
       findsOneWidget,
       reason: find
           .byType(Text)
