@@ -28,7 +28,8 @@ void main() {
     expect(File('web${HosikuzuPage.assetPath}').existsSync(), isTrue);
     final page = File('web${HosikuzuPage.assetPath}').readAsStringSync();
     expect(page, contains('ほしくずキャッチ'));
-    expect(page, contains('hosikuzu_scores'));
+    expect(page, contains('muse-games-score.js'));
+    expect(page, contains('MuseGames'));
     expect(page, isNot(contains('localhost')));
   });
 }

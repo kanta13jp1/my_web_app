@@ -188,6 +188,7 @@
     <div id="rankBody"></div>
   </div>
 </div>
+<script src="../common/muse-games-score.js"></script>
 <script>
 (function () {
   "use strict";
@@ -532,9 +533,7 @@
     showOverUI();
   }
 
-  // ---- オンラインランキング（Supabase: hosikuzu_scores、anon は読み取りと登録のみ） ----
-  var SB_URL = "https://smmkxxavexumewbfaqpy.supabase.co";
-  var SB_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNtbWt4eGF2ZXh1bWV3YmZhcXB5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjA2OTExNzYsImV4cCI6MjA3NjI2NzE3Nn0.U2OsYRYFvbpu2QjTwXulJ67v9wouMMpn0y9B9K5-WHw";
+  // ---- オンラインランキング（共通基盤 muse-games-score.js、保存先は game_scores） ----
   var overlay = document.getElementById("overlay");
   var rankBtnTitle = document.getElementById("rankBtnTitle");
   var overUI = document.getElementById("overUI");
@@ -545,8 +544,7 @@
   var rankPanel = document.getElementById("rankPanel");
   var rankBody = document.getElementById("rankBody");
   var rankClose = document.getElementById("rankClose");
-  var savedName = "";
-  try { savedName = localStorage.getItem("hoshiPlayerName") || ""; } catch (e) { savedName = ""; }
+  var savedName = window.MuseGames ? MuseGames.getPlayerName() : "";
   if (nameInput && savedName) nameInput.value = savedName;
   var rankSubmitting = false;
   var rankSubmitted = false;
@@ -558,14 +556,6 @@
     overlay.style.top = r.top + "px";
     overlay.style.width = r.width + "px";
     overlay.style.height = r.height + "px";
-  }
-
-  function sbHeaders() {
-    return {
-      "apikey": SB_ANON,
-      "Authorization": "Bearer " + SB_ANON,
-      "Content-Type": "application/json"
-    };
   }
 
   function setRegStatus(msg) { if (regStatus) regStatus.textContent = msg; }
@@ -605,26 +595,29 @@
     if (rankSubmitting || rankSubmitted) return;
     var name = currentPlayerName();
     savedName = name;
-    try { localStorage.setItem("hoshiPlayerName", name); } catch (e) {}
+    if (!window.MuseGames) {
+      setRegStatus("登録に失敗しました。通信環境を確認してもう一度お試しください。");
+      return;
+    }
+    MuseGames.setPlayerName(name);
     rankSubmitting = true;
     if (submitBtn) {
       submitBtn.disabled = true;
       submitBtn.textContent = "送信中…";
     }
     setRegStatus("ランキングに登録しています…");
-    var headers = sbHeaders();
-    headers["Prefer"] = "return=minimal";
-    fetch(SB_URL + "/rest/v1/hosikuzu_scores", {
-      method: "POST",
-      headers: headers,
-      body: JSON.stringify({ player_name: name, score: score })
-    }).then(function (res) {
-      if (!res.ok) throw new Error("status " + res.status);
+    MuseGames.submitScore({
+      slug: "hosikuzu",
+      score: score,
+      level: null,
+      playSeconds: playT0 ? Math.round((performance.now() - playT0) / 1000) : null,
+      playerName: name
+    }).then(function () {
       rankSubmitting = false;
       rankSubmitted = true;
       if (submitBtn) submitBtn.textContent = "登録しました";
       setRegStatus("登録しました！");
-      openRanking(name, score);
+      openRanking(score);
     }).catch(function () {
       rankSubmitting = false;
       if (submitBtn) {
@@ -635,7 +628,7 @@
     });
   }
 
-  function renderRanking(rows, hiName, hiScore) {
+  function renderRanking(rows, hiScore) {
     rankBody.textContent = "";
     if (!rows || rows.length === 0) {
       var empty = document.createElement("div");
@@ -645,17 +638,18 @@
       return;
     }
     var highlighted = false;
+    var myPlayerId = window.MuseGames ? MuseGames.getPlayerId() : null;
     rows.forEach(function (row, i) {
       var div = document.createElement("div");
       div.className = "rankRow";
-      if (!highlighted && hiName != null &&
-          row.player_name === hiName && row.score === hiScore) {
+      if (!highlighted && hiScore != null &&
+          row.player_id === myPlayerId && row.score === hiScore) {
         div.className += " me";
         highlighted = true;
       }
       var rank = document.createElement("span");
       rank.className = "rankNo";
-      rank.textContent = (i + 1) + "位";
+      rank.textContent = (row.rank_no || (i + 1)) + "位";
       var nm = document.createElement("span");
       nm.className = "rankName";
       nm.textContent = row.player_name;
@@ -669,7 +663,7 @@
     });
   }
 
-  function openRanking(hiName, hiScore) {
+  function openRanking(hiScore) {
     if (!rankPanel || !rankBody) return;
     rankPanel.style.display = "block";
     rankBody.textContent = "";
@@ -677,14 +671,17 @@
     loading.className = "rankMsg";
     loading.textContent = "読み込み中…";
     rankBody.appendChild(loading);
-    fetch(SB_URL + "/rest/v1/hosikuzu_scores?select=player_name,score,created_at&order=score.desc,created_at.asc&limit=10", {
-      method: "GET",
-      headers: sbHeaders()
-    }).then(function (res) {
-      if (!res.ok) throw new Error("status " + res.status);
-      return res.json();
-    }).then(function (rows) {
-      renderRanking(rows, hiName, hiScore);
+    if (!window.MuseGames) {
+      rankBody.textContent = "";
+      var err0 = document.createElement("div");
+      err0.className = "rankMsg";
+      err0.textContent = "ランキングを取得できませんでした。";
+      rankBody.appendChild(err0);
+      return;
+    }
+    MuseGames.fetchRanking({ slug: "hosikuzu", period: "all", limit: 10 })
+    .then(function (rows) {
+      renderRanking(rows, hiScore);
     }).catch(function () {
       rankBody.textContent = "";
       var err = document.createElement("div");
@@ -695,7 +692,7 @@
       retry.type = "button";
       retry.className = "uiBtn";
       retry.textContent = "再読み込み";
-      retry.addEventListener("click", function () { openRanking(hiName, hiScore); });
+      retry.addEventListener("click", function () { openRanking(hiScore); });
       rankBody.appendChild(retry);
     });
   }
@@ -706,11 +703,11 @@
   });
   if (rankBtnTitle) rankBtnTitle.addEventListener("click", function (e) {
     e.preventDefault();
-    openRanking(null, null);
+    openRanking(null);
   });
   if (rankBtnOver) rankBtnOver.addEventListener("click", function (e) {
     e.preventDefault();
-    openRanking(rankSubmitted ? savedName : null, rankSubmitted ? score : null);
+    openRanking(rankSubmitted ? score : null);
   });
   if (rankClose) rankClose.addEventListener("click", function (e) {
     e.preventDefault();
