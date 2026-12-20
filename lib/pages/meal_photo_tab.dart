@@ -244,7 +244,7 @@ class _MealPhotoTabState extends State<MealPhotoTab> {
             return Image.network(
               url,
               fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => Container(
+              errorBuilder: (_, _, _) => Container(
                 color: Colors.orange[50],
                 child: Icon(Icons.broken_image_outlined,
                     color: Colors.orange[700]),
@@ -267,8 +267,7 @@ class _MealRecordEditorSheet extends StatefulWidget {
   final MealRecord? record;
 
   @override
-  State<_MealRecordEditorSheet> createState() =>
-      _MealRecordEditorSheetState();
+  State<_MealRecordEditorSheet> createState() => _MealRecordEditorSheetState();
 }
 
 class _MealRecordEditorSheetState extends State<_MealRecordEditorSheet> {
@@ -285,7 +284,9 @@ class _MealRecordEditorSheetState extends State<_MealRecordEditorSheet> {
   bool get _isEditing => widget.record != null;
 
   bool get _hasCurrentPhoto =>
-      widget.record?.hasPhoto == true && !_removePhoto && _newPhotoBytes == null;
+      widget.record?.hasPhoto == true &&
+      !_removePhoto &&
+      _newPhotoBytes == null;
 
   @override
   void initState() {
@@ -591,7 +592,8 @@ class _MealRecordEditorSheetState extends State<_MealRecordEditorSheet> {
             OutlinedButton.icon(
               onPressed: _saving ? null : _pickPhoto,
               icon: const Icon(Icons.photo_library_outlined, size: 16),
-              label: Text(newBytes != null || _hasCurrentPhoto ? '写真を変更' : '写真を選ぶ'),
+              label: Text(
+                  newBytes != null || _hasCurrentPhoto ? '写真を変更' : '写真を選ぶ'),
             ),
             if (newBytes != null || _hasCurrentPhoto) ...[
               const SizedBox(width: 8),
