@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 
-import '../main.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../utils/app_logger.dart';
 
 class FeedbackPage extends StatefulWidget {
-  const FeedbackPage({super.key});
+  const FeedbackPage({
+    super.key,
+    this.isAuthenticatedOverride,
+  });
+
+  final bool? isAuthenticatedOverride;
 
   @override
   State<FeedbackPage> createState() => _FeedbackPageState();
@@ -12,6 +17,11 @@ class FeedbackPage extends StatefulWidget {
 
 class _FeedbackPageState extends State<FeedbackPage> {
   final _formKey = GlobalKey<FormState>();
+
+  SupabaseClient get _supabase => Supabase.instance.client;
+
+  bool get _isLoggedIn =>
+      widget.isAuthenticatedOverride ?? _supabase.auth.currentSession != null;
   final _contentController = TextEditingController();
   String _selectedCategory = 'feature';
   bool _isSubmitting = false;
@@ -25,14 +35,22 @@ class _FeedbackPageState extends State<FeedbackPage> {
   Future<void> _submitFeedback() async {
     if (!_formKey.currentState!.validate()) return;
 
+    if (!_isLoggedIn) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('ご意見・ご要望の送信にはログインが必要です。'),
+          action: SnackBarAction(
+            label: 'ログイン',
+            onPressed: () => Navigator.of(context).pushNamed('/login'),
+          ),
+        ),
+      );
+      return;
+    }
+
     setState(() => _isSubmitting = true);
     try {
-      final session = supabase.auth.currentSession;
-      if (session == null) {
-        throw Exception('ログインが必要です');
-      }
-
-      final response = await supabase.functions.invoke(
+      final response = await _supabase.functions.invoke(
         'core-hub',
         body: <String, dynamic>{
           'action': 'feedback.submit',
@@ -112,6 +130,40 @@ class _FeedbackPageState extends State<FeedbackPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
+              if (!_isLoggedIn) ...<Widget>[
+                Container(
+                  key: const Key('feedback_login_banner'),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: colorScheme.secondaryContainer.withValues(
+                      alpha: 0.45,
+                    ),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: colorScheme.secondary.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      Icon(Icons.lock_outline, color: colorScheme.secondary),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          'ご意見・ご要望の送信にはログインが必要です。',
+                          style: TextStyle(fontSize: 13, height: 1.5),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      TextButton(
+                        onPressed: () =>
+                            Navigator.of(context).pushNamed('/login'),
+                        child: const Text('ログインする'),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
