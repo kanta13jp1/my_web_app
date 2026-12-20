@@ -46,4 +46,20 @@ void main() {
       expect(find.text('ログイン画面'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'applies dark theme inside Scaffold even under a light parent theme',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.light(),
+          home: const TechBlogTrackerPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final scaffoldElement = tester.element(find.byType(Scaffold));
+      expect(Theme.of(scaffoldElement).brightness, Brightness.dark);
+    },
+  );
 }

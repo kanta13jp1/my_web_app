@@ -472,6 +472,47 @@ void main() {
     expect(find.textContaining('いつでも解約'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'shows guest banner without 401 error and guides to login on checkout',
+    (tester) async {
+      final gateway = _FakeBillingGateway(
+        fetchStatusError: Exception('should not be called'),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          routes: {
+            '/login': (_) => const Scaffold(body: Text('ログイン画面')),
+          },
+          home: SubscriptionBillingPage(
+            service: gateway,
+            isAuthenticatedOverride: false,
+            tracker: const NoopActivationRevenueEventTracker(),
+            assignment: _treatment,
+            initialUri: Uri.parse('https://example.com/pricing'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(gateway.fetchStatusCount, 0);
+      expect(find.byKey(const Key('billing_guest_banner')), findsOneWidget);
+      expect(find.textContaining('プラン情報を読み込めませんでした'), findsNothing);
+
+      final proButton = find.byKey(const Key('billing_pro_checkout_button'));
+      await tester.ensureVisible(proButton);
+      await tester.pumpAndSettle();
+      await tester.tap(proButton);
+      await tester.pumpAndSettle();
+
+      expect(gateway.checkoutAttemptCount, 0);
+      expect(
+        find.text('プランのお申し込み・応援決済にはログインが必要です。'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 final _treatment = ActivationRevenueAssignment(
