@@ -98,6 +98,7 @@ class AssetSalaryReconciliationService {
           destinationAccountId: plan.destinationAccountId,
           destinationAccountName: plan.destinationAccountName,
           received: true,
+          sourcePayslipId: matchingPayslip.payslipId ?? plan.sourcePayslipId,
         ),
       );
     }
@@ -130,6 +131,7 @@ class AssetSalaryReconciliationService {
           destinationAccountId: null,
           destinationAccountName: null,
           received: true,
+          sourcePayslipId: payslip.payslipId,
         ),
       );
     }
@@ -177,6 +179,7 @@ class AssetSalaryReconciliationService {
           payDate: eligibleDate,
           netAmount: amount,
           companyName: company,
+          payslipId: _nonEmptyId(row['id']),
         ),
       );
     }
@@ -195,6 +198,7 @@ class AssetSalaryReconciliationService {
           payDate: eligibleDate,
           netAmount: amount,
           companyName: desc,
+          payslipId: _nonEmptyId(row['payslip_id']),
         ),
       );
     }
@@ -269,6 +273,11 @@ class AssetSalaryReconciliationService {
         '${date.day.toString().padLeft(2, '0')}';
   }
 
+  static String? _nonEmptyId(Object? value) {
+    final id = value?.toString().trim() ?? '';
+    return id.isEmpty ? null : id;
+  }
+
   static double _num(Object? value) {
     if (value is num) return value.toDouble();
     if (value == null) return 0;
@@ -280,10 +289,12 @@ class _ConfirmedSalaryPayslip {
   final DateTime payDate;
   final double netAmount;
   final String companyName;
+  final String? payslipId;
 
   const _ConfirmedSalaryPayslip({
     required this.payDate,
     required this.netAmount,
     required this.companyName,
+    this.payslipId,
   });
 }

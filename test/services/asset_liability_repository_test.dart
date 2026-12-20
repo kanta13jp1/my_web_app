@@ -2273,6 +2273,47 @@ void main() {
       expect(restored.incomePlans.single.id, 'salary');
     });
 
+    test('round-trips income plan payslip provenance through payload', () {
+      final state = AssetLiabilityMonthlyState(
+        incomePlans: <AssetLiabilityIncomePlan>[
+          AssetLiabilityIncomePlan(
+            id: 'recurring_salary_2026-05',
+            date: DateTime(2026, 5, 25),
+            name: 'Salary',
+            amount: 250000,
+            destinationAccountId: 'smbc_otsuka',
+            destinationAccountName: 'SMBC Otsuka',
+            received: true,
+            sourcePayslipId: 'ps-1',
+          ),
+        ],
+      );
+      final row = AssetLiabilityMonthlyStatePayload.fromState(
+        monthKey: '2026-05',
+        state: state,
+      ).toSupabaseJson(userId: 'user-1');
+      final restored =
+          AssetLiabilityMonthlyStatePayload.fromSupabaseJson(row).toState();
+      expect(restored.incomePlans.single.sourcePayslipId, 'ps-1');
+
+      // キーが無い旧データは null として読める。
+      final legacy = AssetLiabilityMonthlyStatePayload.fromSupabaseJson(
+        <String, Object?>{
+          'month_key': '2026-05',
+          'income_plans': <Object?>[
+            <String, Object?>{
+              'id': 'salary',
+              'date': '2026-05-25',
+              'name': 'Salary',
+              'amount': 250000,
+              'received': true,
+            },
+          ],
+        },
+      ).toState();
+      expect(legacy.incomePlans.single.sourcePayslipId, isNull);
+    });
+
     test('round-trips settings and snapshot payloads', () {
       const settings = AssetLiabilityUserSettingsPayload(
         defaultPaymentSourceAccountIds: <String, String>{

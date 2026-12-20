@@ -722,6 +722,8 @@ class AssetLiabilityMonthlyStateStore {
           destinationAccountId: plan.destinationAccountId,
           destinationAccountName: plan.destinationAccountName,
           received: false,
+          // sourcePayslipId は引き継がない。翌月分は別イベントであり、
+          // 前月の給与明細へのリンクは誤った来歴になる。
         ),
     ]..sort((a, b) => a.date.compareTo(b.date));
     final copiedTransferTasks = carryOverIncompleteTransferTasks
@@ -1121,6 +1123,7 @@ class AssetLiabilityMonthlyStateStore {
               destinationAccountName:
                   rawPlan['destinationAccountName']?.toString().trim(),
               received: rawPlan['received'] == true,
+              sourcePayslipId: _cleanNullableString(rawPlan['sourcePayslipId']),
             ),
           );
         }
@@ -1782,6 +1785,7 @@ class AssetLiabilityMonthlyStateStore {
             'destinationAccountId': plan.destinationAccountId,
             'destinationAccountName': plan.destinationAccountName,
             'received': plan.received,
+            'sourcePayslipId': plan.sourcePayslipId,
           },
       ]);
     });

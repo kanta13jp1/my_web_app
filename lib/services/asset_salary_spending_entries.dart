@@ -307,7 +307,7 @@ class AssetSalarySpendingEntries {
                 ? plan.amount.toInt()
                 : -1,
             observedAmount: plan.amount.toString(),
-            payslipId: injectedPlanPayslipId(plan),
+            payslipId: plan.sourcePayslipId ?? injectedPlanPayslipId(plan),
           ),
       for (final row in payslipRows)
         if (belongs(row['pay_date']?.toString() ?? ''))
