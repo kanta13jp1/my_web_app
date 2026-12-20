@@ -8,8 +8,10 @@ on:
       - "lib/services/supabase_trace_context.dart"
       - "pubspec.yaml"
       - "pubspec.lock"
+      - "scripts/classify_production_observability_scope.py"
       - "scripts/production_observability_monitor.py"
       - "supabase/functions/**/*.ts"
+      - "test/scripts/test_classify_production_observability_scope.py"
       - "test/scripts/test_production_observability_monitor.py"
       - "test/services/supabase_trace_context_test.dart"
   workflow_dispatch:
@@ -47,28 +49,70 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
 
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.12"
 
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+      - name: Classify observability validation scope
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          python scripts/classify_production_observability_scope.py \
+            --event-name "$EVENT_NAME" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Record validation scope summary
+        env:
+          RUN_FLUTTER: ${{ steps.scope.outputs.run_flutter }}
+          RUN_DENO: ${{ steps.scope.outputs.run_deno }}
+          RUN_PYTHON: ${{ steps.scope.outputs.run_python }}
+          SCOPE_REASON: ${{ steps.scope.outputs.reason }}
+        run: |
+          {
+            echo "### Production Observability Validation Scope"
+            echo "- reason: \`$SCOPE_REASON\`"
+            echo "- run_flutter: \`$RUN_FLUTTER\`"
+            echo "- run_deno: \`$RUN_DENO\`"
+            echo "- run_python: \`$RUN_PYTHON\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up Flutter
+        if: steps.scope.outputs.run_flutter == 'true'
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           flutter-version: "3.38.10"
           cache: true
 
-      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
-
-      - name: Validate deterministic trace and monitor behavior
+      - name: Validate Flutter trace context behavior
+        if: steps.scope.outputs.run_flutter == 'true'
         run: |
           flutter pub get
           flutter test test/services/supabase_trace_context_test.dart
-          deno test --allow-read supabase/functions/_shared/trace_context_test.ts
-          python test/scripts/test_production_observability_monitor.py
 
-      - name: Validate workflow and scripts
+      - name: Set up Deno
+        if: steps.scope.outputs.run_deno == 'true'
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
+
+      - name: Validate Deno trace context and Edge CORS behavior
+        if: steps.scope.outputs.run_deno == 'true'
         run: |
-          python -m py_compile scripts/production_observability_monitor.py test/scripts/test_production_observability_monitor.py
+          deno test --allow-read supabase/functions/_shared/trace_context_test.ts
+
+      - name: Validate Python observability monitor and workflow contracts
+        if: steps.scope.outputs.run_python == 'true'
+        run: |
+          python test/scripts/test_production_observability_monitor.py
+          python test/scripts/test_classify_production_observability_scope.py
+          python -m py_compile \
+            scripts/production_observability_monitor.py \
+            test/scripts/test_production_observability_monitor.py \
+            scripts/classify_production_observability_scope.py \
+            test/scripts/test_classify_production_observability_scope.py
           ruby -e "require 'yaml'; YAML.load_file('.github/workflows/production-observability-monitor.yml')"
 
   monitor:
@@ -96,6 +140,8 @@ jobs:
       NODE_LOAD5_ALERT: ${{ vars.OBSERVABILITY_NODE_LOAD5_ALERT || '4' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Require production telemetry configuration
         run: |
