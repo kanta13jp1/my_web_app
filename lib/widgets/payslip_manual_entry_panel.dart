@@ -69,9 +69,7 @@ class _PayslipManualEntryPanelState extends State<PayslipManualEntryPanel> {
       return PayslipPreview.validDate(value) ? null : '日付をYYYY-MM-DDで入力してください。';
     }
     if (value.isEmpty) {
-      return field == PayslipPreviewField.net
-          ? '手取り額は1円以上の整数で入力してください。'
-          : null;
+      return field == PayslipPreviewField.net ? '手取り額は1円以上の整数で入力してください。' : null;
     }
     final amount = int.tryParse(value);
     if (!RegExp(r'^\d+$').hasMatch(value) ||
@@ -144,8 +142,7 @@ class _PayslipManualEntryPanelState extends State<PayslipManualEntryPanel> {
               const Text(
                 'PDFから自動で読み取れなかった明細は、明細の値をそのまま入力して登録できます。登録すると給与サイクルの収入に反映されます。PDFや記載内容を外部AIへ送ることはありません。',
               ),
-              if (_submitted)
-                const Text('登録しました。給与サイクルの収入に反映されます。'),
+              if (_submitted) const Text('登録しました。給与サイクルの収入に反映されます。'),
               for (final field in PayslipPreviewField.values) ...[
                 const SizedBox(height: 8),
                 TextFormField(
