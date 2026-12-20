@@ -267,6 +267,7 @@ class AssetSalarySpendingEntries {
       }
       return null;
     }
+
     final neededIds = salaryRows
         .map((row) => row['payslip_id']?.toString())
         .whereType<String>()
