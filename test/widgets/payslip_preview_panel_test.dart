@@ -189,11 +189,13 @@ void main() {
     expect(payload['company_name'], 'unknown');
     expect(payload['taxable_amount'], isNull);
     expect(payload['social_insurance_total'], isNull);
-    final corrected = preview.registrationPayload(corrections: {
-      PayslipPreviewField.net: '41',
-      PayslipPreviewField.company: 'Fixture Corp',
-      PayslipPreviewField.gross: '',
-    });
+    final corrected = preview.registrationPayload(
+      corrections: {
+        PayslipPreviewField.net: '41',
+        PayslipPreviewField.company: 'Fixture Corp',
+        PayslipPreviewField.gross: '',
+      },
+    );
     expect(corrected['net_amount'], 41);
     expect(corrected['company_name'], 'Fixture Corp');
     expect(corrected['gross_amount'], 0);
