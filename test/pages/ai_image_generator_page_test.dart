@@ -56,7 +56,10 @@ void main() {
       expect(find.byKey(const Key('ai_image_guest_banner')), findsOneWidget);
 
       await tester.enterText(find.byType(TextField).first, '静かな夜の書斎');
-      await tester.tap(find.text('AI 画像を生成'));
+      final generateButton = find.text('AI 画像を生成');
+      await tester.ensureVisible(generateButton);
+      await tester.pumpAndSettle();
+      await tester.tap(generateButton);
       await tester.pump();
 
       expect(find.text('AI画像の生成・保存にはログインが必要です。'), findsOneWidget);
