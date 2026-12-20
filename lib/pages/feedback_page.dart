@@ -48,7 +48,6 @@ class _FeedbackPageState extends State<FeedbackPage> {
 
     setState(() => _isSubmitting = true);
     try {
-
       final response = await supabase.functions.invoke(
         'core-hub',
         body: <String, dynamic>{

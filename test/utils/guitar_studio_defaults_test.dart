@@ -12,7 +12,8 @@ void main() {
     );
   });
 
-  test('buildDefaultGuitarChordDetail returns diagram payload for valid chord', () {
+  test('buildDefaultGuitarChordDetail returns diagram payload for valid chord',
+      () {
     final detail = buildDefaultGuitarChordDetail('C');
     expect(detail, isNotNull);
     expect(detail!['chord'], 'C');
