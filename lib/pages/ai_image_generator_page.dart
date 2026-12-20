@@ -357,7 +357,6 @@ class _AiImageGeneratorPageState extends State<AiImageGeneratorPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   ...formFields,
-                  ...[
               const Text(
                 '生成済み画像',
                 style: TextStyle(
