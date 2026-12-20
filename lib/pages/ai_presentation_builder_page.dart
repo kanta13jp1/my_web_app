@@ -5,7 +5,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// AIプレゼンビルダーページ
 /// テキスト説明からスライド構成をAIが自動生成。Gamma / Canva / Beautiful.ai 対抗。
 class AiPresentationBuilderPage extends StatefulWidget {
-  const AiPresentationBuilderPage({super.key});
+  const AiPresentationBuilderPage({
+    super.key,
+    this.isAuthenticatedOverride,
+  });
+
+  final bool? isAuthenticatedOverride;
 
   @override
   State<AiPresentationBuilderPage> createState() =>
@@ -13,7 +18,10 @@ class AiPresentationBuilderPage extends StatefulWidget {
 }
 
 class _AiPresentationBuilderPageState extends State<AiPresentationBuilderPage> {
-  final _supabase = Supabase.instance.client;
+  SupabaseClient get _supabase => Supabase.instance.client;
+
+  bool get _isLoggedIn =>
+      widget.isAuthenticatedOverride ?? _supabase.auth.currentUser != null;
 
   final _topicCtrl = TextEditingController();
   final _audienceCtrl = TextEditingController();
@@ -46,6 +54,12 @@ class _AiPresentationBuilderPageState extends State<AiPresentationBuilderPage> {
   }
 
   Future<void> _loadHistory() async {
+    if (!_isLoggedIn) {
+      if (mounted) {
+        setState(() => _loadingHistory = false);
+      }
+      return;
+    }
     setState(() => _loadingHistory = true);
     try {
       final userId = _supabase.auth.currentUser?.id;
@@ -67,8 +81,22 @@ class _AiPresentationBuilderPageState extends State<AiPresentationBuilderPage> {
   }
 
   Future<void> _generate() async {
-    if (_supabase.auth.currentUser == null) {
-      setState(() => _loadingHistory = false);
+    if (!_isLoggedIn) {
+      if (mounted) {
+        setState(() {
+          _loadingHistory = false;
+          _error = 'AIでスライドを生成するにはログインが必要です。';
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('AIでスライドを生成するにはログインが必要です。'),
+            action: SnackBarAction(
+              label: 'ログイン',
+              onPressed: () => Navigator.of(context).pushNamed('/login'),
+            ),
+          ),
+        );
+      }
       return;
     }
     if (_topicCtrl.text.trim().isEmpty) return;
@@ -135,6 +163,38 @@ class _AiPresentationBuilderPageState extends State<AiPresentationBuilderPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (!_isLoggedIn) ...[
+              Card(
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? const Color(0xFF1E293B)
+                    : const Color(0xFFEFF6FF),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.lock_outline,
+                        color: Color(0xFF3D5AFE),
+                      ),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          'スライド生成・履歴保存にはログインが必要です。テーマ入力やテンプレート確認はこのまま試せます。',
+                          style: TextStyle(fontSize: 13, height: 1.5),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      TextButton(
+                        onPressed: () =>
+                            Navigator.of(context).pushNamed('/login'),
+                        child: const Text('ログインする'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
             const SlideNumberCheckCard(),
             const SizedBox(height: 16),
             _buildInputCard(),
