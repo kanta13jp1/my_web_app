@@ -64,19 +64,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('プライバシー画面'), findsOneWidget);
 
-      await tester.pumpWidget(
-        MaterialApp(
-          routes: {
-            '/privacy': (_) => const Scaffold(body: Text('プライバシー画面')),
-            '/tokusho': (_) => const Scaffold(body: Text('特商法画面')),
-          },
-          home: const LegalDocumentPage(
-            assetPath: 'assets/legal/terms.md',
-            appBarTitle: '利用規約',
-            heading: 'TERMS',
-          ),
-        ),
-      );
+      Navigator.of(tester.element(find.text('プライバシー画面'))).pop();
       await tester.pumpAndSettle();
 
       final tokushoLink = _findLinkRecognizer(tester, '特定商取引法に基づく表記');
