@@ -290,7 +290,7 @@ void main() {
         routes: <String, WidgetBuilder>{
           '/login': (_) => const Scaffold(body: Text('ログイン画面')),
         },
-        home: AssetChatHistoryPage(repository: repository),
+        home: const AssetChatHistoryPage(repository: repository),
       ),
     );
     await tester.pumpAndSettle();
