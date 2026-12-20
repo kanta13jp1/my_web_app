@@ -72,6 +72,20 @@ def check_android(failures: list[str], root: Path = ROOT) -> None:
         "Android application label still uses the Flutter placeholder.",
         failures,
     )
+    allow_backup = application.get(f"{ANDROID_NS}allowBackup") if application is not None else None
+    fail_if(
+        allow_backup != "false",
+        'Android manifest must explicitly set android:allowBackup="false".',
+        failures,
+    )
+    uses_cleartext = (
+        application.get(f"{ANDROID_NS}usesCleartextTraffic") if application is not None else None
+    )
+    fail_if(
+        uses_cleartext != "false",
+        'Android manifest must explicitly set android:usesCleartextTraffic="false".',
+        failures,
+    )
 
     permissions = {
         perm.get(f"{ANDROID_NS}name")
@@ -105,8 +119,8 @@ def check_android(failures: list[str], root: Path = ROOT) -> None:
         )
 
 
-def check_ios(failures: list[str]) -> None:
-    with (ROOT / "ios/Runner/Info.plist").open("rb") as plist_file:
+def check_ios(failures: list[str], root: Path = ROOT) -> None:
+    with (root / "ios/Runner/Info.plist").open("rb") as plist_file:
         plist = plistlib.load(plist_file)
 
     display_name = plist.get("CFBundleDisplayName")
@@ -121,6 +135,13 @@ def check_ios(failures: list[str]) -> None:
     fail_if(
         bundle_name == "my_web_app",
         "iOS CFBundleName still uses the Flutter placeholder.",
+        failures,
+    )
+
+    export_compliance = plist.get("ITSAppUsesNonExemptEncryption")
+    fail_if(
+        not isinstance(export_compliance, bool),
+        "iOS ITSAppUsesNonExemptEncryption boolean key is missing from Info.plist.",
         failures,
     )
 
@@ -141,7 +162,7 @@ def check_ios(failures: list[str]) -> None:
             failures,
         )
 
-    pbxproj = read_text(ROOT / "ios/Runner.xcodeproj/project.pbxproj")
+    pbxproj = read_text(root / "ios/Runner.xcodeproj/project.pbxproj")
     bundle_ids = set(re.findall(r"PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);", pbxproj))
     fail_if(not bundle_ids, "iOS PRODUCT_BUNDLE_IDENTIFIER is missing.", failures)
     fail_if(

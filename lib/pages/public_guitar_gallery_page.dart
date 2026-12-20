@@ -5,7 +5,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// 全ユーザーの公開録音を一覧表示。いいね・再生数でソート可能。
 /// guitar-recording-studio Edge Function の public_gallery アクションと連携。
 class PublicGuitarGalleryPage extends StatefulWidget {
-  const PublicGuitarGalleryPage({super.key});
+  const PublicGuitarGalleryPage({
+    super.key,
+    this.isAuthenticatedOverride,
+  });
+
+  final bool? isAuthenticatedOverride;
 
   @override
   State<PublicGuitarGalleryPage> createState() =>
@@ -13,7 +18,10 @@ class PublicGuitarGalleryPage extends StatefulWidget {
 }
 
 class _PublicGuitarGalleryPageState extends State<PublicGuitarGalleryPage> {
-  final _supabase = Supabase.instance.client;
+  SupabaseClient get _supabase => Supabase.instance.client;
+
+  bool get _isLoggedIn =>
+      widget.isAuthenticatedOverride ?? _supabase.auth.currentUser != null;
 
   bool _isLoading = false;
   String? _errorMessage;
@@ -32,7 +40,7 @@ class _PublicGuitarGalleryPageState extends State<PublicGuitarGalleryPage> {
   }
 
   Future<void> _fetchGallery({bool reset = false}) async {
-    if (_supabase.auth.currentUser == null) return;
+    if (!_isLoggedIn) return;
     if (_isLoading) return;
     final nextOffset = reset ? 0 : _offset;
     setState(() {
@@ -177,6 +185,47 @@ class _PublicGuitarGalleryPageState extends State<PublicGuitarGalleryPage> {
   }
 
   Widget _buildBody() {
+    if (!_isLoggedIn) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            key: const Key('public_guitar_gallery_login_prompt'),
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.lock_outline,
+                color: Color(0xFFFF6B35),
+                size: 56,
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                '公開ギターギャラリーを閲覧するにはログインしてください',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 16, height: 1.5),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton.icon(
+                onPressed: () => Navigator.of(context).pushNamed('/login'),
+                icon: const Icon(Icons.login),
+                label: const Text('ログインする'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFFF6B35),
+                  foregroundColor: Colors.white,
+                ),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () =>
+                    Navigator.of(context).pushNamed('/guitar-recording-studio'),
+                icon: const Icon(Icons.music_note),
+                label: const Text('ギタースタジオで試す'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     if (_isLoading && _recordings.isEmpty) {
       return const Center(
         child: CircularProgressIndicator(color: Color(0xFFFF6B35)),

@@ -39,4 +39,32 @@ void main() {
     expect(find.text('制約（維持・除外するもの）'), findsOneWidget);
     expect(find.text('画像内テキスト'), findsOneWidget);
   });
+
+  testWidgets(
+    'shows guest banner and login guidance when generating while signed out',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          routes: {
+            '/login': (_) => const Scaffold(body: Text('ログイン画面')),
+          },
+          home: const AiImageGeneratorPage(),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byKey(const Key('ai_image_guest_banner')), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField).first, '静かな夜の書斎');
+      final generateButton = find.text('AI 画像を生成');
+      await tester.ensureVisible(generateButton);
+      await tester.pumpAndSettle();
+      await tester.tap(generateButton);
+      await tester.pump();
+
+      expect(find.text('AI画像の生成・保存にはログインが必要です。'), findsOneWidget);
+      expect(find.text('AI画像の生成にはログインが必要です。'), findsOneWidget);
+      expect(find.textContaining('FunctionException'), findsNothing);
+    },
+  );
 }
