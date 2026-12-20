@@ -39,7 +39,7 @@ class _BlogPageState extends State<BlogPage> {
 
   late final BlogEngagementService _engagementService =
       widget.engagementService ??
-      BlogEngagementService(client: widget.supabaseClient);
+          BlogEngagementService(client: widget.supabaseClient);
 
   @override
   void initState() {
@@ -126,9 +126,8 @@ class _BlogPageState extends State<BlogPage> {
             return platforms.contains(_platformFilter);
           }).toList();
     if (_view == 'saved') {
-      list = list
-          .where((p) => _bookmarked.contains(p['id']?.toString()))
-          .toList();
+      list =
+          list.where((p) => _bookmarked.contains(p['id']?.toString())).toList();
     } else if (_view == 'popular') {
       final scores = {for (final p in list) p: _popularity(p)};
       list.sort((a, b) => scores[b]!.compareTo(scores[a]!));
@@ -318,9 +317,8 @@ class _BlogPageState extends State<BlogPage> {
                               color: selected
                                   ? BlogReadingTheme.ink
                                   : BlogReadingTheme.mute,
-                              fontWeight: selected
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
+                              fontWeight:
+                                  selected ? FontWeight.w700 : FontWeight.w500,
                             ),
                           ),
                         ),
@@ -395,8 +393,8 @@ class _BlogPageState extends State<BlogPage> {
     if (posts.isEmpty) {
       final emptyText = _view == 'saved'
           ? (_engagementService.currentUserId == null
-                ? 'ログインすると、保存した記事をここで読み返せます'
-                : '保存した記事はまだありません。記事の「保存」から追加できます')
+              ? 'ログインすると、保存した記事をここで読み返せます'
+              : '保存した記事はまだありません。記事の「保存」から追加できます')
           : '記事がまだありません';
       return [
         _centeredSliver(
@@ -520,9 +518,8 @@ class _BlogListItem extends StatelessWidget {
     final excerpt = extractBlogExcerpt(post);
     final postId = post['id']?.toString() ?? '';
     final minutes = estimateBlogReadingMinutes(post['content']?.toString());
-    final double titleFontSize = featured
-        ? (compact ? 22 : 27)
-        : (compact ? 18 : 21);
+    final double titleFontSize =
+        featured ? (compact ? 22 : 27) : (compact ? 18 : 21);
     final metaParts = <String>[
       if (dateLabel.isNotEmpty) dateLabel,
       compact ? '$minutes分' : '$minutes分で読める',
@@ -538,10 +535,10 @@ class _BlogListItem extends StatelessWidget {
       onTap: postId.isEmpty
           ? null
           : () => Navigator.pushNamed(
-              context,
-              '/blog/post',
-              arguments: {'id': postId},
-            ),
+                context,
+                '/blog/post',
+                arguments: {'id': postId},
+              ),
       borderRadius: featured ? BorderRadius.circular(14) : null,
       child: Container(
         width: double.infinity,
