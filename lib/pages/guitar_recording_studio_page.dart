@@ -4071,7 +4071,9 @@ class _GuitarRecordingStudioPageState extends State<GuitarRecordingStudioPage> {
                 ),
                 const SizedBox(height: 16),
                 ElevatedButton.icon(
-                  onPressed: _isLoadingAI ? null : () => _fetchAIAnalysis(showLoginPrompt: true),
+                  onPressed: _isLoadingAI
+                      ? null
+                      : () => _fetchAIAnalysis(showLoginPrompt: true),
                   icon: _isLoadingAI
                       ? const SizedBox(
                           width: 16,
