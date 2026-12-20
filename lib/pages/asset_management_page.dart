@@ -1013,36 +1013,6 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     }
   }
 
-  /// `asset_pref_mirror` へ 1 行 upsert する共通処理 (#7027 で追加した
-  /// ミラー対象用)。未ログイン時は何もしない。失敗時は例外を伝播し、
-  /// 呼び出し側が debugPrint で記録する。
-  Future<void> _upsertPrefMirrorRow(
-    String prefKey,
-    Map<String, dynamic> value,
-  ) async {
-    final userId = _supabase.auth.currentUser?.id;
-    if (userId == null) {
-      return;
-    }
-    await _supabase.from('asset_pref_mirror').upsert(<String, dynamic>{
-      'user_id': userId,
-      'pref_key': prefKey,
-      'value': value,
-      'updated_at': DateTime.now().toUtc().toIso8601String(),
-    });
-  }
-
-  /// 起動プリフェッチ経由で `asset_pref_mirror` 行の value を返す。
-  /// 行が無ければ null。プリフェッチ失敗時は例外を伝播する
-  /// (「サーバが空」と混同して破壊的 upsert や誤復元をしないため)。
-  Future<dynamic> _fetchPrefMirrorValue(String prefKey) async {
-    final rows = await _bootSelectPrefMirror(prefKey);
-    if (rows.isEmpty) {
-      return null;
-    }
-    return rows.first['value'];
-  }
-
   /// 当該ユーザーの `asset_pref_mirror` 行を 1 回だけまとめて取得し `pref_key` で
   /// 索引する。起動時の多数の個別読み取りを 1 回の REST に集約するための土台。
   /// 取得失敗とサーバ空 (0件) を区別してページ状態へ伝播する。
@@ -1079,6 +1049,36 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       _bootPrefMirrorResult = result;
     }
     return result;
+  }
+
+  /// `asset_pref_mirror` へ 1 行 upsert する共通処理 (#7027 で追加した
+  /// ミラー対象用)。未ログイン時は何もしない。失敗時は例外を伝播し、
+  /// 呼び出し側が debugPrint で記録する。
+  Future<void> _upsertPrefMirrorRow(
+    String prefKey,
+    Map<String, dynamic> value,
+  ) async {
+    final userId = _supabase.auth.currentUser?.id;
+    if (userId == null) {
+      return;
+    }
+    await _supabase.from('asset_pref_mirror').upsert(<String, dynamic>{
+      'user_id': userId,
+      'pref_key': prefKey,
+      'value': value,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+  }
+
+  /// 起動プリフェッチ経由で `asset_pref_mirror` 行の value を返す。
+  /// 行が無ければ null。プリフェッチ失敗時は例外を伝播する
+  /// (「サーバが空」と混同して破壊的 upsert や誤復元をしないため)。
+  Future<dynamic> _fetchPrefMirrorValue(String prefKey) async {
+    final rows = await _bootSelectPrefMirror(prefKey);
+    if (rows.isEmpty) {
+      return null;
+    }
+    return rows.first['value'];
   }
 
   /// 起動時バッチ取得から [prefKey] の行群を返す。個別
