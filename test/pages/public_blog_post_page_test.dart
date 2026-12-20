@@ -459,4 +459,55 @@ void main() {
     await tester.ensureVisible(card);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'shows external article notice instead of empty-content text when url exists',
+    (tester) async {
+      await tester.pumpWidget(
+        buildApp(
+          loader: (_) async => {
+            'id': 'post-external',
+            'title': '外部記事クロスポスト',
+            'posted_at': '2026-04-12T00:00:00Z',
+            'status': 'posted',
+            'content': '',
+            'url': 'https://dev.to/kanta13jp1/example-post',
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('blog_external_article_notice')),
+        findsOneWidget,
+      );
+      expect(find.text('外部記事を開く'), findsOneWidget);
+      expect(find.text('コンテンツがありません'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'shows empty-content text when both content and external url are empty',
+    (tester) async {
+      await tester.pumpWidget(
+        buildApp(
+          loader: (_) async => {
+            'id': 'post-no-content',
+            'title': '本文未設定記事',
+            'posted_at': '2026-04-12T00:00:00Z',
+            'status': 'posted',
+            'content': '',
+            'url': '',
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('コンテンツがありません'), findsOneWidget);
+      expect(
+        find.byKey(const Key('blog_external_article_notice')),
+        findsNothing,
+      );
+    },
+  );
 }
