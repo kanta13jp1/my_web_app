@@ -54,7 +54,7 @@
   var state = STATE_TITLE;
   var phase = "idle"; // ask | feedback
   var a = 0, b = 0, op = "+", answer = 0, choices = [], correctIdx = 0;
-  var score = 0, qNum = 1, lives = 3, best = 0, combo = 0;
+  var score = 0, qNum = 1, lives = 3, best = 0, combo = 0, solved = 0;
   var timeLeft = 6, timeMax = 6;
   var feedbackTimer = 0, feedbackText = "", feedbackKind = ""; // correct | wrong | timeout
   var pickedIdx = -1;
@@ -208,7 +208,7 @@
     phase = "ask";
   }
   function startGame() {
-    score = 0; qNum = 1; lives = 3; combo = 0;
+    score = 0; qNum = 1; lives = 3; combo = 0; solved = 0;
     state = STATE_PLAY;
     if (mgUI) mgUI.hideAll();
     playT0 = performance.now();
@@ -237,7 +237,7 @@
     sePick(); logEvent("pick");
     if (idx === correctIdx) {
       var pts = 100 + combo * 10;
-      score += pts; combo++;
+      score += pts; combo++; solved++;
       feedbackKind = "correct"; feedbackText = "せいかい! +" + pts;
       seCorrect(); logEvent("correct");
     } else {
@@ -356,7 +356,7 @@
       ctx.fillRect(0, 0, W, H);
       text("ゲームオーバー", W / 2, 210, 34, "#ffffff");
       text("スコア " + score, W / 2, 272, 30, "#ffd94d");
-      text("とけた問題 " + (qNum - (lives <= 0 && phase === "feedback" ? 0 : 0)) + " 問目まで", W / 2, 310, 17, "#dbeafe");
+      text("せいかい数 " + solved + " 問（到達 " + qNum + " 問目）", W / 2, 310, 17, "#dbeafe");
       text("ベスト " + best, W / 2, 338, 17, "#93c5fd");
       roundRect(W / 2 - 90, 380, 180, 56, 28);
       ctx.fillStyle = "#ffd94d";
