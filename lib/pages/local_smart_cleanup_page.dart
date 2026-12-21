@@ -9,7 +9,15 @@ import '../services/local_cleanup_service.dart';
 import '../utils/web_image_downloader.dart';
 
 class LocalSmartCleanupPage extends StatefulWidget {
-  const LocalSmartCleanupPage({super.key});
+  const LocalSmartCleanupPage({
+    super.key,
+    this.urlOpener,
+  });
+
+  static const String windowsReleaseUrl =
+      'https://github.com/kanta13jp1/my_web_app/releases/download/windows-companion-latest/jibun-windows-companion.zip';
+
+  final void Function(String url)? urlOpener;
 
   @override
   State<LocalSmartCleanupPage> createState() => _LocalSmartCleanupPageState();
@@ -34,8 +42,6 @@ class _LocalSmartCleanupPageState extends State<LocalSmartCleanupPage> {
       r'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Users\kanta\Scripts\SmartCleanup\Invoke-SmartCleanup.ps1"';
   static const _applyCommand =
       r'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Users\kanta\Scripts\SmartCleanup\Invoke-ApprovedCleanup.ps1" -Apply';
-  static const _windowsReleaseUrl =
-      'https://github.com/kanta13jp1/my_web_app/releases/latest/download/jibun-windows-companion.zip';
   static const _windowsWorkflowUrl =
       'https://github.com/kanta13jp1/my_web_app/actions/workflows/windows-companion-build.yml';
   static const _windowsGuideUrl =
@@ -212,7 +218,7 @@ class _LocalSmartCleanupPageState extends State<LocalSmartCleanupPage> {
   }
 
   void _openUrl(String url) {
-    openWebUrl(url);
+    (widget.urlOpener ?? openWebUrl)(url);
   }
 
   Future<void> _copyText(String text, String message) async {
@@ -478,7 +484,8 @@ class _LocalSmartCleanupPageState extends State<LocalSmartCleanupPage> {
             runSpacing: 10,
             children: [
               FilledButton.icon(
-                onPressed: () => _openUrl(_windowsReleaseUrl),
+                onPressed: () =>
+                    _openUrl(LocalSmartCleanupPage.windowsReleaseUrl),
                 icon: const Icon(Icons.download_for_offline_outlined),
                 label: const Text('最新版'),
               ),
