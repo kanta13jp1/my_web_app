@@ -329,6 +329,11 @@ def review(directory):
                 'for the refined story and editorial layout, hero trial card text readability and contrast, the desktop sample CTA height, '
                 'missing glyphs or tofu, clipped or overlapping content, and alignment with the Flutter code diff. '
             )
+        elif state['pr'] == 7137:
+            image_guidance = (
+                'Actually inspect both updated /terms Playwright visual regression baselines (desktop 1440x1000 and mobile 393x727) '
+                'for the terms page, missing glyphs or tofu, clipped or overlapping text, header/AppBar contrast, and overall layout integrity. '
+            )
         else:
             image_guidance = 'Actually inspect all three character cells, transparency, visual content and code integration. '
         rules += (
