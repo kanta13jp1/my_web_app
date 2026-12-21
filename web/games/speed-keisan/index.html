@@ -27,6 +27,7 @@
 </head>
 <body>
 <div id="wrap"><canvas id="game"></canvas><button id="muteBtn" type="button">♪ ON</button></div>
+<script src="../common/muse-games-score.js"></script>
 <script>
 (function () {
   "use strict";
@@ -162,6 +163,24 @@
   });
   drawMute();
 
+  // ---- オンラインランキング（共通基盤 muse-games-score.js、保存先は game_scores） ----
+  var mgUI = window.MuseGames ? MuseGames.mountGameUI({
+    canvas: canvas,
+    slug: "speed-keisan",
+    theme: {
+      accent: "#ffd94d", accentText: "#4a3200",
+      panel: "rgba(22,38,63,.97)", border: "rgba(120,180,255,.55)",
+      text: "#dbeafe", sub: "#93c5fd", input: "rgba(10,18,32,.92)"
+    },
+    getResult: function () {
+      return {
+        score: score,
+        level: qNum,
+        playSeconds: playT0 ? Math.round((performance.now() - playT0) / 1000) : null
+      };
+    }
+  }) : null;
+
   // ---- ゲーム進行 ----
   function rnd(n) { return Math.floor(Math.random() * n); }
   function newQuestion() {
@@ -191,6 +210,7 @@
   function startGame() {
     score = 0; qNum = 1; lives = 3; combo = 0;
     state = STATE_PLAY;
+    if (mgUI) mgUI.hideAll();
     playT0 = performance.now();
     ensureAudio();
     if (audio.ctx && audio.ctx.state === "suspended") audio.ctx.resume();
@@ -209,6 +229,7 @@
       best = score;
       try { localStorage.setItem("speedKeisanBest", String(best)); } catch (e) {}
     }
+    if (mgUI) mgUI.showOver();
   }
   function answerPicked(idx) {
     if (state !== STATE_PLAY || phase !== "ask") return;
@@ -359,6 +380,8 @@
   }
   canvas.addEventListener("pointerdown", function (e) {
     e.preventDefault();
+    // ランキング表示中はキャンバス操作を受け付けない
+    if (mgUI && mgUI.isPanelOpen()) return;
     if (audio.ctx && audio.ctx.state === "suspended") audio.ctx.resume();
     if (state === STATE_TITLE) { startGame(); return; }
     if (state === STATE_OVER) {
@@ -374,7 +397,9 @@
     }
   });
   window.addEventListener("keydown", function (e) {
+    // 名前入力中とランキング表示中はゲームのキー操作を受け付けない
     if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+    if (mgUI && mgUI.isPanelOpen()) return;
     if (e.key === " " || e.key === "Enter") {
       if (state === STATE_TITLE) startGame();
       else if (state === STATE_OVER && performance.now() - overAt > 800) startGame();
