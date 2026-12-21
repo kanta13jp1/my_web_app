@@ -15,7 +15,10 @@ execution of the existing trusted `claude-agent-review.yml`, and its own
 nonexpired evidence artifact. It verifies repository, PR, immutable head/base,
 trusted workflow source SHA, run/attempt/check identifiers, complete-diff
 approval, actual provider response, review binding/digest, and no blocking
-findings. It never substitutes a skipped job, fabricated approval, older run,
+findings. The trusted workflow source SHA must equal the PR base, or be a
+`main` commit that the PR base is an ancestor of: `pull_request_target` runs the
+newest `main` workflow, while the PR event can still carry an older base SHA
+when `main` moved without the PR being re-synced. It never substitutes a skipped job, fabricated approval, older run,
 different workflow, or green build for actual review evidence.
 
 Only unfinished remote review work is polled, for at most 15 minutes on the

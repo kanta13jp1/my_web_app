@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/activation_revenue_experiment_service.dart';
@@ -25,6 +26,7 @@ class SubscriptionBillingPage extends StatefulWidget {
     this.paddleCheckoutGateway,
     this.paddleInvoiceAccessConfig,
     this.paddleInvoicePortalLauncher,
+    this.isAuthenticatedOverride,
   });
 
   final BillingGateway? service;
@@ -37,6 +39,7 @@ class SubscriptionBillingPage extends StatefulWidget {
   final PaddleCheckoutGateway? paddleCheckoutGateway;
   final PaddleInvoiceAccessConfig? paddleInvoiceAccessConfig;
   final PaddleInvoicePortalLauncher? paddleInvoicePortalLauncher;
+  final bool? isAuthenticatedOverride;
 
   @override
   State<SubscriptionBillingPage> createState() =>
@@ -55,6 +58,20 @@ class _SubscriptionBillingPageState extends State<SubscriptionBillingPage> {
   _BillingReturnNotice? _returnNotice;
 
   bool _enabled(String id) => _assignment?.enables(id) ?? true;
+
+  bool get _isSignedIn {
+    if (widget.isAuthenticatedOverride != null) {
+      return widget.isAuthenticatedOverride!;
+    }
+    if (widget.service != null) {
+      return true;
+    }
+    try {
+      return Supabase.instance.client.auth.currentUser != null;
+    } catch (_) {
+      return false;
+    }
+  }
 
   @override
   void initState() {
@@ -108,6 +125,16 @@ class _SubscriptionBillingPageState extends State<SubscriptionBillingPage> {
   }
 
   Future<void> _fetchBillingInfo() async {
+    if (!_isSignedIn) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _errorMessage = null;
+          _retryAction = null;
+        });
+      }
+      return;
+    }
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -181,6 +208,20 @@ class _SubscriptionBillingPageState extends State<SubscriptionBillingPage> {
   Future<void> _openStripeSession(
     Future<dynamic> Function() createSession,
   ) async {
+    if (!_isSignedIn) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('プランのお申し込み・応援決済にはログインが必要です。'),
+            action: SnackBarAction(
+              label: 'ログイン',
+              onPressed: () => Navigator.of(context).pushNamed('/login'),
+            ),
+          ),
+        );
+      }
+      return;
+    }
     setState(() {
       _isOpeningStripe = true;
       _errorMessage = null;
@@ -270,6 +311,39 @@ class _SubscriptionBillingPageState extends State<SubscriptionBillingPage> {
                       ],
                       if (fromOnboarding) ...[
                         const _OnboardingValueBanner(),
+                        const SizedBox(height: 16),
+                      ],
+                      if (!_isSignedIn) ...[
+                        Container(
+                          key: const Key('billing_guest_banner'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.info_outline, size: 18),
+                              const SizedBox(width: 8),
+                              const Expanded(
+                                child: Text(
+                                  'ログインすると現在の契約プラン確認・アップグレード・開発応援（100円）を行えます。',
+                                  style: TextStyle(fontSize: 13, height: 1.5),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () =>
+                                    Navigator.of(context).pushNamed('/login'),
+                                child: const Text('ログイン'),
+                              ),
+                            ],
+                          ),
+                        ),
                         const SizedBox(height: 16),
                       ],
                       const _BillingHero(),

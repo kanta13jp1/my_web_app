@@ -13,6 +13,14 @@ class _AiUniversityBadgesPageState extends State<AiUniversityBadgesPage> {
   List<dynamic> _badges = [];
   String? _error;
 
+  bool get _isSignedIn {
+    try {
+      return Supabase.instance.client.auth.currentUser != null;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> _fetch() async {
     if (Supabase.instance.client.auth.currentUser == null) {
       setState(() => _loading = false);
@@ -86,36 +94,61 @@ class _AiUniversityBadgesPageState extends State<AiUniversityBadgesPage> {
                     ],
                   ),
                 )
-              : _badges.isEmpty
-                  ? const Center(child: Text('バッジはまだありません'))
-                  : ListView.builder(
-                      padding: const EdgeInsets.all(16),
-                      itemCount: _badges.length,
-                      itemBuilder: (context, i) {
-                        final badge = _badges[i] as Map<String, dynamic>;
-                        return Card(
-                          child: ListTile(
-                            leading: Text(
-                              badge['icon_emoji'] as String? ?? '🏅',
-                              style: const TextStyle(
-                                fontSize: 28,
-                                height: 1.5,
+              : !_isSignedIn
+                  ? Center(
+                      key: const Key('ai_university_badges_guest_state'),
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.lock_outline, size: 40),
+                            const SizedBox(height: 12),
+                            const Text(
+                              'AI大学の獲得バッジを確認・記録するにはログインが必要です。',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(height: 1.5),
+                            ),
+                            const SizedBox(height: 16),
+                            FilledButton(
+                              onPressed: () =>
+                                  Navigator.of(context).pushNamed('/login'),
+                              child: const Text('ログイン'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : _badges.isEmpty
+                      ? const Center(child: Text('バッジはまだありません'))
+                      : ListView.builder(
+                          padding: const EdgeInsets.all(16),
+                          itemCount: _badges.length,
+                          itemBuilder: (context, i) {
+                            final badge = _badges[i] as Map<String, dynamic>;
+                            return Card(
+                              child: ListTile(
+                                leading: Text(
+                                  badge['icon_emoji'] as String? ?? '🏅',
+                                  style: const TextStyle(
+                                    fontSize: 28,
+                                    height: 1.5,
+                                  ),
+                                ),
+                                title: Text(
+                                  badge['badge_name'] as String? ?? '',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    height: 1.5,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  badge['condition'] as String? ?? '',
+                                ),
                               ),
-                            ),
-                            title: Text(
-                              badge['badge_name'] as String? ?? '',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                height: 1.5,
-                              ),
-                            ),
-                            subtitle: Text(
-                              badge['condition'] as String? ?? '',
-                            ),
-                          ),
-                        );
-                      },
-                    ),
+                            );
+                          },
+                        ),
     );
   }
 }

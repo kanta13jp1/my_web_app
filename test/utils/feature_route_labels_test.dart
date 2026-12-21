@@ -94,14 +94,17 @@ void main() {
         '/local-election-700',
       );
       expect(canonicalFeatureRoutePath('/comparison'), '/competitors');
+      expect(canonicalFeatureRoutePath('/contact'), '/user-manual');
       expect(canonicalFeatureRoutePath('/faq'), '/user-manual');
       expect(canonicalFeatureRoutePath('/features'), '/user-manual');
+      expect(canonicalFeatureRoutePath('/help'), '/user-manual');
       expect(
         canonicalFeatureRoutePath('/guitar-studio'),
         '/guitar-recording-studio',
       );
       expect(canonicalFeatureRoutePath('/pricing'), '/subscription-billing');
       expect(canonicalFeatureRoutePath('/search'), '/ai-search');
+      expect(canonicalFeatureRoutePath('/support'), '/user-manual');
       expect(canonicalFeatureRoutePath('/tokushoho'), '/tokusho');
     });
 

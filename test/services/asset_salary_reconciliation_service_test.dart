@@ -5,6 +5,83 @@ import 'package:my_web_app/services/asset_salary_reconciliation_service.dart';
 void main() {
   group('AssetSalaryReconciliationService.reconcile', () {
     test(
+      'rewriting an existing recurring plan records the payslip id as provenance',
+      () {
+        final reconciled = AssetSalaryReconciliationService.reconcile(
+          monthlyIncomePlans: [
+            AssetLiabilityIncomePlan(
+              id: 'recurring_salary_tpl_2026-08',
+              date: DateTime(2026, 8, 25),
+              name: '給料',
+              amount: 450000,
+              destinationAccountId: 'smbc',
+              destinationAccountName: '三井住友銀行大塚支店',
+              received: false,
+            ),
+          ],
+          payslipRows: const [
+            {
+              'id': 'ps-1',
+              'pay_date': '2026-08-26',
+              'company_name': 'マイティリンク',
+              'net_amount': 421277,
+            },
+          ],
+          payslipSalaryIncomes: const [],
+          salaryDay: 25,
+        );
+
+        expect(reconciled, hasLength(1));
+        final plan = reconciled.single;
+        expect(plan.id, 'recurring_salary_tpl_2026-08');
+        expect(plan.sourcePayslipId, 'ps-1');
+        expect(plan.amount, 421277);
+        expect(plan.date, DateTime(2026, 8, 26));
+        expect(plan.received, isTrue);
+        expect(plan.destinationAccountId, 'smbc');
+        expect(plan.destinationAccountName, '三井住友銀行大塚支店');
+      },
+    );
+
+    test('injected plan records the payslip id as provenance', () {
+      final reconciled = AssetSalaryReconciliationService.reconcile(
+        monthlyIncomePlans: const [],
+        payslipRows: const [
+          {
+            'id': 'ps-1',
+            'pay_date': '2026-08-25',
+            'company_name': 'マイティリンク',
+            'net_amount': 421277,
+          },
+        ],
+        payslipSalaryIncomes: const [],
+        salaryDay: 25,
+      );
+
+      expect(reconciled, hasLength(1));
+      expect(reconciled.single.id, 'payslip_2026-08-25');
+      expect(reconciled.single.sourcePayslipId, 'ps-1');
+    });
+
+    test('salary income row provides provenance via its payslip_id', () {
+      final reconciled = AssetSalaryReconciliationService.reconcile(
+        monthlyIncomePlans: const [],
+        payslipRows: const [],
+        payslipSalaryIncomes: const [
+          {
+            'id': 's-1',
+            'pay_date': '2026-08-25',
+            'amount': 421277,
+            'payslip_id': 'ps-1',
+          },
+        ],
+        salaryDay: 25,
+      );
+
+      expect(reconciled.single.sourcePayslipId, 'ps-1');
+    });
+
+    test(
       'reconciles unreceived phantom salary plan (450,000) with confirmed payslip (421,277)',
       () {
         final plans = [

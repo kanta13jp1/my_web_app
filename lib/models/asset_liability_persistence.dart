@@ -432,6 +432,7 @@ Map<String, Object?> _encodeIncomePlan(AssetLiabilityIncomePlan plan) {
     'destinationAccountId': plan.destinationAccountId,
     'destinationAccountName': plan.destinationAccountName,
     'received': plan.received,
+    'sourcePayslipId': plan.sourcePayslipId,
   };
 }
 
@@ -502,6 +503,7 @@ AssetLiabilityIncomePlan? _decodeIncomePlan(Object? source) {
     destinationAccountId: _cleanString(source['destinationAccountId']),
     destinationAccountName: _cleanString(source['destinationAccountName']),
     received: source['received'] == true,
+    sourcePayslipId: _cleanString(source['sourcePayslipId']),
   );
 }
 

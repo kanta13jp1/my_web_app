@@ -615,6 +615,8 @@ class ErrorReporter {
     String message, {
     Object? error,
     StackTrace? stackTrace,
+    SentryLevel? level,
+    List<String>? fingerprint,
   }) {
     if (!_sentryEnabled) return;
 
@@ -639,6 +641,12 @@ class ErrorReporter {
         withScope: (scope) async {
           await scope.setTag('error_reporter.source', 'app_logger');
           await scope.setContexts('error_reporter', {'message': message});
+          if (level != null) {
+            scope.level = level;
+          }
+          if (fingerprint != null) {
+            scope.fingerprint = fingerprint;
+          }
         },
       ),
     );
@@ -662,6 +670,19 @@ class ErrorReporter {
   void _handleAuthStateError(Object error, StackTrace stackTrace) {
     final hasSession = _supabaseOrNull?.auth.currentSession != null;
     if (AuthCallbackUrl.isStaleCallbackError(error, hasSession: hasSession)) {
+      return;
+    }
+    if (AuthCallbackUrl.isMissingVerifierError(error)) {
+      // 未ログインで verifier が無い = メールのリンクを別のブラウザで開いた。
+      // アプリの不具合ではなく利用環境で起きるので、画面で案内したうえで
+      // warning として別の issue に数える (MY-WEB-APP-D を再発に見せない)。
+      _captureSentryException(
+        'Supabase auth: sign-in link opened in another browser',
+        error: error,
+        stackTrace: stackTrace,
+        level: SentryLevel.warning,
+        fingerprint: const ['supabase-auth-link-opened-in-other-browser'],
+      );
       return;
     }
     _captureSentryException(

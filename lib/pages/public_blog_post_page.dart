@@ -487,6 +487,43 @@ class _PostBodyState extends State<_PostBody> {
                         ],
                       ),
                     )
+                  else if (externalUrl != null && externalUrl.isNotEmpty)
+                    Container(
+                      key: const Key('blog_external_article_notice'),
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: BlogReadingTheme.line),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'この記事は外部メディアで公開されています。下のボタンまたは「外部記事リンク」から全文をお読みいただけます。',
+                            style: TextStyle(
+                              color: BlogReadingTheme.ink,
+                              fontSize: 14,
+                              height: 1.6,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          OutlinedButton.icon(
+                            onPressed: () async {
+                              final uri = Uri.tryParse(externalUrl);
+                              if (uri != null) {
+                                await launchUrl(
+                                  uri,
+                                  mode: LaunchMode.externalApplication,
+                                );
+                              }
+                            },
+                            icon: const Icon(Icons.open_in_new, size: 18),
+                            label: const Text('外部記事を開く'),
+                          ),
+                        ],
+                      ),
+                    )
                   else
                     const Text(
                       'コンテンツがありません',

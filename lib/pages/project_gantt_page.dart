@@ -945,11 +945,27 @@ class _ProjectGanttPageState extends State<ProjectGanttPage>
     }
   }
 
+  void _showProjectLoginPrompt() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('プロジェクトの保存・更新にはログインが必要です。'),
+        action: SnackBarAction(
+          label: 'ログイン',
+          onPressed: () => Navigator.of(context).pushNamed('/login'),
+        ),
+      ),
+    );
+  }
+
   Future<void> _saveProject() async {
     final name = _nameCtrl.text.trim();
     if (name.isEmpty) return;
     final user = _supabase.auth.currentUser;
-    if (user == null) return;
+    if (user == null) {
+      _showProjectLoginPrompt();
+      return;
+    }
     setState(() => _saving = true);
     try {
       await _supabase.from('projects').insert({
@@ -973,6 +989,10 @@ class _ProjectGanttPageState extends State<ProjectGanttPage>
   }
 
   Future<void> _updateProjectStatus(String id, String s) async {
+    if (_supabase.auth.currentUser == null) {
+      _showProjectLoginPrompt();
+      return;
+    }
     await _supabase.from('projects').update({'status': s}).eq('id', id);
     await _loadProjects();
   }
