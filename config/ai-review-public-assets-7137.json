@@ -3,7 +3,7 @@
   "repository": "kanta13jp1/my_web_app",
   "pull_request": 7137,
   "provider": "google-gemini",
-  "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+  "endpoint": "https://generativelanguage.googleapis.com/v1beta/",
   "method": "generateContent",
   "owner_consent": "2026-12-21 owner instruction in Claude Code chat to proceed with sending the PR #7137 terms visual regression baselines to AI review",
   "related_paths": [
