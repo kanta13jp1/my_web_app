@@ -78,4 +78,38 @@ void main() {
       expect(labRe.hasMatch(path), isFalse, reason: path);
     }
   });
+
+  test(
+    'public web/labs and web/games files do not link to private zenn-content repo',
+    () {
+      const forbidden = 'github.com/kanta13jp1/zenn-content';
+      const violations = <String>[];
+      for (final rootPath in const <String>['web/labs', 'web/games']) {
+        final rootDir = Directory(rootPath);
+        if (!rootDir.existsSync()) {
+          continue;
+        }
+        for (final entity in rootDir.listSync(recursive: true)) {
+          if (entity is! File) {
+            continue;
+          }
+          final path = entity.path.replaceAll(r'\', '/');
+          if (!path.endsWith('.html') &&
+              !path.endsWith('.js') &&
+              !path.endsWith('.mjs')) {
+            continue;
+          }
+          final text = entity.readAsStringSync();
+          if (text.contains(forbidden)) {
+            violations.add(path);
+          }
+        }
+      }
+      expect(
+        violations,
+        isEmpty,
+        reason: 'Private zenn-content links found in: ${violations.join(', ')}',
+      );
+    },
+  );
 }

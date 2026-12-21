@@ -1,4 +1,4 @@
-export const source = "https://github.com/kanta13jp1/zenn-content/blob/4952ed257ef1aad34b350f95e55d2f9b9d263452/experiments/claude-md-webinar-ab/results.json";
+export const source = "https://zenn.dev/kanta13jp1/articles/claude-md-webinar-transcript-ab-test";
 export const sample = [
   {
     "id": "01_csv_totals_A1",
