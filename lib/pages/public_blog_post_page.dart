@@ -1081,8 +1081,11 @@ class _TrialCta extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
+          // 「登録不要」は直下の確認ポイントで伝えるため、説明文では
+          // 体験で得られること（記事の手順を試して結果を残せる）を伝える。
           const Text(
-            '登録不要で1件試して、そのまま結果を保存できます。',
+            '記事で読んだ手順をそのままアプリで試して、結果を保存できます。',
+            key: Key('blog_trial_cta_benefit'),
             style: TextStyle(
               fontSize: 14,
               color: BlogReadingTheme.sub,
