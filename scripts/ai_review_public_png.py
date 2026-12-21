@@ -15,6 +15,7 @@ RECEIPT_6273 = RECEIPT.with_name('ai-review-public-assets-6273.json')
 RECEIPT_6489 = RECEIPT.with_name('ai-review-public-assets-6489.json')
 RECEIPT_6511 = RECEIPT.with_name('ai-review-public-assets-6511.json')
 RECEIPT_5631 = RECEIPT.with_name('ai-review-public-assets-5631.json')
+RECEIPT_7137 = RECEIPT.with_name('ai-review-public-assets-7137.json')
 VISUAL_BASELINE_PREFIX = 'test/e2e/visual_regression.spec.ts-snapshots/'
 PUBLIC_WEB_ICON_PATHS = frozenset({
     'web/favicon.png',
@@ -98,12 +99,14 @@ def load_receipt(pr):
         path = RECEIPT_6511
     elif pr == 5631:
         path = RECEIPT_5631
+    elif pr == 7137:
+        path = RECEIPT_7137
     else:
         path = RECEIPT
     receipt = json.loads(path.read_text(encoding='utf-8'))
     require(receipt.get('schema_version') == 1 and receipt.get('provider') == 'google-gemini' and receipt.get('endpoint') == ENDPOINT and receipt.get('method') == 'generateContent', 'Unsupported public asset consent')
     assets = receipt.get('assets', [])
-    expected_count = 5 if pr == 6489 else (2 if pr in (5631, 6244, 6273, 6511) else 1)
+    expected_count = 5 if pr == 6489 else (2 if pr in (5631, 6244, 6273, 6511, 7137) else 1)
     require(isinstance(assets, list) and len(assets) == expected_count and all(isinstance(a, dict) for a in assets), 'Unsupported approved PNG count')
     return receipt
 
