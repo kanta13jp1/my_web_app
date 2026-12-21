@@ -3,6 +3,7 @@ import 'dart:async';
 import '../pages/aero_lab_page.dart';
 import '../pages/manekko_light_page.dart';
 import '../pages/pittari_stop_page.dart';
+import '../pages/speed_keisan_page.dart';
 import '../pages/hosikuzu_page.dart';
 import '../pages/neon_showcase_page.dart';
 import '../pages/sound_bloom_page.dart';
@@ -2607,6 +2608,22 @@ List<HomeToolEntry> buildHomeToolCatalog({
         'Day 3',
       ],
       onOpen: (context) => _pushPage(context, const PittariStopPage()),
+    ),
+    HomeToolEntry(
+      id: 'speed-keisan',
+      sectionId: 'growth',
+      title: 'スピードけいさん',
+      subtitle: '出た式の答えを3つから選ぶ計算クイズ（まいにち1本ゲーム Day 4）',
+      icon: Icons.sports_esports_outlined,
+      color: const Color(0xFF1565C0),
+      keywords: const <String>[
+        'スピードけいさん',
+        'ゲーム',
+        '計算',
+        'まいにち1本ゲーム',
+        'Day 4',
+      ],
+      onOpen: (context) => _pushPage(context, const SpeedKeisanPage()),
     ),
     HomeToolEntry(
       id: 'hosikuzu',
