@@ -13,10 +13,12 @@ class AiRouterCostDashboardPage extends StatefulWidget {
     super.key,
     this.supabaseClient,
     this.service,
+    this.isAuthenticatedOverride,
   });
 
   final SupabaseClient? supabaseClient;
   final AiRouterCostDashboardService? service;
+  final bool? isAuthenticatedOverride;
 
   @override
   State<AiRouterCostDashboardPage> createState() =>
@@ -40,15 +42,41 @@ class _AiRouterCostDashboardPageState extends State<AiRouterCostDashboardPage> {
   String? _savingRoiFeature;
   String? _error;
 
+  bool get _isSignedIn {
+    final override = widget.isAuthenticatedOverride;
+    if (override != null) return override;
+    if (widget.service != null) return true;
+    try {
+      final client = widget.supabaseClient ?? Supabase.instance.client;
+      return client.auth.currentUser != null;
+    } catch (_) {
+      return false;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     _service = widget.service ??
         AiRouterCostDashboardService(supabaseClient: widget.supabaseClient);
-    _load();
+    if (_isSignedIn) {
+      _load();
+    } else {
+      _loading = false;
+    }
   }
 
   Future<void> _load() async {
+    if (!_isSignedIn) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = null;
+          _dashboard = null;
+        });
+      }
+      return;
+    }
     setState(() {
       _loading = true;
       _error = null;
@@ -173,31 +201,35 @@ class _AiRouterCostDashboardPageState extends State<AiRouterCostDashboardPage> {
           children: [
             const JevInputCostCard(),
             const SizedBox(height: 16),
-            if (_loading) const LinearProgressIndicator(),
-            if (_error != null) _errorBanner(_error!),
-            if (dashboard == null)
-              _emptyState()
+            if (!_isSignedIn)
+              _guestBanner(context)
             else ...[
-              _summaryRow(dashboard),
-              const SizedBox(height: 16),
-              _roiSection(dashboard.roi),
-              const SizedBox(height: 16),
-              if (dashboard.tasks.isEmpty)
+              if (_loading) const LinearProgressIndicator(),
+              if (_error != null) _errorBanner(_error!),
+              if (dashboard == null)
                 _emptyState()
               else ...[
-                _taskSelector(dashboard),
+                _summaryRow(dashboard),
                 const SizedBox(height: 16),
-                if (selected != null) ...[
-                  _recommendation(selected),
+                _roiSection(dashboard.roi),
+                const SizedBox(height: 16),
+                if (dashboard.tasks.isEmpty)
+                  _emptyState()
+                else ...[
+                  _taskSelector(dashboard),
                   const SizedBox(height: 16),
-                  _chart(selected),
-                  const SizedBox(height: 16),
-                  ...selected.candidates.map(
-                    (candidate) => Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: _candidateTile(selected!, candidate),
+                  if (selected != null) ...[
+                    _recommendation(selected),
+                    const SizedBox(height: 16),
+                    _chart(selected),
+                    const SizedBox(height: 16),
+                    ...selected.candidates.map(
+                      (candidate) => Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: _candidateTile(selected!, candidate),
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ],
             ],
@@ -763,6 +795,51 @@ class _AiRouterCostDashboardPageState extends State<AiRouterCostDashboardPage> {
           error,
           style: const TextStyle(color: Color(0xFFFCA5A5), fontSize: 12),
         ),
+      ),
+    );
+  }
+
+  Widget _guestBanner(BuildContext context) {
+    return Container(
+      key: const Key('ai_router_cost_guest_banner'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: _panel,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: _blue.withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.lock_outline, color: _blue, size: 20),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '実運用のルーター実績・ROI分析はログイン後に表示されます',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            '上段の「入力を減らした場合の判断費用を比較」はログイン不要ですぐ試せます。API呼び出し実績・モデル別比較・ROI設定の保存を使うにはログインしてください。',
+            style: TextStyle(color: Color(0xFFCBD5E1), fontSize: 13),
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            key: const Key('ai_router_cost_guest_login_button'),
+            onPressed: () => Navigator.of(context).pushNamed('/login'),
+            icon: const Icon(Icons.login, size: 18),
+            label: const Text('ログイン'),
+          ),
+        ],
       ),
     );
   }

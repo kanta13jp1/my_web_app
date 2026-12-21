@@ -25,6 +25,14 @@ class _StructuredLlmRoutingContainerState
     extends State<StructuredLlmRoutingContainer> {
   late final StructuredLlmRoutingController _controller;
 
+  bool _isSignedIn() {
+    try {
+      return Supabase.instance.client.auth.currentUser != null;
+    } catch (_) {
+      return false;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -32,7 +40,9 @@ class _StructuredLlmRoutingContainerState
         SupabaseStructuredLlmRoutingRepository(Supabase.instance.client);
     _controller = StructuredLlmRoutingController(repository: repo);
     _controller.previewRoute(taskType: widget.initialTaskType);
-    _controller.loadPreferences();
+    if (widget.repository != null || _isSignedIn()) {
+      _controller.loadPreferences();
+    }
   }
 
   @override

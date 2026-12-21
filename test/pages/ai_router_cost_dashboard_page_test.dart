@@ -177,4 +177,56 @@ void main() {
     expect(saved, isTrue);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'guest can use JevInputCostCard without calling admin-hub and sees login CTA',
+    (tester) async {
+      var invokeCount = 0;
+      final service = AiRouterCostDashboardService(
+        invoker: (_) async {
+          invokeCount++;
+          throw StateError('must not call admin-hub when signed out');
+        },
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          routes: <String, WidgetBuilder>{
+            '/login': (_) => const Scaffold(body: Text('Login Route')),
+          },
+          home: AiRouterCostDashboardPage(
+            service: service,
+            isAuthenticatedOverride: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(invokeCount, 0);
+      expect(find.text('入力を減らした場合の判断費用を比較'), findsOneWidget);
+      expect(
+        find.byKey(const Key('ai_router_cost_guest_banner')),
+        findsOneWidget,
+      );
+      expect(find.text('No AI router telemetry yet'), findsNothing);
+
+      await tester.ensureVisible(find.text('概算費用を比較'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('概算費用を比較'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('変更前 USD 0.016254'), findsOneWidget);
+      expect(find.textContaining('変更後 USD 0.242004'), findsOneWidget);
+
+      final loginButton =
+          find.byKey(const Key('ai_router_cost_guest_login_button'));
+      await tester.ensureVisible(loginButton);
+      await tester.pumpAndSettle();
+      await tester.tap(loginButton);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Login Route'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
