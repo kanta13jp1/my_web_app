@@ -88,4 +88,59 @@ void main() {
       expect(tappedLink, '次のノート');
     },
   );
+
+  testWidgets(
+    'MarkdownPreview safely ignores malformed link URIs without throwing',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: MarkdownPreview(
+                selectable: false,
+                data: '[不正リンク](http://[::1)',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final linkFinder = find.textContaining('不正リンク', findRichText: true);
+      expect(linkFinder, findsOneWidget);
+
+      await tester.tapAt(tester.getTopLeft(linkFinder) + const Offset(12, 8));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'MarkdownPreview navigates in-app for relative route links',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          routes: {
+            '/tokushoho': (_) => const Scaffold(body: Text('特商法ルート')),
+          },
+          home: const Scaffold(
+            body: SingleChildScrollView(
+              child: MarkdownPreview(
+                selectable: false,
+                data: '[特商法](/tokushoho)',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final linkFinder = find.textContaining('特商法', findRichText: true);
+      expect(linkFinder, findsOneWidget);
+
+      await tester.tapAt(tester.getTopLeft(linkFinder) + const Offset(12, 8));
+      await tester.pumpAndSettle();
+      expect(find.text('特商法ルート'), findsOneWidget);
+    },
+  );
 }

@@ -9,6 +9,7 @@ import 'dart:async';
 import 'package:my_web_app/pages/aero_lab_page.dart';
 import 'package:my_web_app/pages/manekko_light_page.dart';
 import 'package:my_web_app/pages/pittari_stop_page.dart';
+import 'package:my_web_app/pages/speed_keisan_page.dart';
 import 'package:my_web_app/pages/hosikuzu_page.dart';
 import 'package:my_web_app/features/vision_benchmark/vision_benchmark_container.dart';
 import 'package:my_web_app/pages/neon_showcase_page.dart';
@@ -431,6 +432,16 @@ Future<void> main() async {
   );
 
   final authClient = Supabase.instance.client.auth;
+  // `?token_hash=` 形式のメールのリンク (別のブラウザで開いても使える) で
+  // ログインする。メールテンプレートを切り替えるまでは何もしない。
+  await AuthCallbackUrl.completeEmailTokenHashSignIn(
+    hasSession: authClient.currentSession != null,
+    verify: (callback) => authClient.verifyOTP(
+      type: callback.type,
+      tokenHash: callback.tokenHash,
+    ),
+    onError: LandingOAuthCallbackFailure.captureStartupError,
+  );
   // 交換済みの `?code=` をアドレスバーから外す。残すと再読み込みのたびに
   // 「Code verifier could not be found」が起きる (MY-WEB-APP-D)。
   AuthCallbackUrl.clearUsedCodeFromAddressBar(
@@ -440,6 +451,9 @@ Future<void> main() async {
     (_) {},
     onError: (Object error, StackTrace _) {
       LandingOAuthCallbackFailure.captureStartupError(error);
+      // 別ブラウザで開かれたメールのリンクの `?code=` はこのブラウザでは
+      // 使えないので外す。画面の案内は上で受け取り済み。
+      AuthCallbackUrl.clearUnusableCodeFromAddressBar(error: error);
     },
   );
 
@@ -1631,6 +1645,11 @@ Route<dynamic> generateAppRoute(
     case '/pittari-stop':
       return MaterialPageRoute(
         builder: (_) => const PittariStopPage(),
+        settings: settings,
+      );
+    case '/speed-keisan':
+      return MaterialPageRoute(
+        builder: (_) => const SpeedKeisanPage(),
         settings: settings,
       );
     case '/hosikuzu':

@@ -2521,6 +2521,55 @@ void main() {
   );
 
   testWidgets(
+    'email link opened in another browser offers a resend, not Google wording',
+    (tester) async {
+      addTearDown(LandingOAuthCallbackFailure.resetStartupErrorForTest);
+      LandingOAuthCallbackFailure.captureStartupError(
+        const AuthException(
+          'Code verifier could not be found in local storage.',
+        ),
+      );
+
+      final adapter = await pumpLanding(
+        tester,
+        assignment: _assignment('h04', LandingExperimentVariant.treatment),
+        googleLoginEnabled: true,
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      final notice = find.byKey(
+        const Key('landing_google_oauth_callback_error'),
+      );
+      expect(notice, findsOneWidget);
+      expect(
+        find.descendant(
+          of: notice,
+          matching: find.text('ログインを完了できませんでした'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: notice,
+          matching: find.text('Google登録を完了できませんでした'),
+        ),
+        findsNothing,
+      );
+      expect(find.byKey(const Key('landing_auth_link_resend')), findsOneWidget);
+      expect(
+        find.byKey(const Key('landing_google_oauth_magic_link')),
+        findsNothing,
+      );
+      expect(
+        adapter.googleCallbackFailures,
+        <LandingOAuthCallbackFailureCategory>[
+          LandingOAuthCallbackFailureCategory.callbackExchange,
+        ],
+      );
+    },
+  );
+
+  testWidgets(
     'hero headline uses atomic phrase chunks and WCAG-compliant input border',
     (tester) async {
       await pumpLanding(

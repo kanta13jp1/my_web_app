@@ -204,7 +204,14 @@ class _PrivacyPolicyPageState extends State<PrivacyPolicyPage> {
   }
 
   Future<void> _openLink(String href) async {
-    final uri = Uri.tryParse(href);
+    final trimmed = href.trim();
+    if (trimmed.isEmpty) return;
+    if (trimmed.startsWith('/')) {
+      if (!mounted) return;
+      await Navigator.of(context).pushNamed(trimmed);
+      return;
+    }
+    final uri = Uri.tryParse(trimmed);
     if (uri == null) return;
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }

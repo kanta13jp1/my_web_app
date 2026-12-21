@@ -117,6 +117,35 @@ class ReviewMergeGateTest(unittest.TestCase):
                 evidence[key] = value
                 gate.verify_evidence(evidence, self.expected, self.check, self.run)
 
+    def newer_main_source(self, since_base='ahead', on_main='ahead', base_sha=None, main_base=None):
+        source = 'e'*40
+        self.evidence['workflow_sha'] = source
+        self.data[self.root+'/compare/'+'b'*40+'...'+source+'?per_page=1'] = dict(
+            status=since_base, base_commit={'sha': base_sha or 'b'*40})
+        self.data[self.root+'/compare/'+source+'...main?per_page=1'] = dict(
+            status=on_main, base_commit={'sha': main_base or source})
+
+    def test_review_from_newer_main_commit_is_accepted(self):
+        # pull_request_target runs the newest main workflow even when the PR
+        # event still records an older base SHA.
+        self.newer_main_source()
+        self.assertEqual(self.observe(), '9')
+
+    def test_review_source_off_main_or_older_than_base_is_rejected(self):
+        for kwargs in [dict(since_base='behind'), dict(since_base='diverged'),
+                       dict(on_main='behind'), dict(on_main='diverged'),
+                       dict(base_sha='d'*40), dict(main_base='d'*40)]:
+            with self.subTest(**kwargs), self.assertRaises(ValueError):
+                self.newer_main_source(**kwargs)
+                self.observe()
+
+    def test_malformed_review_source_is_rejected_without_lookup(self):
+        lookups = []
+        check = gate.trusted_source(lambda path: lookups.append(path) or {}, self.expected)
+        for source in (None, '', 'main', 'E'*40, 'e'*39):
+            self.assertFalse(check(source))
+        self.assertEqual(lookups, [])
+
     def test_provider_rejection_mismatch_and_blocking_findings_fail(self):
         for key, value in [('verdict', 'changes_requested'), ('head', 'd'*40),
                            ('base', 'd'*40), ('input_sha256', 'd'*64),

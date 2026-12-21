@@ -45,10 +45,34 @@ def evidence_from_zip(data):
         return json.loads(archive.read(entries[0]))
 
 
-def verify_evidence(evidence, expected, check, run):
+def trusted_source(get, expected):
+    """Return a check that a review ran from main at or after the PR's base.
+
+    pull_request_target reviews run the workflow from the newest main commit,
+    while the PR event can still carry an older base SHA. Accept that newer
+    source only when it is on main and the PR base is its ancestor.
+    """
+    root = 'repos/'+expected['repository']
+
+    def check(sha):
+        if not re.fullmatch(r'[0-9a-f]{40}', sha or ''):
+            return False
+        since_base = get(root+'/compare/'+expected['base']+'...'+sha+'?per_page=1')
+        on_main = get(root+'/compare/'+sha+'...main?per_page=1')
+        return (since_base.get('status') in {'identical', 'ahead'} and
+                since_base.get('base_commit', {}).get('sha') == expected['base'] and
+                on_main.get('status') in {'identical', 'ahead'} and
+                on_main.get('base_commit', {}).get('sha') == sha)
+    return check
+
+
+def verify_evidence(evidence, expected, check, run, is_trusted_source=None):
     for key in ('repository', 'pr', 'head', 'base'):
         require(evidence.get(key) == expected[key], 'Review evidence mismatch: '+key)
-    require(evidence.get('workflow_sha') == expected['base'], 'Review source is not current trusted base')
+    source = evidence.get('workflow_sha')
+    require(source == expected['base'] or
+            (is_trusted_source is not None and is_trusted_source(source)),
+            'Review source is not current trusted base')
     require(evidence.get('run_id') == str(run['id']) and
             evidence.get('run_attempt') == str(run['run_attempt']), 'Review run binding mismatch')
     require(evidence.get('check_id') == check['id'], 'Review check binding mismatch')
@@ -108,7 +132,7 @@ def observe(expected, get=api, download=api_bytes):
     require(not artifact['expired'] and 0 < artifact['size_in_bytes'] <= LIMIT,
             'Review artifact expired or unsupported size')
     evidence = evidence_from_zip(download(root+'/actions/artifacts/'+str(artifact['id'])+'/zip'))
-    verify_evidence(evidence, expected, check, run)
+    verify_evidence(evidence, expected, check, run, trusted_source(get, expected))
     return ids[0]
 
 

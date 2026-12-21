@@ -338,6 +338,7 @@ at iWc (https://my-web-app-b67f4.web.app/main.dart.js:8489:29)
 
     test('reports a failed sign-in as a handled error when signed out', () {
       final sentryErrors = <Object?>[];
+      final sentryMessages = <String>[];
       ErrorReporter.instance.resetForTesting();
       ErrorReporter.instance.setTestSinks(
         sentrySink: (
@@ -346,6 +347,7 @@ at iWc (https://my-web-app-b67f4.web.app/main.dart.js:8489:29)
           final StackTrace? stackTrace,
         }) {
           sentryErrors.add(error);
+          sentryMessages.add(message);
         },
         supabaseSink: (_) {},
         sentryEnabled: true,
@@ -361,6 +363,33 @@ at iWc (https://my-web-app-b67f4.web.app/main.dart.js:8489:29)
       );
 
       expect(sentryErrors, <Object?>[error]);
+      expect(sentryMessages, <String>[
+        'Supabase auth: sign-in link opened in another browser',
+      ]);
+    });
+
+    test('other signed-out auth errors keep the generic report', () {
+      final sentryMessages = <String>[];
+      ErrorReporter.instance.resetForTesting();
+      ErrorReporter.instance.setTestSinks(
+        sentrySink: (
+          final message, {
+          final Object? error,
+          final StackTrace? stackTrace,
+        }) {
+          sentryMessages.add(message);
+        },
+        supabaseSink: (_) {},
+        sentryEnabled: true,
+        authenticated: false,
+      );
+
+      ErrorReporter.instance.handleAuthStateErrorForTesting(
+        const AuthException('Invalid Refresh Token: Already Used'),
+        StackTrace.empty,
+      );
+
+      expect(sentryMessages, <String>['Supabase auth state error']);
     });
   });
 

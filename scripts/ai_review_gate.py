@@ -43,7 +43,7 @@ MAX_FILES = 40
 AREAS = {'correctness', 'security', 'tests'}
 SAFE_SUFFIXES = {'.dart', '.ts', '.js', '.mjs', '.cjs', '.py', '.ps1', '.sh',
                  '.yaml', '.yml', '.json', '.sql', '.md', '.toml', '.txt', '.lock', '.html', '.css',
-                 '.code-workspace', '.mdc', '.xml'}
+                 '.code-workspace', '.mdc', '.xml', '.plist', '.xcprivacy'}
 SAFE_EXACT_NAMES = {'.gitattributes', '.cursorignore', '.codespellrc'}
 SAFE_EXACT_PATHS = {'.githooks/pre-push'}
 PRIVATE_PATH = re.compile(r'(^|/)(attachments|receipts|payslips|financial_records|bank_statements|\.env)(/|\.|$)', re.I)
@@ -328,6 +328,11 @@ def review(directory):
                 'Actually inspect both updated landing page Playwright visual regression baselines (desktop 1440x1000 and mobile 393x727) '
                 'for the refined story and editorial layout, hero trial card text readability and contrast, the desktop sample CTA height, '
                 'missing glyphs or tofu, clipped or overlapping content, and alignment with the Flutter code diff. '
+            )
+        elif state['pr'] == 7137:
+            image_guidance = (
+                'Actually inspect both updated /terms Playwright visual regression baselines (desktop 1440x1000 and mobile 393x727) '
+                'for the terms page, missing glyphs or tofu, clipped or overlapping text, header/AppBar contrast, and overall layout integrity. '
             )
         else:
             image_guidance = 'Actually inspect all three character cells, transparency, visual content and code integration. '

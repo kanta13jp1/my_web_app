@@ -25,6 +25,14 @@ class _AiUniversityStreaksPageState extends State<AiUniversityStreaksPage> {
   List<dynamic> _leaderboard = [];
   String? _error;
 
+  bool get _isSignedOut {
+    try {
+      return Supabase.instance.client.auth.currentUser == null;
+    } catch (_) {
+      return true;
+    }
+  }
+
   Future<void> _fetch() async {
     if (widget.skipRemoteFetch) {
       return;
@@ -114,6 +122,39 @@ class _AiUniversityStreaksPageState extends State<AiUniversityStreaksPage> {
                         service: widget.journalStreakService,
                       ),
                       const SizedBox(height: 16),
+                      if (!widget.skipRemoteFetch && _isSignedOut) ...[
+                        Container(
+                          key: const Key('ai_university_streaks_guest_banner'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.info_outline, size: 18),
+                              const SizedBox(width: 8),
+                              const Expanded(
+                                child: Text(
+                                  'AI大学の学習ストリークとランキングを確認・記録するにはログインが必要です。',
+                                  style: TextStyle(fontSize: 13, height: 1.5),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () =>
+                                    Navigator.of(context).pushNamed('/login'),
+                                child: const Text('ログイン'),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
                       if (_streak != null) ...[
                         Card(
                           child: Padding(

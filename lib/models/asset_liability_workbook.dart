@@ -910,6 +910,10 @@ class AssetLiabilityIncomePlan {
   final String? destinationAccountName;
   final bool received;
 
+  /// 生成元給与明細 (payslips.id) への来歴。照合サービスが給与明細から
+  /// 計画を書き換え・注入したときにだけ設定する。それ以外は null。
+  final String? sourcePayslipId;
+
   const AssetLiabilityIncomePlan({
     required this.id,
     required this.date,
@@ -918,6 +922,7 @@ class AssetLiabilityIncomePlan {
     required this.destinationAccountId,
     required this.destinationAccountName,
     required this.received,
+    this.sourcePayslipId,
   });
 }
 
