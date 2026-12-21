@@ -15,6 +15,7 @@ test('archived measurements compare and export without sending input',async({pag
   for await(const chunk of stream!)body+=chunk.toString();
   const report=JSON.parse(body);expect(report.rows).toHaveLength(18);expect(report.causalEffect).toBeNull();
   expect(report.summary[0].meanInput).toBe(172169.5);
+  expect(report.provenance).toBe('https://zenn.dev/kanta13jp1/articles/claude-md-webinar-transcript-ab-test');
   await page.evaluate(()=>document.fonts.ready); await page.waitForTimeout(500);
   await page.screenshot({path:info.outputPath('comparison.png'),fullPage:true});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
