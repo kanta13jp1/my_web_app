@@ -12,6 +12,9 @@ on:
       - test/widgets/asset_payroll_snapshot_section_test.dart
       - integration_test/payroll_snapshot_test.dart
       - integration_test/payroll_snapshot_fixture.dart
+      - test_driver/asset_triage_visual.dart
+      - scripts/classify_payroll_snapshot_scope.py
+      - test/scripts/test_classify_payroll_snapshot_scope.py
       - .github/workflows/payroll-snapshot-preflight.yml
   workflow_dispatch:
 permissions: {}
@@ -28,16 +31,41 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Classify payroll snapshot preflight scope
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          output=$(python3 -B scripts/classify_payroll_snapshot_scope.py \
+            --repo-root . \
+            --event-name "$EVENT_NAME" \
+            --github-output "$GITHUB_OUTPUT")
+          echo "$output"
+          {
+            echo "### Payroll Snapshot UI Preflight Scope"
+            echo ""
+            echo "- Event: \`$EVENT_NAME\`"
+            echo "- Decision: \`$output\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Validate payroll snapshot scope classifier contracts
+        if: steps.scope.outputs.run_preflight == 'true'
+        run: python3 -B test/scripts/test_classify_payroll_snapshot_scope.py -v
       - uses: ./.github/actions/setup-flutter-sdk
+        if: steps.scope.outputs.run_preflight == 'true'
         with:
           flutter-version: '3.38.x'
-      - run: flutter pub get
+      - name: Resolve Flutter dependencies
+        if: steps.scope.outputs.run_preflight == 'true'
+        run: flutter pub get
       - name: Verify format analysis and synthetic feature
+        if: steps.scope.outputs.run_preflight == 'true'
         run: |
           dart format --output=none --set-exit-if-changed lib/services/asset_payroll_snapshot_store.dart lib/services/asset_payroll_snapshot_goal.dart test/services/asset_payroll_snapshot_goal_test.dart test/widgets/asset_payroll_snapshot_goal_test.dart lib/widgets/asset_payroll_snapshot_section.dart lib/widgets/asset_payroll_snapshot_connection.dart lib/pages/asset_management_page.dart test/widgets/asset_payroll_snapshot_section_test.dart integration_test/payroll_snapshot_test.dart integration_test/payroll_snapshot_fixture.dart
           flutter analyze lib/services/asset_payroll_snapshot_store.dart lib/services/asset_payroll_snapshot_goal.dart test/services/asset_payroll_snapshot_goal_test.dart test/widgets/asset_payroll_snapshot_goal_test.dart lib/widgets/asset_payroll_snapshot_section.dart lib/widgets/asset_payroll_snapshot_connection.dart lib/pages/asset_management_page.dart test/widgets/asset_payroll_snapshot_section_test.dart integration_test/payroll_snapshot_test.dart integration_test/payroll_snapshot_fixture.dart
           flutter test test/widgets/asset_payroll_snapshot_section_test.dart test/services/asset_payroll_snapshot_goal_test.dart test/widgets/asset_payroll_snapshot_goal_test.dart --reporter expanded
       - name: Synthetic browser preview on desktop and enlarged narrow viewport
+        if: steps.scope.outputs.run_preflight == 'true'
         shell: bash
         run: |
           mkdir -p .ci-logs
@@ -62,7 +90,7 @@ jobs:
               2>&1 | tee ".ci-logs/payroll-snapshot-$viewport.log"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
+        if: always() && steps.scope.outputs.run_preflight == 'true'
         with:
           name: payroll-snapshot-ui-preflight-${{ github.run_id }}
           path: |

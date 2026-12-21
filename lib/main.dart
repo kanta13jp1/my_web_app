@@ -9,6 +9,7 @@ import 'dart:async';
 import 'package:my_web_app/pages/aero_lab_page.dart';
 import 'package:my_web_app/pages/manekko_light_page.dart';
 import 'package:my_web_app/pages/pittari_stop_page.dart';
+import 'package:my_web_app/pages/speed_keisan_page.dart';
 import 'package:my_web_app/pages/hosikuzu_page.dart';
 import 'package:my_web_app/features/vision_benchmark/vision_benchmark_container.dart';
 import 'package:my_web_app/pages/neon_showcase_page.dart';
@@ -1644,6 +1645,11 @@ Route<dynamic> generateAppRoute(
     case '/pittari-stop':
       return MaterialPageRoute(
         builder: (_) => const PittariStopPage(),
+        settings: settings,
+      );
+    case '/speed-keisan':
+      return MaterialPageRoute(
+        builder: (_) => const SpeedKeisanPage(),
         settings: settings,
       );
     case '/hosikuzu':
