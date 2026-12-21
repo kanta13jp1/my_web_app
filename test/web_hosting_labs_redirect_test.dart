@@ -83,7 +83,7 @@ void main() {
     'public web/labs and web/games files do not link to private zenn-content repo',
     () {
       const forbidden = 'github.com/kanta13jp1/zenn-content';
-      const violations = <String>[];
+      final violations = <String>[];
       for (final rootPath in const <String>['web/labs', 'web/games']) {
         final rootDir = Directory(rootPath);
         if (!rootDir.existsSync()) {
