@@ -9,11 +9,11 @@ RegExp _compileRe2(String pattern) {
 
 void main() {
   test('firebase.json redirects slashless /labs/* URLs without loops', () {
-    final config =
-        jsonDecode(File('firebase.json').readAsStringSync()) as Map<String, Object?>;
+    final config = jsonDecode(File('firebase.json').readAsStringSync())
+        as Map<String, Object?>;
     final hosting = config['hosting']! as Map<String, Object?>;
-    final redirects = (hosting['redirects']! as List<Object?>)
-        .cast<Map<String, Object?>>();
+    final redirects =
+        (hosting['redirects']! as List<Object?>).cast<Map<String, Object?>>();
 
     expect(redirects.length, greaterThanOrEqualTo(3));
 
