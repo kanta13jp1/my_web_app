@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_web_app/services/auth_callback_url.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -176,7 +178,7 @@ void main() {
           'https://example.com/?token_hash=t1&type=email&lp_intent=trial',
         ),
         verify: (callback) async => verified.add(callback),
-        onError: (error) => fail('unexpected error: $error'),
+        onError: (error, _) => fail('unexpected error: $error'),
         replaceUrl: replaced.add,
       );
       expect(verified.single.tokenHash, 't1');
@@ -190,7 +192,7 @@ void main() {
         hasSession: true,
         currentUri: Uri.parse('https://example.com/?token_hash=t1&type=email'),
         verify: (_) async => verifyCalls++,
-        onError: (error) => fail('unexpected error: $error'),
+        onError: (error, _) => fail('unexpected error: $error'),
         replaceUrl: replaced.add,
       );
       expect(verifyCalls, 0);
@@ -207,7 +209,7 @@ void main() {
           'Email link is invalid or has expired',
           code: 'otp_expired',
         ),
-        onError: errors.add,
+        onError: (error, _) => errors.add(error),
         replaceUrl: replaced.add,
       );
       expect(errors.single, isA<AuthException>());
@@ -220,10 +222,114 @@ void main() {
         hasSession: false,
         currentUri: Uri.parse('https://example.com/?type=email'),
         verify: (_) async => fail('should not verify'),
-        onError: (error) => fail('unexpected error: $error'),
+        onError: (error, _) => fail('unexpected error: $error'),
         replaceUrl: replaced.add,
       );
       expect(replaced, isEmpty);
+    });
+  });
+
+  group('AuthCallbackUrl #token_hash email links (any browser)', () {
+    test('reads the link from the fragment of a plain redirect', () {
+      final callback = AuthCallbackUrl.emailTokenHashCallback(
+        Uri.parse('https://example.com/#token_hash=pkce_abc&type=email'),
+      );
+      expect(callback?.tokenHash, 'pkce_abc');
+      expect(callback?.type, OtpType.email);
+    });
+
+    test('reads the link after a shop login redirect that has a query', () {
+      final uri = Uri.parse(
+        'https://example.com/login?shop_product=p1&utm_source=x'
+        '#token_hash=t1&type=email',
+      );
+      final callback = AuthCallbackUrl.emailTokenHashCallback(uri);
+      expect(callback?.tokenHash, 't1');
+      // The shop product and attribution stay for ShopLoginContinuation.
+      expect(
+        AuthCallbackUrl.withoutEmailTokenHash(uri),
+        '/login?shop_product=p1&utm_source=x',
+      );
+    });
+
+    test('keeps a fragment that is not an email link', () {
+      expect(
+        AuthCallbackUrl.emailTokenHashCallback(
+          Uri.parse('https://example.com/#section-pricing'),
+        ),
+        isNull,
+      );
+      expect(
+        AuthCallbackUrl.emailTokenHashCallback(
+          Uri.parse('https://example.com/#token_hash=t&type=recovery'),
+        ),
+        isNull,
+      );
+    });
+
+    test('strips only the link parameters from the fragment', () {
+      expect(
+        AuthCallbackUrl.withoutEmailTokenHash(
+          Uri.parse('https://example.com/#token_hash=t&type=email&x=1'),
+        ),
+        '/#x=1',
+      );
+      // `type` in the query is left alone when the link is in the fragment.
+      expect(
+        AuthCallbackUrl.withoutEmailTokenHash(
+          Uri.parse('https://example.com/?type=a#token_hash=t&type=email'),
+        ),
+        '/?type=a',
+      );
+    });
+
+    test('verifies a fragment link and strips it', () async {
+      final verified = <EmailTokenHashCallback>[];
+      final replaced = <String>[];
+      await AuthCallbackUrl.completeEmailTokenHashSignIn(
+        hasSession: false,
+        currentUri: Uri.parse(
+          'https://example.com/login?shop_product=p1#token_hash=t1&type=email',
+        ),
+        verify: (callback) async => verified.add(callback),
+        onError: (error, _) => fail('unexpected error: $error'),
+        replaceUrl: replaced.add,
+      );
+      expect(verified.single.tokenHash, 't1');
+      expect(replaced, ['/login?shop_product=p1']);
+    });
+
+    test('a network error does not escape and is reported as one', () async {
+      final errors = <Object>[];
+      final replaced = <String>[];
+      await AuthCallbackUrl.completeEmailTokenHashSignIn(
+        hasSession: false,
+        currentUri: Uri.parse('https://example.com/#token_hash=t1&type=email'),
+        verify: (_) async => throw const FormatException('offline'),
+        onError: (error, _) => errors.add(error),
+        replaceUrl: replaced.add,
+      );
+      expect(errors.single, isA<EmailLinkSignInException>());
+      expect(
+        errors.single.toString(),
+        startsWith(EmailLinkSignInException.marker),
+      );
+      expect(replaced, ['/']);
+    });
+
+    test('a verify call that never returns does not block startup', () async {
+      final errors = <Object>[];
+      final replaced = <String>[];
+      await AuthCallbackUrl.completeEmailTokenHashSignIn(
+        hasSession: false,
+        currentUri: Uri.parse('https://example.com/#token_hash=t1&type=email'),
+        verify: (_) => Completer<void>().future,
+        onError: (error, _) => errors.add(error),
+        replaceUrl: replaced.add,
+        timeout: const Duration(milliseconds: 10),
+      );
+      expect(errors.single, isA<EmailLinkSignInException>());
+      expect(replaced, ['/']);
     });
   });
 }

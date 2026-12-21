@@ -93,6 +93,7 @@ class ErrorReporter {
   FlutterExceptionHandler? _previousFlutterHandler;
   ErrorCallback? _previousPlatformHandler;
   StreamSubscription<dynamic>? _authSubscription;
+  ({Object error, StackTrace stackTrace})? _pendingEmailLinkFailure;
 
   bool get sentryEnabled => _sentryEnabled;
 
@@ -139,6 +140,7 @@ class ErrorReporter {
     _testSentrySink = null;
     _testSupabaseSink = null;
     _testAuthenticatedOverride = false;
+    _pendingEmailLinkFailure = null;
   }
 
   static String sanitizeMessage(String raw) {
@@ -652,7 +654,39 @@ class ErrorReporter {
     );
   }
 
+  /// `#token_hash=` のメールのリンクでログインできなかった。
+  ///
+  /// `main` は描画前 (Sentry の初期化前) にリンクを確かめるので、
+  /// まだ送れないときは 1 件だけ預かり、Sentry が使えるようになったら送る。
+  /// 利用環境 (期限切れのリンク、電波) で起きるので warning として、
+  /// リンクの種類ごとに別の issue に数える。
+  void reportEmailLinkSignInFailure(Object error, StackTrace stackTrace) {
+    if (!_sentryEnabled) {
+      _pendingEmailLinkFailure ??= (error: error, stackTrace: stackTrace);
+      return;
+    }
+    _captureSentryException(
+      'Supabase auth: email link sign-in failed',
+      error: error,
+      stackTrace: stackTrace,
+      level: SentryLevel.warning,
+      fingerprint: const ['supabase-auth-email-token-hash-failed'],
+    );
+  }
+
+  void _flushPendingEmailLinkFailure() {
+    final pending = _pendingEmailLinkFailure;
+    if (pending == null || !_sentryEnabled) return;
+    _pendingEmailLinkFailure = null;
+    reportEmailLinkSignInFailure(pending.error, pending.stackTrace);
+  }
+
+  @visibleForTesting
+  void flushPendingEmailLinkFailureForTesting() =>
+      _flushPendingEmailLinkFailure();
+
   void _watchAuthChanges() {
+    _flushPendingEmailLinkFailure();
     final supabase = _supabaseOrNull;
     if (supabase == null) return;
 
