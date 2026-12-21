@@ -42,7 +42,11 @@ jobs:
     if: >-
       (github.event_name == 'pull_request_target' ||
        github.event_name == 'workflow_dispatch') &&
-      (github.ref == 'refs/heads/main' || github.sha == vars.AI_REVIEW_BOOTSTRAP_SHA)
+      (github.ref == 'refs/heads/main' || github.sha == vars.AI_REVIEW_BOOTSTRAP_SHA) &&
+      github.event.pull_request.draft != true
+    # A draft PR cannot be approved. Reviewing it only publishes a failed
+    # head/base-bound check that the merge gate then reads first after
+    # ready_for_review, so wait for the ready event instead.
     environment:
       name: ai-review-production
       deployment: false
