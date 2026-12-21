@@ -13,7 +13,7 @@
   "assets": [
     {
       "path": "test/e2e/visual_regression.spec.ts-snapshots/terms-chromium-linux.png",
-      "base_blob": "40cb7ca9b335ef91af63fb5c687f3038b3b22c8",
+      "base_blob": "40cb7ca9b335ef91af63fbb5c687f3038b3b22c8",
       "head_blob": "d5089559619b8db9eba771dc1741df855ac18f26",
       "sha256": "d4131f6eb4ac06a240092e886871b6b9c9d1b52364f5aa06a9edcac8f8868938",
       "bytes": 224455,
@@ -26,8 +26,8 @@
     },
     {
       "path": "test/e2e/visual_regression.spec.ts-snapshots/terms-mobile-chrome-linux.png",
-      "base_blob": "e3d85fa6fb03b5b413509c6cf29ecf4e01e5d4",
-      "head_blob": "d9f6366109080276e1ce4285d7b0e1fdc6e9e7d",
+      "base_blob": "e3d85fa6ffb03b5b413509c6cf29ecf4ee01e5d4",
+      "head_blob": "d9f6366109080276e1ce4285d7b0e1fdfc6e9e7d",
       "sha256": "68a7892e068ad0976eb04f5161a60657fbf8422bfd6b71734729054fc32b140c",
       "bytes": 84095,
       "width": 393,
