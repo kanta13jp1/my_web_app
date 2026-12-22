@@ -11,7 +11,7 @@
  *   / game_streaks) で行い、クライアントは取得と表示だけを行う。
  *
  * 使い方 (ゲーム側):
- *   <script src="../common/muse-games-score.js"></script>
+ *   <script src="/games/common/muse-games-score.js"></script>
  *   var mgUI = MuseGames.mountGameUI({
  *     canvas: canvas, slug: "manekko-light",
  *     theme: { accent: "#ffd94d", panel: "rgba(29,20,51,.97)", ... },
