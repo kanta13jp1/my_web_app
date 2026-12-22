@@ -991,6 +991,9 @@ class _InlineTrialCta extends StatelessWidget {
   final VoidCallback? onTap;
   const _InlineTrialCta({this.onTap});
 
+  /// 押す前の確認ポイント（[BlogTrialCtaPoints.points]）を1行にした文言。
+  static String get inlinePointsLabel => BlogTrialCtaPoints.points.join('・');
+
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -1008,14 +1011,30 @@ class _InlineTrialCta extends StatelessWidget {
           spacing: 12,
           runSpacing: 8,
           children: [
-            const Text(
-              'この手順、AIで1件だけ試せます（無料）',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: BlogReadingTheme.ink,
-                height: 1.6,
-              ),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'この手順、AIで1件だけ試せます（無料）',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: BlogReadingTheme.ink,
+                    height: 1.6,
+                  ),
+                ),
+                // 末尾の導線と同じ確認ポイントを、読書を妨げない1行で添える。
+                Text(
+                  inlinePointsLabel,
+                  key: const Key('blog_inline_trial_points'),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: BlogReadingTheme.sub,
+                    height: 1.5,
+                  ),
+                ),
+              ],
             ),
             TextButton.icon(
               onPressed: () {

@@ -283,6 +283,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('この手順、AIで1件だけ試せます（無料）'), findsOneWidget);
+    // 途中の導線にも末尾と同じ確認ポイントを1行で添える。
+    expect(find.byKey(const Key('blog_inline_trial_points')), findsOneWidget);
+    expect(find.text('登録不要・無料で1件・約1分で完了'), findsOneWidget);
     expect(find.text('無料で1件AI体験を試す'), findsOneWidget);
     await tester.ensureVisible(find.text('いま試す'));
     await tester.tap(find.text('いま試す'));
@@ -309,6 +312,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('この手順、AIで1件だけ試せます（無料）'), findsNothing);
+    expect(find.byKey(const Key('blog_inline_trial_points')), findsNothing);
   });
 
   testWidgets('table of contents highlights the section being read',
