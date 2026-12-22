@@ -2,7 +2,9 @@ import json
 import os
 import sys
 import tempfile
+import io
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -152,6 +154,53 @@ class HedraModelWatchTest(unittest.TestCase):
 
         self.assertEqual(summary["id"], "a' ＠team")
         self.assertEqual(summary["name"], "Alpha ＠everyone")
+
+    def test_missing_api_key_skips_without_snapshot(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            snapshot = root / "models.json"
+            markdown = root / "report.md"
+            report_json = root / "report.json"
+            outputs = root / "outputs.txt"
+            env = {"GITHUB_OUTPUT": str(outputs)}
+            with mock.patch.dict(os.environ, env, clear=False):
+                os.environ.pop("HEDRA_API_KEY", None)
+                exit_code = hedra_model_watch.main(
+                    [
+                        "--snapshot",
+                        str(snapshot),
+                        "--report",
+                        str(markdown),
+                        "--json-report",
+                        str(report_json),
+                        "--checked-at",
+                        "2026-09-03T00:00:00Z",
+                    ]
+                )
+            self.assertEqual(exit_code, 0)
+            self.assertFalse(snapshot.exists())
+            # No report files: a timestamped skip report would make the
+            # workflow commit a bot change every week.
+            self.assertFalse(markdown.exists())
+            self.assertFalse(report_json.exists())
+            self.assertIn("status=skipped_no_api_key", outputs.read_text(encoding="utf-8"))
+            self.assertIn("changed=false", outputs.read_text(encoding="utf-8"))
+
+    def test_http_error_includes_hedra_message(self) -> None:
+        body = io.BytesIO(
+            json.dumps({"code": 403, "messages": ["Invalid API key"]}).encode()
+        )
+        error = urllib.error.HTTPError(
+            hedra_model_watch.CATALOG_URL, 403, "Forbidden", hdrs=None, fp=body
+        )
+        with mock.patch.object(
+            hedra_model_watch.urllib.request, "urlopen", side_effect=error
+        ):
+            with self.assertRaisesRegex(
+                hedra_model_watch.WatchError, "HTTP 403: Invalid API key"
+            ):
+                hedra_model_watch.fetch_catalog("dummy", timeout=1)
+
 
 
 if __name__ == "__main__":
