@@ -368,6 +368,40 @@ at iWc (https://my-web-app-b67f4.web.app/main.dart.js:8489:29)
       ]);
     });
 
+    test('holds a token_hash link failure until Sentry is ready', () {
+      final sentryMessages = <String>[];
+      ErrorReporter.instance.resetForTesting();
+      void sink(
+        final String message, {
+        final Object? error,
+        final StackTrace? stackTrace,
+      }) =>
+          sentryMessages.add(message);
+      ErrorReporter.instance.setTestSinks(
+        sentrySink: sink,
+        supabaseSink: (_) {},
+        sentryEnabled: false,
+      );
+
+      ErrorReporter.instance.reportEmailLinkSignInFailure(
+        const AuthException('Token has expired or is invalid'),
+        StackTrace.empty,
+      );
+      expect(sentryMessages, isEmpty);
+
+      ErrorReporter.instance.setTestSinks(
+        sentrySink: sink,
+        supabaseSink: (_) {},
+        sentryEnabled: true,
+      );
+      ErrorReporter.instance.flushPendingEmailLinkFailureForTesting();
+      ErrorReporter.instance.flushPendingEmailLinkFailureForTesting();
+
+      expect(sentryMessages, <String>[
+        'Supabase auth: email link sign-in failed',
+      ]);
+    });
+
     test('other signed-out auth errors keep the generic report', () {
       final sentryMessages = <String>[];
       ErrorReporter.instance.resetForTesting();

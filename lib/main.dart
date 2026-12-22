@@ -432,15 +432,19 @@ Future<void> main() async {
   );
 
   final authClient = Supabase.instance.client.auth;
-  // `?token_hash=` 形式のメールのリンク (別のブラウザで開いても使える) で
-  // ログインする。メールテンプレートを切り替えるまでは何もしない。
+  // `#token_hash=` 形式のメールのリンク (別のブラウザで開いても使える) で
+  // ログインする。メールテンプレートを切り替えるまでは何もしない
+  // (docs/auth/EMAIL_LINK_TOKEN_HASH.md)。
   await AuthCallbackUrl.completeEmailTokenHashSignIn(
     hasSession: authClient.currentSession != null,
     verify: (callback) => authClient.verifyOTP(
       type: callback.type,
       tokenHash: callback.tokenHash,
     ),
-    onError: LandingOAuthCallbackFailure.captureStartupError,
+    onError: (error, stackTrace) {
+      LandingOAuthCallbackFailure.captureStartupError(error);
+      ErrorReporter.instance.reportEmailLinkSignInFailure(error, stackTrace);
+    },
   );
   // 交換済みの `?code=` をアドレスバーから外す。残すと再読み込みのたびに
   // 「Code verifier could not be found」が起きる (MY-WEB-APP-D)。
