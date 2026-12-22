@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_web_app/services/shop_service.dart';
 
@@ -38,5 +40,20 @@ void main() {
     expect(product.type, ShopProductType.template);
     expect(product.effectiveDescription, '一覧の説明');
     expect(product.isPurchasable, isFalse);
+  });
+
+  test('fetchProducts filters active storefront products explicitly', () {
+    final source = File('lib/services/shop_service.dart').readAsStringSync();
+    final start = source.indexOf(
+      'Future<List<ShopProduct>> fetchProducts({ShopProductType? type}) async',
+    );
+    expect(start, greaterThanOrEqualTo(0));
+    final end = source.indexOf('Future<ShopProduct?> fetchProduct', start);
+    expect(end, greaterThan(start));
+    final body = source.substring(start, end);
+    expect(
+      RegExp(r"\.eq\('is_active',\s*true\)").allMatches(body).length,
+      greaterThanOrEqualTo(2),
+    );
   });
 }
