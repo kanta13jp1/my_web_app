@@ -112,4 +112,37 @@ void main() {
       );
     },
   );
+
+  test(
+    'public web/games files use root-relative common score JS and hub links',
+    () {
+      const forbiddenPatterns = <String>[
+        '../common/muse-games-score.js',
+        '.href = "../"',
+      ];
+      final violations = <String>[];
+      final gamesDir = Directory('web/games');
+      expect(gamesDir.existsSync(), isTrue);
+      for (final entity in gamesDir.listSync(recursive: true)) {
+        if (entity is! File) {
+          continue;
+        }
+        final path = entity.path.replaceAll(r'\', '/');
+        if (!path.endsWith('.html') && !path.endsWith('.js')) {
+          continue;
+        }
+        final text = entity.readAsStringSync();
+        for (final pattern in forbiddenPatterns) {
+          if (text.contains(pattern)) {
+            violations.add('$path ($pattern)');
+          }
+        }
+      }
+      expect(
+        violations,
+        isEmpty,
+        reason: 'Relative game asset/hub links found: ${violations.join(', ')}',
+      );
+    },
+  );
 }

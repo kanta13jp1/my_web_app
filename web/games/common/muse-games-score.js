@@ -271,7 +271,7 @@
     // ゲーム間連携: ハブ (全ゲーム一覧・総合ランキング・ストリーク) への導線。
     // 全ゲーム共通 UI に置くことで、新規ゲームも組み込むだけで相互導線が付く。
     var hubLinkOver = el("a", "mgHubLink", "🎮 ゲーム一覧・総合ランキング");
-    hubLinkOver.href = "../";
+    hubLinkOver.href = "/games/index.html";
     overUI.appendChild(el("div")).appendChild(hubLinkOver);
 
     var panel = el("div", "mgPanel");
@@ -301,7 +301,7 @@
     panel.appendChild(foot);
     var hubRow = el("div", "mgRankFoot");
     var hubLinkPanel = el("a", "mgHubLink", "🎮 ゲーム一覧・総合ランキング");
-    hubLinkPanel.href = "../";
+    hubLinkPanel.href = "/games/index.html";
     hubRow.appendChild(hubLinkPanel);
     panel.appendChild(hubRow);
 
