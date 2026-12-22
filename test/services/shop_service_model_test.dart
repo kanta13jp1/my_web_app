@@ -44,7 +44,9 @@ void main() {
 
   test('fetchProducts filters active storefront products explicitly', () {
     final source = File('lib/services/shop_service.dart').readAsStringSync();
-    final start = source.indexOf('Future<List<ShopProduct>> fetchProducts');
+    final start = source.indexOf(
+      'Future<List<ShopProduct>> fetchProducts({ShopProductType? type}) async',
+    );
     expect(start, greaterThanOrEqualTo(0));
     final end = source.indexOf('Future<ShopProduct?> fetchProduct', start);
     expect(end, greaterThan(start));
