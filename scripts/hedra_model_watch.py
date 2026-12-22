@@ -239,6 +239,23 @@ def render_markdown(report: dict[str, Any]) -> str:
         lines.extend(["## Error", "", str(report.get("error", "unknown error")), ""])
         return "\n".join(lines)
 
+    if report.get("status") == "skipped_no_api_key":
+        lines.extend(
+            [
+                "## Skipped: HEDRA_API_KEY is not configured",
+                "",
+                "The `HEDRA_API_KEY` GitHub Actions secret is missing or empty,",
+                "so no request was sent to Hedra and no snapshot was written.",
+                "Note that a Supabase secret of the same name does not reach",
+                "GitHub Actions; the key must also exist as an Actions secret:",
+                "repository Settings > Secrets and variables > Actions >",
+                "New repository secret > `HEDRA_API_KEY`.",
+                "The first run after the secret is set creates the baseline.",
+                "",
+            ]
+        )
+        return "\n".join(lines)
+
     if report.get("status") == "baseline_created":
         lines.extend(
             [
@@ -308,7 +325,20 @@ def fetch_catalog(api_key: str, timeout: int) -> Any:
             if len(raw) > MAX_RESPONSE_BYTES:
                 raise WatchError("Hedra model response exceeded 5 MiB")
     except urllib.error.HTTPError as exc:
-        raise WatchError(f"Hedra model request returned HTTP {exc.code}") from exc
+        detail = ""
+        try:
+            body = exc.read(4096).decode("utf-8", errors="replace")
+            parsed = json.loads(body)
+            messages = parsed.get("messages") if isinstance(parsed, dict) else None
+            if isinstance(messages, list) and messages:
+                detail = ": " + compact_text(
+                    "; ".join(str(message) for message in messages), limit=300
+                )
+        except (OSError, ValueError):
+            detail = ""
+        raise WatchError(
+            f"Hedra model request returned HTTP {exc.code}{detail}"
+        ) from exc
     except urllib.error.URLError as exc:
         raise WatchError(f"Hedra model request failed: {exc.reason}") from exc
     except TimeoutError as exc:
@@ -370,10 +400,34 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.fixture:
             payload = json.loads(Path(args.fixture).read_text(encoding="utf-8"))
+        elif not os.environ.get("HEDRA_API_KEY", "").strip():
+            report = {
+                "schema_version": SCHEMA_VERSION,
+                "checked_at": checked_at,
+                "source": CATALOG_URL,
+                "documentation": DOCS_URL,
+                "status": "skipped_no_api_key",
+                "changed": False,
+                "event_key": "",
+                "digest": "",
+                "model_count": 0,
+                "differences": {"added": [], "removed": [], "changed": []},
+                "error": "HEDRA_API_KEY is not configured",
+            }
+            write_json(json_report_path, report)
+            report_path.parent.mkdir(parents=True, exist_ok=True)
+            report_path.write_text(render_markdown(report), encoding="utf-8")
+            write_outputs(report)
+            if os.environ.get("GITHUB_ACTIONS"):
+                print(
+                    "::warning title=Hedra Model Catalog Watch skipped::"
+                    "HEDRA_API_KEY Actions secret is not configured; "
+                    "see docs/hedra-model-watch/README.md"
+                )
+            print(render_markdown(report))
+            return 0
         else:
-            api_key = os.environ.get("HEDRA_API_KEY", "").strip()
-            if not api_key:
-                raise WatchError("HEDRA_API_KEY is not configured")
+            api_key = os.environ["HEDRA_API_KEY"].strip()
             payload = fetch_catalog(api_key, args.timeout)
         report = process_catalog(
             payload,
