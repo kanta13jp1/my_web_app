@@ -123,7 +123,7 @@
   var mgUI = null;
   if (/\/games\//.test(location.pathname)) {
     var sc = document.createElement("script");
-    sc.src = "../common/muse-games-score.js";
+    sc.src = "/games/common/muse-games-score.js";
     sc.onload = function () {
       if (window.MuseGames) mgUI = MuseGames.mountGameUI({
         canvas: canvas, slug: "slide-puzzle",
