@@ -240,7 +240,7 @@ class _DigitalProductStorePageState extends State<DigitalProductStorePage> {
               itemCount: products.length,
               gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                 maxCrossAxisExtent: 360,
-                mainAxisExtent: 350,
+                mainAxisExtent: 404,
                 crossAxisSpacing: 16,
                 mainAxisSpacing: 16,
               ),
