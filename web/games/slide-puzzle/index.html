@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>すらいどパズル | まいにち1本ゲーム Day 5</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; background: #06231f; font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+  #wrap { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+  canvas { display: block; background: linear-gradient(180deg, #06231f 0%, #0a3a32 70%, #0e4d40 100%); border-radius: 8px; box-shadow: 0 0 40px rgba(45, 212, 191, .28); }
+  #muteBtn { position: fixed; bottom: 10px; right: 10px; z-index: 10; background: rgba(10, 58, 50, .88); color: #ccfbf1; border: 1px solid rgba(94, 234, 212, .55); border-radius: 999px; padding: 6px 12px; font-size: 13px; font-family: inherit; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="game"></canvas><button id="muteBtn" type="button">♪ ON</button></div>
+<script>
+(function () {
+  "use strict";
+  var canvas = document.getElementById("game");
+  var ctx = canvas.getContext("2d");
+  var W = 420, H = 640;
+  var DPR = Math.min(window.devicePixelRatio || 1, 2);
+  function resize() {
+    var scale = Math.min(window.innerWidth / W, window.innerHeight / H);
+    canvas.style.width = Math.floor(W * scale) + "px";
+    canvas.style.height = Math.floor(H * scale) + "px";
+    canvas.width = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  var BX = 60, BY = 196, TILE = 100;
+  var STATE_TITLE = 0, STATE_PLAY = 1, STATE_OVER = 2;
+  var state = STATE_TITLE;
+  var board = [1,2,3,4,5,6,7,8,0];
+  var moves = 0, score = 0, best = 0, cleared = false;
+  var timeLeft = 90, timeMax = 90, elapsed = 0;
+  var anim = null; // {tile, from, to, t}
+  var overAt = 0, lastTime = 0, playT0 = 0;
+  try { best = parseInt(localStorage.getItem("slidePuzzleBest") || "0", 10) || 0; } catch (e) { best = 0; }
+
+  // ---- サウンド（Web Audio API 合成・外部音源なし） BGM 120BPM 16ステップ ----
+  var BGM_BPM = 120, STEP_DUR = 60 / BGM_BPM / 2;
+  var LEAD = [72,0,76,79, 0,76,72,0, 74,0,77,81, 0,77,74,0];
+  var BASS = [48,55,45,52,50,57,48,55];
+  var audio = { ctx: null, master: null, muted: false, bgmTimer: null, step: 0, nextTime: 0 };
+  try { audio.muted = localStorage.getItem("slidePuzzleMuted") === "1"; } catch (e) { audio.muted = false; }
+  window.__gameAudio = audio;
+  window.__gameEvents = [];
+  function logEvent(type, extra) {
+    var ev = { type: type, t: playT0 ? (performance.now() - playT0) / 1000 : 0 };
+    if (extra) for (var k in extra) ev[k] = extra[k];
+    window.__gameEvents.push(ev);
+  }
+  function correctCount() { var n = 0; for (var i = 0; i < 8; i++) if (board[i] === i + 1) n++; return n; }
+  function potential() { return Math.max(100, 1500 - moves * 10 - Math.floor(elapsed) * 5); }
+  window.__gameState = function () {
+    return { state: state, board: board.slice(), moves: moves, score: score, best: best,
+             cleared: cleared, timeLeft: timeLeft, correct: correctCount(), potential: potential() };
+  };
+  function mtof(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+  function ensureAudio() {
+    if (audio.ctx) return;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    var c = new AC();
+    audio.ctx = c;
+    audio.master = c.createGain();
+    audio.master.gain.value = audio.muted ? 0 : 0.9;
+    audio.master.connect(c.destination);
+  }
+  function toneAt(midi, t, dur, type, vol) {
+    if (!audio.ctx) return;
+    var c = audio.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(mtof(midi), t);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(audio.master);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+  function toneNow(midi, dur, type, vol, delay) {
+    if (audio.ctx) toneAt(midi, audio.ctx.currentTime + (delay || 0), dur, type, vol);
+  }
+  function seStart() { [60,64,67,72].forEach(function (m, i) { toneNow(m, 0.11, "square", 0.10, i * 0.07); }); }
+  function seSlide(tile) { toneNow(68 + tile * 2, 0.09, "sine", 0.18); }
+  function seHome() { toneNow(88, 0.12, "triangle", 0.16); toneNow(93, 0.14, "triangle", 0.14, 0.05); }
+  function seInvalid() { toneNow(45, 0.10, "sawtooth", 0.10); }
+  function seClear() { [72,76,79,84,88].forEach(function (m, i) { toneNow(m, 0.16, "triangle", 0.18, i * 0.09); }); }
+  function seOver() { [67,64,60,55].forEach(function (m, i) { toneNow(m, 0.17, "square", 0.11, i * 0.17); }); toneNow(43, 0.42, "square", 0.11, 0.68); }
+  function scheduleStep(step, t) {
+    var lead = LEAD[step % 16];
+    if (lead) toneAt(lead, t, STEP_DUR * 0.9, "square", 0.035);
+    if (step % 2 === 0) { var bb = BASS[(step / 2) % 8]; if (bb) toneAt(bb, t, STEP_DUR * 1.9, "triangle", 0.075); }
+  }
+  function startBGM() {
+    if (!audio.ctx) return;
+    stopBGM(); audio.step = 0; audio.nextTime = audio.ctx.currentTime + 0.08;
+    audio.bgmTimer = setInterval(function () {
+      if (state !== STATE_PLAY || !audio.ctx) return;
+      while (audio.nextTime < audio.ctx.currentTime + 0.18) {
+        scheduleStep(audio.step, audio.nextTime);
+        audio.nextTime += STEP_DUR; audio.step++;
+      }
+    }, 90);
+  }
+  function stopBGM() { if (audio.bgmTimer) { clearInterval(audio.bgmTimer); audio.bgmTimer = null; } }
+  var muteBtn = document.getElementById("muteBtn");
+  function drawMute() { muteBtn.textContent = audio.muted ? "♪ OFF" : "♪ ON"; }
+  muteBtn.addEventListener("click", function (e) {
+    e.preventDefault(); e.stopPropagation();
+    audio.muted = !audio.muted;
+    try { localStorage.setItem("slidePuzzleMuted", audio.muted ? "1" : "0"); } catch (err) {}
+    if (audio.master) audio.master.gain.value = audio.muted ? 0 : 0.9;
+    drawMute();
+  });
+  drawMute();
+
+  // ---- オンラインランキング（my_web_app 配置時のみ共通基盤を読み込む） ----
+  var mgUI = null;
+  if (/\/games\//.test(location.pathname)) {
+    var sc = document.createElement("script");
+    sc.src = "../common/muse-games-score.js";
+    sc.onload = function () {
+      if (window.MuseGames) mgUI = MuseGames.mountGameUI({
+        canvas: canvas, slug: "slide-puzzle",
+        theme: { accent: "#facc15", accentText: "#422006", panel: "rgba(10,58,50,.97)",
+                 border: "rgba(94,234,212,.55)", text: "#ccfbf1", sub: "#5eead4", input: "rgba(4,32,28,.92)" },
+        getResult: function () {
+          return { score: score, level: moves,
+                   playSeconds: playT0 ? Math.round((performance.now() - playT0) / 1000) : null };
+        }
+      });
+    };
+    document.head.appendChild(sc);
+  }
+
+  // ---- ゲーム進行 ----
+  function neighbors(i) {
+    var r = Math.floor(i / 3), c = i % 3, out = [];
+    if (r > 0) out.push(i - 3); if (r < 2) out.push(i + 3);
+    if (c > 0) out.push(i - 1); if (c < 2) out.push(i + 1);
+    return out;
+  }
+  function shuffle() {
+    do {
+      board = [1,2,3,4,5,6,7,8,0];
+      var prevBlank = -1;
+      for (var k = 0; k < 20; k++) {
+        var blank = board.indexOf(0);
+        var opts = neighbors(blank).filter(function (i) { return i !== prevBlank; });
+        var pick = opts[Math.floor(Math.random() * opts.length)];
+        board[blank] = board[pick]; board[pick] = 0;
+        prevBlank = blank;
+      }
+    } while (correctCount() >= 8 || correctCount() > 3);
+  }
+  function startGame() {
+    moves = 0; score = 0; cleared = false; elapsed = 0; timeLeft = timeMax; anim = null;
+    shuffle();
+    state = STATE_PLAY;
+    playT0 = performance.now();
+    ensureAudio();
+    if (audio.ctx && audio.ctx.state === "suspended") audio.ctx.resume();
+    if (mgUI) mgUI.hideAll();
+    logEvent("start"); seStart(); startBGM();
+  }
+  function finish(win) {
+    cleared = win;
+    score = win ? potential() : correctCount() * 50;
+    state = STATE_OVER; overAt = performance.now();
+    stopBGM();
+    if (win) { seClear(); logEvent("clear"); } else { seOver(); logEvent("over"); }
+    if (score > best) { best = score; try { localStorage.setItem("slidePuzzleBest", String(best)); } catch (e) {} }
+    if (mgUI) mgUI.showOver();
+  }
+  function trySlide(idx) {
+    if (state !== STATE_PLAY || anim) return;
+    var blank = board.indexOf(0);
+    if (neighbors(blank).indexOf(idx) < 0) { seInvalid(); logEvent("invalid"); return; }
+    var tile = board[idx];
+    var wasHome = board[tile - 1] === tile;
+    board[blank] = tile; board[idx] = 0;
+    moves++;
+    anim = { tile: tile, from: idx, to: blank, t: 0 };
+    seSlide(tile); logEvent("slide", { tile: tile });
+    if (!wasHome && board[tile - 1] === tile) { seHome(); logEvent("home", { tile: tile }); }
+    if (correctCount() === 8) finish(true);
+  }
+  function update(dt) {
+    if (anim) { anim.t += dt / 0.12; if (anim.t >= 1) anim = null; }
+    if (state !== STATE_PLAY) return;
+    elapsed += dt; timeLeft -= dt;
+    if (timeLeft <= 0) { timeLeft = 0; finish(false); }
+  }
+
+  // ---- 描画 ----
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function text(str, x, y, size, color, align) {
+    ctx.font = "bold " + size + "px 'Hiragino Kaku Gothic ProN','Hiragino Sans','Noto Sans JP',sans-serif";
+    ctx.textAlign = align || "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = color; ctx.fillText(str, x, y);
+  }
+  function drawBoard() {
+    roundRect(BX - 8, BY - 8, TILE * 3 + 16, TILE * 3 + 16, 16);
+    ctx.fillStyle = "rgba(0,0,0,.30)"; ctx.fill();
+    for (var i = 0; i < 9; i++) {
+      var tile = board[i];
+      if (!tile) continue;
+      var gx = BX + (i % 3) * TILE, gy = BY + Math.floor(i / 3) * TILE;
+      if (anim && anim.tile === tile) {
+        var fx = BX + (anim.from % 3) * TILE, fy = BY + Math.floor(anim.from / 3) * TILE;
+        var p = Math.min(1, anim.t);
+        gx = fx + (gx - fx) * p; gy = fy + (gy - fy) * p;
+      }
+      var home = board[tile - 1] === tile && i === tile - 1;
+      roundRect(gx + 4, gy + 4, TILE - 8, TILE - 8, 14);
+      ctx.fillStyle = home ? "#facc15" : "#14b8a6"; ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,.4)"; ctx.lineWidth = 2;
+      roundRect(gx + 4, gy + 4, TILE - 8, TILE - 8, 14); ctx.stroke();
+      text(String(tile), gx + TILE / 2, gy + TILE / 2 + 2, 44, home ? "#422006" : "#ffffff");
+    }
+  }
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    if (state === STATE_TITLE) {
+      text("すらいどパズル", W / 2, 62, 38, "#ffffff");
+      text("まいにち1本ゲーム Day 5", W / 2, 96, 15, "#5eead4");
+      text("タイルをすべらせて 1〜8 をそろえよう!", W / 2, 128, 16, "#ccfbf1");
+      text("90秒以内にクリアで高得点（手数と時間で減点）", W / 2, 152, 14, "#99f6e4");
+      text("時間切れは そろったマス×50点", W / 2, 174, 14, "#99f6e4");
+      drawBoard();
+      roundRect(W / 2 - 90, 530, 180, 56, 28);
+      ctx.fillStyle = "#facc15"; ctx.fill();
+      text("タップでスタート", W / 2, 559, 19, "#422006");
+      if (best > 0) text("ベストスコア " + best, W / 2, 612, 14, "#5eead4");
+      return;
+    }
+    text("のこり " + Math.ceil(timeLeft) + " 秒", 14, 28, 20, timeLeft < 15 ? "#fda4af" : "#ffffff", "left");
+    text(moves + " 手", W - 14, 28, 20, "#ffffff", "right");
+    text("そろったマス " + correctCount() + " / 8", 14, 58, 15, "#5eead4", "left");
+    text("クリア見込み " + potential() + " 点", W - 14, 58, 15, "#fde68a", "right");
+    roundRect(60, 84, 300, 14, 7);
+    ctx.fillStyle = "rgba(255,255,255,.12)"; ctx.fill();
+    var ratio = timeLeft / timeMax;
+    if (ratio > 0) {
+      roundRect(60, 84, Math.max(14, 300 * ratio), 14, 7);
+      ctx.fillStyle = ratio < 0.17 ? "#f43f5e" : "#2dd4bf"; ctx.fill();
+    }
+    text("空きマスのとなりのタイルをタップ", W / 2, 126, 15, "#ccfbf1");
+    text("黄色 = 正しい位置", W / 2, 150, 13, "#99f6e4");
+    drawBoard();
+    if (state === STATE_PLAY) text("タップ / クリック / 矢印キー", W / 2, 548, 13, "#5eead4");
+    if (state === STATE_OVER) {
+      ctx.fillStyle = "rgba(2,20,17,.88)"; ctx.fillRect(0, 0, W, H);
+      roundRect(45, 150, 330, 310, 20);
+      ctx.fillStyle = "rgba(6,35,31,.96)"; ctx.fill();
+      ctx.strokeStyle = "rgba(94,234,212,.45)"; ctx.lineWidth = 2;
+      roundRect(45, 150, 330, 310, 20); ctx.stroke();
+      text(cleared ? "クリア!" : "時間切れ…", W / 2, 196, 38, cleared ? "#facc15" : "#ffffff");
+      text("スコア " + score, W / 2, 256, 32, "#facc15");
+      text(moves + " 手 / " + Math.floor(elapsed) + " 秒 / そろったマス " + correctCount() + " / 8", W / 2, 298, 16, "#ccfbf1");
+      text("ベスト " + best, W / 2, 328, 16, "#5eead4");
+      roundRect(W / 2 - 90, 376, 180, 56, 28);
+      ctx.fillStyle = "#facc15"; ctx.fill();
+      text("もう一度あそぶ", W / 2, 405, 19, "#422006");
+    }
+  }
+  function loop(t) {
+    var dt = Math.min(0.05, (t - lastTime) / 1000 || 0);
+    lastTime = t; update(dt); draw();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  // ---- 入力 ----
+  function pointToLogical(e) {
+    var r = canvas.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
+  }
+  canvas.addEventListener("pointerdown", function (e) {
+    e.preventDefault();
+    if (mgUI && mgUI.isPanelOpen()) return;
+    if (audio.ctx && audio.ctx.state === "suspended") audio.ctx.resume();
+    if (state === STATE_TITLE) { startGame(); return; }
+    if (state === STATE_OVER) { if (performance.now() - overAt > 800) startGame(); return; }
+    var p = pointToLogical(e);
+    var c = Math.floor((p.x - BX) / TILE), r = Math.floor((p.y - BY) / TILE);
+    if (c >= 0 && c < 3 && r >= 0 && r < 3) trySlide(r * 3 + c);
+  });
+  window.addEventListener("keydown", function (e) {
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+    if (mgUI && mgUI.isPanelOpen()) return;
+    if (e.key === " " || e.key === "Enter") {
+      if (state === STATE_TITLE) startGame();
+      else if (state === STATE_OVER && performance.now() - overAt > 800) startGame();
+      e.preventDefault(); return;
+    }
+    if (state !== STATE_PLAY) return;
+    // 矢印キーは「その方向へタイルをすべらせる」
+    var blank = board.indexOf(0), r = Math.floor(blank / 3), c = blank % 3, src = -1;
+    if (e.key === "ArrowUp" && r < 2) src = blank + 3;
+    else if (e.key === "ArrowDown" && r > 0) src = blank - 3;
+    else if (e.key === "ArrowLeft" && c < 2) src = blank + 1;
+    else if (e.key === "ArrowRight" && c > 0) src = blank - 1;
+    if (src >= 0) { trySlide(src); e.preventDefault(); }
+  });
+})();
+</script>
+</body>
+</html>
