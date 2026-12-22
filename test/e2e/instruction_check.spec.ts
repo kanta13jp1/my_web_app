@@ -84,7 +84,7 @@ test('historical records expose all twelve conditions and real event excerpts', 
     await expect(page.locator('#run-summary')).toContainText(`条件 ${condition}`);
     await expect(page.locator('#run-tools')).toContainText('ツール使用イベント：0件');
     await expect(page.locator('#run-tools')).toContainText('全4イベント');
-    await expect(page.locator('#run-source')).toHaveAttribute('href', new RegExp(`/results/${version}-${condition}\\.json$`));
+    await expect(page.locator('#run-source')).toHaveAttribute('href', 'https://zenn.dev/kanta13jp1/articles/claude-code-agents-md-loading-test');
   }
   await page.locator('#run-select').selectOption('new-A');
   await expect(page.locator('#run-answer')).toHaveText('NONE');
@@ -129,6 +129,8 @@ test('captured inputs distinguish feature availability from both-file settings',
   await page.locator('#loading-cause details summary').click();
   await expect(page.locator('#cause-log')).toContainText('prompt.context');
   await expect(page.locator('#cause-source')).toContainText('元記録SHA-256');
+  await expect(page.locator('#cause-code')).toHaveAttribute('href', './cause.json');
+  await expect(page.locator('a[href*="zenn-content"]')).toHaveCount(0);
   await page.locator('#loading-cause').scrollIntoViewIfNeeded();
   await page.screenshot({path: info.outputPath('loading-cause.png'), fullPage: false});
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

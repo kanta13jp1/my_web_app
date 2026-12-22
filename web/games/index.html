@@ -102,7 +102,7 @@
   連続登録（ストリーク）は、スコアを登録した日を Asia/Tokyo 基準で数えたものです。登録しなかった日のプレイは数えられません。
 </div>
 
-<script src="common/muse-games-score.js"></script>
+<script src="/games/common/muse-games-score.js"></script>
 <script>
 (function () {
   "use strict";
@@ -199,7 +199,7 @@
     titleBox.appendChild(el("div", "desc", g.desc));
     head.appendChild(titleBox);
     var play = el("a", "btn", "▶ 遊ぶ");
-    play.href = g.slug + "/";
+    play.href = "/games/" + g.slug + "/index.html";
     head.appendChild(play);
     card.appendChild(head);
 
