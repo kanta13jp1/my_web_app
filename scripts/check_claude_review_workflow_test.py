@@ -61,6 +61,12 @@ class ClaudeReviewWorkflowTest(unittest.TestCase):
         self.assertIn("python scripts/check_high_risk_ultrareview_gate.py", contract)
         self.assertIn("persist-credentials: false", contract)
 
+    def test_trusted_review_waits_for_ready_instead_of_failing_drafts(self) -> None:
+        review = job_block(self.workflow, "review")
+        settings = review.split("    steps:\n", 1)[0]
+        self.assertIn("      github.event.pull_request.draft != true\n", settings)
+        self.assertIn("ready_for_review", types(event_block(self.workflow, "pull_request_target")))
+
     def test_wiring_check_runs_in_contract_and_independent_ci(self) -> None:
         contract = job_block(self.workflow, "high-risk-review-evidence")
         step = (
