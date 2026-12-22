@@ -5,19 +5,24 @@ on:
       - 'supabase/migrations/20261015170000_asset_calendar_reflections.sql'
       - 'supabase/tests/asset_calendar_reflection*'
       - '.github/workflows/asset-calendar-reflection-contract.yml'
+      - 'scripts/classify_asset_calendar_reflection_scope.py'
+      - 'test/scripts/test_classify_asset_calendar_reflection_scope.py'
       - 'lib/models/asset_calendar_reflection.dart'
       - 'lib/pages/asset_management_page.dart'
       - 'lib/services/asset_calendar_reflection_repository.dart'
       - 'lib/widgets/asset_calendar_reflection_panel.dart'
+      - 'lib/widgets/asset_calendar_refresh_control.dart'
       - 'test/models/asset_calendar_reflection_test.dart'
       - 'lib/widgets/asset_reflection_day_badge.dart'
       - 'test/widgets/asset_calendar_reflection_panel_test.dart'
+      - 'test/widgets/asset_calendar_refresh_control_test.dart'
       - 'test/e2e/asset_calendar_projection_test.dart'
       - 'test/widgets/asset_calendar_dining_review_candidate_test.dart'
       - '.github/actions/setup-flutter-sdk/**'
       - 'pubspec.yaml'
       - 'pubspec.lock'
       - 'lib/widgets/asset_month_end_snapshot_card.dart'
+      - 'lib/services/asset_month_end_snapshot_service.dart'
       - 'test/services/asset_month_end_snapshot_service_test.dart'
   workflow_dispatch:
 concurrency:
@@ -25,7 +30,39 @@ concurrency:
   cancel-in-progress: true
 permissions: {}
 jobs:
+  scope:
+    name: Classify calendar reflection scope
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    outputs:
+      run_sql: ${{ steps.classify.outputs.run_sql }}
+      run_flutter: ${{ steps.classify.outputs.run_flutter }}
+      run_chrome: ${{ steps.classify.outputs.run_chrome }}
+      reason: ${{ steps.classify.outputs.reason }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Run scope classifier contract tests
+        shell: bash
+        run: python3 -B test/scripts/test_classify_asset_calendar_reflection_scope.py
+      - name: Classify calendar reflection scope
+        id: classify
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          python3 -B scripts/classify_asset_calendar_reflection_scope.py \
+            --event-name "$EVENT_NAME" \
+            --github-output "$GITHUB_OUTPUT" \
+            --summary-file "$GITHUB_STEP_SUMMARY"
+
   ownership-contract:
+    needs: scope
+    if: needs.scope.outputs.run_sql == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -53,6 +90,8 @@ jobs:
           psql -h localhost -U postgres -d contract -v ON_ERROR_STOP=1 -f supabase/tests/asset_calendar_reflection_contract.sql
 
   flutter-focused:
+    needs: scope
+    if: needs.scope.outputs.run_flutter == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -92,8 +131,9 @@ jobs:
       - name: Verify reflection projection in the panel
         run: timeout 300s flutter test --no-pub --timeout 60s test/e2e/asset_calendar_projection_test.dart
 
-
   dining-chrome-widget:
+    needs: scope
+    if: needs.scope.outputs.run_chrome == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read

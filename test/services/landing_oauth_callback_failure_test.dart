@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:my_web_app/services/auth_callback_url.dart';
 import 'package:my_web_app/services/landing_oauth_callback_failure.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -158,6 +159,23 @@ void main() {
       );
       expect(failure.kind, LandingAuthFailureKind.emailLinkExpired);
       expect(failure.userMessage, contains('期限切れ'));
+    });
+
+    test('token_hash link network failures get their own email wording', () {
+      final failure = LandingOAuthCallbackFailure.fromError(
+        const EmailLinkSignInException(FormatException('offline')),
+      );
+      expect(failure.kind, LandingAuthFailureKind.emailLinkNotCompleted);
+      expect(failure.isEmailLinkFailure, isTrue);
+      expect(failure.heading, 'ログインを完了できませんでした');
+      expect(failure.userMessage, contains('メールのリンクをもう一度開く'));
+    });
+
+    test('token_hash verify errors for a used link read as expired', () {
+      final failure = LandingOAuthCallbackFailure.fromError(
+        const AuthException('Token has expired or is invalid'),
+      );
+      expect(failure.kind, LandingAuthFailureKind.emailLinkExpired);
     });
 
     test('Google failures keep the Google wording', () {

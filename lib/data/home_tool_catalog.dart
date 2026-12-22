@@ -4,6 +4,7 @@ import '../pages/aero_lab_page.dart';
 import '../pages/manekko_light_page.dart';
 import '../pages/pittari_stop_page.dart';
 import '../pages/speed_keisan_page.dart';
+import '../pages/slide_puzzle_page.dart';
 import '../pages/hosikuzu_page.dart';
 import '../pages/neon_showcase_page.dart';
 import '../pages/sound_bloom_page.dart';
@@ -2624,6 +2625,22 @@ List<HomeToolEntry> buildHomeToolCatalog({
         'Day 4',
       ],
       onOpen: (context) => _pushPage(context, const SpeedKeisanPage()),
+    ),
+    HomeToolEntry(
+      id: 'slide-puzzle',
+      sectionId: 'growth',
+      title: 'すらいどパズル',
+      subtitle: 'タイルをすべらせて1〜8をそろえるパズル（まいにち1本ゲーム Day 5）',
+      icon: Icons.sports_esports_outlined,
+      color: const Color(0xFF0F766E),
+      keywords: const <String>[
+        'すらいどパズル',
+        'ゲーム',
+        'パズル',
+        'まいにち1本ゲーム',
+        'Day 5',
+      ],
+      onOpen: (context) => _pushPage(context, const SlidePuzzlePage()),
     ),
     HomeToolEntry(
       id: 'hosikuzu',
