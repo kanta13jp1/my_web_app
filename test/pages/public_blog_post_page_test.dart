@@ -94,6 +94,9 @@ void main() {
       expect(find.textContaining('3つの確認ポイント'), findsOneWidget);
       expect(find.text('まずは無料で1件、AI体験を試してみませんか？'), findsOneWidget);
       expect(find.text('無料で1件AI体験を試す'), findsOneWidget);
+      // 説明文は確認ポイントと重複させず、体験で得られることを伝える。
+      expect(find.byKey(const Key('blog_trial_cta_benefit')), findsOneWidget);
+      expect(find.textContaining('登録不要で1件試して'), findsNothing);
       // ボタンの直前で登録・費用・所要時間の不安を解消する確認ポイント。
       expect(find.byKey(const Key('blog_trial_cta_points')), findsOneWidget);
       expect(find.text('登録不要'), findsOneWidget);
