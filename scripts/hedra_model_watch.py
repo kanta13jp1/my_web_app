@@ -414,9 +414,10 @@ def main(argv: list[str] | None = None) -> int:
                 "differences": {"added": [], "removed": [], "changed": []},
                 "error": "HEDRA_API_KEY is not configured",
             }
-            write_json(json_report_path, report)
-            report_path.parent.mkdir(parents=True, exist_ok=True)
-            report_path.write_text(render_markdown(report), encoding="utf-8")
+            # Deliberately write no report files: the workflow commits any
+            # change under docs/hedra-model-watch, and a timestamped skip
+            # report would create a bot commit every week. The warning
+            # annotation and the printed report below are the record.
             write_outputs(report)
             if os.environ.get("GITHUB_ACTIONS"):
                 print(

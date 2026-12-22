@@ -179,13 +179,12 @@ class HedraModelWatchTest(unittest.TestCase):
                 )
             self.assertEqual(exit_code, 0)
             self.assertFalse(snapshot.exists())
+            # No report files: a timestamped skip report would make the
+            # workflow commit a bot change every week.
+            self.assertFalse(markdown.exists())
+            self.assertFalse(report_json.exists())
             self.assertIn("status=skipped_no_api_key", outputs.read_text(encoding="utf-8"))
             self.assertIn("changed=false", outputs.read_text(encoding="utf-8"))
-            self.assertIn("Actions secret", markdown.read_text(encoding="utf-8"))
-            self.assertEqual(
-                json.loads(report_json.read_text(encoding="utf-8"))["status"],
-                "skipped_no_api_key",
-            )
 
     def test_http_error_includes_hedra_message(self) -> None:
         body = io.BytesIO(
