@@ -24,10 +24,17 @@ on the same date reuses its hidden event key and cannot create a duplicate.
 
 ## Authentication and request budget
 
-The workflow reads the existing `HEDRA_API_KEY` Actions secret and never writes
+The workflow reads the `HEDRA_API_KEY` GitHub Actions secret and never writes
 the key to files or logs. It performs one authenticated request each Tuesday at
-05:35 JST. A missing key, non-2xx response, invalid JSON, duplicate model ID, or
-response larger than 5 MiB fails closed without overwriting the prior snapshot.
+05:35 JST. A non-2xx response, invalid JSON, duplicate model ID, or response
+larger than 5 MiB fails closed without overwriting the prior snapshot.
+
+The Actions secret must be created explicitly (repository Settings > Secrets
+and variables > Actions > New repository secret > `HEDRA_API_KEY`). A Supabase
+secret of the same name does not reach GitHub Actions. While the Actions secret
+is missing, the watch job skips the request with a warning annotation and opens
+one deduplicated issue instead of failing every week; the first run after the
+secret is set creates the baseline.
 
 ## Deterministic check
 

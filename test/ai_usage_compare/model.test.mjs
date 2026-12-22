@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parse,compare} from '../../web/labs/ai-usage-compare/model.mjs';
-import {sample} from '../../web/labs/ai-usage-compare/sample.mjs';
+import {sample,source} from '../../web/labs/ai-usage-compare/sample.mjs';
 test('reproduces archived measurement means without changing cost scope', () => {
   const out=compare(parse(JSON.stringify(sample)),'A');
   assert.equal(out.length,3); assert.equal(out[0].meanInput,172169.5);
@@ -9,6 +9,7 @@ test('reproduces archived measurement means without changing cost scope', () => 
   assert.equal(out[2].meanInput,207643);
   assert.ok(Math.abs(out[0].runUSD-.7609595)<1e-10);
   assert.ok(out[0].modelUSD<out[0].runUSD);
+  assert.equal(source,'https://zenn.dev/kanta13jp1/articles/claude-md-webinar-transcript-ab-test');
 });
 test('rejects invalid counts, duplicate ids, mixed models and money scope', () => {
   for(const field of ['input','cacheWrite','cacheRead','output','turns']) for(const value of [-1,'3',1.5,null]) assert.throws(()=>parse(JSON.stringify([{...sample[0],[field]:value}])));
