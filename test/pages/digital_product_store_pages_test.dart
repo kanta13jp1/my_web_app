@@ -526,8 +526,10 @@ void main() {
           size: const Size(360, 800),
         );
 
-        final firstLink = find.byKey(const ValueKey('product-description-link-0'));
-        final secondLink = find.byKey(const ValueKey('product-description-link-1'));
+        final firstLink =
+            find.byKey(const ValueKey('product-description-link-0'));
+        final secondLink =
+            find.byKey(const ValueKey('product-description-link-1'));
         expect(firstLink, findsOneWidget);
         expect(secondLink, findsOneWidget);
         expect(find.text('見本ページ 1（新しいタブで開く）'), findsOneWidget);
@@ -544,8 +546,14 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(launched, <({Uri uri, bool isExternal})>[
-          (uri: Uri.parse('https://example.test/sample_1.jpg'), isExternal: true),
-          (uri: Uri.parse('https://example.test/sample_2.jpg'), isExternal: true),
+          (
+            uri: Uri.parse('https://example.test/sample_1.jpg'),
+            isExternal: true,
+          ),
+          (
+            uri: Uri.parse('https://example.test/sample_2.jpg'),
+            isExternal: true,
+          ),
         ]);
         expect(tester.takeException(), isNull);
       },
@@ -578,7 +586,10 @@ void main() {
 
         final link = find.byKey(const ValueKey('product-description-link-0'));
         expect(link, findsOneWidget);
-        expect(find.byKey(const ValueKey('product-description-link-1')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('product-description-link-1')),
+          findsNothing,
+        );
         expect(find.text('https://example.test/guide'), findsOneWidget);
 
         await tester.ensureVisible(link);

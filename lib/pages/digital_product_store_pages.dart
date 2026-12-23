@@ -1210,7 +1210,7 @@ class _ProductDescription extends StatelessWidget {
   final void Function(Uri uri) onOpenUrl;
 
   static final RegExp _labeledUrlPattern =
-      RegExp(r'^\s*(.+?)\s*[:：]\s*(https?://\S+)\s*$');
+      RegExp('https?://[^\\s\\)\\]>"\'`、。]+');
   static final RegExp _urlPattern =
       RegExp(r'https?://[^\s\)\]>\"'\`、。]+');
 
