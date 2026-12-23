@@ -667,13 +667,9 @@ class _DigitalProductPageState extends State<DigitalProductPage> {
           ),
         ),
         const SizedBox(height: 12),
-        Text(
-          product.effectiveDescription,
-          style: const TextStyle(
-            color: DesignTokens.textSecondary,
-            fontSize: 14,
-            height: 1.7,
-          ),
+        _ProductDescription(
+          description: product.effectiveDescription,
+          onOpenUrl: (uri) => unawaited(_urlLauncher(uri, true)),
         ),
         if (_communityRepository != null)
           Wrap(
@@ -1198,6 +1194,172 @@ class _ProductPreview extends StatelessWidget {
           _iconForType(product.type),
           size: 64,
           color: Colors.white.withValues(alpha: 0.9),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProductDescription extends StatelessWidget {
+  const _ProductDescription({
+    required this.description,
+    required this.onOpenUrl,
+  });
+
+  final String description;
+  final void Function(Uri uri) onOpenUrl;
+
+  static final RegExp _labeledUrlPattern =
+      RegExp(r'^\s*(.+?)\s*[:：]\s*(https?://\S+)\s*$');
+  static final RegExp _urlPattern =
+      RegExp(r'https?://[^\s\)\]>\"'\`、。]+');
+
+  static const TextStyle _bodyStyle = TextStyle(
+    color: DesignTokens.textSecondary,
+    fontSize: 14,
+    height: 1.7,
+  );
+
+  bool _isHttpUri(Uri? uri) {
+    return uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host.isNotEmpty;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_urlPattern.hasMatch(description)) {
+      return SelectableText(description, style: _bodyStyle);
+    }
+
+    final lines = description.split('\n');
+    final children = <Widget>[];
+    var linkIndex = 0;
+
+    for (final line in lines) {
+      if (line.trim().isEmpty) {
+        children.add(const SizedBox(height: 8));
+        continue;
+      }
+
+      final labeled = _labeledUrlPattern.firstMatch(line);
+      if (labeled != null) {
+        final label = labeled.group(1)!.trim();
+        final rawUrl = labeled.group(2)!;
+        final uri = Uri.tryParse(rawUrl);
+        if (_isHttpUri(uri)) {
+          children.add(
+            _DescriptionLinkRow(
+              linkIndex: linkIndex++,
+              label: '$label（新しいタブで開く）',
+              uri: uri!,
+              onOpenUrl: onOpenUrl,
+            ),
+          );
+          continue;
+        }
+      }
+
+      final matches = _urlPattern.allMatches(line).toList(growable: false);
+      if (matches.isEmpty) {
+        children.add(SelectableText(line, style: _bodyStyle));
+        continue;
+      }
+
+      var cursor = 0;
+      for (final match in matches) {
+        if (match.start > cursor) {
+          final before = line.substring(cursor, match.start).trim();
+          if (before.isNotEmpty) {
+            children.add(SelectableText(before, style: _bodyStyle));
+          }
+        }
+        final rawUrl = match.group(0)!;
+        final uri = Uri.tryParse(rawUrl);
+        if (_isHttpUri(uri)) {
+          children.add(
+            _DescriptionLinkRow(
+              linkIndex: linkIndex++,
+              label: rawUrl,
+              uri: uri!,
+              onOpenUrl: onOpenUrl,
+            ),
+          );
+        } else {
+          children.add(SelectableText(rawUrl, style: _bodyStyle));
+        }
+        cursor = match.end;
+      }
+      if (cursor < line.length) {
+        final after = line.substring(cursor).trim();
+        if (after.isNotEmpty) {
+          children.add(SelectableText(after, style: _bodyStyle));
+        }
+      }
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: children,
+    );
+  }
+}
+
+class _DescriptionLinkRow extends StatelessWidget {
+  const _DescriptionLinkRow({
+    required this.linkIndex,
+    required this.label,
+    required this.uri,
+    required this.onOpenUrl,
+  });
+
+  final int linkIndex;
+  final String label;
+  final Uri uri;
+  final void Function(Uri uri) onOpenUrl;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      link: true,
+      label: label,
+      child: Tooltip(
+        message: uri.toString(),
+        child: InkWell(
+          key: ValueKey('product-description-link-$linkIndex'),
+          onTap: () => onOpenUrl(uri),
+          borderRadius: BorderRadius.circular(6),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.only(top: 3),
+                  child: Icon(
+                    Icons.open_in_new,
+                    size: 15,
+                    color: DesignTokens.blueLight,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    label,
+                    style: const TextStyle(
+                      color: DesignTokens.blueLight,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      height: 1.5,
+                      decoration: TextDecoration.underline,
+                      decorationColor: DesignTokens.blueLight,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
