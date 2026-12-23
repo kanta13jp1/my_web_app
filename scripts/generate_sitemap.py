@@ -48,7 +48,19 @@ PUBLIC_ROUTES: list[tuple[str, str, str]] = [
     ("/tokusho", "0.4", "monthly"),
     ("/ai-dev-principles", "0.5", "monthly"),
     ("/referral", "0.4", "monthly"),
+    ("/music/future-funk/", "0.6", "weekly"),
 ]
+
+
+# 実測で更新を確認した主要URLの lastmod (2026-12-24 SEO監査)。
+# public-routes.json の date_modified より優先する。
+VERIFIED_LASTMODS: dict[str, str] = {
+    "/": "2026-12-24",
+    "/shop": "2026-12-24",
+    "/blog": "2026-12-24",
+    "/games": "2026-12-24",
+    "/music/future-funk/": "2026-12-24",
+}
 
 
 def discover_game_slugs(games_dir: Path) -> list[str]:
@@ -72,7 +84,7 @@ def build_sitemap(
     include_games_hub: bool = False,
 ) -> str:
     base = base_url.rstrip("/")
-    verified_lastmods = public_lastmods or {}
+    verified_lastmods = {**(public_lastmods or {}), **VERIFIED_LASTMODS}
     lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
