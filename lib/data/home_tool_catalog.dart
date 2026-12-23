@@ -6,6 +6,7 @@ import '../pages/pittari_stop_page.dart';
 import '../pages/speed_keisan_page.dart';
 import '../pages/slide_puzzle_page.dart';
 import '../pages/block_kuzushi_page.dart';
+import '../pages/kyusu_splash_page.dart';
 import '../pages/hosikuzu_page.dart';
 import '../pages/neon_showcase_page.dart';
 import '../pages/sound_bloom_page.dart';
@@ -2658,6 +2659,22 @@ List<HomeToolEntry> buildHomeToolCatalog({
         'Day 6',
       ],
       onOpen: (context) => _pushPage(context, const BlockKuzushiPage()),
+    ),
+    HomeToolEntry(
+      id: 'kyusu-splash',
+      sectionId: 'growth',
+      title: '急須スプラッシュ',
+      subtitle: '急須が釉薬を注ぎ合う3対3・90秒の塗り合いバトル（まいにち1本ゲーム Day 7）',
+      icon: Icons.sports_esports_outlined,
+      color: const Color(0xFF0F766E),
+      keywords: const <String>[
+        '急須スプラッシュ',
+        'ゲーム',
+        '3D',
+        'まいにち1本ゲーム',
+        'Day 7',
+      ],
+      onOpen: (context) => _pushPage(context, const KyusuSplashPage()),
     ),
     HomeToolEntry(
       id: 'hosikuzu',
