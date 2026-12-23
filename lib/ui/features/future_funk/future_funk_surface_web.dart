@@ -12,8 +12,7 @@ class FutureFunkSurface extends StatefulWidget {
   State<FutureFunkSurface> createState() => _FutureFunkSurfaceState();
 }
 
-class _FutureFunkSurfaceState extends State<FutureFunkSurface>
-    with RouteAware {
+class _FutureFunkSurfaceState extends State<FutureFunkSurface> with RouteAware {
   web.HTMLIFrameElement? _frame;
   bool _visible = true;
 
