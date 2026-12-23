@@ -14,10 +14,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(const MaterialApp(home: FutureFunkPage()));
     expect(find.text('Future Funk'), findsOneWidget);
-    expect(
-      find.text('Future FunkはWeb版のmy_web_appで利用できます。'),
-      findsOneWidget,
-    );
+    expect(find.text('Future FunkはWeb版のmy_web_appで利用できます。'), findsOneWidget);
     expect(find.byTooltip('Future Funkを別タブで開く'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
