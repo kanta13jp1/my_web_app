@@ -69,6 +69,7 @@ const Map<String, String> _consolidatedFeatureLabels = <String, String>{
   '/speed-keisan': 'スピードけいさん',
   '/slide-puzzle': 'すらいどパズル',
   '/block-kuzushi': 'ブロックくずし',
+  '/future-funk': 'Future Funk',
   '/kyusu-splash': '急須スプラッシュ',
   '/hosikuzu': 'ほしくずキャッチ',
   '/neon-showcase': 'Gemini 4 作品館 · NEON SHOWCASE',
