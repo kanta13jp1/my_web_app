@@ -51,11 +51,25 @@ PUBLIC_ROUTES: list[tuple[str, str, str]] = [
 ]
 
 
+def discover_game_slugs(games_dir: Path) -> list[str]:
+    """web/games/<slug>/index.html が実在する公開ゲーム一覧を昇順で返す。"""
+    if not games_dir.is_dir():
+        return []
+    return sorted(
+        child.name
+        for child in games_dir.iterdir()
+        if child.is_dir() and (child / "index.html").is_file()
+    )
+
+
 def build_sitemap(
     base_url: str,
     vs_slugs: list[str],
     fallback_date: str | None,
     public_lastmods: dict[str, str] | None = None,
+    *,
+    game_slugs: list[str] | None = None,
+    include_games_hub: bool = False,
 ) -> str:
     base = base_url.rstrip("/")
     verified_lastmods = public_lastmods or {}
@@ -86,6 +100,23 @@ def build_sitemap(
             verified_lastmods.get(path, fallback_date),
         )
 
+    if include_games_hub:
+        url_entry(
+            f"{base}/games",
+            "0.8",
+            "daily",
+            verified_lastmods.get("/games", fallback_date),
+        )
+
+    for slug in game_slugs or []:
+        path = f"/games/{slug}"
+        url_entry(
+            f"{base}{path}",
+            "0.6",
+            "weekly",
+            verified_lastmods.get(path, fallback_date),
+        )
+
     for slug in vs_slugs:
         url_entry(
             f"{base}/vs-{slug}",
@@ -104,6 +135,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--out", required=True, help="出力先 sitemap.xml パス")
     ap.add_argument("--routes", default="web/seo/comparison-routes.json")
     ap.add_argument("--public-routes", default="web/seo/public-routes.json")
+    ap.add_argument("--games-dir", default="web/games")
     ap.add_argument("--base-url", default=None)
     ap.add_argument("--date", default=None,
                     help="全URLへ適用する明示的なlastmod (YYYY-MM-DD)。通常は省略")
@@ -122,11 +154,27 @@ def main(argv: list[str]) -> int:
         if route.get("date_modified")
     }
 
-    xml = build_sitemap(base_url, vs_slugs, args.date, public_lastmods)
+    games_dir = Path(args.games_dir)
+    include_games_hub = (games_dir / "index.html").is_file()
+    game_slugs = discover_game_slugs(games_dir)
+
+    xml = build_sitemap(
+        base_url,
+        vs_slugs,
+        args.date,
+        public_lastmods,
+        game_slugs=game_slugs,
+        include_games_hub=include_games_hub,
+    )
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(xml, encoding="utf-8")
-    total = len(PUBLIC_ROUTES) + len(vs_slugs)
+    total = (
+        len(PUBLIC_ROUTES)
+        + (1 if include_games_hub else 0)
+        + len(game_slugs)
+        + len(vs_slugs)
+    )
     dated = xml.count("<lastmod>")
     print(f"wrote {total} URLs to {out} ({dated} verified lastmod values)")
     return 0

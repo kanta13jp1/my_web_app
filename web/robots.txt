@@ -13,7 +13,7 @@ Allow: /public-guitar-gallery
 Allow: /philosophy
 Allow: /ai-dev-principles
 Allow: /blog
-Allow: /games/
+Allow: /games
 Allow: /competitors
 Allow: /shop
 Allow: /development-achievements
