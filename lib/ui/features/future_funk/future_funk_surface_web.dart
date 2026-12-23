@@ -55,7 +55,7 @@ class _FutureFunkSurfaceState extends State<FutureFunkSurface>
             _frame = frame;
             frame
               ..title = 'Future Funk コード生成再生'
-              ..src = '/future-funk/index.html'
+              ..src = '/music/future-funk/index.html'
               ..referrerPolicy = 'no-referrer'
               ..allow =
                   "display-capture 'self'; camera 'none'; microphone 'none'; "

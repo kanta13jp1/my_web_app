@@ -7,7 +7,7 @@ import '../ui/features/future_funk/future_funk_surface.dart';
 class FutureFunkPage extends StatelessWidget {
   const FutureFunkPage({super.key});
 
-  static const assetPath = '/future-funk/index.html';
+  static const assetPath = '/music/future-funk/index.html';
 
   @override
   Widget build(BuildContext context) {
