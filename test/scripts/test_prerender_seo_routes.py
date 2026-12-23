@@ -640,6 +640,27 @@ class SitemapTest(unittest.TestCase):
         actual = (repo_root / "web" / "sitemap.xml").read_text(encoding="utf-8")
         self.assertEqual(actual, expected)
 
+    def test_checked_in_sitemap_and_static_pages_have_no_non_root_trailing_slashes(
+        self,
+    ) -> None:
+        repo_root = Path(__file__).resolve().parents[2]
+        for path, _, _ in STATIC_PAGES:
+            self.assertFalse(
+                path.endswith("/"),
+                f"STATIC_PAGES path must be slashless: {path}",
+            )
+        actual = (repo_root / "web" / "sitemap.xml").read_text(encoding="utf-8")
+        self.assertIn(f"<loc>{BASE}/music/future-funk</loc>", actual)
+        self.assertNotIn(f"<loc>{BASE}/music/future-funk/</loc>", actual)
+        root = xml.dom.minidom.parseString(actual)
+        for node in root.getElementsByTagName("loc"):
+            loc = node.firstChild.nodeValue
+            if loc != f"{BASE}/":
+                self.assertFalse(
+                    loc.endswith("/"),
+                    f"sitemap loc must not end with trailing slash: {loc}",
+                )
+
 
 class Stage2OgpAssetsTest(unittest.TestCase):
     @classmethod

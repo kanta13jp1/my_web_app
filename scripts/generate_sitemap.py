@@ -54,7 +54,7 @@ PUBLIC_ROUTES: list[tuple[str, str, str]] = [
 # Flutter ルートではない実在の静的ページ (web/<path>/index.html が正本)。
 # prerender 対象ではないため PUBLIC_ROUTES には入れない。(path, priority, changefreq)
 STATIC_PAGES: list[tuple[str, str, str]] = [
-    ("/music/future-funk/", "0.6", "weekly"),
+    ("/music/future-funk", "0.6", "weekly"),
 ]
 
 # prerender 対象外ルート (トップ・ゲーム一覧・静的ページ) の検証済み lastmod。
@@ -63,7 +63,7 @@ STATIC_PAGES: list[tuple[str, str, str]] = [
 VERIFIED_LASTMODS: dict[str, str] = {
     "/": "2026-12-24",
     "/games": "2026-12-24",
-    "/music/future-funk/": "2026-12-24",
+    "/music/future-funk": "2026-12-24",
 }
 
 
