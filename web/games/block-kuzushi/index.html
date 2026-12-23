@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ブロックくずし | まいにち1本ゲーム Day 6</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; background: #14102e; font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+  #wrap { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+  canvas { display: block; background: linear-gradient(180deg, #1b1640 0%, #241a52 70%, #2e1f66 100%); border-radius: 8px; box-shadow: 0 0 40px rgba(129, 140, 248, .30); }
+  #muteBtn { position: fixed; bottom: 10px; right: 10px; z-index: 10; background: rgba(36, 26, 82, .88); color: #e0e7ff; border: 1px solid rgba(165, 180, 252, .55); border-radius: 999px; padding: 6px 12px; font-size: 13px; font-family: inherit; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="game"></canvas><button id="muteBtn" type="button">♪ ON</button></div>
+<script>
+(function () {
+  "use strict";
+  var canvas = document.getElementById("game");
+  var ctx = canvas.getContext("2d");
+  var W = 420, H = 640;
+  var DPR = Math.min(window.devicePixelRatio || 1, 2);
+  function resize() {
+    var scale = Math.min(window.innerWidth / W, window.innerHeight / H);
+    canvas.style.width = Math.floor(W * scale) + "px";
+    canvas.style.height = Math.floor(H * scale) + "px";
+    canvas.width = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  var COLS = 5, ROWS = 3, BW = 74, BH = 26, GAP = 6;
+  var BX0 = (W - (COLS * BW + (COLS - 1) * GAP)) / 2, BY0 = 140;
+  var ROW_COLORS = ["#f43f5e", "#fb923c", "#facc15", "#34d399"];
+  var ROW_POINTS = [50, 40, 30, 20];
+  var PADDLE_W = 84, PADDLE_H = 14, PADDLE_Y = 524;
+  var STATE_TITLE = 0, STATE_PLAY = 1, STATE_OVER = 2;
+  var state = STATE_TITLE;
+  var bricks = [], score = 0, best = 0, lives = 3, level = 1, broken = 0;
+  var paddleX = W / 2, paddleTarget = W / 2;
+  var ball = { x: W / 2, y: 420, vx: 0, vy: 0, r: 9 };
+  var ballWait = 0, overAt = 0, lastTime = 0, playT0 = 0, elapsed = 0;
+  try { best = parseInt(localStorage.getItem("blockKuzushiBest") || "0", 10) || 0; } catch (e) { best = 0; }
+
+  // ---- サウンド（Web Audio API 合成・外部音源なし） BGM 140BPM 16ステップ ----
+  var BGM_BPM = 140, STEP_DUR = 60 / BGM_BPM / 2;
+  var LEAD = [69,0,72,76, 0,74,72,0, 69,0,72,76, 79,0,76,74];
+  var BASS = [45,52,41,48,43,50,45,52];
+  var audio = { ctx: null, master: null, muted: false, bgmTimer: null, step: 0, nextTime: 0 };
+  try { audio.muted = localStorage.getItem("blockKuzushiMuted") === "1"; } catch (e) { audio.muted = false; }
+  window.__gameAudio = audio;
+  window.__gameEvents = [];
+  function logEvent(type, extra) {
+    var ev = { type: type, t: playT0 ? (performance.now() - playT0) / 1000 : 0 };
+    if (extra) for (var k in extra) ev[k] = extra[k];
+    window.__gameEvents.push(ev);
+  }
+  function bricksLeft() { var n = 0; for (var i = 0; i < bricks.length; i++) if (bricks[i]) n++; return n; }
+  window.__gameState = function () {
+    return { state: state, score: score, best: best, lives: lives, level: level,
+             broken: broken, bricksLeft: bricksLeft(), bricks: bricks.slice(),
+             ballX: ball.x, ballY: ball.y, ballVX: ball.vx, ballVY: ball.vy, paddleX: paddleX };
+  };
+  function mtof(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+  function ensureAudio() {
+    if (audio.ctx) return;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    var c = new AC();
+    audio.ctx = c;
+    audio.master = c.createGain();
+    audio.master.gain.value = audio.muted ? 0 : 0.9;
+    audio.master.connect(c.destination);
+  }
+  function toneAt(midi, t, dur, type, vol) {
+    if (!audio.ctx) return;
+    var c = audio.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(mtof(midi), t);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(audio.master);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+  function toneNow(midi, dur, type, vol, delay) {
+    if (audio.ctx) toneAt(midi, audio.ctx.currentTime + (delay || 0), dur, type, vol);
+  }
+  function seStart() { [57,64,69,76].forEach(function (m, i) { toneNow(m, 0.11, "square", 0.10, i * 0.07); }); }
+  function sePaddle() { toneNow(64, 0.07, "sine", 0.16); }
+  function seBrick(row) { toneNow(88 - row * 4, 0.09, "triangle", 0.18); }
+  function seWall() { toneNow(52, 0.05, "sine", 0.07); }
+  function seMiss() { [64,59,52].forEach(function (m, i) { toneNow(m, 0.15, "sawtooth", 0.10, i * 0.13); }); }
+  function seClear() { [69,73,76,81,85].forEach(function (m, i) { toneNow(m, 0.16, "triangle", 0.18, i * 0.09); }); }
+  function seOver() { [64,60,57,52].forEach(function (m, i) { toneNow(m, 0.17, "square", 0.11, i * 0.17); }); toneNow(40, 0.42, "square", 0.11, 0.68); }
+  function scheduleStep(step, t) {
+    var lead = LEAD[step % 16];
+    if (lead) toneAt(lead, t, STEP_DUR * 0.9, "square", 0.035);
+    if (step % 2 === 0) { var bb = BASS[(step / 2) % 8]; if (bb) toneAt(bb, t, STEP_DUR * 1.9, "triangle", 0.075); }
+  }
+  function startBGM() {
+    if (!audio.ctx) return;
+    stopBGM(); audio.step = 0; audio.nextTime = audio.ctx.currentTime + 0.08;
+    audio.bgmTimer = setInterval(function () {
+      if (state !== STATE_PLAY || !audio.ctx) return;
+      while (audio.nextTime < audio.ctx.currentTime + 0.18) {
+        scheduleStep(audio.step, audio.nextTime);
+        audio.nextTime += STEP_DUR; audio.step++;
+      }
+    }, 90);
+  }
+  function stopBGM() { if (audio.bgmTimer) { clearInterval(audio.bgmTimer); audio.bgmTimer = null; } }
+  var muteBtn = document.getElementById("muteBtn");
+  function drawMute() { muteBtn.textContent = audio.muted ? "♪ OFF" : "♪ ON"; }
+  muteBtn.addEventListener("click", function (e) {
+    e.preventDefault(); e.stopPropagation();
+    audio.muted = !audio.muted;
+    try { localStorage.setItem("blockKuzushiMuted", audio.muted ? "1" : "0"); } catch (err) {}
+    if (audio.master) audio.master.gain.value = audio.muted ? 0 : 0.9;
+    drawMute();
+  });
+  drawMute();
+
+  // ---- オンラインランキング（my_web_app 配置時のみ共通基盤を読み込む） ----
+  var mgUI = null;
+  if (/\/games\//.test(location.pathname)) {
+    var sc = document.createElement("script");
+    sc.src = "../common/muse-games-score.js";
+    sc.onload = function () {
+      if (window.MuseGames) mgUI = MuseGames.mountGameUI({
+        canvas: canvas, slug: "block-kuzushi",
+        theme: { accent: "#fb923c", accentText: "#431407", panel: "rgba(36,26,82,.97)",
+                 border: "rgba(165,180,252,.55)", text: "#e0e7ff", sub: "#a5b4fc", input: "rgba(20,16,46,.92)" },
+        getResult: function () {
+          return { score: score, level: level,
+                   playSeconds: playT0 ? Math.round((performance.now() - playT0) / 1000) : null };
+        }
+      });
+    };
+    document.head.appendChild(sc);
+  }
+
+  // ---- ゲーム進行 ----
+  function resetBricks() {
+    bricks = [];
+    for (var i = 0; i < COLS * ROWS; i++) bricks.push(true);
+  }
+  function ballSpeed() { return 500 + (level - 1) * 50; }
+  function resetBall(wait) {
+    ball.x = paddleX; ball.y = PADDLE_Y - 30;
+    var sp = ballSpeed(), ang = -Math.PI / 2 + (Math.random() * 0.7 - 0.35);
+    ball.vx = Math.cos(ang) * sp; ball.vy = Math.sin(ang) * sp;
+    ballWait = wait;
+  }
+  function startGame() {
+    score = 0; lives = 3; level = 1; broken = 0; elapsed = 0;
+    paddleX = W / 2; paddleTarget = W / 2;
+    resetBricks(); resetBall(0.5);
+    state = STATE_PLAY;
+    playT0 = performance.now();
+    ensureAudio();
+    if (audio.ctx && audio.ctx.state === "suspended") audio.ctx.resume();
+    if (mgUI) mgUI.hideAll();
+    logEvent("start"); seStart(); startBGM();
+  }
+  function finish() {
+    state = STATE_OVER; overAt = performance.now();
+    stopBGM(); seOver(); logEvent("over");
+    if (score > best) { best = score; try { localStorage.setItem("blockKuzushiBest", String(best)); } catch (e) {} }
+    if (mgUI) mgUI.showOver();
+  }
+  function levelClear() {
+    score += 500;
+    seClear(); logEvent("clear", { level: level });
+    level++;
+    resetBricks(); resetBall(0.9);
+  }
+  function miss() {
+    lives--;
+    seMiss(); logEvent("miss", { lives: lives });
+    if (lives <= 0) { finish(); return; }
+    resetBall(0.9);
+  }
+  function stepBall(dt) {
+    if (ballWait > 0) { ballWait -= dt; ball.x = paddleX; ball.y = PADDLE_Y - 30; return; }
+    var sub = 4, sdt = dt / sub;
+    for (var s = 0; s < sub; s++) {
+      ball.x += ball.vx * sdt; ball.y += ball.vy * sdt;
+      if (ball.x < ball.r + 4) { ball.x = ball.r + 4; ball.vx = Math.abs(ball.vx); seWall(); logEvent("wall"); }
+      if (ball.x > W - ball.r - 4) { ball.x = W - ball.r - 4; ball.vx = -Math.abs(ball.vx); seWall(); logEvent("wall"); }
+      if (ball.y < ball.r + 64) { ball.y = ball.r + 64; ball.vy = Math.abs(ball.vy); seWall(); logEvent("wall"); }
+      // パドル
+      if (ball.vy > 0 && ball.y + ball.r >= PADDLE_Y && ball.y - ball.r <= PADDLE_Y + PADDLE_H &&
+          Math.abs(ball.x - paddleX) <= PADDLE_W / 2 + ball.r) {
+        var rel = Math.max(-1, Math.min(1, (ball.x - paddleX) / (PADDLE_W / 2)));
+        var sp = ballSpeed(), ang = -Math.PI / 2 + rel * 1.05;
+        ball.vx = Math.cos(ang) * sp; ball.vy = Math.sin(ang) * sp;
+        ball.y = PADDLE_Y - ball.r - 1;
+        sePaddle(); logEvent("paddle");
+      }
+      // ブロック
+      var hit = false;
+      for (var i = 0; i < bricks.length && !hit; i++) {
+        if (!bricks[i]) continue;
+        var c = i % COLS, r = Math.floor(i / COLS);
+        var bx = BX0 + c * (BW + GAP), by = BY0 + r * (BH + GAP);
+        if (ball.x + ball.r > bx && ball.x - ball.r < bx + BW &&
+            ball.y + ball.r > by && ball.y - ball.r < by + BH) {
+          bricks[i] = false; broken++;
+          score += ROW_POINTS[r];
+          seBrick(r); logEvent("brick", { row: r });
+          var overlapX = Math.min(ball.x + ball.r - bx, bx + BW - (ball.x - ball.r));
+          var overlapY = Math.min(ball.y + ball.r - by, by + BH - (ball.y - ball.r));
+          if (overlapX < overlapY) ball.vx = (ball.x < bx + BW / 2) ? -Math.abs(ball.vx) : Math.abs(ball.vx);
+          else ball.vy = (ball.y < by + BH / 2) ? -Math.abs(ball.vy) : Math.abs(ball.vy);
+          hit = true;
+        }
+      }
+      if (bricksLeft() === 0) { levelClear(); return; }
+      if (ball.y - ball.r > H) { miss(); return; }
+    }
+  }
+  function update(dt) {
+    if (state !== STATE_PLAY) return;
+    elapsed += dt;
+    var diff = paddleTarget - paddleX;
+    paddleX += Math.max(-900 * dt, Math.min(900 * dt, diff));
+    paddleX = Math.max(PADDLE_W / 2 + 4, Math.min(W - PADDLE_W / 2 - 4, paddleX));
+    stepBall(dt);
+  }
+
+  // ---- 描画 ----
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function text(str, x, y, size, color, align) {
+    ctx.font = "bold " + size + "px 'Hiragino Kaku Gothic ProN','Hiragino Sans','Noto Sans JP',sans-serif";
+    ctx.textAlign = align || "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = color; ctx.fillText(str, x, y);
+  }
+  function drawBricks() {
+    for (var i = 0; i < bricks.length; i++) {
+      if (!bricks[i]) continue;
+      var c = i % COLS, r = Math.floor(i / COLS);
+      var bx = BX0 + c * (BW + GAP), by = BY0 + r * (BH + GAP);
+      roundRect(bx, by, BW, BH, 6);
+      ctx.fillStyle = ROW_COLORS[r]; ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.35)";
+      roundRect(bx + 3, by + 3, BW - 6, 7, 3); ctx.fill();
+    }
+  }
+  function drawField(showActors) {
+    ctx.strokeStyle = "rgba(165,180,252,.35)"; ctx.lineWidth = 2;
+    ctx.strokeRect(4, 64, W - 8, H - 68);
+    drawBricks();
+    if (showActors === false) return;
+    roundRect(paddleX - PADDLE_W / 2, PADDLE_Y, PADDLE_W, PADDLE_H, 7);
+    ctx.fillStyle = "#818cf8"; ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.45)";
+    roundRect(paddleX - PADDLE_W / 2 + 4, PADDLE_Y + 2, PADDLE_W - 8, 4, 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffffff"; ctx.fill();
+    ctx.strokeStyle = "rgba(251,146,60,.9)"; ctx.lineWidth = 2; ctx.stroke();
+  }
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    if (state === STATE_TITLE) {
+      text("ブロックくずし", W / 2, 52, 38, "#ffffff");
+      text("まいにち1本ゲーム Day 6", W / 2, 86, 15, "#a5b4fc");
+      if (!bricks.length) resetBricks();
+      drawField(false);
+      text("パドルを動かしてボールを跳ね返し", W / 2, 452, 16, "#e0e7ff");
+      text("ブロックを全部くずすとレベルクリア（+500点）", W / 2, 478, 15, "#c7d2fe");
+      text("ボールは3回まで落とせるよ", W / 2, 504, 15, "#c7d2fe");
+      roundRect(W / 2 - 90, 530, 180, 56, 28);
+      ctx.fillStyle = "#fb923c"; ctx.fill();
+      text("タップでスタート", W / 2, 559, 19, "#431407");
+      if (best > 0) text("ベストスコア " + best, W / 2, 612, 14, "#a5b4fc");
+      return;
+    }
+    text("スコア " + score, 14, 28, 20, "#ffffff", "left");
+    text("レベル " + level, W / 2, 28, 18, "#fde68a");
+    var hearts = "";
+    for (var i = 0; i < 3; i++) hearts += (i < lives ? "♥" : "♡");
+    text(hearts, W - 14, 28, 20, "#fda4af", "right");
+    text("のこりブロック " + bricksLeft() + " / " + (COLS * ROWS), W / 2, 52, 13, "#a5b4fc");
+    drawField();
+    if (state === STATE_PLAY) text("ドラッグ / ←→キーでパドル移動", W / 2, 566, 13, "#a5b4fc");
+    if (state === STATE_OVER) {
+      ctx.fillStyle = "rgba(16,12,38,.88)"; ctx.fillRect(0, 0, W, H);
+      roundRect(45, 150, 330, 310, 20);
+      ctx.fillStyle = "rgba(27,22,64,.96)"; ctx.fill();
+      ctx.strokeStyle = "rgba(165,180,252,.45)"; ctx.lineWidth = 2;
+      roundRect(45, 150, 330, 310, 20); ctx.stroke();
+      text("ゲームオーバー", W / 2, 196, 36, "#ffffff");
+      text("スコア " + score, W / 2, 256, 32, "#fb923c");
+      text("レベル " + level + " 到達 / くずしたブロック " + broken + " 個", W / 2, 298, 16, "#e0e7ff");
+      text("ベスト " + best, W / 2, 328, 16, "#a5b4fc");
+      roundRect(W / 2 - 90, 376, 180, 56, 28);
+      ctx.fillStyle = "#fb923c"; ctx.fill();
+      text("もう一度あそぶ", W / 2, 405, 19, "#431407");
+    }
+  }
+  function loop(t) {
+    var dt = Math.min(0.05, (t - lastTime) / 1000 || 0);
+    lastTime = t; update(dt); draw();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  // ---- 入力 ----
+  function pointToLogical(e) {
+    var r = canvas.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
+  }
+  canvas.addEventListener("pointerdown", function (e) {
+    e.preventDefault();
+    if (mgUI && mgUI.isPanelOpen()) return;
+    if (audio.ctx && audio.ctx.state === "suspended") audio.ctx.resume();
+    if (state === STATE_TITLE) { startGame(); return; }
+    if (state === STATE_OVER) { if (performance.now() - overAt > 800) startGame(); return; }
+    paddleTarget = pointToLogical(e).x;
+  });
+  canvas.addEventListener("pointermove", function (e) {
+    if (state !== STATE_PLAY) return;
+    if (mgUI && mgUI.isPanelOpen()) return;
+    paddleTarget = pointToLogical(e).x;
+  });
+  var keys = {};
+  window.addEventListener("keydown", function (e) {
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+    if (mgUI && mgUI.isPanelOpen()) return;
+    if (e.key === " " || e.key === "Enter") {
+      if (state === STATE_TITLE) startGame();
+      else if (state === STATE_OVER && performance.now() - overAt > 800) startGame();
+      e.preventDefault(); return;
+    }
+    if (state !== STATE_PLAY) return;
+    if (e.key === "ArrowLeft") { paddleTarget = Math.max(PADDLE_W / 2 + 4, paddleTarget - 46); e.preventDefault(); }
+    else if (e.key === "ArrowRight") { paddleTarget = Math.min(W - PADDLE_W / 2 - 4, paddleTarget + 46); e.preventDefault(); }
+  });
+})();
+</script>
+</body>
+</html>

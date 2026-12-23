@@ -29,6 +29,7 @@ const List<String> kAllAppRoutes = <String>[
   '/pittari-stop',
   '/speed-keisan',
   '/slide-puzzle',
+  '/block-kuzushi',
   '/hosikuzu',
   '/neon-showcase',
   '/affiliate-marketing',

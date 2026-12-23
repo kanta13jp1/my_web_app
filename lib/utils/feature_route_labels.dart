@@ -68,6 +68,7 @@ const Map<String, String> _consolidatedFeatureLabels = <String, String>{
   '/pittari-stop': 'ぴったりストップ',
   '/speed-keisan': 'スピードけいさん',
   '/slide-puzzle': 'すらいどパズル',
+  '/block-kuzushi': 'ブロックくずし',
   '/hosikuzu': 'ほしくずキャッチ',
   '/neon-showcase': 'Gemini 4 作品館 · NEON SHOWCASE',
   '/ai-observability': 'AI 可観測性',

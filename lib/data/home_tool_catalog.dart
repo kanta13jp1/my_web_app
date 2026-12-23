@@ -5,6 +5,7 @@ import '../pages/manekko_light_page.dart';
 import '../pages/pittari_stop_page.dart';
 import '../pages/speed_keisan_page.dart';
 import '../pages/slide_puzzle_page.dart';
+import '../pages/block_kuzushi_page.dart';
 import '../pages/hosikuzu_page.dart';
 import '../pages/neon_showcase_page.dart';
 import '../pages/sound_bloom_page.dart';
@@ -2641,6 +2642,22 @@ List<HomeToolEntry> buildHomeToolCatalog({
         'Day 5',
       ],
       onOpen: (context) => _pushPage(context, const SlidePuzzlePage()),
+    ),
+    HomeToolEntry(
+      id: 'block-kuzushi',
+      sectionId: 'growth',
+      title: 'ブロックくずし',
+      subtitle: 'パドルでボールを跳ね返してブロックを全部くずすアクション（まいにち1本ゲーム Day 6）',
+      icon: Icons.sports_esports_outlined,
+      color: const Color(0xFF4338CA),
+      keywords: const <String>[
+        'ブロックくずし',
+        'ゲーム',
+        'アクション',
+        'まいにち1本ゲーム',
+        'Day 6',
+      ],
+      onOpen: (context) => _pushPage(context, const BlockKuzushiPage()),
     ),
     HomeToolEntry(
       id: 'hosikuzu',
