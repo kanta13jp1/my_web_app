@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>急須スプラッシュ | まいにち1本ゲーム Day 7</title>
+<meta name="description" content="急須が釉薬を注ぎ合う3対3・90秒の塗り合いゲーム。オンラインランキングつき。">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#1d1a17;font-family:"Hiragino Maru Gothic ProN","Yu Gothic UI","Meiryo",sans-serif;user-select:none;color:#fff}
+  canvas{display:block}
+  :root{--a:#2fa59b;--b:#e2742c}
+  #hud{position:fixed;inset:0;pointer-events:none}
+  #top{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:min(560px,92vw);text-align:center}
+  #timer{font-size:36px;font-weight:bold;text-shadow:0 2px 5px #000}
+  #bar{position:relative;height:18px;border-radius:9px;overflow:hidden;background:#d8cdbb;border:2px solid #fff;margin-top:2px}
+  #barA,#barB{position:absolute;top:0;bottom:0}
+  #barA{left:0;background:var(--a)} #barB{right:0;background:var(--b)}
+  #pct{display:flex;justify-content:space-between;font-weight:bold;text-shadow:0 1px 3px #000;font-size:15px;margin-top:2px}
+  #status{position:absolute;left:18px;bottom:18px;width:230px;font-size:13px;text-shadow:0 1px 3px #000}
+  .gauge{height:14px;background:rgba(0,0,0,.45);border-radius:7px;overflow:hidden;margin:3px 0 9px;border:1px solid rgba(255,255,255,.7)}
+  .gauge>div{height:100%;width:100%}
+  #help{position:absolute;right:16px;bottom:16px;background:rgba(0,0,0,.45);padding:8px 12px;border-radius:8px;font-size:13px;line-height:1.6}
+  #feed{position:absolute;right:16px;top:14px;text-align:right;font-size:14px}
+  #feed div{background:rgba(0,0,0,.5);padding:3px 10px;border-radius:6px;margin-bottom:4px}
+  #mode{position:absolute;left:16px;top:14px;font-size:13px;background:rgba(0,0,0,.45);padding:4px 10px;border-radius:6px}
+  #center{position:absolute;top:38%;width:100%;text-align:center;font-size:44px;font-weight:bold;text-shadow:0 3px 8px #000}
+  .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;background:rgba(24,18,13,.78);text-align:center}
+  .overlay h1{font-size:44px;margin:0 0 6px;letter-spacing:2px}
+  .overlay h2{font-size:20px;margin:0 0 18px;font-weight:normal;opacity:.85}
+  .overlay p{line-height:1.8;margin:6px 0}
+  button{font:inherit;font-size:20px;font-weight:bold;padding:10px 34px;margin:14px 8px 0;border:none;border-radius:30px;cursor:pointer;background:#f3e9d8;color:#3a2a1c;box-shadow:0 4px 0 #9c8466}
+  button:hover{background:#fff}
+  .hidden{display:none!important}
+  #muteBtn,#hubLink{position:fixed;z-index:20;background:rgba(36,26,18,.88);color:#fff;border:1px solid rgba(255,255,255,.55);border-radius:999px;padding:7px 13px;font-size:13px;text-decoration:none;cursor:pointer} #muteBtn{right:12px;bottom:12px} #hubLink{left:12px;top:52px} #touch{position:fixed;inset:auto 0 64px 0;display:none;justify-content:space-between;padding:0 18px;z-index:15;pointer-events:none} #touch button{pointer-events:auto;width:92px;height:92px;border-radius:50%;opacity:.82;font-size:15px} @media(pointer:coarse){#touch{display:flex}#help{display:none}} #err{position:fixed;left:0;right:0;bottom:0;background:#a00;color:#fff;font:12px monospace;padding:4px;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<div id="hud">
+  <div id="top">
+    <div id="timer">1:30</div>
+    <div id="bar"><div id="barA"></div><div id="barB"></div></div>
+    <div id="pct"><span id="pctA" style="color:var(--a)">青磁 0.0%</span><span id="pctB" style="color:var(--b)">柿釉 0.0%</span></div>
+  </div>
+  <div id="mode"></div>
+  <div id="feed"></div>
+  <div id="center"></div>
+  <div id="status">
+    <div id="stName">あなた（青磁チーム）</div>
+    耐久 <div class="gauge"><div id="hpG" style="background:#f4f0e6"></div></div>
+    釉薬タンク <div class="gauge"><div id="tankG" style="background:var(--a)"></div></div>
+  </div>
+  <div id="help"></div>
+</div>
+
+<a id="hubLink" href="/games/">← ゲーム一覧</a><button id="muteBtn" type="button">♪ ON</button><div id="touch"><button id="moveBtn" type="button">移動<br>ドラッグ</button><button id="fireBtn" type="button">注ぐ<br>長押し</button></div>
+<div id="title" class="overlay">
+  <h1>急須スプラッシュ</h1>
+  <h2>～ 釉薬（うわぐすり）3対3 塗り合いバトル ～</h2>
+  <p>あなたは<b style="color:var(--a)">青磁チーム</b>の急須。注ぎ口から釉薬を注いで床を塗ろう！<br>
+     90秒後、<b>塗った面積（％）</b>が多いチームの勝ち。</p>
+  <p style="font-size:14px;opacity:.85">WASD / 矢印：移動　マウス：狙う　左クリック長押し：注ぐ　C：カメラ切替<br>スマホ：左ボタンで移動方向、右ボタン長押しで注ぐ<br>
+     自分の色の上は速く動けて釉薬が早く溜まる。相手の色の上は遅くなり、少しずつ傷む。<br>
+     相手に釉薬を当てると耐久が減り、0になると割れて3秒後に窯元（陣地）で復活。</p>
+  <p style="font-size:12px;opacity:.65">素材・音源はすべてコード生成。3D描画にthree.js（MIT License）を使用。</p><div><button id="startBtn">はじめる</button><button id="watchBtn">AI観戦</button></div>
+</div>
+
+<div id="result" class="overlay hidden">
+  <h1 id="resTitle">勝利！</h1>
+  <p id="resBody" style="font-size:24px"></p>
+  <div><button id="againBtn">もう一度</button><button id="titleBtn">タイトルへ</button></div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "/labs/aero-lab/vendor/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+const errBox = (msg) => { let e = document.getElementById('err'); if (!e) { e = document.createElement('div'); e.id = 'err'; document.body.appendChild(e); } e.textContent += msg + '\n'; };
+window.addEventListener('error', ev => errBox('Error: ' + ev.message));
+
+// ---------- URL パラメータ & シード付き乱数 ----------
+const params = new URLSearchParams(location.search);
+let seed = parseInt(params.get('seed') ?? '', 10);
+if (!Number.isFinite(seed)) seed = (Math.random() * 1e9) | 0;
+const seekT = Math.max(0, parseFloat(params.get('t') ?? '0') || 0);
+let autoMode = params.get('auto') === '1' || seekT > 0;
+
+let rngState = 0;
+function rand() { // mulberry32
+  rngState = (rngState + 0x6D2B79F5) | 0;
+  let t = rngState;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+// ---------- 定数 ----------
+const ARENA = 48, HALF = ARENA / 2;
+const MATCH_TIME = 90;
+const STEP = 1 / 60;
+const G = 20;
+const TEAM_COLORS = ['#2fa59b', '#e2742c'];
+const TEAM_HSL = [[175, 56, 41], [24, 76, 53]];
+const TEAM_NAMES = ['青磁', '柿釉'];
+const BASE_FLOOR = '#d8cdbb';
+const NAMES = [['あなた', '玉露', '煎茶'], ['番茶', '焙じ', '抹茶']];
+
+// ---------- three.js 基本 ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#2a231d');
+scene.fog = new THREE.Fog('#2a231d', 45, 90);
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 200);
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+scene.add(new THREE.HemisphereLight('#fff4e2', '#5a4a3a', 1.6));
+const sun = new THREE.DirectionalLight('#ffffff', 2.4);
+sun.position.set(14, 32, 10);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 90 });
+sun.shadow.bias = -0.0005;
+scene.add(sun);
+
+// ---------- 塗りキャンバス & 所有グリッド ----------
+const TEX = 1024, GRID = 96, CELL = ARENA / GRID;
+const paintCanvas = document.createElement('canvas');
+paintCanvas.width = paintCanvas.height = TEX;
+const pctx = paintCanvas.getContext('2d');
+const paintTex = new THREE.CanvasTexture(paintCanvas);
+paintTex.colorSpace = THREE.SRGBColorSpace;
+paintTex.anisotropy = 8;
+const grid = new Int8Array(GRID * GRID); // -2:障害物 -1:素地 0/1:チーム
+const counts = [0, 0];
+let paintable = 0, paintDirty = true;
+
+// ---------- ステージ ----------
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(ARENA, ARENA), new THREE.MeshStandardMaterial({ map: paintTex, roughness: 0.45 }));
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+const outer = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: '#3b3028', roughness: 1 }));
+outer.rotation.x = -Math.PI / 2; outer.position.y = -0.02; outer.receiveShadow = true;
+scene.add(outer);
+
+const brickMat = new THREE.MeshStandardMaterial({ color: '#7b5b48', roughness: 0.9 });
+const boxes = [];
+for (const [x, z, w, d] of [[0, 0, 5, 5], [-11, -7, 3, 7], [11, -7, 3, 7], [-4, -13, 8, 2], [-18, 0, 4, 3]]) {
+  boxes.push({ x, z, w, d });
+  if (x || z) boxes.push({ x: -x, z: -z, w, d });
+}
+for (const b of boxes) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(b.w, 1.6, b.d), brickMat);
+  m.position.set(b.x, 0.8, b.z); m.castShadow = m.receiveShadow = true;
+  scene.add(m);
+}
+for (const [x, z, w, d] of [[0, -HALF - 0.5, ARENA + 2, 1], [0, HALF + 0.5, ARENA + 2, 1], [-HALF - 0.5, 0, 1, ARENA], [HALF + 0.5, 0, 1, ARENA]]) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, 1.2, d), brickMat);
+  m.position.set(x, 0.6, z); m.castShadow = m.receiveShadow = true;
+  scene.add(m);
+}
+function inBox(x, z, pad) {
+  for (const b of boxes) if (Math.abs(x - b.x) < b.w / 2 + pad && Math.abs(z - b.z) < b.d / 2 + pad) return b;
+  return null;
+}
+
+function resetPaint() {
+  pctx.fillStyle = BASE_FLOOR; pctx.fillRect(0, 0, TEX, TEX);
+  pctx.strokeStyle = 'rgba(110,90,70,.22)'; pctx.lineWidth = 2;
+  for (let i = 0; i <= 24; i++) {
+    const p = i * TEX / 24;
+    pctx.beginPath(); pctx.moveTo(p, 0); pctx.lineTo(p, TEX); pctx.moveTo(0, p); pctx.lineTo(TEX, p); pctx.stroke();
+  }
+  counts[0] = counts[1] = 0; paintable = 0;
+  for (let gz = 0; gz < GRID; gz++) for (let gx = 0; gx < GRID; gx++) {
+    const blocked = inBox(-HALF + (gx + 0.5) * CELL, -HALF + (gz + 0.5) * CELL, 0);
+    grid[gz * GRID + gx] = blocked ? -2 : -1;
+    if (!blocked) paintable++;
+  }
+  paintDirty = true;
+}
+function paintCircle(x, z, r, team) {
+  const s = TEX / ARENA, [h, sat, l] = TEAM_HSL[team];
+  pctx.fillStyle = `hsl(${h},${sat}%,${(l + (rand() - 0.5) * 8).toFixed(1)}%)`;
+  pctx.beginPath(); pctx.arc((x + HALF) * s, (z + HALF) * s, r * s, 0, Math.PI * 2); pctx.fill();
+  const gx0 = Math.max(0, Math.floor((x - r + HALF) / CELL)), gx1 = Math.min(GRID - 1, Math.floor((x + r + HALF) / CELL));
+  const gz0 = Math.max(0, Math.floor((z - r + HALF) / CELL)), gz1 = Math.min(GRID - 1, Math.floor((z + r + HALF) / CELL));
+  for (let gz = gz0; gz <= gz1; gz++) for (let gx = gx0; gx <= gx1; gx++) {
+    const wx = -HALF + (gx + 0.5) * CELL - x, wz = -HALF + (gz + 0.5) * CELL - z;
+    if (wx * wx + wz * wz > r * r) continue;
+    const i = gz * GRID + gx, o = grid[i];
+    if (o === -2 || o === team) continue;
+    if (o >= 0) counts[o]--;
+    counts[team]++; grid[i] = team;
+  }
+  paintDirty = true;
+}
+function splat(x, z, r, team) {
+  paintCircle(x, z, r, team);
+  const n = 3 + Math.floor(rand() * 3);
+  for (let i = 0; i < n; i++) {
+    const a = rand() * Math.PI * 2, d = r * (0.7 + rand() * 0.6);
+    paintCircle(x + Math.cos(a) * d, z + Math.sin(a) * d, r * (0.2 + rand() * 0.25), team);
+  }
+}
+function ownerAt(x, z) {
+  const gx = Math.floor((x + HALF) / CELL), gz = Math.floor((z + HALF) / CELL);
+  if (gx < 0 || gz < 0 || gx >= GRID || gz >= GRID) return -2;
+  return grid[gz * GRID + gx];
+}
+
+// ---------- 急須キャラ ----------
+const clayMat = new THREE.MeshStandardMaterial({ color: '#b89a7a', roughness: 0.95 });
+const eyeMat = new THREE.MeshStandardMaterial({ color: '#1a1410', roughness: 0.3 });
+const whiteMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+const dropMats = TEAM_COLORS.map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.15 }));
+function buildTeapot(team) {
+  const mat = new THREE.MeshStandardMaterial({ color: TEAM_COLORS[team], roughness: 0.16, metalness: 0.05 });
+  const root = new THREE.Group(), body = new THREE.Group();
+  root.add(body);
+  const add = (geo, m, x, y, z) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.castShadow = true; body.add(me); return me; };
+  add(new THREE.SphereGeometry(0.6, 28, 20), mat, 0, 0.55, 0).scale.set(1, 0.82, 1);       // 胴
+  add(new THREE.CylinderGeometry(0.38, 0.42, 0.14, 24), clayMat, 0, 0.07, 0);               // 高台（素焼き）
+  add(new THREE.CylinderGeometry(0.3, 0.36, 0.1, 24), mat, 0, 1.0, 0);                      // 蓋
+  add(new THREE.SphereGeometry(0.1, 12, 10), mat, 0, 1.1, 0);                               // つまみ
+  add(new THREE.CylinderGeometry(0.06, 0.14, 0.75, 14), mat, 0, 0.72, 0.72).rotation.x = 0.85; // 注ぎ口
+  const hg = new THREE.Group(); hg.position.set(0, 0.62, -0.45); hg.rotation.y = Math.PI / 2; body.add(hg);
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.065, 10, 20, Math.PI), mat);
+  handle.rotation.z = -Math.PI / 2; handle.castShadow = true; hg.add(handle);              // 持ち手
+  for (const sx of [-1, 1]) {                                                               // 目
+    add(new THREE.SphereGeometry(0.075, 12, 10), eyeMat, sx * 0.21, 0.74, 0.5);
+    add(new THREE.SphereGeometry(0.025, 8, 6), whiteMat, sx * 0.21 + 0.02, 0.77, 0.565);
+  }
+  return { root, body, mat };
+}
+
+class Unit {
+  constructor(team, idx) {
+    this.team = team; this.idx = idx; this.name = NAMES[team][idx];
+    const t = buildTeapot(team);
+    this.root = t.root; this.body = t.body; this.mat = t.mat;
+    scene.add(this.root);
+    this.pos = this.root.position;
+    this.spawn = new THREE.Vector3((idx - 1) * 5, 0, team === 0 ? 21 : -21);
+    this.vel = new THREE.Vector3(); this.lastPos = new THREE.Vector3();
+    this.seed = idx * 1.7 + team * 3.1;
+    this.reset();
+  }
+  reset() {
+    this.pos.copy(this.spawn); this.lastPos.copy(this.spawn); this.vel.set(0, 0, 0);
+    this.facing = this.team === 0 ? Math.PI : 0;
+    this.hp = 100; this.tank = 100; this.dead = false; this.respawn = 0;
+    this.fireCd = 0; this.sinceFire = 9; this.lastHit = 9; this.hitFlash = 0; this.invuln = 1.5;
+    this.walk = 0; this.moving = false; this.goal = null; this.think = 0; this.refilling = false;
+    this.strafe = 1; this.stuckT = 0; this.stuckPos = this.spawn.clone(); this.aimErrX = 0; this.aimErrZ = 0;
+    this.root.visible = true;
+  }
+}
+
+const units = [];
+for (let t = 0; t < 2; t++) for (let i = 0; i < 3; i++) units.push(new Unit(t, i));
+const player = units[0];
+const marker = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.35, 12), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+marker.rotation.x = Math.PI; marker.position.y = 1.65;
+player.root.add(marker);
+const reticle = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.45, 24), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.8 }));
+reticle.rotation.x = -Math.PI / 2;
+scene.add(reticle);
+
+// ---------- 釉薬の雫・破片 ----------
+const dropGeo = new THREE.SphereGeometry(0.16, 10, 8);
+const drops = [];
+const shardGeo = new THREE.TetrahedronGeometry(0.16);
+const shards = [];
+
+function fire(u, tx, tz) {
+  if (u.fireCd > 0 || u.tank < 1.2) return false;
+  u.fireCd = 0.075; u.tank -= 1.2; u.sinceFire = 0;
+  const sx = u.pos.x + Math.sin(u.facing) * 1.05, sz = u.pos.z + Math.cos(u.facing) * 1.05, sy = 0.95;
+  let dx = tx - sx, dz = tz - sz;
+  const dist = Math.min(10, Math.max(2.5, Math.hypot(dx, dz)));
+  let a = Math.atan2(dx, dz) + (rand() - 0.5) * 0.12;
+  const T = 0.55, spd = dist / T * (0.95 + rand() * 0.1);
+  const mesh = new THREE.Mesh(dropGeo, dropMats[u.team]);
+  mesh.position.set(sx, sy, sz);
+  scene.add(mesh);
+  drops.push({ mesh, team: u.team, owner: u, vx: Math.sin(a) * spd, vy: (0.5 * G * T * T - sy) / T, vz: Math.cos(a) * spd });
+  if (u === focusUnit() && !silent && (pourTick++ % 3 === 0)) sfxPour();
+  return true;
+}
+let pourTick = 0;
+
+function damage(u, amt, by) {
+  if (u.dead || u.invuln > 0) return;
+  u.hp -= amt; u.lastHit = 0; u.hitFlash = 0.12;
+  if (u === focusUnit()) sfxHit();
+  if (u.hp <= 0) kill(u, by);
+}
+function kill(u, by) {
+  u.dead = true; u.respawn = 3; u.root.visible = false;
+  splat(u.pos.x, u.pos.z, 2.3, by.team);
+  for (let i = 0; i < 12; i++) {
+    const m = new THREE.Mesh(shardGeo, u.mat);
+    m.position.set(u.pos.x, 0.6, u.pos.z);
+    const a = Math.random() * Math.PI * 2, s = 2 + Math.random() * 4;
+    shards.push({ mesh: m, vx: Math.cos(a) * s, vy: 4 + Math.random() * 4, vz: Math.sin(a) * s, life: 1.4, spin: Math.random() * 10 });
+    scene.add(m);
+  }
+  addFeed(`<span style="color:${TEAM_COLORS[by.team]}">${by.name}</span> が <span style="color:${TEAM_COLORS[u.team]}">${u.name}</span> を割った！`);
+  if (!silent) sfxCrack();
+}
+
+function updateDrops(dt) {
+  for (let i = drops.length - 1; i >= 0; i--) {
+    const d = drops[i], p = d.mesh.position;
+    d.vy -= G * dt;
+    p.x += d.vx * dt; p.y += d.vy * dt; p.z += d.vz * dt;
+    let remove = false;
+    for (const u of units) {
+      if (u.team === d.team || u.dead) continue;
+      const dx = u.pos.x - p.x, dz = u.pos.z - p.z;
+      if (dx * dx + dz * dz < 0.6 && p.y < 1.5) { damage(u, 8, d.owner); remove = true; break; }
+    }
+    if (!remove && p.y < 1.6 && inBox(p.x, p.z, 0)) remove = true;
+    if (!remove && p.y <= 0) { splat(p.x, p.z, 0.95, d.team); remove = true; }
+    if (!remove && (Math.abs(p.x) > HALF + 1 || Math.abs(p.z) > HALF + 1)) remove = true;
+    if (remove) { scene.remove(d.mesh); drops.splice(i, 1); }
+  }
+}
+function updateShards(dt) {
+  for (let i = shards.length - 1; i >= 0; i--) {
+    const s = shards[i], p = s.mesh.position;
+    s.vy -= G * dt; p.x += s.vx * dt; p.y += s.vy * dt; p.z += s.vz * dt;
+    if (p.y < 0.08) { p.y = 0.08; s.vy *= -0.35; s.vx *= 0.7; s.vz *= 0.7; }
+    s.mesh.rotation.x += s.spin * dt; s.mesh.rotation.y += s.spin * dt;
+    s.life -= dt;
+    if (s.life <= 0) { scene.remove(s.mesh); shards.splice(i, 1); }
+  }
+}
+
+// ---------- 移動 ----------
+const R = 0.6;
+function moveUnit(u, dx, dz) {
+  const nx = Math.min(HALF - R, Math.max(-HALF + R, u.pos.x + dx));
+  if (!inBox(nx, u.pos.z, R)) u.pos.x = nx;
+  const nz = Math.min(HALF - R, Math.max(-HALF + R, u.pos.z + dz));
+  if (!inBox(u.pos.x, nz, R)) u.pos.z = nz;
+}
+function speedFor(u) {
+  const o = ownerAt(u.pos.x, u.pos.z);
+  let s = o === u.team ? 8 : (o === 1 - u.team ? 3.8 : 6);
+  if (u.sinceFire < 0.15) s *= 0.75;
+  return s;
+}
+function wrapAngle(a) { return Math.atan2(Math.sin(a), Math.cos(a)); }
+function turnToward(a, b, max) { const d = wrapAngle(b - a); return wrapAngle(a + Math.max(-max, Math.min(max, d))); }
+
+// ---------- プレイヤー入力 ----------
+const keys = {};
+let mouseDown = false; let touchMove={x:0,z:0};
+const mouseNdc = new THREE.Vector2();
+const raycaster = new THREE.Raycaster();
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const aimPt = new THREE.Vector3(0, 0, 10), hitPt = new THREE.Vector3();
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'KeyC') camMode = 1 - camMode;
+  if (e.code === 'Tab') { e.preventDefault(); if (autoMode) focusIdx = (focusIdx + 1) % units.length; }
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('blur', () => { mouseDown = false; for (const k in keys) keys[k] = false; });
+addEventListener('mousemove', e => { mouseNdc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); });
+renderer.domElement.addEventListener('mousedown', e => { if (e.button === 0) mouseDown = true; });
+addEventListener('mouseup', e => { if (e.button === 0) mouseDown = false; });
+addEventListener('contextmenu', e => e.preventDefault());
+
+function updatePlayer(u, dt) {
+  if (u.dead) { u.moving = false; return; }
+  const ix = ((keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0)) + touchMove.x;
+  const iz = ((keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0)) + touchMove.z;
+  const l = Math.hypot(ix, iz);
+  u.moving = l > 0;
+  if (l > 0) { const s = speedFor(u) * dt / l; moveUnit(u, ix * s, iz * s); }
+  const dx = aimPt.x - u.pos.x, dz = aimPt.z - u.pos.z;
+  u.facing = turnToward(u.facing, Math.atan2(dx, dz), dt * 20);
+  if (mouseDown) fire(u, aimPt.x, aimPt.z);
+}
+
+// ---------- AI ----------
+function chooseGoal(u) {
+  let best = -1e9, gx = 0, gz = 0;
+  for (let i = 0; i < 20; i++) {
+    const x = (rand() - 0.5) * (ARENA - 4), z = (rand() - 0.5) * (ARENA - 4);
+    if (inBox(x, z, 1.2)) continue;
+    const o = ownerAt(x, z), d = Math.hypot(x - u.pos.x, z - u.pos.z);
+    const s = (o === u.team ? -6 : o === -1 ? 3 : 5) - d * 0.18 + rand() * 2;
+    if (s > best) { best = s; gx = x; gz = z; }
+  }
+  u.goal = { x: gx, z: gz };
+}
+function steer(u, mx, mz) {
+  const base = Math.atan2(mx, mz);
+  for (const off of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3]) {
+    const a = base + off * u.strafe, px = u.pos.x + Math.sin(a) * 1.4, pz = u.pos.z + Math.cos(a) * 1.4;
+    if (!inBox(px, pz, R) && Math.abs(px) < HALF - R && Math.abs(pz) < HALF - R) return [Math.sin(a), Math.cos(a)];
+  }
+  return [mx, mz];
+}
+function updateBot(u, dt) {
+  if (u.dead) { u.moving = false; return; }
+  u.think -= dt;
+  let tgt = null, td = 10.5;
+  for (const e of units) {
+    if (e.team === u.team || e.dead) continue;
+    const d = Math.hypot(e.pos.x - u.pos.x, e.pos.z - u.pos.z);
+    if (d < td) { td = d; tgt = e; }
+  }
+  if (u.tank < 4) u.refilling = true; else if (u.tank > 65) u.refilling = false;
+  if (!u.goal || u.think <= 0 || Math.hypot(u.goal.x - u.pos.x, u.goal.z - u.pos.z) < 1.5) {
+    chooseGoal(u);
+    u.think = 2 + rand() * 2;
+    if (rand() < 0.3) u.strafe *= -1;
+    u.aimErrX = (rand() - 0.5) * 1.8; u.aimErrZ = (rand() - 0.5) * 1.8;
+  }
+  let mx, mz, ax, az, shoot;
+  if (tgt) {
+    const dx = (tgt.pos.x - u.pos.x) / td, dz = (tgt.pos.z - u.pos.z) / td;
+    if (u.refilling) {
+      mx = -dx; mz = -dz; ax = tgt.pos.x; az = tgt.pos.z; shoot = false;
+    } else {
+      const want = td > 6.5 ? 1 : (td < 4 ? -0.8 : 0);
+      mx = dx * want - dz * u.strafe * 0.8; mz = dz * want + dx * u.strafe * 0.8;
+      const lead = td / 16;
+      ax = tgt.pos.x + tgt.vel.x * lead + u.aimErrX; az = tgt.pos.z + tgt.vel.z * lead + u.aimErrZ;
+      shoot = td < 9.5;
+    }
+  } else {
+    const dx = u.goal.x - u.pos.x, dz = u.goal.z - u.pos.z, l = Math.hypot(dx, dz) || 1;
+    mx = dx / l; mz = dz / l;
+    const ang = Math.atan2(mx, mz) + Math.sin((MATCH_TIME - timeLeft) * 2.5 + u.seed) * 0.7;
+    ax = u.pos.x + Math.sin(ang) * 6; az = u.pos.z + Math.cos(ang) * 6;
+    shoot = !u.refilling;
+  }
+  const ml = Math.hypot(mx, mz);
+  if (ml > 0.05) {
+    [mx, mz] = steer(u, mx / ml, mz / ml);
+    const s = speedFor(u) * dt * Math.min(1, ml);
+    moveUnit(u, mx * s, mz * s);
+    u.moving = true;
+  } else u.moving = false;
+  const want = Math.atan2(ax - u.pos.x, az - u.pos.z);
+  u.facing = turnToward(u.facing, want, dt * 10);
+  if (shoot && Math.abs(wrapAngle(want - u.facing)) < 0.4) fire(u, ax, az);
+  u.stuckT += dt;
+  if (u.stuckT > 1) {
+    if (u.pos.distanceTo(u.stuckPos) < 0.8) { chooseGoal(u); u.strafe *= -1; }
+    u.stuckT = 0; u.stuckPos.copy(u.pos);
+  }
+}
+
+// ---------- 共通更新 ----------
+function updateUnit(u, dt) {
+  if (u.dead) {
+    u.respawn -= dt;
+    if (u.respawn <= 0) u.reset();
+    return;
+  }
+  u.fireCd -= dt; u.sinceFire += dt; u.lastHit += dt; u.invuln = Math.max(0, u.invuln - dt);
+  const o = ownerAt(u.pos.x, u.pos.z);
+  if (u.sinceFire > 0.3) u.tank = Math.min(100, u.tank + (o === u.team ? 40 : 14) * dt);
+  if (o === 1 - u.team && u.hp > 30) u.hp = Math.max(30, u.hp - 8 * dt);
+  if (u.lastHit > 2) u.hp = Math.min(100, u.hp + 25 * dt);
+  u.vel.subVectors(u.pos, u.lastPos).divideScalar(dt);
+  u.lastPos.copy(u.pos);
+  if (u.moving) u.walk += dt * 12;
+  u.hitFlash = Math.max(0, u.hitFlash - dt);
+}
+function separate() {
+  for (let i = 0; i < units.length; i++) for (let j = i + 1; j < units.length; j++) {
+    const a = units[i], b = units[j];
+    if (a.dead || b.dead) continue;
+    const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz);
+    if (d < 1.2 && d > 1e-4) {
+      const p = (1.2 - d) / 2 / d;
+      moveUnit(a, -dx * p, -dz * p); moveUnit(b, dx * p, dz * p);
+    }
+  }
+}
+function animateUnit(u, dt) {
+  if (u.dead) return;
+  u.root.rotation.y = u.facing;
+  const firing = u.sinceFire < 0.12;
+  u.body.rotation.x += ((firing ? 0.45 : 0) - u.body.rotation.x) * Math.min(1, dt * 14);
+  u.body.position.y = u.moving ? Math.abs(Math.sin(u.walk)) * 0.14 : u.body.position.y * 0.8;
+  u.body.rotation.z = u.moving ? Math.sin(u.walk) * 0.08 : 0;
+  u.mat.emissive.setScalar(u.hitFlash > 0 ? 0.6 : 0);
+  u.root.visible = u.invuln > 0 ? Math.floor(u.invuln * 12) % 2 === 0 : true;
+}
+
+// ---------- 試合進行（固定ステップで決定論的） ----------
+let state = 'title'; // title | countdown | play | end
+let simTime = 0, timeLeft = MATCH_TIME, countdown = 0, silent = false;
+let lastBeep = -1;
+
+function simStep(dt) {
+  simTime += dt;
+  if (state === 'countdown') {
+    countdown -= dt;
+    if (countdown <= 0) { state = 'play'; showCenter('GO!', 0.8); if (!silent) beep(880, 0.25); }
+    return;
+  }
+  if (state !== 'play') return;
+  timeLeft -= dt;
+  for (const u of units) {
+    if (u === player && !autoMode) updatePlayer(u, dt); else updateBot(u, dt);
+  }
+  separate();
+  for (const u of units) updateUnit(u, dt);
+  updateDrops(dt);
+  const sec = Math.ceil(timeLeft);
+  if (sec <= 10 && sec !== lastBeep && sec > 0) { lastBeep = sec; if (!silent) beep(660, 0.08); }
+  if (timeLeft <= 0) { timeLeft = 0; endMatch(); }
+}
+
+function startMatch(auto) {
+  autoMode = auto;
+  rngState = seed | 0;
+  simTime = 0; timeLeft = MATCH_TIME; lastBeep = -1;
+  resetPaint();
+  for (const u of units) u.reset();
+  for (const d of drops) scene.remove(d.mesh);
+  for (const s of shards) scene.remove(s.mesh);
+  drops.length = shards.length = 0;
+  feedItems.length = 0;
+  for (const t of [0, 1]) splat(0, t === 0 ? 21 : -21, 4, t);
+  focusIdx = 0; camMode = 0;
+  document.getElementById('title').classList.add('hidden');
+  document.getElementById('result').classList.add('hidden');
+  marker.visible = !autoMode;
+  reticle.visible = !autoMode;
+  document.getElementById('mode').textContent = autoMode ? `AI観戦モード  seed=${seed}` : `seed=${seed}`;
+  document.getElementById('help').innerHTML = autoMode
+    ? 'Tab：注目する急須を切替<br>C：カメラ切替（追従／俯瞰）'
+    : 'WASD / 矢印：移動<br>マウス：狙う　左クリック長押し：注ぐ<br>C：カメラ切替（追従／俯瞰）';
+  state = 'countdown'; countdown = 3;
+  initAudio(); if(actx&&actx.state==="suspended")actx.resume(); startBGM(); if(window.__mgUI)window.__mgUI.hideAll();
+}
+function pctOf(t) { return paintable ? counts[t] / paintable * 100 : 0; }
+function endMatch() {
+  state = 'end';
+  const a = pctOf(0), b = pctOf(1);
+  const ra = a.toFixed(1), rb = b.toFixed(1);
+  let title;
+  if (ra === rb) title = '引き分け';
+  else if (autoMode) title = `${a > b ? TEAM_NAMES[0] : TEAM_NAMES[1]}チームの勝ち！`;
+  else title = a > b ? '勝利！' : '敗北…';
+  document.getElementById('resTitle').textContent = title;
+  document.getElementById('resBody').innerHTML =
+    `<span style="color:var(--a)">青磁 ${ra}%</span>　vs　<span style="color:var(--b)">柿釉 ${rb}%</span><br><span style="font-size:14px;opacity:.7">seed=${seed}</span>`;
+  showCenter('そこまで！', 1.2);
+  window.__result = { winner: ra === rb ? 'draw' : (a > b ? 0 : 1), a: +ra, b: +rb, seed, score: Math.round(a*100) }; try{const best=parseInt(localStorage.getItem('kyusuSplashBest')||'0',10)||0; if(window.__result.score>best)localStorage.setItem('kyusuSplashBest',String(window.__result.score));}catch(e){} stopBGM(); if(!autoMode&&window.__mgUI)setTimeout(()=>window.__mgUI.showOver(),1400);
+  const showResult = () => { if (state !== 'end') return; centerUntil = 0; $('center').textContent = ''; $('result').classList.remove('hidden'); };
+  if (silent) showResult(); else setTimeout(showResult, 1300);
+  if (!silent) { beep(523, 0.15); setTimeout(() => beep(784, 0.3), 160); }
+}
+
+// ---------- HUD ----------
+const $ = id => document.getElementById(id);
+const feedItems = [];
+function addFeed(html) { feedItems.push({ html, until: simTime + 3.5 }); if (feedItems.length > 5) feedItems.shift(); }
+let centerUntil = 0;
+function showCenter(text, dur) { $('center').textContent = text; centerUntil = simTime + dur; }
+let focusIdx = 0, camMode = 0;
+function focusUnit() { return autoMode ? units[focusIdx] : player; }
+
+function updateHUD() {
+  const s = Math.ceil(timeLeft);
+  $('timer').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  $('timer').style.color = s <= 10 && state === 'play' ? '#ffd45a' : '#fff';
+  const a = pctOf(0), b = pctOf(1);
+  $('barA').style.width = a + '%'; $('barB').style.width = b + '%';
+  $('pctA').textContent = `青磁 ${a.toFixed(1)}%`; $('pctB').textContent = `柿釉 ${b.toFixed(1)}%`;
+  const f = focusUnit();
+  $('stName').innerHTML = `${f.name}（<span style="color:${TEAM_COLORS[f.team]}">${TEAM_NAMES[f.team]}</span>チーム）`;
+  $('hpG').style.width = Math.max(0, f.hp) + '%';
+  $('tankG').style.width = f.tank + '%';
+  $('tankG').style.background = TEAM_COLORS[f.team];
+  if (state === 'countdown') $('center').textContent = Math.ceil(countdown);
+  else if (f.dead && state === 'play') $('center').textContent = `割れた！ 復活まで ${Math.ceil(f.respawn)}`;
+  else if (simTime > centerUntil) $('center').textContent = '';
+  while (feedItems.length && feedItems[0].until < simTime) feedItems.shift();
+  $('feed').innerHTML = feedItems.map(i => `<div>${i.html}</div>`).join('');
+}
+
+// ---------- 音（WebAudio 合成のみ） ----------
+let actx = null, noiseBuf = null, masterGain = null, muted = false, bgmTimer = null, bgmStep = 0; try{muted=localStorage.getItem("kyusuSplashMuted")==="1"}catch(e){}
+function initAudio() {
+  if (actx) return;
+  try {
+    actx = new (window.AudioContext || window.webkitAudioContext)(); masterGain=actx.createGain(); masterGain.gain.value=muted?0:0.9; masterGain.connect(actx.destination);
+    noiseBuf = actx.createBuffer(1, actx.sampleRate, actx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  } catch (e) { actx = null; }
+}
+function noise(dur, type, freq, vol) {
+  if (!actx || actx.state !== 'running') return;
+  const src = actx.createBufferSource(); src.buffer = noiseBuf;
+  const f = actx.createBiquadFilter(); f.type = type; f.frequency.value = freq;
+  const g = actx.createGain(), t = actx.currentTime;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  src.connect(f).connect(g).connect(masterGain);
+  src.start(t, Math.random() * 0.5); src.stop(t + dur);
+}
+function tone(f0, f1, dur, vol, type = 'sine', delay = 0) {
+  if (!actx || actx.state !== 'running') return;
+  const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + delay;
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(masterGain); o.start(t); o.stop(t + dur);
+}
+function sfxPour() { noise(0.07, 'bandpass', 900 + Math.random() * 400, 0.06); }
+function sfxHit() { tone(500, 250, 0.12, 0.12, 'triangle'); }
+function sfxCrack() { // 陶器が割れる音
+  noise(0.3, 'highpass', 2500, 0.25);
+  for (let i = 0; i < 4; i++) tone(2000 + Math.random() * 2500, 1500, 0.15, 0.06, 'sine', i * 0.03);
+}
+function beep(f, d) { tone(f, f, d, 0.12, 'square'); }
+function startBGM(){ if(!actx||bgmTimer) return; const notes=[523.25,587.33,659.25,783.99,880,783.99,659.25,587.33]; const tick=()=>{ if(state==='play'||state==='countdown') tone(notes[bgmStep%notes.length],notes[bgmStep%notes.length],0.32,0.035,'triangle'); if(bgmStep%4===0) tone(196,196,0.5,0.025,'sine'); bgmStep++; }; tick(); bgmTimer=setInterval(tick,360); }
+function stopBGM(){ if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;} }
+
+// ---------- カメラ ----------
+const camTarget = new THREE.Vector3(), camLook = new THREE.Vector3();
+function updateCamera(dt, snap) {
+  const f = focusUnit();
+  if (camMode === 0) camTarget.set(f.pos.x, 15, f.pos.z + 11);
+  else camTarget.set(0, 46, 22);
+  const k = snap ? 1 : 1 - Math.exp(-6 * dt);
+  camera.position.lerp(camTarget, k);
+  if (camMode === 0) camLook.set(camera.position.x, 0, camera.position.z - 12);
+  else camLook.set(0, 0, 1);
+  camera.lookAt(camLook);
+}
+
+// ---------- メインループ ----------
+let acc = 0, last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  // プレイヤーの照準は描画フレーム側で更新（固定ステップには結果だけ渡す）
+  if (!autoMode) {
+    raycaster.setFromCamera(mouseNdc, camera);
+    if (raycaster.ray.intersectPlane(groundPlane, hitPt)) aimPt.copy(hitPt);
+    reticle.position.set(aimPt.x, 0.04, aimPt.z);
+  }
+  acc += dt;
+  let n = 0;
+  while (acc >= STEP && n < 6) { simStep(STEP); acc -= STEP; n++; }
+  if (n === 6) acc = 0;
+  updateShards(dt);
+  for (const u of units) animateUnit(u, dt);
+  updateCamera(dt, false);
+  if (paintDirty) { paintTex.needsUpdate = true; paintDirty = false; }
+  updateHUD();
+  renderer.render(scene, camera);
+}
+
+$('startBtn').onclick = () => startMatch(false);
+$('watchBtn').onclick = () => startMatch(true);
+$('againBtn').onclick = () => startMatch(autoMode);
+$('titleBtn').onclick = () => { $('result').classList.add('hidden'); $('title').classList.remove('hidden'); state = 'title'; };
+
+const muteBtn=$('muteBtn'); const drawMute=()=>muteBtn.textContent=muted?'♪ OFF':'♪ ON'; drawMute();
+muteBtn.onclick=e=>{e.stopPropagation();muted=!muted;try{localStorage.setItem('kyusuSplashMuted',muted?'1':'0')}catch(err){} if(masterGain)masterGain.gain.value=muted?0:0.9;drawMute();};
+const moveBtn=$('moveBtn'),fireBtn=$('fireBtn'); let movePointer=null,moveOrigin=null;
+moveBtn.addEventListener('pointerdown',e=>{movePointer=e.pointerId;moveOrigin={x:e.clientX,y:e.clientY};moveBtn.setPointerCapture(e.pointerId);});
+moveBtn.addEventListener('pointermove',e=>{if(e.pointerId!==movePointer)return;let dx=(e.clientX-moveOrigin.x)/42,dz=(e.clientY-moveOrigin.y)/42;const l=Math.hypot(dx,dz);if(l>1){dx/=l;dz/=l;}touchMove={x:dx,z:dz};if(l>.15){aimPt.set(player.pos.x+dx*8,0,player.pos.z+dz*8);}});
+const endMove=e=>{if(e.pointerId===movePointer){movePointer=null;touchMove={x:0,z:0};}};
+moveBtn.addEventListener('pointerup',endMove);moveBtn.addEventListener('pointercancel',endMove);
+fireBtn.addEventListener('pointerdown',e=>{e.preventDefault();mouseDown=true;});['pointerup','pointercancel','pointerleave'].forEach(ev=>fireBtn.addEventListener(ev,()=>mouseDown=false));
+if(/\/games\//.test(location.pathname)){const sc=document.createElement('script');sc.src='/games/common/muse-games-score.js';sc.onload=()=>{if(window.MuseGames)window.__mgUI=MuseGames.mountGameUI({canvas:renderer.domElement,slug:'kyusu-splash',theme:{accent:'#2fa59b',accentText:'#ffffff',panel:'rgba(36,26,18,.97)',border:'rgba(243,233,216,.55)',text:'#fff7ed',sub:'#d8cdbb',input:'rgba(24,18,13,.92)'},getResult:()=>({score:window.__result?window.__result.score:Math.round(pctOf(0)*100),level:1,playSeconds:90})});};document.head.appendChild(sc);}
+// タイトル背景用に初期化
+resetPaint();
+for (const t of [0, 1]) splat(0, t === 0 ? 21 : -21, 4, t);
+$('help').innerHTML = 'WASD / 矢印：移動<br>マウス：狙う　左クリック長押し：注ぐ<br>C：カメラ切替（追従／俯瞰）';
+
+if (autoMode) {
+  startMatch(true);
+  if (seekT > 0) { // 指定時刻まで同じ固定ステップで早送り
+    silent = true;
+    countdown = 0; simStep(STEP); // カウントダウンを飛ばして開始
+    const steps = Math.round(Math.min(seekT, MATCH_TIME) / STEP);
+    for (let i = 0; i < steps && state === 'play'; i++) simStep(STEP);
+    for (const s of shards) scene.remove(s.mesh);
+    shards.length = 0;
+    silent = false;
+  }
+}
+updateCamera(0, true);
+window.__game = { get state() { return state; }, get timeLeft() { return timeLeft; }, pct: () => [pctOf(0), pctOf(1)], counts, units };
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
