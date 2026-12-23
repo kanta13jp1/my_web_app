@@ -240,7 +240,7 @@ class _DigitalProductStorePageState extends State<DigitalProductStorePage> {
               itemCount: products.length,
               gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                 maxCrossAxisExtent: 360,
-                mainAxisExtent: 350,
+                mainAxisExtent: 404,
                 crossAxisSpacing: 16,
                 mainAxisSpacing: 16,
               ),
@@ -1224,12 +1224,16 @@ class _MetaChip extends StatelessWidget {
         children: [
           Icon(icon, size: 14, color: DesignTokens.textSecondary),
           const SizedBox(width: 5),
-          Text(
-            label,
-            style: const TextStyle(
-              color: DesignTokens.textSecondary,
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: DesignTokens.textSecondary,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],

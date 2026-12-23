@@ -72,7 +72,12 @@ EXCEPTION_PATTERNS = (
     r"minimal e2e exception",
     r"e2e exempt",
     r"e2e不要",
-    r"e2e例外",
+    r"e2eの?例外",
+    # Japanese authors naturally write （例外理由: …） in the declaration
+    # paragraph instead of the E2E-Exception label (#7160 failed on exactly
+    # this). The reason still has to be visible and >= 8 chars, so accepting
+    # the label does not weaken the gate.
+    r"例外理由",
 )
 
 # Minimum length the cleaned E2E-Exception reason must reach to count as visible.
@@ -166,9 +171,11 @@ def has_visible_exception_reason(text: str) -> bool:
         if not has_any(EXCEPTION_PATTERNS, line):
             continue
         cleaned = re.sub(r"<!--.*?-->", "", line).strip()
-        cleaned = re.sub(r"(?i)e2e[- ]exception|minimal e2e exception|e2e exempt", "", cleaned)
-        cleaned = cleaned.replace("e2e不要", "").replace("e2e例外", "")
-        cleaned = cleaned.strip(" :-[]\t")
+        cleaned = re.sub(
+            r"(?i)e2e[- ]exception|minimal e2e exception|e2e exempt", "", cleaned
+        )
+        cleaned = re.sub(r"e2e不要|e2eの?例外|例外理由", "", cleaned)
+        cleaned = cleaned.strip(" :-[]()（）:：\t")
         if len(cleaned) >= 8:
             return True
     return False

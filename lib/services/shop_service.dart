@@ -74,6 +74,7 @@ class ShopService implements ShopGateway {
       rows = await _client
           .from('shop_products')
           .select(_catalogColumns)
+          .eq('is_active', true)
           .order('sort_order')
           .order('id')
           .limit(100);
@@ -81,6 +82,7 @@ class ShopService implements ShopGateway {
       rows = await _client
           .from('shop_products')
           .select(_catalogColumns)
+          .eq('is_active', true)
           .eq('product_type', type.databaseValue)
           .order('sort_order')
           .order('id')

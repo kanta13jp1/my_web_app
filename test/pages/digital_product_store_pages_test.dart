@@ -179,6 +179,41 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('プロンプト集'), findsOneWidget);
     });
+
+    testWidgets('2行チップ・長文タイトルの商品カードでも価格行がクリップされない', (tester) async {
+      final articleType = ShopProductType.values.firstWhere(
+        (t) => t.labelJa == '文章',
+      );
+      final puzzleBook = ShopProduct(
+        id: 'puzzle-book-maze-adventure',
+        nameJa: 'Maze Adventure for Kids Ages 4-8（子ども向け迷路パズルブック）',
+        summaryJa: '迷路30問＋解答＋修了証。印刷して使うPDF（39ページ）。',
+        priceJpy: 1130,
+        version: '1.0',
+        fileSizeBytes: 231704,
+        sha256: 'abc',
+        isPurchasable: true,
+        type: articleType,
+        formatLabel: 'PDF（39ページ、8.5×11インチ）',
+        requirementsJa: 'PDFビューアー',
+        licenseSummaryJa: '購入者本人のみ利用できます。',
+        downloadFileName: 'puzzle-book-maze-adventure-v1.0.pdf',
+      );
+      final gateway = _FakeShopGateway(products: [puzzleBook]);
+
+      await _pump(
+        tester,
+        DigitalProductStorePage(service: gateway),
+        size: const Size(1280, 800),
+      );
+
+      expect(tester.takeException(), isNull);
+      final cardRect = tester.getRect(find.byType(Card).first);
+      final priceRect = tester.getRect(find.text('¥1130'));
+      final detailRect = tester.getRect(find.text('詳細を見る'));
+      expect(priceRect.bottom, lessThanOrEqualTo(cardRect.bottom));
+      expect(detailRect.bottom, lessThanOrEqualTo(cardRect.bottom));
+    });
   });
 
   group('DigitalProductPage', () {

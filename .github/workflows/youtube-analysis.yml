@@ -73,9 +73,13 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
+          GENERATED_TSV="$(mktemp)"
+          cp updated_table.tsv "$GENERATED_TSV"
+
           git fetch origin main
           git checkout main
           git reset --hard origin/main
+          cp "$GENERATED_TSV" updated_table.tsv
 
           # TSVのみコミット (yt_results.json はランタイム一時ファイル)
           git add updated_table.tsv

@@ -88,6 +88,24 @@ class MinimalE2EGateTest(unittest.TestCase):
         self.assertTrue(app_change)
         self.assertTrue(any("Application-code PRs" in item for item in messages))
 
+    def test_japanese_exception_reason_label_counts(self) -> None:
+        # #7160 regression: the declaration paragraph used （例外理由: …）
+        # instead of the E2E-Exception label and the gate rejected it.
+        body = GOOD_BODY + (
+            "\n新規 E2E ファイルは追加しません"
+            "（例外理由: 静的JSのリンク追加のみでロジックは無変更）。\n"
+        )
+        ok, messages, app_change = validate(body, ["web/games/x.js"], set())
+        self.assertTrue(ok, messages)
+        self.assertTrue(app_change)
+
+    def test_japanese_exception_reason_still_needs_visible_reason(self) -> None:
+        for suffix in ("（例外理由: <!-- reason -->）", "例外理由: 短い"):
+            with self.subTest(suffix=suffix):
+                body = GOOD_BODY + "\n" + suffix + "\n"
+                ok, _, _ = validate(body, ["lib/pages/foo.dart"], set())
+                self.assertFalse(ok)
+
     def test_docs_only_label_skips_gate(self) -> None:
         ok, messages, app_change = validate(
             "",
