@@ -51,6 +51,22 @@ PUBLIC_ROUTES: list[tuple[str, str, str]] = [
 ]
 
 
+# Flutter ルートではない実在の静的ページ (web/<path>/index.html が正本)。
+# prerender 対象ではないため PUBLIC_ROUTES には入れない。(path, priority, changefreq)
+STATIC_PAGES: list[tuple[str, str, str]] = [
+    ("/music/future-funk/", "0.6", "weekly"),
+]
+
+# prerender 対象外ルート (トップ・ゲーム一覧・静的ページ) の検証済み lastmod。
+# prerender 対象ルートの lastmod は public-routes.json の date_modified が正本。
+# 2026-12-24 SEO監査で更新を確認。
+VERIFIED_LASTMODS: dict[str, str] = {
+    "/": "2026-12-24",
+    "/games": "2026-12-24",
+    "/music/future-funk/": "2026-12-24",
+}
+
+
 def discover_game_slugs(games_dir: Path) -> list[str]:
     """web/games/<slug>/index.html が実在する公開ゲーム一覧を昇順で返す。"""
     if not games_dir.is_dir():
@@ -117,6 +133,14 @@ def build_sitemap(
             verified_lastmods.get(path, fallback_date),
         )
 
+    for path, priority, changefreq in STATIC_PAGES:
+        url_entry(
+            f"{base}{path}",
+            priority,
+            changefreq,
+            verified_lastmods.get(path, fallback_date),
+        )
+
     for slug in vs_slugs:
         url_entry(
             f"{base}/vs-{slug}",
@@ -149,9 +173,12 @@ def main(argv: list[str]) -> int:
         Path(args.public_routes).read_text(encoding="utf-8")
     )
     public_lastmods = {
-        route["path"]: route["date_modified"]
-        for route in public_config["routes"]
-        if route.get("date_modified")
+        **{
+            route["path"]: route["date_modified"]
+            for route in public_config["routes"]
+            if route.get("date_modified")
+        },
+        **VERIFIED_LASTMODS,
     }
 
     games_dir = Path(args.games_dir)
@@ -171,6 +198,7 @@ def main(argv: list[str]) -> int:
     out.write_text(xml, encoding="utf-8")
     total = (
         len(PUBLIC_ROUTES)
+        + len(STATIC_PAGES)
         + (1 if include_games_hub else 0)
         + len(game_slugs)
         + len(vs_slugs)
