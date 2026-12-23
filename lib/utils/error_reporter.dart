@@ -302,6 +302,10 @@ class ErrorReporter {
 
   @visibleForTesting
   SentryEvent? beforeSendSentryEvent(SentryEvent event, Hint hint) {
+    if (isIgnorableSentryEventForTesting(event)) {
+      _suppressedSentryDuplicateCount++;
+      return null;
+    }
     final fingerprint = buildSentryEventFingerprint(event);
     if (_seenSentryFingerprints.contains(fingerprint)) {
       _suppressedSentryDuplicateCount++;
@@ -344,6 +348,11 @@ class ErrorReporter {
 
     _previousFlutterHandler = FlutterError.onError;
     FlutterError.onError = (FlutterErrorDetails details) {
+      if (_isIgnorableFlutterWebGlContextLostError(
+        details.exceptionAsString(),
+      )) {
+        return;
+      }
       if (_isIgnorableFlutterWebFocusTraversalLayoutError(
         details.exceptionAsString(),
         details.stack,
@@ -368,6 +377,9 @@ class ErrorReporter {
 
     _previousPlatformHandler = PlatformDispatcher.instance.onError;
     PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+      if (_isIgnorableFlutterWebGlContextLostError(error.toString())) {
+        return true;
+      }
       if (_isIgnorableFlutterWebFocusTraversalLayoutError(
         error.toString(),
         stack,
@@ -472,6 +484,48 @@ class ErrorReporter {
       details: details,
       isWebOverride: true,
     );
+  }
+
+  // CanvasKit loses its WebGL context when the browser reclaims the GPU
+  // (tab backgrounding, driver reset). The engine then throws
+  // InvalidStateError from OffscreenCanvas.transferToImageBitmap. This is
+  // engine-internal, not an app bug: it recurs on plain pages with no WebGL
+  // or platform-view code (MY-WEB-APP-8 on /blog/post 2026-12-04,
+  // MY-WEB-APP-T on /tokushoho 2026-12-23, both fatal / handled: no).
+  // Match narrowly on the engine signature so real InvalidStateErrors
+  // from app code still report.
+  bool _isIgnorableFlutterWebGlContextLostError(
+    String message, {
+    bool? isWebOverride,
+  }) {
+    if (!(isWebOverride ?? kIsWeb)) return false;
+    final lower = message.toLowerCase();
+    final isTransferFailure = lower.contains('transfertoimagebitmap') &&
+        lower.contains('invalidstateerror');
+    final isContextLost = lower.contains('webgl context lost') ||
+        lower.contains('context lost') && lower.contains('offscreencanvas');
+    return isTransferFailure || isContextLost;
+  }
+
+  @visibleForTesting
+  bool isIgnorableFlutterWebGlContextLostErrorForTesting(String message) {
+    return _isIgnorableFlutterWebGlContextLostError(
+      message,
+      isWebOverride: true,
+    );
+  }
+
+  // Sentry captures uncaught JS errors (handled: no) before the Flutter
+  // handlers above see them, so the same signature must drop in beforeSend.
+  @visibleForTesting
+  bool isIgnorableSentryEventForTesting(SentryEvent event) {
+    final parts = <String>[
+      event.message?.formatted ?? '',
+      event.throwable?.toString() ?? '',
+      for (final ex in event.exceptions ?? const <SentryException>[])
+        '${ex.type ?? ''} ${ex.value ?? ''}',
+    ];
+    return _isIgnorableFlutterWebGlContextLostError(parts.join(' '));
   }
 
   @visibleForTesting
