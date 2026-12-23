@@ -525,7 +525,10 @@ class ErrorReporter {
       for (final ex in event.exceptions ?? const <SentryException>[])
         '${ex.type ?? ''} ${ex.value ?? ''}',
     ];
-    return _isIgnorableFlutterWebGlContextLostError(parts.join(' '));
+    return _isIgnorableFlutterWebGlContextLostError(
+      parts.join(' '),
+      isWebOverride: true,
+    );
   }
 
   @visibleForTesting
