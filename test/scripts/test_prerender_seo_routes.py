@@ -11,6 +11,8 @@ from pathlib import Path
 
 from scripts.generate_sitemap import (
     PUBLIC_ROUTES,
+    STATIC_PAGES,
+    VERIFIED_LASTMODS,
     build_sitemap,
     discover_game_slugs,
 )
@@ -535,7 +537,10 @@ class SitemapTest(unittest.TestCase):
         slugs = ["notion", "evernote", "slack"]
         doc = build_sitemap(BASE, slugs, "2026-07-09")
         xml.dom.minidom.parseString(doc)  # raises if malformed
-        self.assertEqual(doc.count("<loc>"), len(PUBLIC_ROUTES) + len(slugs))
+        self.assertEqual(
+            doc.count("<loc>"),
+            len(PUBLIC_ROUTES) + len(STATIC_PAGES) + len(slugs),
+        )
         self.assertIn(f"<loc>{BASE}/</loc>", doc)
         self.assertIn(f"<loc>{BASE}/vs-notion</loc>", doc)
         self.assertIn(f"<loc>{BASE}/competitors</loc>", doc)
@@ -616,9 +621,12 @@ class SitemapTest(unittest.TestCase):
             )
         )
         public_lastmods = {
-            route["path"]: route["date_modified"]
-            for route in pub_cfg["routes"]
-            if route.get("date_modified")
+            **{
+                route["path"]: route["date_modified"]
+                for route in pub_cfg["routes"]
+                if route.get("date_modified")
+            },
+            **VERIFIED_LASTMODS,
         }
         games_dir = repo_root / "web" / "games"
         expected = build_sitemap(
