@@ -14,7 +14,7 @@ Allow: /philosophy
 Allow: /ai-dev-principles
 Allow: /blog
 Allow: /games
-Allow: /music/
+Allow: /music
 Allow: /competitors
 Allow: /shop
 Allow: /development-achievements
