@@ -1211,8 +1211,7 @@ class _ProductDescription extends StatelessWidget {
 
   static final RegExp _labeledUrlPattern =
       RegExp(r'^\s*(.+?)\s*[:：]\s*(https?://\S+)\s*$');
-  static final RegExp _urlPattern =
-      RegExp('https?://[^\\s\\)\\]>"\'`、。]+');
+  static final RegExp _urlPattern = RegExp('https?://[^\\s\\)\\]>"\'`、。]+');
 
   static const TextStyle _bodyStyle = TextStyle(
     color: DesignTokens.textSecondary,
