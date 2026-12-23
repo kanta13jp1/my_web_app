@@ -6,6 +6,7 @@ import '../pages/pittari_stop_page.dart';
 import '../pages/speed_keisan_page.dart';
 import '../pages/slide_puzzle_page.dart';
 import '../pages/block_kuzushi_page.dart';
+import '../pages/future_funk_page.dart';
 import '../pages/kyusu_splash_page.dart';
 import '../pages/hosikuzu_page.dart';
 import '../pages/neon_showcase_page.dart';
@@ -2659,6 +2660,22 @@ List<HomeToolEntry> buildHomeToolCatalog({
         'Day 6',
       ],
       onOpen: (context) => _pushPage(context, const BlockKuzushiPage()),
+    ),
+    HomeToolEntry(
+      id: 'future-funk',
+      sectionId: 'growth',
+      title: 'Future Funk',
+      subtitle: '127BPM・全音コード合成のFuture Funk再生ページ（著作物サンプル不使用、改善ループ対象）',
+      icon: Icons.library_music_outlined,
+      color: const Color(0xFFDB2777),
+      keywords: const <String>[
+        'Future Funk',
+        '音楽',
+        'WebAudio',
+        'DAW',
+        'コード生成',
+      ],
+      onOpen: (context) => _pushPage(context, const FutureFunkPage()),
     ),
     HomeToolEntry(
       id: 'kyusu-splash',

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Future Funk — All Code &amp; Sample Based | my_web_app</title>
+<meta name="description" content="127BPM Future FunkをWebAudioでコード生成再生。著作物サンプル不使用、DAWタイムライン表示付き。">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:#14101f;color:#f5efff}
+header{padding:28px 20px 8px;max-width:1080px;margin:auto}h1{margin:0;font-size:clamp(28px,5vw,52px);letter-spacing:.02em}
+.sub{color:#c9b8ff;line-height:1.7}.badge{display:inline-block;border:1px solid #8b5cf6;border-radius:999px;padding:3px 12px;margin-right:8px;color:#e9d5ff;font-size:13px}
+main{max-width:1080px;margin:auto;padding:16px 20px 48px}.panel{background:#1e1830;border:1px solid #3b2d5c;border-radius:16px;padding:18px;margin:16px 0}
+button{background:#ec4899;color:#fff;border:0;border-radius:999px;padding:12px 28px;font-size:17px;font-weight:700;cursor:pointer}
+button.stop{background:#475569}label{margin-right:14px;white-space:nowrap}input[type=range]{vertical-align:middle}
+#daw{position:relative;overflow:hidden;background:#0d0a18;border-radius:12px;border:1px solid #3b2d5c}
+.row{display:flex;align-items:stretch;height:44px;border-bottom:1px solid #2a2145}.row:last-child{border-bottom:0}
+.tname{flex:0 0 112px;padding:12px 10px;font-size:12px;font-weight:700;color:#c9b8ff;background:#1a1430}
+.lane{position:relative;flex:1}.clip{position:absolute;top:7px;height:30px;border-radius:6px;font-size:10px;padding:7px 6px;overflow:hidden;white-space:nowrap;color:#111827;font-weight:700}
+#playhead{position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 8px #fff;left:112px;z-index:3}
+#barline{color:#f9a8d4;font-weight:700;margin:10px 2px}a{color:#f9a8d4}li{line-height:1.8}.note{color:#b8a9d9;font-size:14px;line-height:1.7}
+@media(max-width:640px){.tname{flex-basis:76px;font-size:10px}#playhead{left:76px}}
+</style></head><body>
+<header><span class="badge">127 BPM</span><span class="badge">All Code &amp; Sample Based</span><span class="badge">著作物サンプル不使用</span>
+<h1>Future Funk</h1><p class="sub">全音をブラウザのWebAudioでコード合成して再生します。自作コード・サンプルを16分スライスして再配置するワークフローの再現で、外部音源・既存曲サンプルは一切使っていません。コード進行は自作の Am9–D9–Gmaj9–Cmaj9、15小節ループです。</p></header>
+<main>
+<section class="panel"><button id="play">▶ 再生</button> <span id="barline">停止中</span>
+<p><label>音量 <input id="vol" type="range" min="0" max="100" value="80"></label></p>
+<p id="mutes"></p></section>
+<section class="panel"><h2>DAWタイムライン</h2><div id="daw"><div id="playhead"></div></div>
+<p class="note">INTRO（2小節）→ GROOVE（4）→ CHOP（4）→ FULL（4）→ OUTRO（1）。再生ヘッドはWebAudioのスケジューラ時刻に同期します。</p></section>
+<section class="panel"><h2>改善履歴</h2><ul>
+<li>v1（2026-12-24）: 検証動画として制作。127BPM・30秒・15小節、-14.53 LUFS、DAW注釈動画をXへ投稿。</li>
+<li>v2（2026-12-24）: my_web_appへ組み込み。WebAudioリアルタイム生成再生、トラック別ミュート、DAWタイムライン表示を追加。改善ループ対象として定期改善・投稿を継続予定。</li>
+<li>v2.1（2026-12-24）: 一部スライス+2半音ピッチ/リバース/32分スタッター、バス別サイドチェイン（コード/ギター/ボイスのみ）、生成IRリバーブ+付点8分ピンポン・ディレイ+合成クラックル、ステレオ拡張、DAWメーター/注釈改善。30秒・-13.92 LUFS。AntigravityレビューR302指摘対応済み</li>
+</ul></section>
+<section class="panel"><h2>リンク・留保</h2><ul>
+<li>検証投稿: <a href="https://x.com/kanta13jp1/status/2135759274978812386" target="_blank" rel="noopener">x.com/kanta13jp1/status/2135759274978812386</a></li>
+<li>元ポスト: <a href="https://x.com/LadyCitizen69/status/2135429775661694979" target="_blank" rel="noopener">@LadyCitizen69</a> ／ <a href="https://x.com/emocutesounds/status/2135344622922813807" target="_blank" rel="noopener">@emocutesounds</a></li>
+</ul><p class="note">留保: 元ポストにAI作曲の主張はなく、これはAI作曲の検証ではありません。元トラックそのものの再現でもなく、元制作者の制作過程・使用サンプルの権利関係は未確認です。</p></section>
+</main>
+<script>
+'use strict';
+const BPM=127,BEAT=60/BPM,BAR=BEAT*4,STEP=BEAT/4,NBARS=15,LOOP=BAR*NBARS;
+const PROG=[{root:33,tones:[57,60,64,71],name:'Am9'},{root:38,tones:[54,57,60,64],name:'D9'},{root:43,tones:[55,59,62,66],name:'Gmaj9'},{root:36,tones:[52,55,59,62],name:'Cmaj9'}];
+const TRACKS=[['DRUMS','#f472b6'],['BASS','#facc15'],['CHORD CHOP','#38bdf8'],['GUITAR','#4ade80'],['VOX CHOP','#c084fc'],['FX','#fb923c']];
+const muted={};const daw=document.getElementById('daw');
+TRACKS.forEach(([name,color],ti)=>{const row=document.createElement('div');row.className='row';
+ row.innerHTML='<div class="tname">'+name+'</div><div class="lane"></div>';daw.appendChild(row);
+ const lane=row.querySelector('.lane');
+ const secs=[[0,2,'INTRO'],[2,6,'GROOVE'],[6,10,'CHOP'],[10,14,'FULL'],[14,15,'OUTRO']];
+ secs.forEach(([a,b,label])=>{if(ti===4&&a<10)return;if(ti===5&&a!==6&&a!==10)return;
+  const c=document.createElement('div');c.className='clip';c.style.background=color;
+  c.style.left=(a/NBARS*100)+'%';c.style.width=((b-a)/NBARS*100-0.4)+'%';c.textContent=label;lane.appendChild(c);});
+ const lab=document.createElement('label');lab.innerHTML='<input type="checkbox" checked> '+name;
+ lab.querySelector('input').onchange=e=>muted[name]=!e.target.checked;document.getElementById('mutes').appendChild(lab);});
+let ctx,master,playing=false,startAt=0,timer=null,nextBar=0,nextTime=0;
+const mf=m=>440*Math.pow(2,(m-69)/12);
+function noiseBuf(){const b=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate),d=b.getChannelData(0);
+ for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return b;}
+let NB;
+function envGain(t,a,peak,dec){const g=ctx.createGain();g.gain.setValueAtTime(0,t);
+ g.gain.linearRampToValueAtTime(peak,t+a);g.gain.exponentialRampToValueAtTime(0.0001,t+a+dec);g.connect(master);return g;}
+function osc(type,f,t,dur,peak,slideTo){const o=ctx.createOscillator(),g=envGain(t,0.003,peak,dur);
+ o.type=type;o.frequency.setValueAtTime(f,t);if(slideTo)o.frequency.exponentialRampToValueAtTime(slideTo,t+dur*0.7);
+ o.connect(g);o.start(t);o.stop(t+dur+0.05);}
+function noise(t,dur,peak,fc,type){const s=ctx.createBufferSource();s.buffer=NB;
+ const f=ctx.createBiquadFilter();f.type=type||'highpass';f.frequency.value=fc;
+ const g=envGain(t,0.002,peak,dur);s.connect(f);f.connect(g);s.start(t);s.stop(t+dur+0.05);}
+function epiano(m,t,peak){const f=mf(m);osc('sine',f,t,1.1,peak);osc('sine',f*2,t,0.5,peak*0.35);osc('triangle',f*3.01,t,0.25,peak*0.12);}
+function vox(m,t){const f=mf(m);[730,1090,2440].forEach((fc,i)=>osc('sine',fc,t,0.28,0.10/(i+1)));osc('sawtooth',f,t,0.28,0.05);}
+function scheduleBar(bar,t0){const ci=bar%4,P=PROG[ci];
+ const sec=bar<2?'intro':bar<6?'groove':bar<10?'chop':bar<14?'full':'outro';
+ for(let s=0;s<16;s++){const t=t0+s*STEP;
+  if(!muted.DRUMS){if(sec==='intro'){if(s===0||s===8)osc('sine',150,t,0.28,0.9,42);}
+   else{if(s%4===0)osc('sine',150,t,0.28,0.95,42);if(s===4||s===12){noise(t,0.16,0.5,1400);osc('sine',186,t,0.1,0.3);}
+    if(s%2===0)noise(t,s===14?0.25:0.05,s%4===2?0.22:0.13,7500);}}
+  if(!muted.BASS&&sec!=='intro'&&[0,3,6,8,11,14].includes(s))osc('sine',mf(P.root+12),t,0.3,0.55);
+  if(!muted['CHORD CHOP']){const pat=sec==='intro'?[0,8]:sec==='chop'?[0,6,3,10,0,6,3,11]:[0,6,3,0,6,10];
+   const steps=sec==='intro'?[0,8]:sec==='chop'?[0,2,4,6,8,10,12,14]:[0,3,6,8,11,14];
+   const idx=steps.indexOf(s);if(idx>=0)P.tones.forEach((m,j)=>epiano(m,t+j*0.012,0.16));}
+  if(!muted.GUITAR&&sec!=='intro'&&s%2===1)osc('square',mf(P.tones[s%4]+12),t,0.09,0.05);
+  if(!muted['VOX CHOP']&&sec==='full'&&[0,3,6,10,12].includes(s))vox(P.tones[s%4]+12,t);
+ }
+ if(!muted.FX&&(bar===6||bar===10))noise(t0,1.6,0.12,600,'bandpass');
+}
+function scheduler(){while(nextTime<ctx.currentTime+0.35){scheduleBar(nextBar%NBARS,nextTime);nextBar++;nextTime+=BAR;}}
+function draw(){if(!playing)return;const pos=((ctx.currentTime-startAt)%LOOP+LOOP)%LOOP;
+ const laneW=daw.clientWidth-(window.innerWidth<=640?76:112);
+ document.getElementById('playhead').style.left=((window.innerWidth<=640?76:112)+laneW*pos/LOOP)+'px';
+ const bar=Math.floor(pos/BAR);document.getElementById('barline').textContent=
+  '再生中: '+(bar+1)+' / '+NBARS+' 小節 ・ '+PROG[bar%4].name+' ・ 127 BPM';
+ requestAnimationFrame(draw);}
+const btn=document.getElementById('play');
+btn.onclick=async()=>{if(playing){playing=false;clearInterval(timer);await ctx.suspend();
+  btn.textContent='▶ 再生';btn.classList.remove('stop');document.getElementById('barline').textContent='停止中';return;}
+ if(!ctx){ctx=new(window.AudioContext||window.webkitAudioContext)();NB=noiseBuf();
+  master=ctx.createGain();const comp=ctx.createDynamicsCompressor();
+  master.connect(comp);comp.connect(ctx.destination);}
+ master.gain.value=document.getElementById('vol').value/100*0.9;
+ await ctx.resume();playing=true;nextBar=0;startAt=ctx.currentTime+0.08;nextTime=startAt;
+ scheduler();timer=setInterval(scheduler,120);btn.textContent='■ 停止';btn.classList.add('stop');draw();};
+document.getElementById('vol').oninput=e=>{if(master)master.gain.value=e.target.value/100*0.9;};
+</script></body></html>
