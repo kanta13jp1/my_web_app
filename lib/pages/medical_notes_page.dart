@@ -108,8 +108,7 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
 
   void _insertPrescriptionTemplate() {
     setState(() => _category = '処方薬');
-    const template =
-        'お薬の説明書（発行日: ）\n'
+    const template = 'お薬の説明書（発行日: ）\n'
         '医療機関: \n'
         '薬局: \n'
         '薬1: （薬名・効能） 1回 / 1日 回 / 日分\n'
@@ -119,9 +118,8 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
         '注意事項: \n'
         '紙の処分: 未処分';
     final current = _contentController.text.trim();
-    _contentController.text = current.isEmpty
-        ? template
-        : '$current\n$template';
+    _contentController.text =
+        current.isEmpty ? template : '$current\n$template';
   }
 
   String? _extractRecordDate(String content) {
@@ -351,8 +349,7 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
                 final recordDate = _extractRecordDate(
                   note['content']?.toString() ?? '',
                 );
-                final dateStr =
-                    recordDate ??
+                final dateStr = recordDate ??
                     (created != null
                         ? DateFormat('MM/dd HH:mm').format(created)
                         : '');
