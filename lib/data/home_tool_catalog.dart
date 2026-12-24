@@ -6,6 +6,9 @@ import '../pages/pittari_stop_page.dart';
 import '../pages/speed_keisan_page.dart';
 import '../pages/slide_puzzle_page.dart';
 import '../pages/block_kuzushi_page.dart';
+import '../pages/future_funk_page.dart';
+import '../pages/kyusu_splash_page.dart';
+import '../pages/yuki_usagi_run_page.dart';
 import '../pages/hosikuzu_page.dart';
 import '../pages/neon_showcase_page.dart';
 import '../pages/sound_bloom_page.dart';
@@ -2658,6 +2661,54 @@ List<HomeToolEntry> buildHomeToolCatalog({
         'Day 6',
       ],
       onOpen: (context) => _pushPage(context, const BlockKuzushiPage()),
+    ),
+    HomeToolEntry(
+      id: 'future-funk',
+      sectionId: 'growth',
+      title: 'Future Funk',
+      subtitle: '127BPM・全音コード合成のFuture Funk再生ページ（著作物サンプル不使用、改善ループ対象）',
+      icon: Icons.library_music_outlined,
+      color: const Color(0xFFDB2777),
+      keywords: const <String>[
+        'Future Funk',
+        '音楽',
+        'WebAudio',
+        'DAW',
+        'コード生成',
+      ],
+      onOpen: (context) => _pushPage(context, const FutureFunkPage()),
+    ),
+    HomeToolEntry(
+      id: 'kyusu-splash',
+      sectionId: 'growth',
+      title: '急須スプラッシュ',
+      subtitle: '急須が釉薬を注ぎ合う3対3・90秒の塗り合いバトル（まいにち1本ゲーム Day 7）',
+      icon: Icons.sports_esports_outlined,
+      color: const Color(0xFF0F766E),
+      keywords: const <String>[
+        '急須スプラッシュ',
+        'ゲーム',
+        '3D',
+        'まいにち1本ゲーム',
+        'Day 7',
+      ],
+      onOpen: (context) => _pushPage(context, const KyusuSplashPage()),
+    ),
+    HomeToolEntry(
+      id: 'yuki-usagi-run',
+      sectionId: 'growth',
+      title: 'ゆきうさぎラン',
+      subtitle: 'タップでジャンプして雪だるまと切り株をよけ、星を集める横スクロール回避ゲーム（まいにち1本ゲーム Day 8）',
+      icon: Icons.sports_esports_outlined,
+      color: const Color(0xFF0284C7),
+      keywords: const <String>[
+        'ゆきうさぎラン',
+        'ゲーム',
+        'ランキング',
+        'まいにち1本ゲーム',
+        'Day 8',
+      ],
+      onOpen: (context) => _pushPage(context, const YukiUsagiRunPage()),
     ),
     HomeToolEntry(
       id: 'hosikuzu',
