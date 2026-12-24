@@ -7,7 +7,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.production_journey_probe import ContractError, run_probe
+from scripts import production_journey_probe
+from scripts.production_journey_probe import (
+    ContractError,
+    run_probe,
+    run_probe_with_retries,
+)
 from scripts.prerender_seo_routes import main as prerender_main
 
 
@@ -166,6 +171,49 @@ class ProductionJourneyProbeTest(unittest.TestCase):
                 f"{BASE}/tokusho",
             ],
         )
+
+    def test_live_probe_retries_transient_contract_failure(self) -> None:
+        calls = {"count": 0}
+        original = production_journey_probe.run_probe
+
+        def flaky_run_probe(**kwargs):
+            calls["count"] += 1
+            if calls["count"] < 3:
+                raise ContractError("transient propagation mismatch")
+            return [{"status": 200}]
+
+        production_journey_probe.run_probe = flaky_run_probe
+        self.addCleanup(
+            setattr, production_journey_probe, "run_probe", original
+        )
+        sleeps: list[float] = []
+        results = run_probe_with_retries(
+            config_path=self.config,
+            attempts=3,
+            retry_delay=30,
+            sleep=sleeps.append,
+        )
+        self.assertEqual(results, [{"status": 200}])
+        self.assertEqual(calls["count"], 3)
+        self.assertEqual(sleeps, [30, 30])
+
+    def test_live_probe_still_fails_after_retries(self) -> None:
+        original = production_journey_probe.run_probe
+
+        def always_fail(**kwargs):
+            raise ContractError("persistent mismatch")
+
+        production_journey_probe.run_probe = always_fail
+        self.addCleanup(
+            setattr, production_journey_probe, "run_probe", original
+        )
+        with self.assertRaisesRegex(ContractError, "persistent mismatch"):
+            run_probe_with_retries(
+                config_path=self.config,
+                attempts=3,
+                retry_delay=0,
+                sleep=lambda _: None,
+            )
 
     def test_contract_rejects_missing_approved_content(self) -> None:
         billing = self.root / "subscription-billing" / "index.html"
