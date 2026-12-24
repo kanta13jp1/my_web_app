@@ -71,12 +71,13 @@ class BlogReadingTheme {
       blockquote: TextStyle(fontSize: bodySize, color: sub, height: 1.9),
       blockquoteDecoration: const BoxDecoration(
         color: soft,
-        border: Border(left: BorderSide(color: line, width: 4)),
+        border: Border(left: BorderSide(color: accent, width: 3)),
       ),
-      blockquotePadding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+      blockquotePadding: const EdgeInsets.fromLTRB(18, 12, 14, 12),
       a: const TextStyle(
         color: Color(0xFF1D4ED8),
         decoration: TextDecoration.underline,
+        decorationColor: Color(0xFF93C5FD),
         height: 1.95,
       ),
       horizontalRuleDecoration: const BoxDecoration(
@@ -90,7 +91,7 @@ class BlogReadingTheme {
       ),
       codeblockDecoration: BoxDecoration(
         color: soft,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: line),
       ),
       codeblockPadding: const EdgeInsets.all(16),
