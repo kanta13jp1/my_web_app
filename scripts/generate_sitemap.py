@@ -51,6 +51,17 @@ PUBLIC_ROUTES: list[tuple[str, str, str]] = [
 ]
 
 
+# ストア商品詳細 (実在する /shop/product?product_id=... ルート)。
+# prerender 対象ではないため PUBLIC_ROUTES には入れない。(path, priority, changefreq)
+SHOP_PRODUCT_ROUTES: list[tuple[str, str, str]] = [
+    ("/shop/product?product_id=puzzle-book-maze-adventure", "0.7", "weekly"),
+    ("/shop/product?product_id=puzzle-book-word-search-quest", "0.7", "weekly"),
+    ("/shop/product?product_id=puzzle-book-sudoku-adventure", "0.7", "weekly"),
+    ("/shop/product?product_id=puzzle-book-cute-animals-coloring", "0.7", "weekly"),
+    ("/shop/product?product_id=puzzle-book-dot-to-dot-adventure", "0.7", "weekly"),
+]
+
+
 # Flutter ルートではない実在の静的ページ (web/<path>/index.html が正本)。
 # prerender 対象ではないため PUBLIC_ROUTES には入れない。(path, priority, changefreq)
 STATIC_PAGES: list[tuple[str, str, str]] = [
@@ -133,6 +144,14 @@ def build_sitemap(
             verified_lastmods.get(path, fallback_date),
         )
 
+    for path, priority, changefreq in SHOP_PRODUCT_ROUTES:
+        url_entry(
+            f"{base}{path}",
+            priority,
+            changefreq,
+            verified_lastmods.get(path, fallback_date),
+        )
+
     for path, priority, changefreq in STATIC_PAGES:
         url_entry(
             f"{base}{path}",
@@ -198,6 +217,7 @@ def main(argv: list[str]) -> int:
     out.write_text(xml, encoding="utf-8")
     total = (
         len(PUBLIC_ROUTES)
+        + len(SHOP_PRODUCT_ROUTES)
         + len(STATIC_PAGES)
         + (1 if include_games_hub else 0)
         + len(game_slugs)

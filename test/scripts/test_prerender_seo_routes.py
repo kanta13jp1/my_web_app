@@ -11,6 +11,7 @@ from pathlib import Path
 
 from scripts.generate_sitemap import (
     PUBLIC_ROUTES,
+    SHOP_PRODUCT_ROUTES,
     STATIC_PAGES,
     VERIFIED_LASTMODS,
     build_sitemap,
@@ -539,12 +540,21 @@ class SitemapTest(unittest.TestCase):
         xml.dom.minidom.parseString(doc)  # raises if malformed
         self.assertEqual(
             doc.count("<loc>"),
-            len(PUBLIC_ROUTES) + len(STATIC_PAGES) + len(slugs),
+            len(PUBLIC_ROUTES)
+            + len(SHOP_PRODUCT_ROUTES)
+            + len(STATIC_PAGES)
+            + len(slugs),
         )
         self.assertIn(f"<loc>{BASE}/</loc>", doc)
         self.assertIn(f"<loc>{BASE}/vs-notion</loc>", doc)
         self.assertIn(f"<loc>{BASE}/competitors</loc>", doc)
         self.assertIn(f"<loc>{BASE}/shop</loc>", doc)
+        self.assertIn(
+            f"<loc>{BASE}/shop/product?product_id="
+            "puzzle-book-maze-adventure</loc>",
+            doc,
+        )
+        self.assertEqual(len(SHOP_PRODUCT_ROUTES), 5)
         self.assertIn(f"<loc>{BASE}/referral</loc>", doc)
         self.assertIn("<lastmod>2026-07-09</lastmod>", doc)
         # doorway 化していた routeless URL は含まれない
