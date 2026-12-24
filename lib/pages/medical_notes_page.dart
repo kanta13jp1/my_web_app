@@ -17,6 +17,7 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
   final _titleController = TextEditingController();
   final _contentController = TextEditingController();
   String _category = '通院記録';
+  DateTime _recordDate = DateTime.now();
   bool _saving = false;
 
   static const _categories = ['通院記録', '処方薬', '健康診断', '手術・処置', 'その他'];
@@ -71,7 +72,8 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
         'user_id': userId,
         'title':
             '[Medical] [$_category] ${title.isNotEmpty ? title : DateFormat('MM/dd').format(DateTime.now())}',
-        'content': content,
+        'content':
+            '記録日: ${DateFormat('yyyy-MM-dd').format(_recordDate)}\n$content',
         'is_archived': false,
         'is_pinned': false,
       });
@@ -92,6 +94,56 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
             .showSnackBar(SnackBar(content: Text('保存エラー: $e')));
       }
     }
+  }
+
+  Future<void> _pickRecordDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _recordDate,
+      firstDate: DateTime(2000),
+      lastDate: DateTime.now(),
+    );
+    if (picked != null && mounted) setState(() => _recordDate = picked);
+  }
+
+  void _insertPrescriptionTemplate() {
+    setState(() => _category = '処方薬');
+    const template = 'お薬の説明書（発行日: ）\n'
+        '医療機関: \n'
+        '薬局: \n'
+        '薬1: （薬名・効能） 1回 / 1日 回 / 日分\n'
+        '成分: \n'
+        '薬2: （薬名・効能） 1回 / 1日 回 / 日分\n'
+        '成分: \n'
+        '注意事項: \n'
+        '紙の処分: 未処分';
+    final current = _contentController.text.trim();
+    _contentController.text =
+        current.isEmpty ? template : '$current\n$template';
+  }
+
+  String? _extractRecordDate(String content) {
+    final match = RegExp(r'記録日: (\d{4}-\d{2}-\d{2})').firstMatch(content);
+    return match?.group(1);
+  }
+
+  void _showNoteDetail(Map<String, dynamic> note) {
+    final rawTitle = note['title']?.toString() ?? '';
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(_extractTitle(rawTitle)),
+        content: SingleChildScrollView(
+          child: SelectableText(note['content']?.toString() ?? ''),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('閉じる'),
+          ),
+        ],
+      ),
+    );
   }
 
   Color _categoryColor(String cat) {
@@ -166,6 +218,31 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
                       onChanged: (v) {
                         if (v != null) setState(() => _category = v);
                       },
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _pickRecordDate,
+                            icon: const Icon(Icons.calendar_today, size: 16),
+                            label: Text(
+                              '記録日: ${DateFormat('yyyy-MM-dd').format(_recordDate)}',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _insertPrescriptionTemplate,
+                            icon: const Icon(
+                              Icons.description_outlined,
+                              size: 16,
+                            ),
+                            label: const Text('お薬説明書テンプレート'),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 10),
                     TextField(
@@ -269,9 +346,13 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
                 final created = DateTime.tryParse(
                   note['created_at']?.toString() ?? '',
                 );
-                final dateStr = created != null
-                    ? DateFormat('MM/dd HH:mm').format(created)
-                    : '';
+                final recordDate = _extractRecordDate(
+                  note['content']?.toString() ?? '',
+                );
+                final dateStr = recordDate ??
+                    (created != null
+                        ? DateFormat('MM/dd HH:mm').format(created)
+                        : '');
                 final rawTitle = note['title']?.toString() ?? '';
                 final category = _extractCategory(rawTitle);
                 final title = _extractTitle(rawTitle);
@@ -279,6 +360,7 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
                 return Card(
                   margin: const EdgeInsets.only(bottom: 8),
                   child: ListTile(
+                    onTap: () => _showNoteDetail(note),
                     leading: CircleAvatar(
                       backgroundColor: color.withAlpha(30),
                       child:
@@ -323,10 +405,7 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
                     subtitle: note['content']?.toString().isNotEmpty == true
                         ? Text(
                             note['content']?.toString() ?? '',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              height: 1.5,
-                            ),
+                            style: const TextStyle(fontSize: 11, height: 1.5),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           )
