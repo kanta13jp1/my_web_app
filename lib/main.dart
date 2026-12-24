@@ -11,6 +11,10 @@ import 'package:my_web_app/pages/manekko_light_page.dart';
 import 'package:my_web_app/pages/pittari_stop_page.dart';
 import 'package:my_web_app/pages/speed_keisan_page.dart';
 import 'package:my_web_app/pages/slide_puzzle_page.dart';
+import 'package:my_web_app/pages/block_kuzushi_page.dart';
+import 'package:my_web_app/pages/future_funk_page.dart';
+import 'package:my_web_app/pages/kyusu_splash_page.dart';
+import 'package:my_web_app/pages/yuki_usagi_run_page.dart';
 import 'package:my_web_app/pages/hosikuzu_page.dart';
 import 'package:my_web_app/features/vision_benchmark/vision_benchmark_container.dart';
 import 'package:my_web_app/pages/neon_showcase_page.dart';
@@ -1660,6 +1664,26 @@ Route<dynamic> generateAppRoute(
     case '/slide-puzzle':
       return MaterialPageRoute(
         builder: (_) => const SlidePuzzlePage(),
+        settings: settings,
+      );
+    case '/block-kuzushi':
+      return MaterialPageRoute(
+        builder: (_) => const BlockKuzushiPage(),
+        settings: settings,
+      );
+    case '/future-funk':
+      return MaterialPageRoute(
+        builder: (_) => const FutureFunkPage(),
+        settings: settings,
+      );
+    case '/kyusu-splash':
+      return MaterialPageRoute(
+        builder: (_) => const KyusuSplashPage(),
+        settings: settings,
+      );
+    case '/yuki-usagi-run':
+      return MaterialPageRoute(
+        builder: (_) => const YukiUsagiRunPage(),
         settings: settings,
       );
     case '/hosikuzu':

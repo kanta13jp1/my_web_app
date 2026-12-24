@@ -387,13 +387,24 @@ class _PostBodyState extends State<_PostBody> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (kicker.isNotEmpty)
-                    Text(
-                      kicker,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: BlogReadingTheme.accent,
-                        letterSpacing: 0.6,
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF7ED),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: BlogReadingTheme.line),
+                      ),
+                      child: Text(
+                        kicker,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: BlogReadingTheme.accent,
+                          letterSpacing: 0.6,
+                        ),
                       ),
                     ),
                   const SizedBox(height: 10),
@@ -401,8 +412,18 @@ class _PostBodyState extends State<_PostBody> {
                     header: true,
                     child: Text(
                       title,
+                      key: const Key('blog_article_title'),
                       style: TextStyle(
-                        fontSize: compact ? 26 : 36,
+                        // 長文タイトル（柱記事など）は段階的に縮め、
+                        // 冒頭で本文が画面外へ押し出されないようにする
+                        // （note / Medium の可変タイトル階層）。
+                        fontSize: compact
+                            ? (title.length > 40 ? 23 : 26)
+                            : (title.length > 60
+                                ? 29
+                                : title.length > 36
+                                    ? 32
+                                    : 36),
                         fontWeight: FontWeight.w800,
                         color: BlogReadingTheme.ink,
                         height: 1.35,
@@ -934,7 +955,7 @@ class _SideTableOfContents extends StatelessWidget {
   Widget build(BuildContext context) {
     return SingleChildScrollView(
       key: const Key('blog_toc_side'),
-      padding: const EdgeInsets.fromLTRB(4, 48, 24, 48),
+      padding: const EdgeInsets.fromLTRB(16, 48, 24, 48),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

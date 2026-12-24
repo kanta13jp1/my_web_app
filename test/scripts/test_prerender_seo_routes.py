@@ -9,7 +9,13 @@ import unittest
 import xml.dom.minidom
 from pathlib import Path
 
-from scripts.generate_sitemap import PUBLIC_ROUTES, build_sitemap
+from scripts.generate_sitemap import (
+    PUBLIC_ROUTES,
+    STATIC_PAGES,
+    VERIFIED_LASTMODS,
+    build_sitemap,
+    discover_game_slugs,
+)
 from scripts.prerender_seo_routes import (
     build_public_route_html,
     build_route_html,
@@ -531,7 +537,10 @@ class SitemapTest(unittest.TestCase):
         slugs = ["notion", "evernote", "slack"]
         doc = build_sitemap(BASE, slugs, "2026-07-09")
         xml.dom.minidom.parseString(doc)  # raises if malformed
-        self.assertEqual(doc.count("<loc>"), len(PUBLIC_ROUTES) + len(slugs))
+        self.assertEqual(
+            doc.count("<loc>"),
+            len(PUBLIC_ROUTES) + len(STATIC_PAGES) + len(slugs),
+        )
         self.assertIn(f"<loc>{BASE}/</loc>", doc)
         self.assertIn(f"<loc>{BASE}/vs-notion</loc>", doc)
         self.assertIn(f"<loc>{BASE}/competitors</loc>", doc)
@@ -566,6 +575,91 @@ class SitemapTest(unittest.TestCase):
         self.assertIn("<lastmod>2026-08-23</lastmod>", philosophy)
         self.assertNotIn("<lastmod>", home)
         self.assertNotIn("<lastmod>", comparison)
+
+    def test_discover_game_slugs_finds_published_games_and_skips_common(
+        self,
+    ) -> None:
+        repo_root = Path(__file__).resolve().parents[2]
+        slugs = discover_game_slugs(repo_root / "web" / "games")
+        self.assertNotIn("common", slugs)
+        for expected in (
+            "block-kuzushi",
+            "hosikuzu",
+            "kyusu-splash",
+            "manekko-light",
+            "pittari-stop",
+            "slide-puzzle",
+            "speed-keisan",
+        ):
+            self.assertIn(expected, slugs)
+
+    def test_sitemap_includes_canonical_slashless_game_urls(self) -> None:
+        doc = build_sitemap(
+            BASE,
+            [],
+            None,
+            game_slugs=["hosikuzu", "kyusu-splash"],
+            include_games_hub=True,
+        )
+        xml.dom.minidom.parseString(doc)
+        self.assertIn(f"<loc>{BASE}/games</loc>", doc)
+        self.assertIn(f"<loc>{BASE}/games/hosikuzu</loc>", doc)
+        self.assertIn(f"<loc>{BASE}/games/kyusu-splash</loc>", doc)
+        self.assertNotIn(f"<loc>{BASE}/games/</loc>", doc)
+        self.assertNotIn(f"<loc>{BASE}/games/kyusu-splash/</loc>", doc)
+
+    def test_checked_in_sitemap_matches_generator_output(self) -> None:
+        repo_root = Path(__file__).resolve().parents[2]
+        comp_cfg = json.loads(
+            (repo_root / "web" / "seo" / "comparison-routes.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        pub_cfg = json.loads(
+            (repo_root / "web" / "seo" / "public-routes.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        public_lastmods = {
+            **{
+                route["path"]: route["date_modified"]
+                for route in pub_cfg["routes"]
+                if route.get("date_modified")
+            },
+            **VERIFIED_LASTMODS,
+        }
+        games_dir = repo_root / "web" / "games"
+        expected = build_sitemap(
+            comp_cfg["site"].rstrip("/"),
+            [route["slug"] for route in comp_cfg["routes"]],
+            None,
+            public_lastmods,
+            game_slugs=discover_game_slugs(games_dir),
+            include_games_hub=(games_dir / "index.html").is_file(),
+        )
+        actual = (repo_root / "web" / "sitemap.xml").read_text(encoding="utf-8")
+        self.assertEqual(actual, expected)
+
+    def test_checked_in_sitemap_and_static_pages_have_no_non_root_trailing_slashes(
+        self,
+    ) -> None:
+        repo_root = Path(__file__).resolve().parents[2]
+        for path, _, _ in STATIC_PAGES:
+            self.assertFalse(
+                path.endswith("/"),
+                f"STATIC_PAGES path must be slashless: {path}",
+            )
+        actual = (repo_root / "web" / "sitemap.xml").read_text(encoding="utf-8")
+        self.assertIn(f"<loc>{BASE}/music/future-funk</loc>", actual)
+        self.assertNotIn(f"<loc>{BASE}/music/future-funk/</loc>", actual)
+        root = xml.dom.minidom.parseString(actual)
+        for node in root.getElementsByTagName("loc"):
+            loc = node.firstChild.nodeValue
+            if loc != f"{BASE}/":
+                self.assertFalse(
+                    loc.endswith("/"),
+                    f"sitemap loc must not end with trailing slash: {loc}",
+                )
 
 
 class Stage2OgpAssetsTest(unittest.TestCase):
