@@ -42,9 +42,9 @@ Scope: Sequoia template準拠の12スライド構成を文書化したもの。�
 
 ## Slide 5: Market / 市場
 
-- JP: 市場規模は未算定。TAM/SAM/SOMは対象ユーザー像の確定後に、出典付きで算定する。
+- JP: 市場規模は未算定。市場規模の3階層（全体・対象・獲得可能）は対象ユーザー像の確定後に、出典付きで算定する。
 - JP: 仮定: 「資産とタスクをAIと一緒に管理したい個人開発者・副業層」を初期市場とする。
-- EN: Market size is not yet calculated; TAM/SAM/SOM will be derived with sources after persona validation.
+- EN: Market size is not yet calculated; the three market-size layers (total, serviceable, obtainable) will be derived with sources after persona validation.
 - EN: Assumption: the initial market is solo developers and side-business operators who want AI-assisted self-management.
 
 ## Slide 6: Business Model / 収益モデル
