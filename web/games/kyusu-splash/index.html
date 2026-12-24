@@ -31,7 +31,7 @@
   button{font:inherit;font-size:20px;font-weight:bold;padding:10px 34px;margin:14px 8px 0;border:none;border-radius:30px;cursor:pointer;background:#f3e9d8;color:#3a2a1c;box-shadow:0 4px 0 #9c8466}
   button:hover{background:#fff}
   .hidden{display:none!important}
-  #muteBtn,#hubLink{position:fixed;z-index:20;background:rgba(36,26,18,.88);color:#fff;border:1px solid rgba(255,255,255,.55);border-radius:999px;padding:7px 13px;font-size:13px;text-decoration:none;cursor:pointer} #muteBtn{right:12px;bottom:12px} #hubLink{left:12px;top:52px} #touch{position:fixed;inset:auto 0 64px 0;display:none;justify-content:space-between;padding:0 18px;z-index:15;pointer-events:none} #touch button{pointer-events:auto;width:92px;height:92px;border-radius:50%;opacity:.82;font-size:15px} @media(pointer:coarse){#touch{display:flex}#help{display:none}} #err{position:fixed;left:0;right:0;bottom:0;background:#a00;color:#fff;font:12px monospace;padding:4px;white-space:pre-wrap}
+  #muteBtn,#hubLink{position:fixed;z-index:20;background:rgba(36,26,18,.88);color:#fff;border:1px solid rgba(255,255,255,.55);border-radius:999px;padding:7px 13px;font-size:13px;text-decoration:none;cursor:pointer} #muteBtn{right:12px;bottom:12px} #hubLink{left:12px;top:52px} #touch{position:fixed;inset:auto 0 64px 0;display:none;justify-content:space-between;padding:0 18px;z-index:15;pointer-events:none} #touch button{pointer-events:auto;width:92px;height:92px;border-radius:50%;opacity:.82;font-size:15px} @media(pointer:coarse){#touch{display:flex}#help{display:none}#status{bottom:172px;width:170px}#feed{top:96px}} #err{position:fixed;left:0;right:0;bottom:0;background:#a00;color:#fff;font:12px monospace;padding:4px;white-space:pre-wrap}
 </style>
 </head>
 <body>
@@ -61,7 +61,8 @@
   <p style="font-size:14px;opacity:.85">WASD / 矢印：移動　マウス：狙う　左クリック長押し：注ぐ　C：カメラ切替<br>スマホ：左ボタンで移動方向、右ボタン長押しで注ぐ<br>
      自分の色の上は速く動けて釉薬が早く溜まる。相手の色の上は遅くなり、少しずつ傷む。<br>
      相手に釉薬を当てると耐久が減り、0になると割れて3秒後に窯元（陣地）で復活。</p>
-  <p style="font-size:12px;opacity:.65">素材・音源はすべてコード生成。3D描画にthree.js（MIT License）を使用。</p><div><button id="startBtn">はじめる</button><button id="watchBtn">AI観戦</button></div>
+  <p style="font-size:12px;opacity:.65">素材・音源はすべてコード生成。3D描画にthree.js（MIT License）を使用。</p>
+  <p id="bestLine" style="font-size:14px;opacity:.9"></p><div><button id="startBtn">はじめる</button><button id="watchBtn">AI観戦</button></div>
 </div>
 
 <div id="result" class="overlay hidden">
@@ -108,7 +109,8 @@ const NAMES = [['あなた', '玉露', '煎茶'], ['番茶', '焙じ', '抹茶']
 
 // ---------- three.js 基本 ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const isSmallScreen = matchMedia('(pointer:coarse)').matches || innerWidth < 760;
+renderer.setPixelRatio(Math.min(devicePixelRatio, isSmallScreen ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -125,7 +127,7 @@ scene.add(new THREE.HemisphereLight('#fff4e2', '#5a4a3a', 1.6));
 const sun = new THREE.DirectionalLight('#ffffff', 2.4);
 sun.position.set(14, 32, 10);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(isSmallScreen ? 1024 : 2048, isSmallScreen ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 90 });
 sun.shadow.bias = -0.0005;
 scene.add(sun);
@@ -401,7 +403,15 @@ function chooseGoal(u) {
     const x = (rand() - 0.5) * (ARENA - 4), z = (rand() - 0.5) * (ARENA - 4);
     if (inBox(x, z, 1.2)) continue;
     const o = ownerAt(x, z), d = Math.hypot(x - u.pos.x, z - u.pos.z);
-    const s = (o === u.team ? -6 : o === -1 ? 3 : 5) - d * 0.18 + rand() * 2;
+    // 終盤15秒は相手の色の塗り返しを優先（逆転狙い）
+    const enemyW = timeLeft < 15 ? 9 : 5;
+    let s = (o === u.team ? -6 : o === -1 ? 3 : enemyW) - d * (timeLeft < 15 ? 0.1 : 0.18) + rand() * 2;
+    // 味方と目標・現在地が重なる場所は避けて塗り分けする（AI連携）
+    for (const m of units) {
+      if (m === u || m.team !== u.team || m.dead) continue;
+      if (m.goal) { const gd = Math.hypot(x - m.goal.x, z - m.goal.z); if (gd < 8) s -= (8 - gd) * 1.4; }
+      const md = Math.hypot(x - m.pos.x, z - m.pos.z); if (md < 5) s -= (5 - md) * 0.8;
+    }
     if (s > best) { best = s; gx = x; gz = z; }
   }
   u.goal = { x: gx, z: gz };
@@ -431,7 +441,11 @@ function updateBot(u, dt) {
     u.aimErrX = (rand() - 0.5) * 1.8; u.aimErrZ = (rand() - 0.5) * 1.8;
   }
   let mx, mz, ax, az, shoot;
-  if (tgt) {
+  const hurt = u.hp < 35; // 瀕死時は自陣へ退避して回復を優先
+  if (hurt && tgt) {
+    const dx = u.spawn.x - u.pos.x, dz = u.spawn.z - u.pos.z, l = Math.hypot(dx, dz) || 1;
+    mx = dx / l; mz = dz / l; ax = tgt.pos.x; az = tgt.pos.z; shoot = false;
+  } else if (tgt) {
     const dx = (tgt.pos.x - u.pos.x) / td, dz = (tgt.pos.z - u.pos.z) / td;
     if (u.refilling) {
       mx = -dx; mz = -dz; ax = tgt.pos.x; az = tgt.pos.z; shoot = false;
@@ -563,10 +577,17 @@ function endMatch() {
   else if (autoMode) title = `${a > b ? TEAM_NAMES[0] : TEAM_NAMES[1]}チームの勝ち！`;
   else title = a > b ? '勝利！' : '敗北…';
   document.getElementById('resTitle').textContent = title;
+  const score = Math.round(a * 100);
+  let best = 0; try { best = parseInt(localStorage.getItem('kyusuSplashBest') || '0', 10) || 0; } catch (e) {}
+  const isRecord = !autoMode && score > best;
+  if (isRecord) { best = score; try { localStorage.setItem('kyusuSplashBest', String(best)); } catch (e) {} }
+  const shareUrl = `${location.origin}${location.pathname}?seed=${seed}`;
   document.getElementById('resBody').innerHTML =
-    `<span style="color:var(--a)">青磁 ${ra}%</span>　vs　<span style="color:var(--b)">柿釉 ${rb}%</span><br><span style="font-size:14px;opacity:.7">seed=${seed}</span>`;
+    `<span style="color:var(--a)">青磁 ${ra}%</span>　vs　<span style="color:var(--b)">柿釉 ${rb}%</span>` +
+    (autoMode ? '' : `<br><span style="font-size:17px">スコア ${score}${isRecord ? '　<b style="color:#ffd45a">NEW RECORD!</b>' : `　ベスト ${best}`}</span>`) +
+    `<br><span style="font-size:13px;opacity:.75">同じ条件で対戦（seed=${seed}）: <a href="${shareUrl}" style="color:#9fd8d2">${shareUrl}</a></span>`;
   showCenter('そこまで！', 1.2);
-  window.__result = { winner: ra === rb ? 'draw' : (a > b ? 0 : 1), a: +ra, b: +rb, seed, score: Math.round(a*100) }; try{const best=parseInt(localStorage.getItem('kyusuSplashBest')||'0',10)||0; if(window.__result.score>best)localStorage.setItem('kyusuSplashBest',String(window.__result.score));}catch(e){} stopBGM(); if(!autoMode&&window.__mgUI)setTimeout(()=>window.__mgUI.showOver(),1400);
+  window.__result = { winner: ra === rb ? 'draw' : (a > b ? 0 : 1), a: +ra, b: +rb, seed, score }; stopBGM(); if(!autoMode&&window.__mgUI)setTimeout(()=>window.__mgUI.showOver(),1400);
   const showResult = () => { if (state !== 'end') return; centerUntil = 0; $('center').textContent = ''; $('result').classList.remove('hidden'); };
   if (silent) showResult(); else setTimeout(showResult, 1300);
   if (!silent) { beep(523, 0.15); setTimeout(() => beep(784, 0.3), 160); }
@@ -692,6 +713,7 @@ if(/\/games\//.test(location.pathname)){const sc=document.createElement('script'
 resetPaint();
 for (const t of [0, 1]) splat(0, t === 0 ? 21 : -21, 4, t);
 $('help').innerHTML = 'WASD / 矢印：移動<br>マウス：狙う　左クリック長押し：注ぐ<br>C：カメラ切替（追従／俯瞰）';
+try { const b = parseInt(localStorage.getItem('kyusuSplashBest') || '0', 10) || 0; if (b > 0) $('bestLine').textContent = `ベストスコア ${b}（青磁の塗り%×100）`; } catch (e) {}
 
 if (autoMode) {
   startMatch(true);
