@@ -71,6 +71,7 @@ const Map<String, String> _consolidatedFeatureLabels = <String, String>{
   '/block-kuzushi': 'ブロックくずし',
   '/future-funk': 'Future Funk',
   '/kyusu-splash': '急須スプラッシュ',
+  '/yuki-usagi-run': 'ゆきうさぎラン',
   '/hosikuzu': 'ほしくずキャッチ',
   '/neon-showcase': 'Gemini 4 作品館 · NEON SHOWCASE',
   '/ai-observability': 'AI 可観測性',
