@@ -503,8 +503,7 @@ class ErrorReporter {
     final isTransferFailure = lower.contains('transfertoimagebitmap') &&
         lower.contains('invalidstateerror');
     final isContextLost = lower.contains('webgl context lost') ||
-        (lower.contains('context lost') &&
-            lower.contains('offscreencanvas'));
+        (lower.contains('context lost') && lower.contains('offscreencanvas'));
     return isTransferFailure || isContextLost;
   }
 

@@ -599,8 +599,7 @@ at iWc (https://my-web-app-b67f4.web.app/main.dart.js:8489:29)
         exceptions: [
           SentryException(
             type: 'InvalidStateError',
-            value:
-                "Failed to execute 'transferToImageBitmap' on "
+            value: "Failed to execute 'transferToImageBitmap' on "
                 "'OffscreenCanvas'",
           ),
         ],
