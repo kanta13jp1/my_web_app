@@ -63,8 +63,7 @@ export const MODEL_PRICING_RATES: Record<string, ModelPricingRate> = {
     provider: "openai",
     inputUsdPer1m: 5.00,
     outputUsdPer1m: 32.00,
-    pricingNote:
-      "OpenAI GPT Image 1.5 text input / image output API reference",
+    pricingNote: "OpenAI GPT Image 1.5 text input / image output API reference",
   },
   "gpt-image-1": {
     provider: "openai",
