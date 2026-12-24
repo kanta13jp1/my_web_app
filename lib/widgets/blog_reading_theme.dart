@@ -339,3 +339,4 @@ class BlogReadingProgressBar extends StatelessWidget {
     );
   }
 }
+
