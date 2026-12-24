@@ -62,6 +62,47 @@ class ReleaseReadinessGateTest(unittest.TestCase):
         self.assertIn("- Skipped checks: `1`", rendered)
         self.assertIn("tools-hub:wbs.project_overview", rendered)
 
+    def test_request_text_retries_transient_5xx(self):
+        calls = {"count": 0}
+        original = release_readiness_gate._request_text_once
+
+        def flaky_once(url, **kwargs):
+            calls["count"] += 1
+            if calls["count"] < 3:
+                return 503, "propagating"
+            return 200, "ok"
+
+        release_readiness_gate._request_text_once = flaky_once
+        self.addCleanup(
+            setattr, release_readiness_gate, "_request_text_once", original
+        )
+        sleeps = []
+        status, body = release_readiness_gate.request_text(
+            "https://example.com/",
+            attempts=3,
+            retry_delay=30,
+            sleep=sleeps.append,
+        )
+        self.assertEqual((status, body), (200, "ok"))
+        self.assertEqual(calls["count"], 3)
+        self.assertEqual(sleeps, [30, 30])
+
+    def test_request_text_single_attempt_by_default(self):
+        calls = {"count": 0}
+        original = release_readiness_gate._request_text_once
+
+        def failing_once(url, **kwargs):
+            calls["count"] += 1
+            return 503, "down"
+
+        release_readiness_gate._request_text_once = failing_once
+        self.addCleanup(
+            setattr, release_readiness_gate, "_request_text_once", original
+        )
+        status, _ = release_readiness_gate.request_text("https://example.com/")
+        self.assertEqual(status, 503)
+        self.assertEqual(calls["count"], 1)
+
     def test_write_json_report_preserves_success_flag(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "release-readiness-test.json"

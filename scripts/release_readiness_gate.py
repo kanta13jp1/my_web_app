@@ -13,6 +13,7 @@ import argparse
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -86,6 +87,43 @@ def request_text(
     headers: dict[str, str] | None = None,
     payload: dict[str, Any] | None = None,
     timeout: int = 20,
+    attempts: int = 1,
+    retry_delay: float = 30,
+    sleep=time.sleep,
+) -> tuple[int, str]:
+    # Read-only smoke checks pass attempts=3 so deploy-propagation races
+    # (2026-12-24 run 51535737526) do not fail the gate. Mutating calls
+    # (Slack probe, WBS update) keep the default single attempt.
+    last_error: Exception | None = None
+    for attempt in range(1, max(1, attempts) + 1):
+        try:
+            status, body = _request_text_once(
+                url,
+                method=method,
+                headers=headers,
+                payload=payload,
+                timeout=timeout,
+            )
+        except Exception as exc:
+            last_error = exc
+            if attempt < attempts:
+                sleep(retry_delay)
+                continue
+            raise
+        if status < 500 or attempt >= attempts:
+            return status, body
+        sleep(retry_delay)
+    assert last_error is not None
+    raise last_error
+
+
+def _request_text_once(
+    url: str,
+    *,
+    method: str = "GET",
+    headers: dict[str, str] | None = None,
+    payload: dict[str, Any] | None = None,
+    timeout: int = 20,
 ) -> tuple[int, str]:
     request_headers = {
         "User-Agent": USER_AGENT,
@@ -129,7 +167,7 @@ def check_routes(base_url: str, routes: list[str], timeout: int) -> list[CheckRe
     for route in routes:
         url = join_url(base_url, route)
         try:
-            status, text = request_text(url, timeout=timeout)
+            status, text = request_text(url, timeout=timeout, attempts=3)
             ok = 200 <= status < 400 and bool(text.strip())
             results.append(
                 CheckResult(
@@ -180,6 +218,7 @@ def check_hub_action(
             headers=service_headers(service_role_key),
             payload={"action": action},
             timeout=timeout,
+            attempts=3,
         )
         payload = decode_json(text)
         ok = 200 <= status < 300 and success_json(payload)
