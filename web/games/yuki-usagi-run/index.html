@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ゆきうさぎラン | まいにち1本ゲーム Day 8</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; background: #0b1e3a; font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+  #wrap { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+  canvas { display: block; background: linear-gradient(180deg, #0f2a52 0%, #1d4a7a 55%, #dbeafe 100%); border-radius: 8px; box-shadow: 0 0 40px rgba(125, 211, 252, .30); }
+  #muteBtn { position: fixed; bottom: 10px; right: 10px; z-index: 10; background: rgba(15, 42, 82, .88); color: #e0f2fe; border: 1px solid rgba(125, 211, 252, .55); border-radius: 999px; padding: 6px 12px; font-size: 13px; font-family: inherit; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="game"></canvas><button id="muteBtn" type="button">♪ ON</button></div>
+<script>
+(function () {
+  "use strict";
+  var canvas = document.getElementById("game");
+  var ctx = canvas.getContext("2d");
+  var W = 420, H = 640, GROUND = 520;
+  var DPR = Math.min(window.devicePixelRatio || 1, 2);
+  function resize() {
+    var scale = Math.min(window.innerWidth / W, window.innerHeight / H);
+    canvas.style.width = Math.floor(W * scale) + "px";
+    canvas.style.height = Math.floor(H * scale) + "px";
+    canvas.width = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  var STATE_TITLE = 0, STATE_PLAY = 1, STATE_OVER = 2;
+  var state = STATE_TITLE;
+  var score = 0, best = 0, lives = 3, level = 1, stars = 0, distance = 0;
+  var rabbit = { x: 92, y: GROUND, vy: 0, jumps: 0, inv: 0 };
+  var obstacles = [], items = [], flakes = [], spawnT = 0, starT = 0, scroll = 0;
+  var overAt = 0, lastTime = 0, playT0 = 0, elapsed = 0, flash = 0;
+  try { best = parseInt(localStorage.getItem("yukiUsagiRunBest") || "0", 10) || 0; } catch (e) { best = 0; }
+  for (var i = 0; i < 70; i++) flakes.push({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.4, s: 18 + Math.random() * 42 });
+
+  // ---- サウンド（Web Audio API 合成・外部音源なし） BGM 152BPM 16ステップ ----
+  var BGM_BPM = 152, STEP_DUR = 60 / BGM_BPM / 2;
+  var LEAD = [76,0,79,81, 0,79,76,0, 74,0,76,79, 81,0,79,76];
+  var BASS = [48,55,45,52,41,48,43,50];
+  var audio = { ctx: null, master: null, muted: false, bgmTimer: null, step: 0, nextTime: 0 };
+  try { audio.muted = localStorage.getItem("yukiUsagiRunMuted") === "1"; } catch (e) { audio.muted = false; }
+  window.__gameAudio = audio;
+  window.__gameEvents = [];
+  function logEvent(type, extra) {
+    var ev = { type: type, t: playT0 ? (performance.now() - playT0) / 1000 : 0 };
+    if (extra) for (var k in extra) ev[k] = extra[k];
+    window.__gameEvents.push(ev);
+  }
+  window.__gameState = function () {
+    return { state: state, score: score, best: best, lives: lives, level: level, stars: stars,
+             distance: Math.floor(distance), rabbitY: rabbit.y, rabbitVY: rabbit.vy, jumps: rabbit.jumps,
+             obstacles: obstacles.map(function (o) { return { x: o.x, w: o.w, h: o.h, kind: o.kind }; }),
+             items: items.map(function (o) { return { x: o.x, y: o.y }; }) };
+  };
+  function mtof(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+  function ensureAudio() {
+    if (audio.ctx) return;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    var c = new AC();
+    audio.ctx = c;
+    audio.master = c.createGain();
+    audio.master.gain.value = audio.muted ? 0 : 0.9;
+    audio.master.connect(c.destination);
+  }
+  function toneAt(midi, t, dur, type, vol) {
+    if (!audio.ctx) return;
+    var c = audio.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(mtof(midi), t);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(audio.master);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+  function toneNow(midi, dur, type, vol, delay) {
+    if (audio.ctx) toneAt(midi, audio.ctx.currentTime + (delay || 0), dur, type, vol);
+  }
+  function seStart() { [60,64,67,72].forEach(function (m, i) { toneNow(m, 0.11, "square", 0.10, i * 0.07); }); }
+  function seJump(n) { toneNow(n > 1 ? 84 : 76, 0.10, "sine", 0.16); toneNow(n > 1 ? 91 : 83, 0.09, "sine", 0.10, 0.05); }
+  function seStar() { [88,93,100].forEach(function (m, i) { toneNow(m, 0.10, "triangle", 0.16, i * 0.05); }); }
+  function seHit() { [57,52,45].forEach(function (m, i) { toneNow(m, 0.15, "sawtooth", 0.11, i * 0.11); }); }
+  function seLevel() { [72,76,79,84].forEach(function (m, i) { toneNow(m, 0.13, "triangle", 0.15, i * 0.07); }); }
+  function seOver() { [67,64,60,55].forEach(function (m, i) { toneNow(m, 0.17, "square", 0.11, i * 0.17); }); toneNow(43, 0.42, "square", 0.11, 0.68); }
+  function scheduleStep(step, t) {
+    var lead = LEAD[step % 16];
+    if (lead) toneAt(lead, t, STEP_DUR * 0.9, "square", 0.032);
+    if (step % 2 === 0) { var bb = BASS[(step / 2) % 8]; if (bb) toneAt(bb, t, STEP_DUR * 1.9, "triangle", 0.075); }
+  }
+  function startBGM() {
+    if (!audio.ctx) return;
+    stopBGM(); audio.step = 0; audio.nextTime = audio.ctx.currentTime + 0.08;
+    audio.bgmTimer = setInterval(function () {
+      if (state !== STATE_PLAY || !audio.ctx) return;
+      while (audio.nextTime < audio.ctx.currentTime + 0.18) {
+        scheduleStep(audio.step, audio.nextTime);
+        audio.nextTime += STEP_DUR; audio.step++;
+      }
+    }, 90);
+  }
+  function stopBGM() { if (audio.bgmTimer) { clearInterval(audio.bgmTimer); audio.bgmTimer = null; } }
+  var muteBtn = document.getElementById("muteBtn");
+  function drawMute() { muteBtn.textContent = audio.muted ? "♪ OFF" : "♪ ON"; }
+  muteBtn.addEventListener("click", function (e) {
+    e.preventDefault(); e.stopPropagation();
+    audio.muted = !audio.muted;
+    try { localStorage.setItem("yukiUsagiRunMuted", audio.muted ? "1" : "0"); } catch (err) {}
+    if (audio.master) audio.master.gain.value = audio.muted ? 0 : 0.9;
+    drawMute();
+  });
+  drawMute();
+
+  // ---- オンラインランキング（my_web_app 配置時のみ共通基盤を読み込む） ----
+  var mgUI = null;
+  if (/\/games\//.test(location.pathname)) {
+    var sc = document.createElement("script");
+    sc.src = "/games/common/muse-games-score.js";
+    sc.onload = function () {
+      if (window.MuseGames) mgUI = MuseGames.mountGameUI({
+        canvas: canvas, slug: "yuki-usagi-run",
+        theme: { accent: "#38bdf8", accentText: "#082f49", panel: "rgba(15,42,82,.97)",
+                 border: "rgba(125,211,252,.55)", text: "#e0f2fe", sub: "#7dd3fc", input: "rgba(11,30,58,.92)" },
+        getResult: function () {
+          return { score: score, level: level,
+                   playSeconds: playT0 ? Math.round((performance.now() - playT0) / 1000) : null };
+        }
+      });
+    };
+    document.head.appendChild(sc);
+  }
+
+  // ---- ゲーム進行 ----
+  function speed() { return 215 + (level - 1) * 28; }
+  function startGame() {
+    score = 0; lives = 3; level = 1; stars = 0; distance = 0; elapsed = 0; scroll = 0;
+    obstacles = []; items = []; spawnT = 0.9; starT = 0.5; flash = 0;
+    rabbit.y = GROUND; rabbit.vy = 0; rabbit.jumps = 0; rabbit.inv = 0;
+    state = STATE_PLAY;
+    playT0 = performance.now();
+    ensureAudio();
+    if (audio.ctx && audio.ctx.state === "suspended") audio.ctx.resume();
+    if (mgUI) mgUI.hideAll();
+    logEvent("start"); seStart(); startBGM();
+  }
+  function finish() {
+    state = STATE_OVER; overAt = performance.now();
+    stopBGM(); seOver(); logEvent("over");
+    if (score > best) { best = score; try { localStorage.setItem("yukiUsagiRunBest", String(best)); } catch (e) {} }
+    if (mgUI) mgUI.showOver();
+  }
+  function jump() {
+    if (state !== STATE_PLAY) return;
+    if (rabbit.jumps >= 2) return;
+    rabbit.jumps++;
+    rabbit.vy = rabbit.jumps === 1 ? -640 : -560;
+    seJump(rabbit.jumps); logEvent("jump", { n: rabbit.jumps });
+  }
+  function spawnObstacle() {
+    var tall = Math.random() < 0.35;
+    obstacles.push({ x: W + 30, w: tall ? 30 : 38, h: tall ? 74 : 46, kind: tall ? 1 : 0 });
+  }
+  function update(dt) {
+    for (var i = 0; i < flakes.length; i++) {
+      var f = flakes[i];
+      f.y += f.s * dt; f.x -= 12 * dt;
+      if (f.y > H + 4) { f.y = -4; f.x = Math.random() * W; }
+      if (f.x < -4) f.x = W + 4;
+    }
+    if (state !== STATE_PLAY) return;
+    elapsed += dt;
+    var sp = speed();
+    distance += sp * dt / 10;
+    scroll += sp * dt;
+    var newLevel = Math.floor(distance / 300) + 1;
+    if (newLevel > level) { level = newLevel; seLevel(); logEvent("level", { level: level }); }
+    score = Math.floor(distance) + stars * 50;
+    if (rabbit.inv > 0) rabbit.inv -= dt;
+    if (flash > 0) flash -= dt;
+    // うさぎ物理
+    rabbit.vy += 1750 * dt;
+    rabbit.y += rabbit.vy * dt;
+    if (rabbit.y >= GROUND) { rabbit.y = GROUND; rabbit.vy = 0; rabbit.jumps = 0; }
+    // 出現
+    spawnT -= dt;
+    if (spawnT <= 0) { spawnObstacle(); spawnT = Math.max(0.85, 1.55 - level * 0.09) + Math.random() * 0.55; }
+    starT -= dt;
+    if (starT <= 0) { items.push({ x: W + 24, y: GROUND - 70 - Math.random() * 130 }); starT = 1.6 + Math.random() * 1.8; }
+    // 移動と判定
+    obstacles = obstacles.filter(function (o) { o.x -= sp * dt; return o.x > -60; });
+    items = items.filter(function (o) { o.x -= sp * dt; return o.x > -40; });
+    var rx = rabbit.x, ryTop = rabbit.y - 44;
+    for (var j = items.length - 1; j >= 0; j--) {
+      var it = items[j];
+      if (Math.abs(it.x - rx) < 34 && it.y > ryTop - 16 && it.y < rabbit.y + 8) {
+        items.splice(j, 1); stars++; score = Math.floor(distance) + stars * 50;
+        seStar(); logEvent("star", { stars: stars });
+      }
+    }
+    if (rabbit.inv <= 0) {
+      for (var k = 0; k < obstacles.length; k++) {
+        var o = obstacles[k];
+        if (rx + 20 > o.x && rx - 20 < o.x + o.w && rabbit.y > GROUND - o.h + 6) {
+          lives--; flash = 0.35; rabbit.inv = 1.4;
+          seHit(); logEvent("hit", { lives: lives });
+          if (lives <= 0) { finish(); return; }
+          break;
+        }
+      }
+    }
+  }
+
+  // ---- 描画 ----
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function text(str, x, y, size, color, align) {
+    ctx.font = "bold " + size + "px 'Hiragino Kaku Gothic ProN','Hiragino Sans','Noto Sans JP',sans-serif";
+    ctx.textAlign = align || "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = color; ctx.fillText(str, x, y);
+  }
+  function drawScene() {
+    // 月と山
+    ctx.beginPath(); ctx.arc(352, 84, 30, 0, Math.PI * 2); ctx.fillStyle = "#fef9c3"; ctx.fill();
+    ctx.fillStyle = "rgba(30,64,110,.75)";
+    ctx.beginPath(); ctx.moveTo(0, GROUND);
+    for (var x = 0; x <= W; x += 30) ctx.lineTo(x, GROUND - 90 - 55 * Math.abs(Math.sin((x + scroll * 0.25) / 95)));
+    ctx.lineTo(W, GROUND); ctx.closePath(); ctx.fill();
+    // 地面
+    ctx.fillStyle = "#f0f9ff"; ctx.fillRect(0, GROUND, W, H - GROUND);
+    ctx.fillStyle = "rgba(56,189,248,.35)";
+    var off = -(scroll % 48);
+    for (var gx = off; gx < W; gx += 48) { roundRect(gx + 6, GROUND + 16, 26, 5, 3); ctx.fill(); }
+    // 障害物（雪だるま／切り株）
+    obstacles.forEach(function (o) {
+      if (o.kind === 1) {
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath(); ctx.arc(o.x + o.w / 2, GROUND - 18, 19, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(o.x + o.w / 2, GROUND - 52, 14, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#1e3a5f";
+        ctx.beginPath(); ctx.arc(o.x + o.w / 2 - 5, GROUND - 56, 2.2, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(o.x + o.w / 2 + 5, GROUND - 56, 2.2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#fb923c";
+        ctx.beginPath(); ctx.moveTo(o.x + o.w / 2, GROUND - 50); ctx.lineTo(o.x + o.w / 2 - 14, GROUND - 46); ctx.lineTo(o.x + o.w / 2, GROUND - 43); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#e11d48"; ctx.fillRect(o.x + o.w / 2 - 13, GROUND - 40, 26, 7);
+      } else {
+        ctx.fillStyle = "#92400e"; roundRect(o.x, GROUND - o.h, o.w, o.h, 5); ctx.fill();
+        ctx.fillStyle = "#fde68a"; ctx.beginPath(); ctx.ellipse(o.x + o.w / 2, GROUND - o.h + 4, o.w / 2 - 3, 6, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.ellipse(o.x + o.w / 2, GROUND - o.h - 1, o.w / 2, 6, 0, 0, Math.PI * 2); ctx.fill();
+      }
+    });
+    // 星
+    items.forEach(function (it) {
+      ctx.save(); ctx.translate(it.x, it.y); ctx.rotate(elapsed * 2.4);
+      ctx.fillStyle = "#facc15"; ctx.beginPath();
+      for (var p = 0; p < 10; p++) {
+        var ang = p * Math.PI / 5 - Math.PI / 2, rad = p % 2 ? 7 : 16;
+        if (p === 0) ctx.moveTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+        else ctx.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+      }
+      ctx.closePath(); ctx.fill(); ctx.restore();
+    });
+    // うさぎ
+    var blink = rabbit.inv > 0 && Math.floor(elapsed * 10) % 2 === 0;
+    if (!blink) {
+      var run = state === STATE_PLAY && rabbit.y >= GROUND ? Math.sin(elapsed * 18) * 5 : 0;
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath(); ctx.ellipse(rabbit.x, rabbit.y - 20, 25, 19, 0, 0, Math.PI * 2); ctx.fill(); // 体
+      ctx.beginPath(); ctx.arc(rabbit.x + 20, rabbit.y - 38, 15, 0, Math.PI * 2); ctx.fill(); // 頭
+      ctx.save(); ctx.translate(rabbit.x + 14, rabbit.y - 50); ctx.rotate(-0.35);
+      ctx.beginPath(); ctx.ellipse(0, -15, 6, 19, 0, 0, Math.PI * 2); ctx.fillStyle = "#ffffff"; ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0, -15, 3, 13, 0, 0, Math.PI * 2); ctx.fillStyle = "#fbcfe8"; ctx.fill(); ctx.restore();
+      ctx.save(); ctx.translate(rabbit.x + 24, rabbit.y - 50); ctx.rotate(-0.15);
+      ctx.beginPath(); ctx.ellipse(0, -15, 6, 19, 0, 0, Math.PI * 2); ctx.fillStyle = "#ffffff"; ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0, -15, 3, 13, 0, 0, Math.PI * 2); ctx.fillStyle = "#fbcfe8"; ctx.fill(); ctx.restore();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath(); ctx.ellipse(rabbit.x - 12 + run, rabbit.y - 3, 12, 6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(rabbit.x + 13 - run, rabbit.y - 3, 12, 6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(rabbit.x - 25, rabbit.y - 28, 8, 0, Math.PI * 2); ctx.fill(); // しっぽ
+      ctx.fillStyle = "#0f2a52";
+      ctx.beginPath(); ctx.arc(rabbit.x + 26, rabbit.y - 41, 2.6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#f472b6";
+      ctx.beginPath(); ctx.arc(rabbit.x + 34, rabbit.y - 35, 2.6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#38bdf8"; ctx.fillRect(rabbit.x + 8, rabbit.y - 27, 22, 8); // マフラー
+    }
+    // 雪
+    ctx.fillStyle = "rgba(255,255,255,.85)";
+    flakes.forEach(function (f) { ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill(); });
+    if (flash > 0) { ctx.fillStyle = "rgba(225,29,72,.28)"; ctx.fillRect(0, 0, W, H); }
+  }
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    drawScene();
+    if (state === STATE_TITLE) {
+      text("ゆきうさぎラン", W / 2, 92, 42, "#ffffff");
+      text("まいにち1本ゲーム Day 8", W / 2, 128, 15, "#bae6fd");
+      text("タップ／スペースでジャンプ（2段まで）", W / 2, 196, 16, "#e0f2fe");
+      text("雪だるまと切り株をよけて、星を集めよう（+50点）", W / 2, 222, 14, "#bae6fd");
+      text("ぶつかるとハートが減るよ（3回まで）", W / 2, 246, 14, "#bae6fd");
+      roundRect(W / 2 - 90, 282, 180, 56, 28);
+      ctx.fillStyle = "#38bdf8"; ctx.fill();
+      text("タップでスタート", W / 2, 311, 19, "#082f49");
+      if (best > 0) text("ベストスコア " + best, W / 2, 368, 14, "#bae6fd");
+      return;
+    }
+    text("スコア " + score, 14, 28, 20, "#ffffff", "left");
+    text("レベル " + level, W / 2, 28, 18, "#fde68a");
+    var hearts = "";
+    for (var i = 0; i < 3; i++) hearts += (i < lives ? "♥" : "♡");
+    text(hearts, W - 14, 28, 20, "#fda4af", "right");
+    text("星 " + stars + " 個 / きょり " + Math.floor(distance) + "m", W / 2, 54, 13, "#bae6fd");
+    if (state === STATE_PLAY) text("タップ／スペースでジャンプ（2段まで）", W / 2, 592, 13, "#0369a1");
+    if (state === STATE_OVER) {
+      ctx.fillStyle = "rgba(8,25,48,.88)"; ctx.fillRect(0, 0, W, H);
+      roundRect(45, 150, 330, 310, 20);
+      ctx.fillStyle = "rgba(15,42,82,.96)"; ctx.fill();
+      ctx.strokeStyle = "rgba(125,211,252,.45)"; ctx.lineWidth = 2;
+      roundRect(45, 150, 330, 310, 20); ctx.stroke();
+      text("ゲームオーバー", W / 2, 196, 36, "#ffffff");
+      text("スコア " + score, W / 2, 256, 32, "#38bdf8");
+      text("きょり " + Math.floor(distance) + "m / 星 " + stars + " 個 / レベル " + level, W / 2, 298, 15, "#e0f2fe");
+      text("ベスト " + best, W / 2, 328, 16, "#7dd3fc");
+      roundRect(W / 2 - 90, 376, 180, 56, 28);
+      ctx.fillStyle = "#38bdf8"; ctx.fill();
+      text("もう一度あそぶ", W / 2, 405, 19, "#082f49");
+    }
+  }
+  function loop(t) {
+    var dt = Math.min(0.05, (t - lastTime) / 1000 || 0);
+    lastTime = t; update(dt); draw();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  // ---- 入力 ----
+  canvas.addEventListener("pointerdown", function (e) {
+    e.preventDefault();
+    if (mgUI && mgUI.isPanelOpen()) return;
+    if (audio.ctx && audio.ctx.state === "suspended") audio.ctx.resume();
+    if (state === STATE_TITLE) { startGame(); return; }
+    if (state === STATE_OVER) { if (performance.now() - overAt > 800) startGame(); return; }
+    jump();
+  });
+  window.addEventListener("keydown", function (e) {
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+    if (mgUI && mgUI.isPanelOpen()) return;
+    if (e.key === " " || e.key === "Enter" || e.key === "ArrowUp") {
+      if (state === STATE_TITLE) startGame();
+      else if (state === STATE_OVER) { if (performance.now() - overAt > 800) startGame(); }
+      else jump();
+      e.preventDefault();
+    }
+  });
+})();
+</script>
+</body>
+</html>

@@ -56,6 +56,28 @@ export const MODEL_PRICING_RATES: Record<string, ModelPricingRate> = {
     outputUsdPer1m: 10.00,
     pricingNote: "OpenAI GPT-4o Standard API reference",
   },
+  // Image models (#6904): input = text input rate, output = image output
+  // rate, matching the usage { input_tokens, output_tokens } shape returned
+  // by the OpenAI Images API for gpt-image-* generation calls.
+  "gpt-image-1.5": {
+    provider: "openai",
+    inputUsdPer1m: 5.00,
+    outputUsdPer1m: 32.00,
+    pricingNote: "OpenAI GPT Image 1.5 text input / image output API reference",
+  },
+  "gpt-image-1": {
+    provider: "openai",
+    inputUsdPer1m: 5.00,
+    outputUsdPer1m: 40.00,
+    pricingNote: "OpenAI GPT Image 1 text input / image output API reference",
+  },
+  "gpt-image-1-mini": {
+    provider: "openai",
+    inputUsdPer1m: 2.00,
+    outputUsdPer1m: 8.00,
+    pricingNote:
+      "OpenAI GPT Image 1 Mini text input / image output API reference",
+  },
   "claude-haiku-4-5-20251001": {
     provider: "anthropic",
     inputUsdPer1m: 1.00,

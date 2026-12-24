@@ -8,6 +8,7 @@ import '../pages/slide_puzzle_page.dart';
 import '../pages/block_kuzushi_page.dart';
 import '../pages/future_funk_page.dart';
 import '../pages/kyusu_splash_page.dart';
+import '../pages/yuki_usagi_run_page.dart';
 import '../pages/hosikuzu_page.dart';
 import '../pages/neon_showcase_page.dart';
 import '../pages/sound_bloom_page.dart';
@@ -2692,6 +2693,22 @@ List<HomeToolEntry> buildHomeToolCatalog({
         'Day 7',
       ],
       onOpen: (context) => _pushPage(context, const KyusuSplashPage()),
+    ),
+    HomeToolEntry(
+      id: 'yuki-usagi-run',
+      sectionId: 'growth',
+      title: 'ゆきうさぎラン',
+      subtitle: 'タップでジャンプして雪だるまと切り株をよけ、星を集める横スクロール回避ゲーム（まいにち1本ゲーム Day 8）',
+      icon: Icons.sports_esports_outlined,
+      color: const Color(0xFF0284C7),
+      keywords: const <String>[
+        'ゆきうさぎラン',
+        'ゲーム',
+        'ランキング',
+        'まいにち1本ゲーム',
+        'Day 8',
+      ],
+      onOpen: (context) => _pushPage(context, const YukiUsagiRunPage()),
     ),
     HomeToolEntry(
       id: 'hosikuzu',

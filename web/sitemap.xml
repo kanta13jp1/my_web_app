@@ -161,6 +161,11 @@
     <priority>0.6</priority>
   </url>
   <url>
+    <loc>https://my-web-app-b67f4.web.app/games/yuki-usagi-run</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
     <loc>https://my-web-app-b67f4.web.app/music/future-funk</loc>
     <lastmod>2026-12-24</lastmod>
     <changefreq>weekly</changefreq>
