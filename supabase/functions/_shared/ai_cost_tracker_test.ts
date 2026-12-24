@@ -125,6 +125,40 @@ Deno.test("estimates deterministic cost and keeps unknown models null", () => {
   assertEquals(deepseek.known_pricing, true);
   assertEquals(deepseek.estimated_cost_usd, 0.42);
 
+  // Image models (#6904): text input rate + image output rate.
+  const image15 = estimateModelCostUsd({
+    model: "gpt-image-1.5",
+    provider: "openai",
+    inputUnits: 1_000_000,
+    outputUnits: 1_000_000,
+  });
+  assertEquals(image15.known_pricing, true);
+  assertEquals(image15.estimated_cost_usd, 37);
+  const image1 = estimateModelCostUsd({
+    model: "gpt-image-1",
+    provider: "openai",
+    inputUnits: 1_000_000,
+    outputUnits: 1_000_000,
+  });
+  assertEquals(image1.estimated_cost_usd, 45);
+  const imageMini = estimateModelCostUsd({
+    model: "gpt-image-1-mini",
+    provider: "openai",
+    inputUnits: 1_000_000,
+    outputUnits: 1_000_000,
+  });
+  assertEquals(imageMini.estimated_cost_usd, 10);
+  // dall-e-3 is per-image priced and returns no usage tokens, so it stays
+  // unregistered: cost null instead of a fabricated token estimate.
+  const dalle = estimateModelCostUsd({
+    model: "dall-e-3",
+    provider: "openai",
+    inputUnits: 0,
+    outputUnits: 0,
+  });
+  assertEquals(dalle.known_pricing, false);
+  assertEquals(dalle.estimated_cost_usd, null);
+
   const unknown = estimateModelCostUsd({
     model: "custom-experimental-model",
     inputUnits: 50_000,

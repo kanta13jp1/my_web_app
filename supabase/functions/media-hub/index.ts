@@ -10,6 +10,8 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { handleMultimodalRagAction } from "./multimodal_rag.ts";
+import { supabaseAiCallCostStore } from "../_shared/ai_call_cost_middleware.ts";
+import { recordImageGenerationCost } from "./image_cost_recording.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -51,6 +53,11 @@ type OpenAiImageData = {
 type OpenAiImageResponse = {
   data?: OpenAiImageData[];
   error?: { message?: string };
+  usage?: {
+    input_tokens?: number;
+    output_tokens?: number;
+    total_tokens?: number;
+  };
 };
 
 const supportedImageModels = new Set([
@@ -480,8 +487,10 @@ serve(async (req) => {
         const errors: Array<{ model: string; status: number; error: string }> =
           [];
         let generated: OpenAiImageData | undefined;
+        let generatedPayload: OpenAiImageResponse | undefined;
         let usedModel = "";
         let usedSize = "";
+        const generationStartedAt = performance.now();
 
         for (const model of imageModelCandidates(body)) {
           const size = imageSizeForModel(model, requestedSize);
@@ -531,6 +540,7 @@ serve(async (req) => {
             continue;
           }
           generated = result.data?.[0];
+          generatedPayload = result;
           usedModel = model;
           usedSize = size;
           break;
@@ -550,6 +560,19 @@ serve(async (req) => {
             errors,
           }, 502);
         }
+
+        // #6904: 生成成功時のみ利用量・推定コストを既存の
+        // ai_call_cost_records へ記録する (ai-hub と同一経路、
+        // フェイルオープン: 記録失敗で生成結果は止めない)。
+        const costRecord = await recordImageGenerationCost(
+          supabaseAiCallCostStore(admin),
+          {
+            model: usedModel,
+            userId,
+            responsePayload: generatedPayload,
+            latencyMs: Math.round(performance.now() - generationStartedAt),
+          },
+        );
 
         const item = persist
           ? await addItem(admin, "ai_image", userId, {
@@ -577,6 +600,16 @@ serve(async (req) => {
           model: usedModel,
           requestedModel: body.preferredModel ?? body.model ?? null,
           fallbackErrors: errors,
+          cost: {
+            recorded: costRecord.recorded,
+            provider: costRecord.record.provider,
+            model: costRecord.record.model,
+            inputTokens: costRecord.record.input_tokens,
+            outputTokens: costRecord.record.output_tokens,
+            totalTokens: costRecord.record.total_tokens,
+            estimatedCostUsd: costRecord.record.estimated_cost_usd,
+            knownPricing: costRecord.record.known_pricing,
+          },
         });
       }
       case "image.list":
