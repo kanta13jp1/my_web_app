@@ -237,6 +237,10 @@ import 'package:web/web.dart'
     // ignore: uri_does_not_exist
     if (dart.library.io) 'package:my_web_app/utils/web_stub.dart' as web;
 
+/// 収支履歴・収支記録・資産カレンダーで選択できる最古の年。
+/// 2015年のレシート等、古い支出も記録・表示できるよう2000年まで遡れる。
+const int assetFlowHistoryMinYear = 2000;
+
 enum AssetManagementInitialFocus {
   overview,
   assets,
@@ -2765,7 +2769,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     final picked = await showDatePicker(
       context: context,
       initialDate: _selectedFlowHistoryMonth,
-      firstDate: DateTime(2020, 1, 1),
+      firstDate: DateTime(assetFlowHistoryMinYear, 1, 1),
       lastDate: DateTime(now.year, now.month, now.day),
       helpText: '表示する月を選択',
     );
@@ -13837,7 +13841,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                       final picked = await showDatePicker(
                         context: context,
                         initialDate: selectedDate,
-                        firstDate: DateTime(2020, 1, 1),
+                        firstDate: DateTime(assetFlowHistoryMinYear, 1, 1),
                         lastDate: DateTime.now(),
                       );
                       if (picked == null) return;
@@ -22455,7 +22459,9 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                       initialValue: selectedYear,
                       decoration: const InputDecoration(labelText: '年'),
                       items: [
-                        for (var year = now.year; year >= 2020; year--)
+                        for (var year = now.year;
+                            year >= assetFlowHistoryMinYear;
+                            year--)
                           DropdownMenuItem(
                             value: year,
                             child: Text('$year年'),
