@@ -22459,11 +22459,9 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                       initialValue: selectedYear,
                       decoration: const InputDecoration(labelText: '年'),
                       items: [
-                        for (
-                          var year = now.year;
-                          year >= assetFlowHistoryMinYear;
-                          year--
-                        )
+                        for (var year = now.year;
+                            year >= assetFlowHistoryMinYear;
+                            year--)
                           DropdownMenuItem(
                             value: year,
                             child: Text('$year年'),
