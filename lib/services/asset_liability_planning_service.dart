@@ -588,10 +588,9 @@ class AssetLiabilityPlanningService {
     // 基準日より前で paid の行だけを除外する (余剰残金の過大表示防止)。
     final monthlyUnpaidPaymentTotal = directPaymentCashflowRows.fold<double>(
       0,
-      (sum, row) =>
-          row.paid && row.paymentDate.isBefore(_dateOnly(baseDate))
-              ? sum
-              : sum + row.paymentAmount,
+      (sum, row) => row.paid && row.paymentDate.isBefore(_dateOnly(baseDate))
+          ? sum
+          : sum + row.paymentAmount,
     );
     final monthlyActualPaymentTotal = directPaymentCashflowRows.fold<double>(
       0,
