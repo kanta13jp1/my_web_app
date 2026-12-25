@@ -2,6 +2,7 @@ import concurrent.futures
 import csv
 import json
 import re
+import time
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -198,7 +199,7 @@ def build_fetch_urls() -> list[str]:
     return list(tracked.values())
 
 
-def main() -> None:
+def fetch_once() -> tuple[dict, list, list]:
     channel = fetch_channel_info()
     video_urls = build_fetch_urls()
 
@@ -224,6 +225,23 @@ def main() -> None:
             str(item.get('video_id') or ''),
         ),
     )
+
+    return channel, videos, errors
+
+
+def main() -> None:
+    # yt-dlp bot-block 等で取得0件になることがある (2026-12-23 run
+    # 51281452069、2026-12-25 17:18 JST 失敗)。0件なら間隔を空けて
+    # 最大3回まで再取得する。それでも0件なら結果はそのまま書き出し、
+    # update_tsv.py の fail-closed ガードで TSV 上書きを止める。
+    channel, videos, errors = fetch_once()
+    for attempt in (2, 3):
+        if videos:
+            break
+        wait = (attempt - 1) * 60
+        print(f'取得0件 (errors={len(errors)})。{wait}秒待って再取得 {attempt}/3')
+        time.sleep(wait)
+        channel, videos, errors = fetch_once()
 
     payload = {
         'generated_at': datetime.utcnow().isoformat(timespec='seconds') + 'Z',

@@ -387,13 +387,24 @@ class _PostBodyState extends State<_PostBody> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (kicker.isNotEmpty)
-                    Text(
-                      kicker,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: BlogReadingTheme.accent,
-                        letterSpacing: 0.6,
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF7ED),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: BlogReadingTheme.line),
+                      ),
+                      child: Text(
+                        kicker,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: BlogReadingTheme.accent,
+                          letterSpacing: 0.6,
+                        ),
                       ),
                     ),
                   const SizedBox(height: 10),
@@ -401,8 +412,18 @@ class _PostBodyState extends State<_PostBody> {
                     header: true,
                     child: Text(
                       title,
+                      key: const Key('blog_article_title'),
                       style: TextStyle(
-                        fontSize: compact ? 26 : 36,
+                        // 長文タイトル（柱記事など）は段階的に縮め、
+                        // 冒頭で本文が画面外へ押し出されないようにする
+                        // （note / Medium の可変タイトル階層）。
+                        fontSize: compact
+                            ? (title.length > 40 ? 23 : 26)
+                            : (title.length > 60
+                                ? 29
+                                : title.length > 36
+                                    ? 32
+                                    : 36),
                         fontWeight: FontWeight.w800,
                         color: BlogReadingTheme.ink,
                         height: 1.35,
@@ -934,7 +955,7 @@ class _SideTableOfContents extends StatelessWidget {
   Widget build(BuildContext context) {
     return SingleChildScrollView(
       key: const Key('blog_toc_side'),
-      padding: const EdgeInsets.fromLTRB(4, 48, 24, 48),
+      padding: const EdgeInsets.fromLTRB(16, 48, 24, 48),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -991,6 +1012,9 @@ class _InlineTrialCta extends StatelessWidget {
   final VoidCallback? onTap;
   const _InlineTrialCta({this.onTap});
 
+  /// 押す前の確認ポイント（[BlogTrialCtaPoints.points]）を1行にした文言。
+  static String get inlinePointsLabel => BlogTrialCtaPoints.points.join('・');
+
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -1008,14 +1032,30 @@ class _InlineTrialCta extends StatelessWidget {
           spacing: 12,
           runSpacing: 8,
           children: [
-            const Text(
-              'この手順、AIで1件だけ試せます（無料）',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: BlogReadingTheme.ink,
-                height: 1.6,
-              ),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'この手順、AIで1件だけ試せます（無料）',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: BlogReadingTheme.ink,
+                    height: 1.6,
+                  ),
+                ),
+                // 末尾の導線と同じ確認ポイントを、読書を妨げない1行で添える。
+                Text(
+                  inlinePointsLabel,
+                  key: const Key('blog_inline_trial_points'),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: BlogReadingTheme.sub,
+                    height: 1.5,
+                  ),
+                ),
+              ],
             ),
             TextButton.icon(
               onPressed: () {
@@ -1081,8 +1121,11 @@ class _TrialCta extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
+          // 「登録不要」は直下の確認ポイントで伝えるため、説明文では
+          // 体験で得られること（記事の手順を試して結果を残せる）を伝える。
           const Text(
-            '登録不要で1件試して、そのまま結果を保存できます。',
+            '記事で読んだ手順をそのままアプリで試して、結果を保存できます。',
+            key: Key('blog_trial_cta_benefit'),
             style: TextStyle(
               fontSize: 14,
               color: BlogReadingTheme.sub,

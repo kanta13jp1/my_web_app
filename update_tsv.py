@@ -265,6 +265,13 @@ def main() -> None:
         (payload.get('channel') or {}).get('subscribers'),
     )
     video_map = build_video_map(payload)
+    if not video_map:
+        # yt-dlp bot-block 等で取得0件のとき、filter が既存行を全削除して
+        # 空TSVを生成しないよう fail-closed で止める (2026-12-23 run 51281452069)。
+        raise SystemExit(
+            'yt_results.json に動画が0件のため TSV 更新を中止します '
+            f"(errors={len(payload.get('errors') or [])})",
+        )
 
     filter_rows_to_target_range(rows, video_map)
     replacing_existing = update_headers(rows, snapshot_date, subscriber_label)

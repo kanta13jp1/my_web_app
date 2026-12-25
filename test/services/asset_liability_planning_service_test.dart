@@ -38,6 +38,21 @@ void main() {
       expect(workbook.topFourDebtShare, closeTo(0.7556, 0.001));
     });
 
+    test('future payments count as unpaid even if paid flag carried over', () {
+      final workbook = service.buildWorkbook(
+        latestSnapshot: const <String, double>{
+          'bank': 500000,
+          'モビット': -1000000,
+        },
+        baseDate: DateTime(2026, 12, 26),
+        salaryDay: 25,
+        monthlyPaymentOverrides: const <String, double>{'mobit': 31000},
+        paidAccountNames: const <String>{'モビット'},
+      );
+      // モビット支払日15日は翌1/15で未来のため未払いに含める
+      expect(workbook.monthlyUnpaidPaymentTotal, greaterThanOrEqualTo(31000));
+    });
+
     test('carries card usage policies into the workbook for insights', () {
       final changedAt = DateTime.utc(2026, 8, 29, 6, 18);
       final workbook = service.buildWorkbook(

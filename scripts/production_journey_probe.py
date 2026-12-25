@@ -13,6 +13,7 @@ import argparse
 import hashlib
 import json
 import sys
+import time
 import urllib.request
 from dataclasses import dataclass
 from html.parser import HTMLParser
@@ -201,6 +202,47 @@ def run_probe(
     return results
 
 
+def run_probe_with_retries(
+    *,
+    config_path: Path,
+    base_url: str = DEFAULT_BASE_URL,
+    root_dir: Path | None = None,
+    timeout: float = 20,
+    attempts: int = 3,
+    retry_delay: float = 30,
+    sleep=time.sleep,
+) -> list[dict]:
+    """Retry the live probe so deploy-propagation races do not fail the gate.
+
+    A gate for an older deploy can smoke production while a newer deploy is
+    still propagating (2026-12-24 run 51535737526 failed 34s after the next
+    deploy completed; the next full gate passed). Local build verification
+    is deterministic, so it never retries. Persistent failures still raise.
+    """
+    if root_dir is not None:
+        attempts = 1
+    last_error: ContractError | None = None
+    for attempt in range(1, attempts + 1):
+        try:
+            return run_probe(
+                config_path=config_path,
+                base_url=base_url,
+                root_dir=root_dir,
+                timeout=timeout,
+            )
+        except ContractError as error:
+            last_error = error
+            if attempt < attempts:
+                print(
+                    f"static route contract attempt {attempt}/{attempts} "
+                    f"failed: {error}; retrying in {retry_delay:g}s",
+                    file=sys.stderr,
+                )
+                sleep(retry_delay)
+    assert last_error is not None
+    raise last_error
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group()
@@ -216,14 +258,18 @@ def main(argv: list[str]) -> int:
         default=Path("web/seo/public-routes.json"),
     )
     parser.add_argument("--timeout", type=float, default=20)
+    parser.add_argument("--attempts", type=int, default=3)
+    parser.add_argument("--retry-delay", type=float, default=30)
     args = parser.parse_args(argv)
 
     try:
-        results = run_probe(
+        results = run_probe_with_retries(
             config_path=args.public_routes,
             base_url=args.base_url,
             root_dir=args.root_dir,
             timeout=args.timeout,
+            attempts=max(1, args.attempts),
+            retry_delay=max(0, args.retry_delay),
         )
     except ContractError as error:
         print(f"static route contract failed: {error}", file=sys.stderr)

@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>クリスマスビート | まいにち1本ゲーム Day 9</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; background: #14081f; font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+  #wrap { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+  canvas { display: block; background: linear-gradient(180deg, #1d0b33 0%, #33124f 55%, #571c3f 100%); border-radius: 8px; box-shadow: 0 0 40px rgba(244, 114, 182, .30); }
+  #muteBtn { position: fixed; bottom: 10px; right: 10px; z-index: 10; background: rgba(29, 11, 51, .88); color: #fce7f3; border: 1px solid rgba(244, 114, 182, .55); border-radius: 999px; padding: 6px 12px; font-size: 13px; font-family: inherit; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="game"></canvas><button id="muteBtn" type="button">♪ ON</button></div>
+<script>
+(function () {
+  "use strict";
+  var canvas = document.getElementById("game");
+  var ctx = canvas.getContext("2d");
+  var W = 420, H = 640, HIT_Y = 520, LANE_X = [75, 165, 255, 345];
+  var LANE_COLORS = ["#f87171", "#4ade80", "#facc15", "#38bdf8"];
+  var LANE_KEYS = ["D", "F", "J", "K"];
+  var DPR = Math.min(window.devicePixelRatio || 1, 2);
+  function resize() {
+    var scale = Math.min(window.innerWidth / W, window.innerHeight / H);
+    canvas.style.width = Math.floor(W * scale) + "px";
+    canvas.style.height = Math.floor(H * scale) + "px";
+    canvas.width = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  var STATE_TITLE = 0, STATE_PLAY = 1, STATE_OVER = 2;
+  var state = STATE_TITLE;
+  var score = 0, best = 0, combo = 0, maxCombo = 0, level = 1;
+  var perfects = 0, goods = 0, misses = 0, cleared = false;
+  var notes = [], flakes = [], judgeText = "", judgeColor = "#fff", judgeAt = 0;
+  var laneFlash = [0, 0, 0, 0];
+  var overAt = 0, lastTime = 0, playT0 = 0, elapsed = 0;
+  var SONG_LEN = 36, MAX_MISS = 10;
+  try { best = parseInt(localStorage.getItem("christmasBeatBest") || "0", 10) || 0; } catch (e) { best = 0; }
+  for (var i = 0; i < 60; i++) flakes.push({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.2, s: 14 + Math.random() * 36 });
+
+  // ---- サウンド（Web Audio API 合成・外部音源なし） BGM 132BPM 16ステップ ----
+  var BGM_BPM = 132, STEP_DUR = 60 / BGM_BPM / 2;
+  var LEAD = [76,0,79,76, 81,0,79,76, 74,0,76,74, 72,0,74,76];
+  var BASS = [45,52,41,48,43,50,45,52];
+  var LANE_TONES = [72, 76, 79, 84];
+  var audio = { ctx: null, master: null, muted: false, bgmTimer: null, step: 0, nextTime: 0 };
+  try { audio.muted = localStorage.getItem("christmasBeatMuted") === "1"; } catch (e) { audio.muted = false; }
+  window.__gameAudio = audio;
+  window.__gameEvents = [];
+  function logEvent(type, extra) {
+    var ev = { type: type, t: playT0 ? (performance.now() - playT0) / 1000 : 0 };
+    if (extra) for (var k in extra) ev[k] = extra[k];
+    window.__gameEvents.push(ev);
+  }
+  window.__gameState = function () {
+    return { state: state, score: score, best: best, combo: combo, maxCombo: maxCombo, level: level,
+             perfects: perfects, goods: goods, misses: misses, cleared: cleared, elapsed: elapsed,
+             notes: notes.filter(function (n) { return !n.done; }).slice(0, 8).map(function (n) {
+               return { lane: n.lane, dt: n.time - elapsed };
+             }) };
+  };
+  function mtof(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+  function ensureAudio() {
+    if (audio.ctx) return;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    var c = new AC();
+    audio.ctx = c;
+    audio.master = c.createGain();
+    audio.master.gain.value = audio.muted ? 0 : 0.9;
+    audio.master.connect(c.destination);
+  }
+  function toneAt(midi, t, dur, type, vol) {
+    if (!audio.ctx) return;
+    var c = audio.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(mtof(midi), t);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(audio.master);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+  function toneNow(midi, dur, type, vol, delay) {
+    if (audio.ctx) toneAt(midi, audio.ctx.currentTime + (delay || 0), dur, type, vol);
+  }
+  function seStart() { [60,64,67,72].forEach(function (m, i) { toneNow(m, 0.11, "square", 0.10, i * 0.07); }); }
+  function seHit(lane, perfect) {
+    toneNow(LANE_TONES[lane], 0.16, "triangle", perfect ? 0.20 : 0.14);
+    if (perfect) toneNow(LANE_TONES[lane] + 12, 0.12, "sine", 0.10, 0.03);
+  }
+  function seMiss() { toneNow(50, 0.18, "sawtooth", 0.10); toneNow(46, 0.20, "sawtooth", 0.09, 0.08); }
+  function seLevel() { [72,76,79,84].forEach(function (m, i) { toneNow(m, 0.13, "triangle", 0.15, i * 0.07); }); }
+  function seClear() { [72,76,79,84,88,91,96].forEach(function (m, i) { toneNow(m, 0.16, "triangle", 0.16, i * 0.09); }); }
+  function seOver() { [67,64,60,55].forEach(function (m, i) { toneNow(m, 0.17, "square", 0.11, i * 0.17); }); toneNow(43, 0.42, "square", 0.11, 0.68); }
+  function scheduleStep(step, t) {
+    var lead = LEAD[step % 16];
+    if (lead) toneAt(lead, t, STEP_DUR * 0.9, "square", 0.030);
+    if (step % 2 === 0) { var bb = BASS[(step / 2) % 8]; if (bb) toneAt(bb, t, STEP_DUR * 1.9, "triangle", 0.075); }
+    if (step % 4 === 2) toneAt(96, t, 0.05, "sine", 0.045); // 鈴
+  }
+  function startBGM() {
+    if (!audio.ctx) return;
+    stopBGM(); audio.step = 0; audio.nextTime = audio.ctx.currentTime + 0.08;
+    audio.bgmTimer = setInterval(function () {
+      if (state !== STATE_PLAY || !audio.ctx) return;
+      while (audio.nextTime < audio.ctx.currentTime + 0.18) {
+        scheduleStep(audio.step, audio.nextTime);
+        audio.nextTime += STEP_DUR; audio.step++;
+      }
+    }, 90);
+  }
+  function stopBGM() { if (audio.bgmTimer) { clearInterval(audio.bgmTimer); audio.bgmTimer = null; } }
+  var muteBtn = document.getElementById("muteBtn");
+  function drawMute() { muteBtn.textContent = audio.muted ? "♪ OFF" : "♪ ON"; }
+  muteBtn.addEventListener("click", function (e) {
+    e.preventDefault(); e.stopPropagation();
+    audio.muted = !audio.muted;
+    try { localStorage.setItem("christmasBeatMuted", audio.muted ? "1" : "0"); } catch (err) {}
+    if (audio.master) audio.master.gain.value = audio.muted ? 0 : 0.9;
+    drawMute();
+  });
+  drawMute();
+
+  // ---- オンラインランキング（my_web_app 配置時のみ共通基盤を読み込む） ----
+  var mgUI = null;
+  if (/\/games\//.test(location.pathname)) {
+    var sc = document.createElement("script");
+    sc.src = "/games/common/muse-games-score.js";
+    sc.onload = function () {
+      if (window.MuseGames) mgUI = MuseGames.mountGameUI({
+        canvas: canvas, slug: "christmas-beat",
+        theme: { accent: "#f472b6", accentText: "#500724", panel: "rgba(29,11,51,.97)",
+                 border: "rgba(244,114,182,.55)", text: "#fce7f3", sub: "#f9a8d4", input: "rgba(20,8,31,.92)" },
+        getResult: function () {
+          return { score: score, level: level,
+                   playSeconds: playT0 ? Math.round((performance.now() - playT0) / 1000) : null };
+        }
+      });
+    };
+    document.head.appendChild(sc);
+  }
+
+  // ---- 譜面（決定的生成: 12秒ごとに密度アップ） ----
+  function buildChart() {
+    notes = [];
+    var seed = 20261225;
+    function rnd() { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
+    var step = 0, lastLane = -1;
+    for (var t = 2.0; t < SONG_LEN - 0.5; t += STEP_DUR, step++) {
+      var lv = t < 12 ? 1 : (t < 24 ? 2 : 3);
+      var on = false;
+      if (lv === 1) on = step % 4 === 0;
+      else if (lv === 2) on = step % 2 === 0;
+      else on = step % 2 === 0 || rnd() < 0.35;
+      if (!on) continue;
+      var lane = Math.floor(rnd() * 4);
+      if (lane === lastLane) lane = (lane + 1 + Math.floor(rnd() * 3)) % 4;
+      lastLane = lane;
+      notes.push({ lane: lane, time: t, done: false, hit: false });
+    }
+  }
+
+  // ---- ゲーム進行 ----
+  function startGame() {
+    score = 0; combo = 0; maxCombo = 0; level = 1;
+    perfects = 0; goods = 0; misses = 0; cleared = false; elapsed = 0;
+    judgeText = ""; laneFlash = [0, 0, 0, 0];
+    buildChart();
+    state = STATE_PLAY;
+    playT0 = performance.now();
+    ensureAudio();
+    if (audio.ctx && audio.ctx.state === "suspended") audio.ctx.resume();
+    if (mgUI) mgUI.hideAll();
+    logEvent("start"); seStart(); startBGM();
+  }
+  function finish(win) {
+    cleared = win;
+    state = STATE_OVER; overAt = performance.now();
+    stopBGM();
+    if (win) { seClear(); logEvent("clear"); } else { seOver(); logEvent("over"); }
+    if (score > best) { best = score; try { localStorage.setItem("christmasBeatBest", String(best)); } catch (e) {} }
+    if (mgUI) mgUI.showOver();
+  }
+  function tapLane(lane) {
+    if (state !== STATE_PLAY) return;
+    laneFlash[lane] = 0.18;
+    var target = null, bestDt = 1e9;
+    for (var i = 0; i < notes.length; i++) {
+      var n = notes[i];
+      if (n.done || n.lane !== lane) continue;
+      var dt = Math.abs(n.time - elapsed);
+      if (dt < bestDt) { bestDt = dt; target = n; }
+      if (n.time - elapsed > 0.2) break;
+    }
+    if (!target || bestDt > 0.14) { logEvent("empty", { lane: lane }); return; }
+    target.done = true; target.hit = true;
+    combo++; if (combo > maxCombo) maxCombo = combo;
+    var perfect = bestDt <= 0.07;
+    if (perfect) { perfects++; score += 100; judgeText = "PERFECT!"; judgeColor = "#facc15"; }
+    else { goods++; score += 50; judgeText = "GOOD"; judgeColor = "#4ade80"; }
+    if (combo % 10 === 0) score += 50;
+    judgeAt = elapsed;
+    seHit(lane, perfect);
+    logEvent(perfect ? "perfect" : "good", { lane: lane, combo: combo });
+  }
+  function update(dt) {
+    for (var i = 0; i < flakes.length; i++) {
+      var f = flakes[i];
+      f.y += f.s * dt; f.x -= 8 * dt;
+      if (f.y > H + 4) { f.y = -4; f.x = Math.random() * W; }
+      if (f.x < -4) f.x = W + 4;
+    }
+    if (state !== STATE_PLAY) return;
+    elapsed += dt;
+    for (var l = 0; l < 4; l++) if (laneFlash[l] > 0) laneFlash[l] -= dt;
+    var newLevel = elapsed < 12 ? 1 : (elapsed < 24 ? 2 : 3);
+    if (newLevel > level) { level = newLevel; seLevel(); logEvent("level", { level: level }); }
+    for (var j = 0; j < notes.length; j++) {
+      var n = notes[j];
+      if (!n.done && elapsed - n.time > 0.14) {
+        n.done = true; misses++; combo = 0;
+        judgeText = "MISS"; judgeColor = "#f87171"; judgeAt = elapsed;
+        seMiss(); logEvent("miss", { lane: n.lane, misses: misses });
+        if (misses >= MAX_MISS) { finish(false); return; }
+      }
+    }
+    if (elapsed >= SONG_LEN) finish(true);
+  }
+
+  // ---- 描画 ----
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function text(str, x, y, size, color, align) {
+    ctx.font = "bold " + size + "px 'Hiragino Kaku Gothic ProN','Hiragino Sans','Noto Sans JP',sans-serif";
+    ctx.textAlign = align || "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = color; ctx.fillText(str, x, y);
+  }
+  function drawTree(cx, baseY, s) {
+    ctx.fillStyle = "#166534";
+    for (var i = 0; i < 3; i++) {
+      var w = (54 - i * 13) * s, y = baseY - i * 30 * s;
+      ctx.beginPath();
+      ctx.moveTo(cx - w / 2, y); ctx.lineTo(cx + w / 2, y); ctx.lineTo(cx, y - 38 * s);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = "#92400e"; ctx.fillRect(cx - 5 * s, baseY, 10 * s, 12 * s);
+    ctx.fillStyle = "#facc15";
+    ctx.beginPath(); ctx.arc(cx, baseY - 96 * s, 5 * s, 0, Math.PI * 2); ctx.fill();
+    var deco = ["#f87171", "#facc15", "#38bdf8", "#f472b6"];
+    for (var d = 0; d < 8; d++) {
+      ctx.fillStyle = deco[d % 4];
+      ctx.beginPath();
+      ctx.arc(cx + Math.sin(d * 2.4) * (20 - d * 1.6) * s, baseY - 12 * s - d * 10 * s, 3.2 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  function drawScene() {
+    drawTree(38, 150, 0.8);
+    drawTree(384, 150, 0.8);
+    // レーン
+    for (var l = 0; l < 4; l++) {
+      var x = LANE_X[l];
+      ctx.fillStyle = laneFlash[l] > 0 ? "rgba(255,255,255,.20)" : "rgba(255,255,255,.06)";
+      roundRect(x - 38, 96, 76, 478, 14); ctx.fill();
+      ctx.strokeStyle = LANE_COLORS[l]; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x, HIT_Y, 30, 0, Math.PI * 2); ctx.stroke();
+      text(LANE_KEYS[l], x, HIT_Y + 46, 15, LANE_COLORS[l]);
+    }
+    // ノーツ
+    if (state !== STATE_TITLE) {
+      notes.forEach(function (n) {
+        if (n.done) return;
+        var dt = n.time - elapsed;
+        if (dt > 1.5 || dt < -0.14) return;
+        var y = HIT_Y - dt * 360;
+        var x = LANE_X[n.lane];
+        ctx.save();
+        ctx.shadowColor = LANE_COLORS[n.lane]; ctx.shadowBlur = 14;
+        ctx.fillStyle = LANE_COLORS[n.lane];
+        ctx.beginPath(); ctx.arc(x, y, 24, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        text("♪", x, y + 1, 24, "#1d0b33");
+      });
+    }
+    ctx.fillStyle = "rgba(255,255,255,.85)";
+    flakes.forEach(function (f) { ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill(); });
+  }
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    drawScene();
+    if (state === STATE_TITLE) {
+      text("クリスマスビート", W / 2, 92, 40, "#ffffff");
+      text("まいにち1本ゲーム Day 9", W / 2, 128, 15, "#f9a8d4");
+      text("落ちてくる♪が輪に重なったら", W / 2, 196, 16, "#fce7f3");
+      text("そのレーンをタップ（キー D F J K）", W / 2, 222, 16, "#fce7f3");
+      text("36秒の曲を最後まで演奏しよう。ミス10回で終了", W / 2, 250, 14, "#f9a8d4");
+      roundRect(W / 2 - 90, 282, 180, 56, 28);
+      ctx.fillStyle = "#f472b6"; ctx.fill();
+      text("タップでスタート", W / 2, 311, 19, "#500724");
+      if (best > 0) text("ベストスコア " + best, W / 2, 368, 14, "#f9a8d4");
+      return;
+    }
+    text("スコア " + score, 14, 28, 20, "#ffffff", "left");
+    text("レベル " + level, W / 2, 28, 18, "#fde68a");
+    text("ミス " + misses + "/" + MAX_MISS, W - 14, 28, 16, "#fda4af", "right");
+    // 進捗バー
+    ctx.fillStyle = "rgba(255,255,255,.18)"; roundRect(60, 48, 300, 8, 4); ctx.fill();
+    ctx.fillStyle = "#f472b6";
+    roundRect(60, 48, 300 * Math.min(1, elapsed / SONG_LEN), 8, 4); ctx.fill();
+    if (combo >= 2) text(combo + " コンボ", W / 2, 84, 22, "#facc15");
+    if (judgeText && elapsed - judgeAt < 0.55) text(judgeText, W / 2, 150, 30, judgeColor);
+    if (state === STATE_OVER) {
+      ctx.fillStyle = "rgba(20,8,31,.88)"; ctx.fillRect(0, 0, W, H);
+      roundRect(45, 140, 330, 330, 20);
+      ctx.fillStyle = "rgba(29,11,51,.96)"; ctx.fill();
+      ctx.strokeStyle = "rgba(244,114,182,.45)"; ctx.lineWidth = 2;
+      roundRect(45, 140, 330, 330, 20); ctx.stroke();
+      text(cleared ? "演奏クリア!" : "ゲームオーバー", W / 2, 188, 34, "#ffffff");
+      text("スコア " + score, W / 2, 244, 32, "#f472b6");
+      text("PERFECT " + perfects + " / GOOD " + goods + " / MISS " + misses, W / 2, 290, 15, "#fce7f3");
+      text("最大コンボ " + maxCombo + " / レベル " + level, W / 2, 318, 15, "#fce7f3");
+      text("ベスト " + best, W / 2, 348, 16, "#f9a8d4");
+      roundRect(W / 2 - 90, 386, 180, 56, 28);
+      ctx.fillStyle = "#f472b6"; ctx.fill();
+      text("もう一度あそぶ", W / 2, 415, 19, "#500724");
+    }
+  }
+  function loop(t) {
+    var dt = Math.min(0.05, (t - lastTime) / 1000 || 0);
+    lastTime = t; update(dt); draw();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  // ---- 入力 ----
+  function laneFromClientX(clientX) {
+    var r = canvas.getBoundingClientRect();
+    var lx = (clientX - r.left) / r.width * W;
+    var lane = Math.floor((lx - 30) / 90);
+    return Math.max(0, Math.min(3, lane));
+  }
+  canvas.addEventListener("pointerdown", function (e) {
+    e.preventDefault();
+    if (mgUI && mgUI.isPanelOpen()) return;
+    if (audio.ctx && audio.ctx.state === "suspended") audio.ctx.resume();
+    if (state === STATE_TITLE) { startGame(); return; }
+    if (state === STATE_OVER) { if (performance.now() - overAt > 800) startGame(); return; }
+    tapLane(laneFromClientX(e.clientX));
+  });
+  window.addEventListener("keydown", function (e) {
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+    if (mgUI && mgUI.isPanelOpen()) return;
+    var k = (e.key || "").toLowerCase();
+    var lane = ["d", "f", "j", "k"].indexOf(k);
+    if (lane >= 0) { if (state === STATE_PLAY) tapLane(lane); e.preventDefault(); return; }
+    if (e.key === " " || e.key === "Enter") {
+      if (state === STATE_TITLE) startGame();
+      else if (state === STATE_OVER && performance.now() - overAt > 800) startGame();
+      e.preventDefault();
+    }
+  });
+})();
+</script>
+</body>
+</html>

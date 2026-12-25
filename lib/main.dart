@@ -10,6 +10,12 @@ import 'package:my_web_app/pages/aero_lab_page.dart';
 import 'package:my_web_app/pages/manekko_light_page.dart';
 import 'package:my_web_app/pages/pittari_stop_page.dart';
 import 'package:my_web_app/pages/speed_keisan_page.dart';
+import 'package:my_web_app/pages/slide_puzzle_page.dart';
+import 'package:my_web_app/pages/block_kuzushi_page.dart';
+import 'package:my_web_app/pages/future_funk_page.dart';
+import 'package:my_web_app/pages/kyusu_splash_page.dart';
+import 'package:my_web_app/pages/yuki_usagi_run_page.dart';
+import 'package:my_web_app/pages/christmas_beat_page.dart';
 import 'package:my_web_app/pages/hosikuzu_page.dart';
 import 'package:my_web_app/features/vision_benchmark/vision_benchmark_container.dart';
 import 'package:my_web_app/pages/neon_showcase_page.dart';
@@ -432,15 +438,19 @@ Future<void> main() async {
   );
 
   final authClient = Supabase.instance.client.auth;
-  // `?token_hash=` 形式のメールのリンク (別のブラウザで開いても使える) で
-  // ログインする。メールテンプレートを切り替えるまでは何もしない。
+  // `#token_hash=` 形式のメールのリンク (別のブラウザで開いても使える) で
+  // ログインする。メールテンプレートを切り替えるまでは何もしない
+  // (docs/auth/EMAIL_LINK_TOKEN_HASH.md)。
   await AuthCallbackUrl.completeEmailTokenHashSignIn(
     hasSession: authClient.currentSession != null,
     verify: (callback) => authClient.verifyOTP(
       type: callback.type,
       tokenHash: callback.tokenHash,
     ),
-    onError: LandingOAuthCallbackFailure.captureStartupError,
+    onError: (error, stackTrace) {
+      LandingOAuthCallbackFailure.captureStartupError(error);
+      ErrorReporter.instance.reportEmailLinkSignInFailure(error, stackTrace);
+    },
   );
   // 交換済みの `?code=` をアドレスバーから外す。残すと再読み込みのたびに
   // 「Code verifier could not be found」が起きる (MY-WEB-APP-D)。
@@ -1650,6 +1660,36 @@ Route<dynamic> generateAppRoute(
     case '/speed-keisan':
       return MaterialPageRoute(
         builder: (_) => const SpeedKeisanPage(),
+        settings: settings,
+      );
+    case '/slide-puzzle':
+      return MaterialPageRoute(
+        builder: (_) => const SlidePuzzlePage(),
+        settings: settings,
+      );
+    case '/block-kuzushi':
+      return MaterialPageRoute(
+        builder: (_) => const BlockKuzushiPage(),
+        settings: settings,
+      );
+    case '/future-funk':
+      return MaterialPageRoute(
+        builder: (_) => const FutureFunkPage(),
+        settings: settings,
+      );
+    case '/kyusu-splash':
+      return MaterialPageRoute(
+        builder: (_) => const KyusuSplashPage(),
+        settings: settings,
+      );
+    case '/yuki-usagi-run':
+      return MaterialPageRoute(
+        builder: (_) => const YukiUsagiRunPage(),
+        settings: settings,
+      );
+    case '/christmas-beat':
+      return MaterialPageRoute(
+        builder: (_) => const ChristmasBeatPage(),
         settings: settings,
       );
     case '/hosikuzu':

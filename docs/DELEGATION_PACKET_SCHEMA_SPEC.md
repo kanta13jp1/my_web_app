@@ -186,6 +186,8 @@ Result Contract と同一とする。
 
 ## 8. 検証ルール（#6900 の実装対象）
 
+実装: `scripts/check_delegation_packet.py`（#6900）。Packet JSON を引数に取り、V-01〜V-11 の不整合を `[V-xx]` 付きで報告して終了コード 1 を返す。引数なしでは例示パケット `docs/schemas/examples/delegation_packet.example.json` を検証する。テストは `test/scripts/test_check_delegation_packet.py`。
+
 | ID | ルール | 機械検証 |
 | --- | --- | --- |
 | V-01 | 必須フィールドがすべて存在し、空でない | JSON Schema |

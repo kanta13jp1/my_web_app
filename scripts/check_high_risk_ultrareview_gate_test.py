@@ -4,6 +4,7 @@ from __future__ import annotations
 import unittest
 
 from check_high_risk_ultrareview_gate import (
+    evidence_snippet,
     strip_collapsed_sections,
     text_risk_reasons,
     validate,
@@ -79,6 +80,16 @@ class HighRiskReviewEvidenceTest(unittest.TestCase):
         ):
             with self.subTest(body=body):
                 self.assertFalse(self.validate_workflow(body)[0])
+
+    def test_snippet_skeleton_fails_until_filled(self) -> None:
+        # The FAIL-time skeleton must not pass unfilled (all values TBD),
+        # and must pass once every field carries a concrete result.
+        self.assertFalse(self.validate_workflow(evidence_snippet())[0])
+        filled = evidence_snippet().replace(
+            "- Blocking findings: TBD", "- Blocking findings: none"
+        ).replace(": TBD", ": checked, concrete result recorded.")
+        ok, messages, _, _ = self.validate_workflow(filled)
+        self.assertTrue(ok, messages)
 
     def test_old_paid_review_exception_is_not_verification(self) -> None:
         body = "## High-risk Ultrareview Gate\n- High-Risk-Ultrareview-Exception: owner policy"

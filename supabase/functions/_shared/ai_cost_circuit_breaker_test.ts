@@ -366,8 +366,9 @@ Deno.test("supabase history store: maps rows, drops malformed rows, propagates e
 });
 
 Deno.test("estimateMaxAiRequestCostUsd: uses the highest registered rates", () => {
-  // Highest registered rates: input $3.00/1M, output $15.00/1M.
-  assertEquals(estimateMaxAiRequestCostUsd(1_000_000, 1_000_000), 18);
+  // Highest registered rates: input $5.00/1M (gpt-image-1.5 / gpt-image-1
+  // text input), output $40.00/1M (gpt-image-1 image output, #6904).
+  assertEquals(estimateMaxAiRequestCostUsd(1_000_000, 1_000_000), 45);
   assertEquals(estimateMaxAiRequestCostUsd(0, 0), 0);
-  assertEquals(estimateMaxAiRequestCostUsd(-5, 100), 0.0015);
+  assertEquals(estimateMaxAiRequestCostUsd(-5, 100), 0.004);
 });
