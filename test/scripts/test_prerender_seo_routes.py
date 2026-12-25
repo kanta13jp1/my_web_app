@@ -8,6 +8,7 @@ import tempfile
 import unittest
 import xml.dom.minidom
 from pathlib import Path
+from urllib.parse import urlparse
 
 from scripts.generate_sitemap import (
     PUBLIC_ROUTES,
@@ -722,14 +723,24 @@ class Stage2OgpAssetsTest(unittest.TestCase):
         self.assertGreaterEqual(len(configured), 6)
         for route in configured:
             image = route["image"]
-            rel = image.lstrip("/")
             with self.subTest(route=route["path"]):
-                # 外部公開バケットの https 画像 (例: /shop の商品表紙) は
-                # og:image として有効なため、ローカル実在チェックの対象外。
+                if image.startswith("https://"):
+                    # Absolute URLs are supported by prerender_seo_routes
+                    # (_apply_social_image) for externally hosted artwork
+                    # such as shop product covers in the public
+                    # shop-previews storage bucket. They cannot be resolved
+                    # against web/, so validate the URL shape instead.
+                    parsed = urlparse(image)
+                    self.assertEqual(parsed.scheme, "https")
+                    self.assertTrue(parsed.netloc, f"image URL has no host: {image}")
+                    self.assertTrue(
+                        parsed.path.rsplit("/", 1)[-1],
+                        f"image URL has no file name: {image}",
+                    )
+                    continue
+                rel = image.lstrip("/")
                 self.assertTrue(
-                    image.startswith("https://")
-                    or (self.repo_root / "web" / rel).is_file()
-                    or rel in generated,
+                    (self.repo_root / "web" / rel).is_file() or rel in generated,
                     f"image not found in web/ or scripts/ogp_cards.json: {rel}",
                 )
 
