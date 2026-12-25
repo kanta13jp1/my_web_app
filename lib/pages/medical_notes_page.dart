@@ -178,7 +178,10 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
     final q = _searchQuery.trim().toLowerCase();
     return _notes.where((note) {
       final title = note['title']?.toString() ?? '';
-      if (_filterCategory != null && _extractCategory(title) != _filterCategory) return false;
+      if (_filterCategory != null &&
+          _extractCategory(title) != _filterCategory) {
+        return false;
+      }
       if (q.isEmpty) return true;
       final hay = '$title ${note['content'] ?? ''}'.toLowerCase();
       return hay.contains(q);
@@ -355,8 +358,20 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
             Wrap(
               spacing: 6,
               children: [
-                ChoiceChip(label: const Text('すべて'), selected: _filterCategory == null, onSelected: (_) => setState(() => _filterCategory = null)),
-                ..._categories.map((c) => ChoiceChip(label: Text(c), selected: _filterCategory == c, onSelected: (_) => setState(() => _filterCategory = c))),
+                ChoiceChip(
+                  label: const Text('すべて'),
+                  selected: _filterCategory == null,
+                  onSelected: (_) =>
+                      setState(() => _filterCategory = null),
+                ),
+                ..._categories.map(
+                  (c) => ChoiceChip(
+                    label: Text(c),
+                    selected: _filterCategory == c,
+                    onSelected: (_) =>
+                        setState(() => _filterCategory = c),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 8),
