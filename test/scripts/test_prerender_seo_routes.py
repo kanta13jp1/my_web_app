@@ -8,9 +8,11 @@ import tempfile
 import unittest
 import xml.dom.minidom
 from pathlib import Path
+from urllib.parse import urlparse
 
 from scripts.generate_sitemap import (
     PUBLIC_ROUTES,
+    SHOP_PRODUCT_ROUTES,
     STATIC_PAGES,
     VERIFIED_LASTMODS,
     build_sitemap,
@@ -539,12 +541,21 @@ class SitemapTest(unittest.TestCase):
         xml.dom.minidom.parseString(doc)  # raises if malformed
         self.assertEqual(
             doc.count("<loc>"),
-            len(PUBLIC_ROUTES) + len(STATIC_PAGES) + len(slugs),
+            len(PUBLIC_ROUTES)
+            + len(SHOP_PRODUCT_ROUTES)
+            + len(STATIC_PAGES)
+            + len(slugs),
         )
         self.assertIn(f"<loc>{BASE}/</loc>", doc)
         self.assertIn(f"<loc>{BASE}/vs-notion</loc>", doc)
         self.assertIn(f"<loc>{BASE}/competitors</loc>", doc)
         self.assertIn(f"<loc>{BASE}/shop</loc>", doc)
+        self.assertIn(
+            f"<loc>{BASE}/shop/product?product_id="
+            "puzzle-book-maze-adventure</loc>",
+            doc,
+        )
+        self.assertEqual(len(SHOP_PRODUCT_ROUTES), 5)
         self.assertIn(f"<loc>{BASE}/referral</loc>", doc)
         self.assertIn("<lastmod>2026-07-09</lastmod>", doc)
         # doorway 化していた routeless URL は含まれない
@@ -711,8 +722,23 @@ class Stage2OgpAssetsTest(unittest.TestCase):
         configured = [r for r in pub["routes"] if r.get("image")]
         self.assertGreaterEqual(len(configured), 6)
         for route in configured:
-            rel = route["image"].lstrip("/")
+            image = route["image"]
             with self.subTest(route=route["path"]):
+                if image.startswith("https://"):
+                    # Absolute URLs are supported by prerender_seo_routes
+                    # (_apply_social_image) for externally hosted artwork
+                    # such as shop product covers in the public
+                    # shop-previews storage bucket. They cannot be resolved
+                    # against web/, so validate the URL shape instead.
+                    parsed = urlparse(image)
+                    self.assertEqual(parsed.scheme, "https")
+                    self.assertTrue(parsed.netloc, f"image URL has no host: {image}")
+                    self.assertTrue(
+                        parsed.path.rsplit("/", 1)[-1],
+                        f"image URL has no file name: {image}",
+                    )
+                    continue
+                rel = image.lstrip("/")
                 self.assertTrue(
                     (self.repo_root / "web" / rel).is_file() or rel in generated,
                     f"image not found in web/ or scripts/ogp_cards.json: {rel}",
