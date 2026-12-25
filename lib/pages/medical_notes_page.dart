@@ -286,7 +286,7 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
                             .eq('id', note['id'] as Object)
                             .eq('user_id', userId)
                             .select('id');
-                        if ((updated as List).isEmpty) {
+                        if (updated.isEmpty) {
                           throw StateError('対象の記録が見つかりませんでした');
                         }
                         if (dialogContext.mounted) {
@@ -353,7 +353,7 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
           .eq('id', note['id'] as Object)
           .eq('user_id', userId)
           .select('id');
-      if ((deleted as List).isEmpty) {
+      if (deleted.isEmpty) {
         throw StateError('対象の記録が見つかりませんでした');
       }
       if (mounted) {
