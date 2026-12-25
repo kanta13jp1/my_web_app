@@ -15277,7 +15277,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                     ),
                   ),
                   Text(
-                    '手元資金（現金・全預金） ${_formatManagementYen(workbook.cashLikeTotal)}'
+                    '手元資金（現金・全預金） '
+                    '${_formatManagementYen(workbook.cashLikeTotal)}'
                     ' − 未払い支払予定 '
                     '${_formatManagementYen(workbook.monthlyUnpaidPaymentTotal)}'
                     '（給与サイクル分・入金予定は含めません）',
