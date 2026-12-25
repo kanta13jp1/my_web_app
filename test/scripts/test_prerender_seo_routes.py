@@ -721,10 +721,15 @@ class Stage2OgpAssetsTest(unittest.TestCase):
         configured = [r for r in pub["routes"] if r.get("image")]
         self.assertGreaterEqual(len(configured), 6)
         for route in configured:
-            rel = route["image"].lstrip("/")
+            image = route["image"]
+            rel = image.lstrip("/")
             with self.subTest(route=route["path"]):
+                # 外部公開バケットの https 画像 (例: /shop の商品表紙) は
+                # og:image として有効なため、ローカル実在チェックの対象外。
                 self.assertTrue(
-                    (self.repo_root / "web" / rel).is_file() or rel in generated,
+                    image.startswith("https://")
+                    or (self.repo_root / "web" / rel).is_file()
+                    or rel in generated,
                     f"image not found in web/ or scripts/ogp_cards.json: {rel}",
                 )
 
