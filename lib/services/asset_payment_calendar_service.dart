@@ -557,6 +557,7 @@ class AssetPaymentCalendarService {
         date: DateTime(occurredAt.year, occurredAt.month, occurredAt.day),
         label: normalizeLabel(flow['description']?.toString() ?? ''),
         amount: amount,
+        // ignore: require_trailing_commas
       ));
     }
     final consumedExpenseFlows = <int>{};
