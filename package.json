@@ -20,9 +20,9 @@
   },
   "devDependencies": {
     "@coderline/alphatab": "1.9.0",
-    "@playwright/test": "^1.65.2",
-    "lefthook": "^2.2.4",
-    "three": "0.187.0",
+    "@playwright/test": "^1.66.1",
+    "lefthook": "^2.3.3",
+    "three": "0.188.0",
     "esbuild-wasm": "0.28.2"
   }
 }
