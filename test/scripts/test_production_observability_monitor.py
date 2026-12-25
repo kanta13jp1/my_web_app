@@ -52,6 +52,34 @@ class ProductionObservabilityMonitorTest(unittest.TestCase):
         self.assertNotIn("prompt", serialized.replace(report["privacy"], ""))
         self.assertNotIn("secret", serialized.replace(report["privacy"], ""))
 
+    def test_p95_below_min_requests_does_not_alert(self):
+        # A single slow generation must not page: p95 requires the same
+        # minimum sample as error_rate (default 10 requests).
+        report = monitor.build_report(
+            [{"provider": "google", "total_requests": 3, "error_count": 0, "p95_latency_ms": 30000}],
+            {"node_load5": 0.5},
+            0,
+            p95_alert_ms=10000,
+            error_rate_alert=0.2,
+            sentry_error_alert=20,
+            resource_alerts={"node_load5": 4},
+        )
+        self.assertFalse(report["breach"])
+        self.assertEqual(report["thresholds"]["p95_min_requests"], 10)
+
+    def test_p95_alert_fires_once_min_requests_met(self):
+        report = monitor.build_report(
+            [{"provider": "google", "total_requests": 10, "error_count": 0, "p95_latency_ms": 30000}],
+            {"node_load5": 0.5},
+            0,
+            p95_alert_ms=10000,
+            error_rate_alert=0.2,
+            sentry_error_alert=20,
+            resource_alerts={"node_load5": 4},
+        )
+        self.assertTrue(report["breach"])
+        self.assertEqual(report["alerts"][0]["reason"], "p95_latency")
+
     def test_error_rate_below_min_requests_does_not_alert(self):
         # 3/3 errors (100%) with only 3 requests stays below the default
         # minimum of 10 requests, so no error_rate alert is raised. The

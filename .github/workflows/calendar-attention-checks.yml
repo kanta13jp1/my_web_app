@@ -7,6 +7,8 @@ on:
       - 'lib/pages/asset_management_page.dart'
       - 'test/services/asset_spending_attention_calendar_test.dart'
       - 'test/widgets/asset_attention_day_label_test.dart'
+      - 'scripts/classify_calendar_attention_scope.py'
+      - 'test/scripts/test_classify_calendar_attention_scope.py'
       - '.github/workflows/calendar-attention-checks.yml'
   workflow_dispatch:
 concurrency:
@@ -14,7 +16,38 @@ concurrency:
   cancel-in-progress: true
 permissions: {}
 jobs:
+  scope:
+    name: Classify calendar attention scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      run_focused: ${{ steps.classify.outputs.run_focused }}
+      reason: ${{ steps.classify.outputs.reason }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Run scope classifier contract tests
+        shell: bash
+        run: python3 -B test/scripts/test_classify_calendar_attention_scope.py -v
+      - name: Classify calendar attention scope
+        id: classify
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          python3 -B scripts/classify_calendar_attention_scope.py \
+            --repo-root . \
+            --event-name "$EVENT_NAME" \
+            --github-output "$GITHUB_OUTPUT" \
+            --summary-file "$GITHUB_STEP_SUMMARY"
+
   focused:
+    needs: scope
+    if: needs.scope.outputs.run_focused == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

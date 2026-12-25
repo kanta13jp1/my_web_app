@@ -35,14 +35,17 @@ MAX_ALLOWED_DROP_RATIO = 0.25
 _AS_OF_RE = re.compile(r"(\d{4})/(\d{1,2})/(\d{1,2})\s*現在")
 _ROW_RE = re.compile(r"^\s*(?P<ordinal>\d+)\s*(?P<prefecture>[^\s\d]+)\s+")
 _UNNUMBERED_ROW_RE = re.compile(r"^\s*(?P<prefecture>北海道|青森県|岩手県|宮城県|秋田県|山形県|福島県|茨城県|栃木県|群馬県|埼玉県|千葉県|東京都|神奈川県|新潟県|富山県|石川県|福井県|山梨県|長野県|岐阜県|静岡県|愛知県|三重県|滋賀県|京都府|大阪府|兵庫県|奈良県|和歌山県|鳥取県|島根県|岡山県|広島県|山口県|徳島県|香川県|愛媛県|高知県|福岡県|佐賀県|長崎県|熊本県|大分県|宮崎県|鹿児島県|沖縄県)\s+")
-_CAREER_RE = re.compile(r"\s[男女]\s+\d+\s+(現|元|新)\s")
+# The 2026-12-23 official PDF renders a few ages/counts with a stray closing
+# parenthesis (e.g. "男 42) 現 2) 有 公認"); tolerate optional parentheses
+# around those two numeric fields only, keeping every other gate strict.
+_CAREER_RE = re.compile(r"\s[男女]\s+\(?\d+\)?\s+(現|元|新)\s")
 # 選挙名の議会種別。「都道府県議会」= prefectural、「市区町村議会」= municipal。
 # lib/models/local_election_reality.dart の isLocalAssemblyElection と同じ判定基準。
 _ASSEMBLY_RE = re.compile(r"(都|道|府|県|市|区|町|村)議会議員(?:補欠|再)?選挙$")
 _MAYOR_RE = re.compile(r"(?:知事|[市区町村]長)(?:再)?選挙$")
 _DATE_TOKEN = r"\d{4}/\d{1,2}/\d{1,2}"
 _DECISION_RE = re.compile(
-    r"(?:\d+\s+)?(?:有|無)\s+(公認|推薦)\s+"
+    r"(?:\d+\)?\s+)?(?:有|無)\s+(公認|推薦)\s+"
     rf"(?:\(({_DATE_TOKEN})\)|({_DATE_TOKEN})\s+({_DATE_TOKEN}))"
 )
 _DATE_PARENS = str.maketrans("（）", "()")

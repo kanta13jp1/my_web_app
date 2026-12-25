@@ -21,6 +21,10 @@ enum LandingAuthFailureKind {
 
   /// メールのリンクが期限切れ、または使用済み。
   emailLinkExpired,
+
+  /// `#token_hash=` のメールのリンクで、通信エラーなどによりログインを
+  /// 完了できなかった。リンクはまだ使える場合がある。
+  emailLinkNotCompleted,
 }
 
 @immutable
@@ -132,6 +136,9 @@ class LandingOAuthCallbackFailure {
         signal.contains('token has expired or is invalid')) {
       return LandingAuthFailureKind.emailLinkExpired;
     }
+    if (signal.contains('email_link_sign_in_failed')) {
+      return LandingAuthFailureKind.emailLinkNotCompleted;
+    }
     return null;
   }
 
@@ -142,6 +149,9 @@ class LandingOAuthCallbackFailure {
             'このブラウザでもう一度リンクを送るか、Googleで続けてください。';
       case LandingAuthFailureKind.emailLinkExpired:
         return 'メールのリンクが期限切れか、すでに使われています。もう一度リンクを送ってください。';
+      case LandingAuthFailureKind.emailLinkNotCompleted:
+        return '通信の状態によりログインを完了できませんでした。'
+            '電波の良い場所でメールのリンクをもう一度開くか、リンクを送り直してください。';
       case LandingAuthFailureKind.google:
         return _messageFor(LandingOAuthCallbackFailureCategory.unknown);
     }

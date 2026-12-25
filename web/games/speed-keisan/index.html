@@ -27,6 +27,7 @@
 </head>
 <body>
 <div id="wrap"><canvas id="game"></canvas><button id="muteBtn" type="button">♪ ON</button></div>
+<script src="/games/common/muse-games-score.js"></script>
 <script>
 (function () {
   "use strict";
@@ -53,7 +54,7 @@
   var state = STATE_TITLE;
   var phase = "idle"; // ask | feedback
   var a = 0, b = 0, op = "+", answer = 0, choices = [], correctIdx = 0;
-  var score = 0, qNum = 1, lives = 3, best = 0, combo = 0;
+  var score = 0, qNum = 1, lives = 3, best = 0, combo = 0, solved = 0;
   var timeLeft = 6, timeMax = 6;
   var feedbackTimer = 0, feedbackText = "", feedbackKind = ""; // correct | wrong | timeout
   var pickedIdx = -1;
@@ -162,6 +163,24 @@
   });
   drawMute();
 
+  // ---- オンラインランキング（共通基盤 muse-games-score.js、保存先は game_scores） ----
+  var mgUI = window.MuseGames ? MuseGames.mountGameUI({
+    canvas: canvas,
+    slug: "speed-keisan",
+    theme: {
+      accent: "#ffd94d", accentText: "#4a3200",
+      panel: "rgba(22,38,63,.97)", border: "rgba(120,180,255,.55)",
+      text: "#dbeafe", sub: "#93c5fd", input: "rgba(10,18,32,.92)"
+    },
+    getResult: function () {
+      return {
+        score: score,
+        level: qNum,
+        playSeconds: playT0 ? Math.round((performance.now() - playT0) / 1000) : null
+      };
+    }
+  }) : null;
+
   // ---- ゲーム進行 ----
   function rnd(n) { return Math.floor(Math.random() * n); }
   function newQuestion() {
@@ -189,8 +208,9 @@
     phase = "ask";
   }
   function startGame() {
-    score = 0; qNum = 1; lives = 3; combo = 0;
+    score = 0; qNum = 1; lives = 3; combo = 0; solved = 0;
     state = STATE_PLAY;
+    if (mgUI) mgUI.hideAll();
     playT0 = performance.now();
     ensureAudio();
     if (audio.ctx && audio.ctx.state === "suspended") audio.ctx.resume();
@@ -209,6 +229,7 @@
       best = score;
       try { localStorage.setItem("speedKeisanBest", String(best)); } catch (e) {}
     }
+    if (mgUI) mgUI.showOver();
   }
   function answerPicked(idx) {
     if (state !== STATE_PLAY || phase !== "ask") return;
@@ -216,7 +237,7 @@
     sePick(); logEvent("pick");
     if (idx === correctIdx) {
       var pts = 100 + combo * 10;
-      score += pts; combo++;
+      score += pts; combo++; solved++;
       feedbackKind = "correct"; feedbackText = "せいかい! +" + pts;
       seCorrect(); logEvent("correct");
     } else {
@@ -335,7 +356,7 @@
       ctx.fillRect(0, 0, W, H);
       text("ゲームオーバー", W / 2, 210, 34, "#ffffff");
       text("スコア " + score, W / 2, 272, 30, "#ffd94d");
-      text("とけた問題 " + (qNum - (lives <= 0 && phase === "feedback" ? 0 : 0)) + " 問目まで", W / 2, 310, 17, "#dbeafe");
+      text("せいかい数 " + solved + " 問（到達 " + qNum + " 問目）", W / 2, 310, 17, "#dbeafe");
       text("ベスト " + best, W / 2, 338, 17, "#93c5fd");
       roundRect(W / 2 - 90, 380, 180, 56, 28);
       ctx.fillStyle = "#ffd94d";
@@ -359,6 +380,8 @@
   }
   canvas.addEventListener("pointerdown", function (e) {
     e.preventDefault();
+    // ランキング表示中はキャンバス操作を受け付けない
+    if (mgUI && mgUI.isPanelOpen()) return;
     if (audio.ctx && audio.ctx.state === "suspended") audio.ctx.resume();
     if (state === STATE_TITLE) { startGame(); return; }
     if (state === STATE_OVER) {
@@ -374,7 +397,9 @@
     }
   });
   window.addEventListener("keydown", function (e) {
+    // 名前入力中とランキング表示中はゲームのキー操作を受け付けない
     if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+    if (mgUI && mgUI.isPanelOpen()) return;
     if (e.key === " " || e.key === "Enter") {
       if (state === STATE_TITLE) startGame();
       else if (state === STATE_OVER && performance.now() - overAt > 800) startGame();

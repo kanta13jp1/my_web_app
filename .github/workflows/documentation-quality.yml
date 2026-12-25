@@ -43,7 +43,16 @@ jobs:
       - name: Validate Markdown and preserve all findings
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          # The weekly schedule compares against main as it was a week ago, so
+          # it fails only on findings added that week. Every existing finding
+          # is still kept in findings.json. A manual dispatch stays a full audit.
+          if [ -z "$BASE_SHA" ] && [ "$EVENT_NAME" = schedule ]; then
+            since="$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)"
+            BASE_SHA="$(gh api "repos/$GITHUB_REPOSITORY/commits?sha=main&until=$since&per_page=1" --jq '.[0].sha')" || BASE_SHA=''
+          fi
           if [ -n "$BASE_SHA" ]; then
             git fetch --no-tags --depth=1 origin "$BASE_SHA"
             python scripts/documentation_quality_gate.py --base "$BASE_SHA"

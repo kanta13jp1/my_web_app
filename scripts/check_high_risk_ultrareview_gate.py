@@ -68,6 +68,22 @@ EVIDENCE_FIELDS = (
 FINDINGS_FIELD = "Blocking findings"
 
 
+def evidence_snippet() -> str:
+    """Return the paste-able evidence section skeleton printed on FAIL.
+
+    Every value is the literal placeholder ``TBD``, which validate() rejects,
+    so pasting the skeleton unfilled cannot pass the gate; the author has to
+    replace each field with a concrete result. This mirrors the Minimal E2E
+    gate's snippet so a failing PR can be fixed in one body edit instead of
+    rediscovering the exact heading and field names (#7160 and others failed
+    repeatedly with no section at all).
+    """
+    lines = [f"## {EVIDENCE_HEADING}", ""]
+    lines.extend(f"- {name}: TBD" for name in EVIDENCE_FIELDS)
+    lines.append(f"- {FINDINGS_FIELD}: TBD")
+    return "\n".join(lines) + "\n"
+
+
 def normalize_path(path: str) -> str:
     path = path.replace("\ufeff", "").replace("\\", "/")
     return path[2:] if path.startswith("./") else path
@@ -256,6 +272,10 @@ def main(argv: list[str]) -> int:
         print(f"- {message}")
     if not ok:
         print(f"Add the visible ## {EVIDENCE_HEADING} section to the PR description.")
+        print("Paste this skeleton and replace every TBD with a concrete result:")
+        print("---8<--- snippet start ---8<---")
+        print(evidence_snippet(), end="")
+        print("---8<--- snippet end ---8<---")
     return 0 if ok else 1
 
 

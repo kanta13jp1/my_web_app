@@ -86,6 +86,7 @@ def build_report(
     error_rate_alert: float,
     sentry_error_alert: int,
     error_rate_min_requests: int = 10,
+    p95_min_requests: int = 10,
     resource_alerts: dict[str, float],
     sentry_status: str = "configured",
     forced_alert_label: str | None = None,
@@ -114,7 +115,7 @@ def build_report(
             "p95_latency_ms": round(p95, 2),
         }
         summarized_providers.append(summary)
-        if p95 >= p95_alert_ms:
+        if total >= p95_min_requests and p95 >= p95_alert_ms:
             alerts.append({"source": "ai_hub", "reason": "p95_latency", "label": provider})
         if total >= error_rate_min_requests and error_rate >= error_rate_alert:
             alerts.append({"source": "ai_hub", "reason": "error_rate", "label": provider})
@@ -171,6 +172,7 @@ def build_report(
             "p95_alert_ms": p95_alert_ms,
             "error_rate_alert": error_rate_alert,
             "error_rate_min_requests": error_rate_min_requests,
+            "p95_min_requests": p95_min_requests,
             "sentry_error_alert": sentry_error_alert,
             "landing_trial_failure_alert": landing_trial_failure_alert,
             "resource_alerts": resource_alerts,
@@ -244,7 +246,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sentry-json", type=Path, required=True)
     parser.add_argument("--output-json", type=Path, required=True)
     parser.add_argument("--output-md", type=Path, required=True)
-    parser.add_argument("--p95-alert-ms", type=float, default=5000)
+    # LLM generation p95 routinely sits at 4-7s for the google provider
+    # (see #6401 history: 0% errors, p95 4.4-6.8s in the week before
+    # 2026-12-24), so a 5s default breached almost every hourly run and
+    # masked real alerts. 10s still catches the 10-13s regime seen in
+    # late Nov / early Dec 2026. Override via OBSERVABILITY_P95_ALERT_MS.
+    parser.add_argument("--p95-alert-ms", type=float, default=10000)
+    parser.add_argument("--p95-min-requests", type=int, default=10)
     parser.add_argument("--error-rate-alert", type=float, default=0.2)
     parser.add_argument("--error-rate-min-requests", type=int, default=10)
     parser.add_argument("--sentry-error-alert", type=int, default=20)
@@ -266,6 +274,7 @@ def main(argv: list[str] | None = None) -> int:
         p95_alert_ms=args.p95_alert_ms,
         error_rate_alert=args.error_rate_alert,
         error_rate_min_requests=args.error_rate_min_requests,
+        p95_min_requests=args.p95_min_requests,
         sentry_error_alert=args.sentry_error_alert,
         resource_alerts=parse_resource_alerts(args.resource_alert),
         sentry_status=args.sentry_status,

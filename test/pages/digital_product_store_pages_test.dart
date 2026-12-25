@@ -108,11 +108,13 @@ ShopProduct _product(
   String name,
   ShopProductType type, {
   bool purchasable = true,
+  String descriptionJa = '',
 }) {
   return ShopProduct(
     id: id,
     nameJa: name,
     summaryJa: '$name の概要',
+    descriptionJa: descriptionJa,
     priceJpy: 800,
     version: '1.0',
     fileSizeBytes: 1024,
@@ -178,6 +180,41 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.text('プロンプト集'), findsOneWidget);
+    });
+
+    testWidgets('2行チップ・長文タイトルの商品カードでも価格行がクリップされない', (tester) async {
+      final articleType = ShopProductType.values.firstWhere(
+        (t) => t.labelJa == '文章',
+      );
+      final puzzleBook = ShopProduct(
+        id: 'puzzle-book-maze-adventure',
+        nameJa: 'Maze Adventure for Kids Ages 4-8（子ども向け迷路パズルブック）',
+        summaryJa: '迷路30問＋解答＋修了証。印刷して使うPDF（39ページ）。',
+        priceJpy: 1130,
+        version: '1.0',
+        fileSizeBytes: 231704,
+        sha256: 'abc',
+        isPurchasable: true,
+        type: articleType,
+        formatLabel: 'PDF（39ページ、8.5×11インチ）',
+        requirementsJa: 'PDFビューアー',
+        licenseSummaryJa: '購入者本人のみ利用できます。',
+        downloadFileName: 'puzzle-book-maze-adventure-v1.0.pdf',
+      );
+      final gateway = _FakeShopGateway(products: [puzzleBook]);
+
+      await _pump(
+        tester,
+        DigitalProductStorePage(service: gateway),
+        size: const Size(1280, 800),
+      );
+
+      expect(tester.takeException(), isNull);
+      final cardRect = tester.getRect(find.byType(Card).first);
+      final priceRect = tester.getRect(find.text('¥1130'));
+      final detailRect = tester.getRect(find.text('詳細を見る'));
+      expect(priceRect.bottom, lessThanOrEqualTo(cardRect.bottom));
+      expect(detailRect.bottom, lessThanOrEqualTo(cardRect.bottom));
     });
   });
 
@@ -459,6 +496,111 @@ void main() {
           'utm_campaign': 'h4_h7_pitch',
           'utm_content': 'growth_game_t30_r1',
         });
+      },
+    );
+
+    testWidgets(
+      '商品説明内の見本ページ画像URLがクリック可能なリンクになり外部タブで開ける',
+      (tester) async {
+        final product = _product(
+          'puzzle-book-maze-adventure',
+          'Maze Adventure for Kids Ages 4-8',
+          ShopProductType.writing,
+          descriptionJa: '4〜8歳向け迷路30問。\n'
+              '見本ページ 1: https://example.test/sample_1.jpg\n'
+              '見本ページ 2: https://example.test/sample_2.jpg',
+        );
+        final launched = <({Uri uri, bool isExternal})>[];
+
+        await _pump(
+          tester,
+          DigitalProductPage(
+            productId: product.id,
+            service: _FakeShopGateway(products: [product]),
+            funnel: _RecordingShopFunnelService(),
+            urlLauncher: (uri, isExternal) async {
+              launched.add((uri: uri, isExternal: isExternal));
+              return true;
+            },
+          ),
+          size: const Size(360, 800),
+        );
+
+        final firstLink =
+            find.byKey(const ValueKey('product-description-link-0'));
+        final secondLink =
+            find.byKey(const ValueKey('product-description-link-1'));
+        expect(firstLink, findsOneWidget);
+        expect(secondLink, findsOneWidget);
+        expect(find.text('見本ページ 1（新しいタブで開く）'), findsOneWidget);
+        expect(find.text('見本ページ 2（新しいタブで開く）'), findsOneWidget);
+
+        await tester.ensureVisible(firstLink);
+        await tester.pumpAndSettle();
+        await tester.tap(firstLink);
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(secondLink);
+        await tester.pumpAndSettle();
+        await tester.tap(secondLink);
+        await tester.pumpAndSettle();
+
+        expect(launched, <({Uri uri, bool isExternal})>[
+          (
+            uri: Uri.parse('https://example.test/sample_1.jpg'),
+            isExternal: true,
+          ),
+          (
+            uri: Uri.parse('https://example.test/sample_2.jpg'),
+            isExternal: true,
+          ),
+        ]);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      '商品説明内のインラインURLは開き非HTTPスキームはリンク化しない',
+      (tester) async {
+        final product = _product(
+          'inline-url-product',
+          'Inline URL Product',
+          ShopProductType.writing,
+          descriptionJa: '詳細は https://example.test/guide をご確認ください。\n'
+              '危険な文字列 javascript:alert(1) はリンク化しません。',
+        );
+        final launched = <({Uri uri, bool isExternal})>[];
+
+        await _pump(
+          tester,
+          DigitalProductPage(
+            productId: product.id,
+            service: _FakeShopGateway(products: [product]),
+            funnel: _RecordingShopFunnelService(),
+            urlLauncher: (uri, isExternal) async {
+              launched.add((uri: uri, isExternal: isExternal));
+              return true;
+            },
+          ),
+        );
+
+        final link = find.byKey(const ValueKey('product-description-link-0'));
+        expect(link, findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('product-description-link-1')),
+          findsNothing,
+        );
+        expect(find.text('https://example.test/guide'), findsOneWidget);
+
+        await tester.ensureVisible(link);
+        await tester.pumpAndSettle();
+        await tester.tap(link);
+        await tester.pumpAndSettle();
+
+        expect(launched, <({Uri uri, bool isExternal})>[
+          (uri: Uri.parse('https://example.test/guide'), isExternal: true),
+        ]);
+        expect(tester.takeException(), isNull);
       },
     );
   });

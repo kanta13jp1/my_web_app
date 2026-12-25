@@ -237,6 +237,10 @@ import 'package:web/web.dart'
     // ignore: uri_does_not_exist
     if (dart.library.io) 'package:my_web_app/utils/web_stub.dart' as web;
 
+/// 収支履歴・収支記録・資産カレンダーで選択できる最古の年。
+/// 2015年のレシート等、古い支出も記録・表示できるよう2000年まで遡れる。
+const int assetFlowHistoryMinYear = 2000;
+
 enum AssetManagementInitialFocus {
   overview,
   assets,
@@ -2765,7 +2769,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     final picked = await showDatePicker(
       context: context,
       initialDate: _selectedFlowHistoryMonth,
-      firstDate: DateTime(2020, 1, 1),
+      firstDate: DateTime(assetFlowHistoryMinYear, 1, 1),
       lastDate: DateTime(now.year, now.month, now.day),
       helpText: '表示する月を選択',
     );
@@ -13837,7 +13841,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                       final picked = await showDatePicker(
                         context: context,
                         initialDate: selectedDate,
-                        firstDate: DateTime(2020, 1, 1),
+                        firstDate: DateTime(assetFlowHistoryMinYear, 1, 1),
                         lastDate: DateTime.now(),
                       );
                       if (picked == null) return;
@@ -15200,6 +15204,10 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   ) {
     const goalNetWorth = 10000000.0;
     final goalGap = goalNetWorth - workbook.netWorth;
+    // 余剰残金: 手元資金 (現金・預金) から給与サイクル内の未払い支払予定を
+    // 全て引いた残り。未受取の入金予定は含めない保守的な定義。
+    final surplusCash =
+        workbook.cashLikeTotal - workbook.monthlyUnpaidPaymentTotal;
     final nextPayment = _nextUnpaidPaymentRow(workbook);
     final overdueCount = alertTotals.overdueCount;
     final violationCount = alertTotals.violationCount;
@@ -15236,6 +15244,47 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                 fontSize: 11,
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
                 height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              key: const Key('asset_summary_surplus_cash'),
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              decoration: BoxDecoration(
+                color: surplusCash < 0
+                    ? const Color(0xFFFEE2E2)
+                    : const Color(0xFFDCFCE7),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    '余剰残金（支払予定を全て引いた後）',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    _formatManagementYen(surplusCash),
+                    style: TextStyle(
+                      fontSize: 40,
+                      fontWeight: FontWeight.w900,
+                      height: 1.4,
+                      color: surplusCash < 0
+                          ? const Color(0xFFB91C1C)
+                          : const Color(0xFF166534),
+                    ),
+                  ),
+                  Text(
+                    '手元資金（現金・全預金） '
+                    '${_formatManagementYen(workbook.cashLikeTotal)}'
+                    ' − 未払い支払予定 '
+                    '${_formatManagementYen(workbook.monthlyUnpaidPaymentTotal)}'
+                    '（給与サイクル分・入金予定は含めません）',
+                    style: const TextStyle(fontSize: 11.5, height: 1.5),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 12),
@@ -22455,7 +22504,9 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                       initialValue: selectedYear,
                       decoration: const InputDecoration(labelText: '年'),
                       items: [
-                        for (var year = now.year; year >= 2020; year--)
+                        for (var year = now.year;
+                            year >= assetFlowHistoryMinYear;
+                            year--)
                           DropdownMenuItem(
                             value: year,
                             child: Text('$year年'),
@@ -44687,7 +44738,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                     final date = await showDatePicker(
                       context: context,
                       initialDate: _selectedFlowDate,
-                      firstDate: DateTime(2020),
+                      firstDate: DateTime(assetFlowHistoryMinYear, 1, 1),
                       lastDate: DateTime.now(),
                     );
                     if (date != null) {
@@ -44710,7 +44761,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                       children: [
                         Expanded(
                           child: Text(
-                              DateFormat('MM/dd').format(_selectedFlowDate)),
+                            DateFormat('yyyy/MM/dd').format(_selectedFlowDate),
+                          ),
                         ),
                         const SizedBox(width: 8),
                         Icon(

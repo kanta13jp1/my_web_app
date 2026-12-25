@@ -239,6 +239,23 @@
         ]
       }
     ],
+    "redirects": [
+      {
+        "regex": "^/labs/shared/?$",
+        "destination": "/labs/shared/reference.html",
+        "type": 301
+      },
+      {
+        "regex": "^/labs/sea-shelter/arena/?$",
+        "destination": "/labs/sea-shelter/arena/index.html",
+        "type": 301
+      },
+      {
+        "regex": "^/labs/(?P<lab>[a-z0-9-]+)/?$",
+        "destination": "/labs/:lab/index.html",
+        "type": 301
+      }
+    ],
     "rewrites": [
       {
         "source": "/blog/post",

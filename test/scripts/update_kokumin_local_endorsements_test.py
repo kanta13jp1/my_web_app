@@ -32,6 +32,20 @@ class KokuminLocalEndorsementUpdaterTest(unittest.TestCase):
         self.assertEqual(rows[2]["decision"], "recommendation")
         self.assertEqual(updater.parse_source_as_of([page]), "2026-08-05")
 
+    def test_tolerates_stray_parenthesis_after_age_and_career_count(self):
+        # Regression: the 2026-12-23 official PDF contains rows such as
+        # "男 42) 現 2) 有 公認" and "女 28) 新 有 公認", which previously
+        # failed the whole scheduled refresh.
+        text = """2026/12/23現在
+17宮城県 仙台市議会議員選挙 青葉区 15 候補 A 男 42) 現 2) 有 公認 (2027/08/27)
+264静岡県 浜松市議会議員選挙 中央区 33 候補 B 女 28) 新 有 公認 2027/04/02 2027/04/11
+272静岡県 清水町議会議員選挙 14 候補 C 女 (59) 現 2) 有 公認 2027/04/20 2027/04/25"""
+        rows = updater.parse_candidate_rows([text])
+        self.assertEqual(len(rows), 3)
+        self.assertEqual([row["career"] for row in rows],
+                         ["incumbent", "newcomer", "incumbent"])
+        self.assertTrue(all(row["decision"] == "endorsement" for row in rows))
+
     def test_reads_decision_column_and_separates_mayoral_rows(self):
         text = """2026/11/4現在
 1 北海道 札幌市議会議員選挙 7 公認 名前 女 35 新 有 推薦 (2027/5/1)
