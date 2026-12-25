@@ -583,9 +583,15 @@ class AssetLiabilityPlanningService {
       0,
       (sum, row) => sum + row.paymentAmount,
     );
+    // paid フラグは口座名単位で前サイクルから引き継がれるため、支払日が
+    // 基準日以降 (本日含む) の行は未払いとして全額集計する。支払日が
+    // 基準日より前で paid の行だけを除外する (余剰残金の過大表示防止)。
     final monthlyUnpaidPaymentTotal = directPaymentCashflowRows.fold<double>(
       0,
-      (sum, row) => row.paid ? sum : sum + row.paymentAmount,
+      (sum, row) =>
+          row.paid && row.paymentDate.isBefore(_dateOnly(baseDate))
+              ? sum
+              : sum + row.paymentAmount,
     );
     final monthlyActualPaymentTotal = directPaymentCashflowRows.fold<double>(
       0,
