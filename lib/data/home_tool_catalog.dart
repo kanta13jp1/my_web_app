@@ -9,6 +9,7 @@ import '../pages/block_kuzushi_page.dart';
 import '../pages/future_funk_page.dart';
 import '../pages/kyusu_splash_page.dart';
 import '../pages/yuki_usagi_run_page.dart';
+import '../pages/christmas_beat_page.dart';
 import '../pages/hosikuzu_page.dart';
 import '../pages/neon_showcase_page.dart';
 import '../pages/sound_bloom_page.dart';
@@ -2709,6 +2710,22 @@ List<HomeToolEntry> buildHomeToolCatalog({
         'Day 8',
       ],
       onOpen: (context) => _pushPage(context, const YukiUsagiRunPage()),
+    ),
+    HomeToolEntry(
+      id: 'christmas-beat',
+      sectionId: 'growth',
+      title: 'クリスマスビート',
+      subtitle: '落ちてくる♪を輪に合わせてタップするリズムゲーム（まいにち1本ゲーム Day 9）',
+      icon: Icons.sports_esports_outlined,
+      color: const Color(0xFFDB2777),
+      keywords: const <String>[
+        'クリスマスビート',
+        'ゲーム',
+        'ランキング',
+        'まいにち1本ゲーム',
+        'Day 9',
+      ],
+      onOpen: (context) => _pushPage(context, const ChristmasBeatPage()),
     ),
     HomeToolEntry(
       id: 'hosikuzu',

@@ -33,6 +33,7 @@ const List<String> kAllAppRoutes = <String>[
   '/future-funk',
   '/kyusu-splash',
   '/yuki-usagi-run',
+  '/christmas-beat',
   '/hosikuzu',
   '/neon-showcase',
   '/affiliate-marketing',
