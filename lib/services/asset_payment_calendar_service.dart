@@ -538,9 +538,8 @@ class AssetPaymentCalendarService {
     // (例: 固定費 KDDI ¥5,764 と現金支出 [現金] KDDI ¥5,990)。
     // 照合は名称一致+金額近似(±20%または¥1,000の大きい方)に限定し、
     // 1つの実績フローは1件の予定にだけ充当する。
-    String normalizeLabel(String value) => value
-        .toLowerCase()
-        .replaceAll(RegExp(r'[\s　\[\]【】()（）・\-_/／:：]'), '');
+    String normalizeLabel(String value) =>
+        value.toLowerCase().replaceAll(RegExp(r'[\s　\[\]【】()（）・\-_/／:：]'), '');
     final expenseFlowCandidates =
         <({DateTime date, String label, double amount})>[];
     for (final flow in flows) {
