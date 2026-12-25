@@ -377,7 +377,10 @@ def main(argv: list[str] | None = None) -> int:
     print(text)
     annotation = skip_annotation(result)
     if annotation:
+        # annotation は stdout でしか処理されない。現行 workflow は Apply の
+        # stdout を捨てているため、stderr にも出してジョブログに理由を残す。
         print(annotation)
+        print(annotation, file=sys.stderr)
     return 0 if result.get("ok", True) else 1
 
 
