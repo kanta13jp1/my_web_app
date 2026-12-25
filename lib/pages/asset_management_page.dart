@@ -15250,8 +15250,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
             Container(
               key: const Key('asset_summary_surplus_cash'),
               width: double.infinity,
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               decoration: BoxDecoration(
                 color: surplusCash < 0
                     ? const Color(0xFFFEE2E2)
