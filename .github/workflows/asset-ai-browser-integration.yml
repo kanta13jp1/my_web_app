@@ -11,24 +11,40 @@ on:
     paths:
       - lib/pages/asset_management_page.dart
       - lib/models/asset_calendar_reflection.dart
+      - lib/models/asset_liability_workbook.dart
+      - lib/models/asset_management_ai_analysis_history.dart
       - lib/widgets/asset_calendar_reflection_panel.dart
+      - lib/services/ai_hub_chat_service.dart
       - lib/services/asset_calendar_reflection_repository.dart
       - lib/services/asset_calendar_reflection_import_parser.dart
+      - lib/services/asset_liability_monthly_state_store.dart
+      - lib/services/asset_liability_planning_service.dart
+      - lib/services/asset_liability_repository.dart
       - lib/services/asset_management_ai_*.dart
       - lib/services/asset_management_insight_service.dart
+      - lib/services/asset_recurring_fixed_cost_store.dart
+      - lib/services/asset_recurring_tombstone_sync_service.dart
+      - lib/services/asset_sync_dirty_keys_store.dart
+      - lib/services/asset_triage_guide_service.dart
+      - lib/services/asset_waste_training_ai_service.dart
       - test/widgets/asset_management_ai_current_input_test.dart
       - test/widgets/asset_triage_withdrawal_test.dart
       - integration_test/asset_triage_withdrawal_test.dart
       - integration_test/asset_triage_withdrawal_scenarios.dart
-      - lib/services/asset_triage_guide_service.dart
       - integration_test/asset_management_ai_current_input_test.dart
       - integration_test/asset_ai_current_input_scenarios.dart
-      - test_driver/asset_ai_integration.dart
+      - integration_test/asset_borrowing_unsaved_test.dart
       - integration_test/asset_dining_synthetic_integration_test.dart
+      - test_driver/asset_ai_integration.dart
+      - test_driver/asset_triage_visual.dart
       - test/fixtures/dining_page_stub.py
       - test/fixtures/test_dining_page_stub.py
       - test/fixtures/run_dining_integration.sh
-      - test_driver/asset_triage_visual.dart
+      - .github/actions/setup-flutter-sdk/**
+      - pubspec.yaml
+      - pubspec.lock
+      - scripts/classify_asset_ai_browser_scope.py
+      - test/scripts/test_classify_asset_ai_browser_scope.py
       - .github/workflows/asset-ai-browser-integration.yml
 
 permissions: {}
@@ -38,7 +54,47 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  scope:
+    name: Classify asset AI browser scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      run_browser: ${{ steps.classify.outputs.run_browser }}
+      run_ai_current_input: ${{ steps.classify.outputs.run_ai_current_input }}
+      run_triage_withdrawal: ${{ steps.classify.outputs.run_triage_withdrawal }}
+      run_borrowing_unsaved: ${{ steps.classify.outputs.run_borrowing_unsaved }}
+      run_dining_synthetic: ${{ steps.classify.outputs.run_dining_synthetic }}
+      reason: ${{ steps.classify.outputs.reason }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify manually requested commit
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          EXPECTED_HEAD_SHA: ${{ inputs.expected_head_sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD_SHA"
+      - name: Run scope classifier contract tests
+        shell: bash
+        run: python3 -B test/scripts/test_classify_asset_ai_browser_scope.py -v
+      - name: Classify asset AI browser scope
+        id: classify
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          python3 -B scripts/classify_asset_ai_browser_scope.py \
+            --repo-root . \
+            --event-name "$EVENT_NAME" \
+            --github-output "$GITHUB_OUTPUT" \
+            --summary-file "$GITHUB_STEP_SUMMARY"
+
   browser:
+    needs: scope
+    if: needs.scope.outputs.run_browser == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -58,6 +114,7 @@ jobs:
       - name: Resolve test dependencies
         run: flutter pub get
       - name: Run triage withdrawal VM regression
+        if: needs.scope.outputs.run_triage_withdrawal == 'true'
         shell: bash
         run: |
           set -o pipefail
@@ -68,6 +125,7 @@ jobs:
           google-chrome --version
           chromedriver --version
       - name: Run synthetic page flows in Chrome
+        if: needs.scope.outputs.run_ai_current_input == 'true'
         shell: bash
         run: |
           mkdir -p .ci-logs
@@ -88,6 +146,7 @@ jobs:
             -d web-server --browser-name=chrome --headless \
             2>&1 | tee .ci-logs/asset-ai-browser.log
       - name: Run triage withdrawal flows in Chrome
+        if: needs.scope.outputs.run_triage_withdrawal == 'true'
         shell: bash
         run: |
           mkdir -p .ci-logs
@@ -118,6 +177,7 @@ jobs:
               2>&1 | tee ".ci-logs/asset-ai-triage-$viewport-browser.log"
           done
       - name: Inspect borrowing selection history and calendar without saving
+        if: needs.scope.outputs.run_borrowing_unsaved == 'true'
         shell: bash
         run: |
           mkdir -p .ci-logs
@@ -148,10 +208,13 @@ jobs:
               2>&1 | tee ".ci-logs/asset-ai-borrowing-$viewport-browser.log"
           done
       - name: Check synthetic dining fixture
+        if: needs.scope.outputs.run_dining_synthetic == 'true'
         run: python3 -B -m unittest discover -s test/fixtures -p 'test_dining_page_stub.py' -v
       - name: Prepare offline web resources
+        if: needs.scope.outputs.run_dining_synthetic == 'true'
         run: flutter precache --web
       - name: Inspect synthetic dining candidate without saving
+        if: needs.scope.outputs.run_dining_synthetic == 'true'
         timeout-minutes: 6
         shell: bash
         run: |
