@@ -612,6 +612,129 @@ void main() {
       expect(calendar.dayFor(DateTime(2026, 8, 17))!.scheduledOutflow, 3712);
     });
 
+    test(
+        'recorded expense flow on the due date suppresses the fixed-cost '
+        'schedule (KDDI 5764 scheduled vs 5990 cash)', () {
+      final calendar = AssetPaymentCalendarService.buildRange(
+        start: DateTime(2026, 12, 25),
+        endExclusive: DateTime(2027, 1, 25),
+        asOf: DateTime(2026, 12, 25),
+        flows: <Map<String, dynamic>>[
+          <String, dynamic>{
+            'occurred_at': '2026-12-25T06:50:00Z',
+            'amount': 5990,
+            'action_type': 'expense',
+            'description': '[現金] KDDI',
+          },
+          <String, dynamic>{
+            'occurred_at': '2026-12-25T05:27:00Z',
+            'amount': 63000,
+            'action_type': 'expense',
+            'description': '三井住友銀行大塚支店 家賃',
+          },
+        ],
+        subscriptions: const <Map<String, dynamic>>[],
+        debts: const <AssetCalendarDebtInput>[
+          AssetCalendarDebtInput(
+            id: 'kddi',
+            name: 'KDDI',
+            balance: -5764,
+            paymentDay: 25,
+            scheduledPaymentAmount: 5764,
+            isFixedCost: true,
+          ),
+          AssetCalendarDebtInput(
+            id: 'rent',
+            name: '家賃',
+            balance: -63000,
+            paymentDay: 25,
+            scheduledPaymentAmount: 63000,
+            isFixedCost: true,
+          ),
+        ],
+        startingCashBalance: 362725,
+      );
+
+      final day = calendar.dayFor(DateTime(2026, 12, 25))!;
+      // 予定側は出さず、実績支出2件だけが残る。
+      expect(day.hasSubscription, isFalse);
+      expect(day.expenseTotal, 5990 + 63000);
+      expect(day.scheduledOutflow, 0);
+      expect(calendar.subscriptionTotal, 0);
+      expect(calendar.scheduledOutflowTotal, 0);
+      expect(day.projectedBalance, 362725);
+    });
+
+    test('unrelated or far-amount expense does not suppress fixed cost', () {
+      final calendar = AssetPaymentCalendarService.buildRange(
+        start: DateTime(2026, 12, 25),
+        endExclusive: DateTime(2027, 1, 25),
+        asOf: DateTime(2026, 12, 25),
+        flows: <Map<String, dynamic>>[
+          <String, dynamic>{
+            'occurred_at': '2026-12-25T06:50:00Z',
+            'amount': 620,
+            'action_type': 'expense',
+            'description': '[現金] マルボロ',
+          },
+          <String, dynamic>{
+            'occurred_at': '2026-12-25T07:50:00Z',
+            'amount': 30000,
+            'action_type': 'expense',
+            'description': '[現金] KDDI 別件',
+          },
+        ],
+        subscriptions: const <Map<String, dynamic>>[],
+        debts: const <AssetCalendarDebtInput>[
+          AssetCalendarDebtInput(
+            id: 'kddi',
+            name: 'KDDI',
+            balance: -5764,
+            paymentDay: 25,
+            scheduledPaymentAmount: 5764,
+            isFixedCost: true,
+          ),
+        ],
+      );
+
+      expect(calendar.subscriptionTotal, 5764);
+      expect(
+        calendar.dayFor(DateTime(2026, 12, 25))!.hasSubscription,
+        isTrue,
+      );
+    });
+
+    test('recorded expense suppresses matching legacy fixed cost', () {
+      final calendar = AssetPaymentCalendarService.buildRange(
+        start: DateTime(2026, 12, 25),
+        endExclusive: DateTime(2027, 1, 25),
+        asOf: DateTime(2026, 12, 25),
+        flows: <Map<String, dynamic>>[
+          <String, dynamic>{
+            'occurred_at': '2026-12-25T06:50:00Z',
+            'amount': 5990,
+            'action_type': 'expense',
+            'description': '[現金] KDDI',
+          },
+        ],
+        subscriptions: <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 'legacy-kddi',
+            'service_name': 'KDDI',
+            'price': 5764,
+            'due_date': '2026-12-25T00:00:00',
+          },
+        ],
+        debts: const <AssetCalendarDebtInput>[],
+      );
+
+      expect(calendar.subscriptionTotal, 0);
+      expect(
+        calendar.dayFor(DateTime(2026, 12, 25))!.hasSubscription,
+        isFalse,
+      );
+    });
+
     test('asOf still excludes fixed costs whose payment day has passed', () {
       final calendar = AssetPaymentCalendarService.buildRange(
         start: DateTime(2026, 8, 1),

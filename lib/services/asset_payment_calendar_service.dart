@@ -532,6 +532,67 @@ class AssetPaymentCalendarService {
           .add(event);
     }
 
+    // 当日(前後3日以内)に実績支出フローが記録済みの固定費は、予定側を
+    // 表示・計上しない。予定日当日は asOf 以降のため予定が残り、実績と
+    // 二重表示・資金繰り見込みの二重控除になっていた
+    // (例: 固定費 KDDI ¥5,764 と現金支出 [現金] KDDI ¥5,990)。
+    // 照合は名称一致+金額近似(±20%または¥1,000の大きい方)に限定し、
+    // 1つの実績フローは1件の予定にだけ充当する。
+    String normalizeLabel(String value) =>
+        value.toLowerCase().replaceAll(RegExp(r'[\s　\[\]【】()（）・\-_/／:：]'), '');
+    final expenseFlowCandidates =
+        <({DateTime date, String label, double amount})>[];
+    for (final flow in flows) {
+      if (!expenseActionTypes.contains(flow['action_type']?.toString())) {
+        continue;
+      }
+      final occurredAt = DateTime.tryParse(
+        flow['occurred_at']?.toString() ?? '',
+      )?.toLocal();
+      final amount = (flow['amount'] as num?)?.toDouble().abs() ?? 0;
+      if (occurredAt == null || amount <= _epsilon) {
+        continue;
+      }
+      expenseFlowCandidates.add((
+        date: DateTime(occurredAt.year, occurredAt.month, occurredAt.day),
+        label: normalizeLabel(flow['description']?.toString() ?? ''),
+        amount: amount,
+        // ignore: require_trailing_commas
+      ));
+    }
+    final consumedExpenseFlows = <int>{};
+    bool consumeMatchingExpenseFlow({
+      required String name,
+      required double? scheduledAmount,
+      required DateTime date,
+    }) {
+      final normalizedName = normalizeLabel(name);
+      if (normalizedName.length < 2 ||
+          scheduledAmount == null ||
+          scheduledAmount <= _epsilon) {
+        return false;
+      }
+      final tolerance = max(1000.0, scheduledAmount * 0.2);
+      for (var i = 0; i < expenseFlowCandidates.length; i++) {
+        if (consumedExpenseFlows.contains(i)) {
+          continue;
+        }
+        final candidate = expenseFlowCandidates[i];
+        if (candidate.date.difference(date).inDays.abs() > 3) {
+          continue;
+        }
+        if (!candidate.label.contains(normalizedName)) {
+          continue;
+        }
+        if ((candidate.amount - scheduledAmount).abs() > tolerance) {
+          continue;
+        }
+        consumedExpenseFlows.add(i);
+        return true;
+      }
+      return false;
+    }
+
     // 窓に重なる暦月ごとに「毎月N日」を実日付へ解決する(月末クランプ)。
     // 窓は高々2暦月に跨るが、任意長でも正しく動く。
     final overlappingMonths = <DateTime>[];
@@ -607,6 +668,17 @@ class AssetPaymentCalendarService {
           continue;
         }
         final effectivePaid = _paidAppliesOn(row, date, asOf);
+        // 実績支出が記録済みの固定費は予定を出さない(実績側が正)。
+        if (row.isFixedCost &&
+            !row.isCardFundedFixedCost &&
+            !effectivePaid &&
+            consumeMatchingExpenseFlow(
+              name: row.name,
+              scheduledAmount: row.scheduledPaymentAmount,
+              date: date,
+            )) {
+          continue;
+        }
         final amount = (!effectivePaid && row.scheduledPaymentAmount > _epsilon)
             ? row.scheduledPaymentAmount
             : null;
@@ -665,6 +737,14 @@ class AssetPaymentCalendarService {
         debts,
         subscriptionFixedCostIds: subscriptionFixedCostIds,
       );
+      // 実績支出が記録済みの旧固定費も予定を出さない(実績側が正)。
+      if (consumeMatchingExpenseFlow(
+        name: name,
+        scheduledAmount: price,
+        date: date,
+      )) {
+        continue;
+      }
       if (subscriptionIsIncludedInCard(
         subscription,
         debts,
