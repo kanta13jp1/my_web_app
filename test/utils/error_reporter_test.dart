@@ -568,4 +568,50 @@ at iWc (https://my-web-app-b67f4.web.app/main.dart.js:8489:29)
       expect(snap.suppressedSentryDuplicateCount, 1);
     });
   });
+
+  group('Flutter web WebGL context lost (MY-WEB-APP-8 / MY-WEB-APP-T)', () {
+    tearDown(() {
+      ErrorReporter.instance.resetForTesting();
+    });
+
+    test('ignores CanvasKit transferToImageBitmap InvalidStateError', () {
+      const message =
+          "InvalidStateError: Failed to execute 'transferToImageBitmap' "
+          "on 'OffscreenCanvas': WebGL context lost";
+      expect(
+        ErrorReporter.instance
+            .isIgnorableFlutterWebGlContextLostErrorForTesting(message),
+        isTrue,
+      );
+    });
+
+    test('does not ignore unrelated InvalidStateError from app code', () {
+      const message = 'InvalidStateError: stream already listened to';
+      expect(
+        ErrorReporter.instance
+            .isIgnorableFlutterWebGlContextLostErrorForTesting(message),
+        isFalse,
+      );
+    });
+
+    test('beforeSend drops the uncaught JS event (handled: no)', () {
+      final event = SentryEvent(
+        exceptions: [
+          SentryException(
+            type: 'InvalidStateError',
+            value: "Failed to execute 'transferToImageBitmap' on "
+                "'OffscreenCanvas'",
+          ),
+        ],
+      );
+      expect(
+        ErrorReporter.instance.beforeSendSentryEvent(event, Hint()),
+        isNull,
+      );
+      expect(
+        ErrorReporter.instance.diagnosticSnapshot().sentryReportedCount,
+        0,
+      );
+    });
+  });
 }
