@@ -16,6 +16,9 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
 
   final _titleController = TextEditingController();
   final _contentController = TextEditingController();
+  final _searchController = TextEditingController();
+  String? _filterCategory;
+  String _searchQuery = '';
   String _category = '通院記録';
   DateTime _recordDate = DateTime.now();
   bool _saving = false;
@@ -32,6 +35,7 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
   void dispose() {
     _titleController.dispose();
     _contentController.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -168,6 +172,20 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
 
   String _extractTitle(String title) {
     return title.replaceFirst(RegExp(r'\[Medical\] \[.+?\] ?'), '');
+  }
+
+  List<Map<String, dynamic>> get _filteredNotes {
+    final q = _searchQuery.trim().toLowerCase();
+    return _notes.where((note) {
+      final title = note['title']?.toString() ?? '';
+      if (_filterCategory != null &&
+          _extractCategory(title) != _filterCategory) {
+        return false;
+      }
+      if (q.isEmpty) return true;
+      final hay = '$title ${note['content'] ?? ''}'.toLowerCase();
+      return hay.contains(q);
+    }).toList();
   }
 
   @override
@@ -326,14 +344,45 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
               ),
             ),
             const SizedBox(height: 8),
+            TextField(
+              controller: _searchController,
+              decoration: const InputDecoration(
+                hintText: '薬名・キーワードで検索',
+                prefixIcon: Icon(Icons.search, size: 18),
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+              onChanged: (v) => setState(() => _searchQuery = v),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              children: [
+                ChoiceChip(
+                  label: const Text('すべて'),
+                  selected: _filterCategory == null,
+                  onSelected: (_) =>
+                      setState(() => _filterCategory = null),
+                ),
+                ..._categories.map(
+                  (c) => ChoiceChip(
+                    label: Text(c),
+                    selected: _filterCategory == c,
+                    onSelected: (_) =>
+                        setState(() => _filterCategory = c),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
             if (_isLoading)
               const Center(child: CircularProgressIndicator())
-            else if (_notes.isEmpty)
+            else if (_filteredNotes.isEmpty)
               const Center(
                 child: Padding(
                   padding: EdgeInsets.all(24),
                   child: Text(
-                    '医療・健康ノートはまだありません',
+                    '該当する記録はありません',
                     style: TextStyle(
                       color: Color(0xFF9CA3AF),
                       height: 1.5,
@@ -342,7 +391,7 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
                 ),
               )
             else
-              ...(_notes.map((note) {
+              ...(_filteredNotes.map((note) {
                 final created = DateTime.tryParse(
                   note['created_at']?.toString() ?? '',
                 );
