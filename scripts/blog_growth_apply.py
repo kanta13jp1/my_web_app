@@ -311,6 +311,21 @@ def plan_markdown(plan: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def skip_annotation(result: dict[str, Any]) -> str | None:
+    """ガード拒否の理由を GitHub Actions annotation として返す。
+
+    拒否は exit 1 のまま（fail-closed）だが、理由が result.json artifact の
+    中にしか無いと、失敗通知だけでは原因を切り分けられない。annotation に
+    出せば run ページと annotations API で理由をそのまま読める。
+    """
+    if result.get("ok", True):
+        return None
+    reason = str(result.get("skipped") or "unknown")
+    message = f"action={result.get('action')} skipped={reason} applied=false"
+    escaped = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    return f"::error title=Blog Growth Apply skipped::{escaped}"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -360,6 +375,9 @@ def main(argv: list[str] | None = None) -> int:
         with args.summary.open("a", encoding="utf-8") as fh:
             fh.write(summary)
     print(text)
+    annotation = skip_annotation(result)
+    if annotation:
+        print(annotation)
     return 0 if result.get("ok", True) else 1
 
 
