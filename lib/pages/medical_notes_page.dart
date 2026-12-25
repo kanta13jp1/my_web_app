@@ -42,7 +42,10 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
   Future<void> _fetchNotes() async {
     try {
       final userId = _supabase.auth.currentUser?.id;
-      if (userId == null) return;
+      if (userId == null) {
+        if (mounted) setState(() => _isLoading = false);
+        return;
+      }
 
       final data = await _supabase
           .from('notes')
@@ -50,7 +53,9 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
           .eq('user_id', userId)
           .ilike('title', '[Medical]%')
           .order('created_at', ascending: false)
-          .limit(50);
+          // 50件上限だと古い記録が一覧・検索から消えて編集も削除も
+          // できなくなるため、十分な件数を取得する。
+          .limit(1000);
 
       if (mounted) {
         setState(() {
@@ -86,16 +91,17 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
       _contentController.clear();
       if (mounted) {
         setState(() => _saving = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('医療メモを保存しました')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('医療メモを保存しました')));
         _fetchNotes();
       }
     } catch (e) {
       if (mounted) {
         setState(() => _saving = false);
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('保存エラー: $e')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('保存エラー: $e')));
       }
     }
   }
@@ -135,19 +141,231 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
     final rawTitle = note['title']?.toString() ?? '';
     showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: Text(_extractTitle(rawTitle)),
         content: SingleChildScrollView(
           child: SelectableText(note['content']?.toString() ?? ''),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: () {
+              Navigator.of(dialogContext).pop();
+              _deleteNote(note);
+            },
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('削除'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.of(dialogContext).pop();
+              _editNote(note);
+            },
+            child: const Text('編集'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
             child: const Text('閉じる'),
           ),
         ],
       ),
     );
+  }
+
+  String _stripRecordDateLine(String content) {
+    return content
+        .replaceFirst(RegExp(r'^記録日: \d{4}-\d{2}-\d{2}\n?'), '')
+        .trim();
+  }
+
+  Future<void> _editNote(Map<String, dynamic> note) async {
+    final rawTitle = note['title']?.toString() ?? '';
+    var category = _extractCategory(rawTitle);
+    if (!_categories.contains(category)) category = 'その他';
+    final existingDate = _extractRecordDate(note['content']?.toString() ?? '');
+    var recordDate = existingDate != null
+        ? DateTime.tryParse(existingDate) ?? DateTime.now()
+        : DateTime.now();
+    final titleController = TextEditingController(
+      text: _extractTitle(rawTitle),
+    );
+    final contentController = TextEditingController(
+      text: _stripRecordDateLine(note['content']?.toString() ?? ''),
+    );
+    var saving = false;
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('記録を編集'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: category,
+                  decoration: const InputDecoration(
+                    labelText: 'カテゴリ',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  items: _categories
+                      .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setDialogState(() => category = v);
+                  },
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final picked = await showDatePicker(
+                      context: dialogContext,
+                      initialDate: recordDate,
+                      firstDate: DateTime(2000),
+                      lastDate: DateTime.now(),
+                    );
+                    if (picked != null) {
+                      setDialogState(() => recordDate = picked);
+                    }
+                  },
+                  icon: const Icon(Icons.calendar_today, size: 16),
+                  label: Text(
+                    '記録日: ${DateFormat('yyyy-MM-dd').format(recordDate)}',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: titleController,
+                  decoration: const InputDecoration(
+                    labelText: 'タイトル',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: contentController,
+                  decoration: const InputDecoration(
+                    labelText: '詳細',
+                    border: OutlineInputBorder(),
+                  ),
+                  maxLines: 6,
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed:
+                  saving ? null : () => Navigator.of(dialogContext).pop(false),
+              child: const Text('キャンセル'),
+            ),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      final userId = _supabase.auth.currentUser?.id;
+                      if (userId == null) return;
+                      setDialogState(() => saving = true);
+                      try {
+                        final title = titleController.text.trim();
+                        final content = contentController.text.trim();
+                        final updated = await _supabase
+                            .from('notes')
+                            .update({
+                              'title':
+                                  '[Medical] [$category] ${title.isNotEmpty ? title : DateFormat('MM/dd').format(recordDate)}',
+                              'content':
+                                  '記録日: ${DateFormat('yyyy-MM-dd').format(recordDate)}\n$content',
+                            })
+                            .eq('id', note['id'] as Object)
+                            .eq('user_id', userId)
+                            .select('id');
+                        if (updated.isEmpty) {
+                          throw StateError('対象の記録が見つかりませんでした');
+                        }
+                        if (dialogContext.mounted) {
+                          Navigator.of(dialogContext).pop(true);
+                        }
+                      } catch (e) {
+                        setDialogState(() => saving = false);
+                        if (dialogContext.mounted) {
+                          ScaffoldMessenger.of(
+                            dialogContext,
+                          ).showSnackBar(SnackBar(content: Text('更新エラー: $e')));
+                        }
+                      }
+                    },
+              child: saving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('保存'),
+            ),
+          ],
+        ),
+      ),
+    );
+    titleController.dispose();
+    contentController.dispose();
+    if (saved == true && mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('医療メモを更新しました')));
+      _fetchNotes();
+    }
+  }
+
+  Future<void> _deleteNote(Map<String, dynamic> note) async {
+    final rawTitle = note['title']?.toString() ?? '';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('記録を削除しますか？'),
+        content: Text('「${_extractTitle(rawTitle)}」を削除します。この操作は取り消せません。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('キャンセル'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('削除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final userId = _supabase.auth.currentUser?.id;
+    if (userId == null) return;
+    try {
+      final deleted = await _supabase
+          .from('notes')
+          .delete()
+          .eq('id', note['id'] as Object)
+          .eq('user_id', userId)
+          .select('id');
+      if (deleted.isEmpty) {
+        throw StateError('対象の記録が見つかりませんでした');
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('医療メモを削除しました')));
+        _fetchNotes();
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('削除エラー: $e')));
+      }
+    }
   }
 
   Color _categoryColor(String cat) {
@@ -281,10 +499,7 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
                         ),
                         isDense: true,
                       ),
-                      style: const TextStyle(
-                        fontSize: 13,
-                        height: 1.5,
-                      ),
+                      style: const TextStyle(fontSize: 13, height: 1.5),
                     ),
                     const SizedBox(height: 10),
                     TextField(
@@ -305,10 +520,7 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
                         ),
                       ),
                       maxLines: 4,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        height: 1.5,
-                      ),
+                      style: const TextStyle(fontSize: 13, height: 1.5),
                     ),
                     const SizedBox(height: 12),
                     SizedBox(
@@ -361,15 +573,13 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
                 ChoiceChip(
                   label: const Text('すべて'),
                   selected: _filterCategory == null,
-                  onSelected: (_) =>
-                      setState(() => _filterCategory = null),
+                  onSelected: (_) => setState(() => _filterCategory = null),
                 ),
                 ..._categories.map(
                   (c) => ChoiceChip(
                     label: Text(c),
                     selected: _filterCategory == c,
-                    onSelected: (_) =>
-                        setState(() => _filterCategory = c),
+                    onSelected: (_) => setState(() => _filterCategory = c),
                   ),
                 ),
               ],
@@ -383,10 +593,7 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
                   padding: EdgeInsets.all(24),
                   child: Text(
                     '該当する記録はありません',
-                    style: TextStyle(
-                      color: Color(0xFF9CA3AF),
-                      height: 1.5,
-                    ),
+                    style: TextStyle(color: Color(0xFF9CA3AF), height: 1.5),
                   ),
                 ),
               )
@@ -412,8 +619,11 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
                     onTap: () => _showNoteDetail(note),
                     leading: CircleAvatar(
                       backgroundColor: color.withAlpha(30),
-                      child:
-                          Icon(Icons.medical_services, color: color, size: 20),
+                      child: Icon(
+                        Icons.medical_services,
+                        color: color,
+                        size: 20,
+                      ),
                     ),
                     title: Row(
                       children: [
@@ -441,10 +651,7 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
                           Expanded(
                             child: Text(
                               title,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                height: 1.5,
-                              ),
+                              style: const TextStyle(fontSize: 13, height: 1.5),
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -459,13 +666,51 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
                             overflow: TextOverflow.ellipsis,
                           )
                         : null,
-                    trailing: Text(
-                      dateStr,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: Color(0xFF9CA3AF),
-                        height: 1.5,
-                      ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          dateStr,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: Color(0xFF9CA3AF),
+                            height: 1.5,
+                          ),
+                        ),
+                        PopupMenuButton<String>(
+                          tooltip: '編集・削除',
+                          onSelected: (value) {
+                            if (value == 'edit') {
+                              _editNote(note);
+                            } else if (value == 'delete') {
+                              _deleteNote(note);
+                            }
+                          },
+                          itemBuilder: (context) => const [
+                            PopupMenuItem(
+                              value: 'edit',
+                              child: ListTile(
+                                leading: Icon(Icons.edit_outlined),
+                                title: Text('編集'),
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                              ),
+                            ),
+                            PopupMenuItem(
+                              value: 'delete',
+                              child: ListTile(
+                                leading: Icon(
+                                  Icons.delete_outline,
+                                  color: Colors.red,
+                                ),
+                                title: Text('削除'),
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
                 );
