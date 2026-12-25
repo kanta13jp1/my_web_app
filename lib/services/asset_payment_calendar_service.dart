@@ -551,7 +551,9 @@ class AssetPaymentCalendarService {
         flow['occurred_at']?.toString() ?? '',
       )?.toLocal();
       final amount = (flow['amount'] as num?)?.toDouble().abs() ?? 0;
-      if (occurredAt == null || amount <= _epsilon) continue;
+      if (occurredAt == null || amount <= _epsilon) {
+        continue;
+      }
       expenseFlowCandidates.add((
         date: DateTime(occurredAt.year, occurredAt.month, occurredAt.day),
         label: normalizeLabel(flow['description']?.toString() ?? ''),
@@ -572,11 +574,19 @@ class AssetPaymentCalendarService {
       }
       final tolerance = max(1000.0, scheduledAmount * 0.2);
       for (var i = 0; i < expenseFlowCandidates.length; i++) {
-        if (consumedExpenseFlows.contains(i)) continue;
+        if (consumedExpenseFlows.contains(i)) {
+          continue;
+        }
         final candidate = expenseFlowCandidates[i];
-        if (candidate.date.difference(date).inDays.abs() > 3) continue;
-        if (!candidate.label.contains(normalizedName)) continue;
-        if ((candidate.amount - scheduledAmount).abs() > tolerance) continue;
+        if (candidate.date.difference(date).inDays.abs() > 3) {
+          continue;
+        }
+        if (!candidate.label.contains(normalizedName)) {
+          continue;
+        }
+        if ((candidate.amount - scheduledAmount).abs() > tolerance) {
+          continue;
+        }
         consumedExpenseFlows.add(i);
         return true;
       }
