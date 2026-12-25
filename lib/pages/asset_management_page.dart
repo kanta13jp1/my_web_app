@@ -15270,7 +15270,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                     style: TextStyle(
                       fontSize: 40,
                       fontWeight: FontWeight.w900,
-                      height: 1.15,
+                      height: 1.4,
                       color: surplusCash < 0
                           ? const Color(0xFFB91C1C)
                           : const Color(0xFF166534),
