@@ -44716,8 +44716,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                       children: [
                         Expanded(
                           child: Text(
-                              DateFormat('yyyy/MM/dd')
-                                  .format(_selectedFlowDate)),
+                            DateFormat('yyyy/MM/dd').format(_selectedFlowDate),
+                          ),
                         ),
                         const SizedBox(width: 8),
                         Icon(
