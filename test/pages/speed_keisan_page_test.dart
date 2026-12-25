@@ -29,6 +29,8 @@ void main() {
     final page = File('web${SpeedKeisanPage.assetPath}').readAsStringSync();
     expect(page, contains('スピードけいさん'));
     expect(page, contains('muse-games-score.js'));
+    expect(page, contains('/games/common/muse-games-score.js'));
+    expect(page, isNot(contains('../common/muse-games-score.js')));
     expect(page, contains('MuseGames'));
     expect(page, isNot(contains('localhost')));
   });

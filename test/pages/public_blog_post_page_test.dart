@@ -94,6 +94,9 @@ void main() {
       expect(find.textContaining('3つの確認ポイント'), findsOneWidget);
       expect(find.text('まずは無料で1件、AI体験を試してみませんか？'), findsOneWidget);
       expect(find.text('無料で1件AI体験を試す'), findsOneWidget);
+      // 説明文は確認ポイントと重複させず、体験で得られることを伝える。
+      expect(find.byKey(const Key('blog_trial_cta_benefit')), findsOneWidget);
+      expect(find.textContaining('登録不要で1件試して'), findsNothing);
       // ボタンの直前で登録・費用・所要時間の不安を解消する確認ポイント。
       expect(find.byKey(const Key('blog_trial_cta_points')), findsOneWidget);
       expect(find.text('登録不要'), findsOneWidget);
@@ -280,6 +283,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('この手順、AIで1件だけ試せます（無料）'), findsOneWidget);
+    // 途中の導線にも末尾と同じ確認ポイントを1行で添える。
+    expect(find.byKey(const Key('blog_inline_trial_points')), findsOneWidget);
+    expect(find.text('登録不要・無料で1件・約1分で完了'), findsOneWidget);
     expect(find.text('無料で1件AI体験を試す'), findsOneWidget);
     await tester.ensureVisible(find.text('いま試す'));
     await tester.tap(find.text('いま試す'));
@@ -306,6 +312,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('この手順、AIで1件だけ試せます（無料）'), findsNothing);
+    expect(find.byKey(const Key('blog_inline_trial_points')), findsNothing);
   });
 
   testWidgets('table of contents highlights the section being read',
@@ -510,4 +517,31 @@ void main() {
       );
     },
   );
+
+  testWidgets('shrinks very long article titles on wide screens',
+      (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      buildApp(
+        loader: (_) async => {
+          'id': 'post-long-title',
+          'title': 'オブジェクトストレージ・S3/R2 ライフサイクル・'
+              'イミュータブル Object Lock（WORM）＆転送量コスト監査の'
+              '14一次仕様チェックリスト（第159柱）',
+          'posted_at': '2026-12-23T00:00:00Z',
+          'status': 'posted',
+          'content': '本文です。',
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    final title = tester.widget<Text>(
+      find.byKey(const Key('blog_article_title')),
+    );
+    expect(title.style!.fontSize, lessThan(36));
+    expect(tester.takeException(), isNull);
+  });
 }

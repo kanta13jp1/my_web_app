@@ -64,7 +64,7 @@ export function setupEvidence() {
       document.querySelector('#run-tools').textContent = `ツール使用イベント：${inspected.tools.length}件。開始時に使えるツール：${inspected.availableTools.length}件。\n開始イベントの tools と、応答イベント内の tool_use を確認しています。全${record.sourceEventCount}イベントを抽出時に解析し、表示は${record.events.length}イベント。利用枠通知を${record.omittedEventTypes.length}件省略しています。`;
       document.querySelector('#run-fixture').textContent = JSON.stringify({files: record.fixture, settings: record.settings, prompt: data.prompt, flags: data.flags}, null, 2);
       document.querySelector('#run-events').textContent = record.events.map(row => `元ログ ${row.sourceLine}行目\n${JSON.stringify(row.event, null, 2)}`).join('\n\n');
-      document.querySelector('#run-source').href = `https://github.com/kanta13jp1/zenn-content/blob/${data.sourceCommit}/experiments/agents-md-loading/results/${record.id}.json`;
+      document.querySelector('#run-source').href = 'https://zenn.dev/kanta13jp1/articles/claude-code-agents-md-loading-test';
       document.querySelector('#run-log-details').open = false;
       status.textContent = `${record.id}の実行記録を表示しています。`;
       panel.hidden = false;

@@ -4,10 +4,21 @@
   "routes": [
     {
       "path": "/shop",
-      "title": "デジタル作品ストア | 画像・音声・動画・ゲーム・テンプレート",
-      "description": "画像、音声、動画、デザイン、文章、プロンプト、アイデア、ゲーム、テンプレートを買い切りで購入できるデジタル作品ストア。購入後は同じアカウントから再ダウンロードできます。",
+      "date_modified": "2026-12-24",
+      "image": "https://smmkxxavexumewbfaqpy.supabase.co/storage/v1/object/public/shop-previews/puzzle-book-maze-adventure/cover_front.jpg",
+      "image_alt": "Maze Adventure for Kids Ages 4-8 表紙 - 子ども向けパズル電子書籍",
+      "title": "デジタル作品ストア | 子ども向けパズル電子書籍5冊ほか",
+      "description": "子ども向け英語パズル電子書籍5冊（迷路・ワードサーチ・数独・塗り絵・点つなぎ、各39ページ、¥1,130〜¥1,610）と画像・音声・動画・ゲーム・テンプレートを買い切りで購入できるデジタル作品ストア。AIとコード生成で作り、全問プログラム検証済み。各商品ページに見本ページ画像2点を掲載。購入後は同じアカウントから再ダウンロードできます。",
       "h1": "デジタル作品ストア",
-      "points": ["9種類のデジタル作品を一覧・種別で探せる", "Stripeの安全な決済", "購入者限定の短期ダウンロードURL", "同じアカウントから再ダウンロード可能"]
+      "points": ["子ども向けパズル電子書籍5冊: Maze Adventure ¥1,130、Word Search Quest / Sudoku Adventure / Cute Animals Coloring Book / Dot-to-Dot Adventure 各¥1,610", "電子書籍はAIとコード生成で制作し、パズルは全問プログラム検証済み（手描きの絵本ではありません）", "各商品ページに見本ページ画像2点を掲載し、購入前に中身を確認できる", "9種類のデジタル作品を一覧・種別で探せる", "Stripeの安全な決済", "購入者限定の短期ダウンロードURL", "同じアカウントから再ダウンロード可能"],
+      "links": [
+        {"href": "/shop/product?product_id=puzzle-book-maze-adventure", "label": "Maze Adventure for Kids Ages 4-8（¥1,130）"},
+        {"href": "/shop/product?product_id=puzzle-book-word-search-quest", "label": "Word Search Quest for Kids Ages 8-12（¥1,610）"},
+        {"href": "/shop/product?product_id=puzzle-book-sudoku-adventure", "label": "Sudoku Adventure for Kids Ages 8-12（¥1,610）"},
+        {"href": "/shop/product?product_id=puzzle-book-cute-animals-coloring", "label": "Cute Animals Coloring Book for Kids Ages 4-8（¥1,610）"},
+        {"href": "/shop/product?product_id=puzzle-book-dot-to-dot-adventure", "label": "Dot-to-Dot Adventure for Kids Ages 5-9（¥1,610）"},
+        {"href": "/blog/post?id=194fd361-718e-4765-825f-6674beab1814", "label": "子ども向けパズルブック5冊の制作過程と全問プログラム検証"}
+      ]
     },
     {
       "path": "/competitors",
@@ -69,6 +80,7 @@
     },
     {
       "path": "/blog",
+      "date_modified": "2026-12-24",
       "title": "公式ブログ | 自分株式会社",
       "description": "人生を経営するAIライフマネジメントアプリ「自分株式会社」の公式ブログ。家計・習慣・タスク整理・AI活用の実践記録と開発ログを毎日更新で公開しています。",
       "h1": "自分株式会社 公式ブログ",
