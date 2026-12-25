@@ -72,6 +72,7 @@ const Map<String, String> _consolidatedFeatureLabels = <String, String>{
   '/future-funk': 'Future Funk',
   '/kyusu-splash': '急須スプラッシュ',
   '/yuki-usagi-run': 'ゆきうさぎラン',
+  '/christmas-beat': 'クリスマスビート',
   '/hosikuzu': 'ほしくずキャッチ',
   '/neon-showcase': 'Gemini 4 作品館 · NEON SHOWCASE',
   '/ai-observability': 'AI 可観測性',
