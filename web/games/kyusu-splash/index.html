@@ -58,11 +58,11 @@
   <h2>～ 釉薬（うわぐすり）3対3 塗り合いバトル ～</h2>
   <p>あなたは<b style="color:var(--a)">青磁チーム</b>の急須。注ぎ口から釉薬を注いで床を塗ろう！<br>
      90秒後、<b>塗った面積（％）</b>が多いチームの勝ち。</p>
-  <p style="font-size:14px;opacity:.85">WASD / 矢印：移動　マウス：狙う　左クリック長押し：注ぐ　C：カメラ切替<br>スマホ：左ボタンで移動方向、右ボタン長押しで注ぐ<br>
+  <p style="font-size:14px;opacity:.85">WASD / 矢印：移動　マウス：狙う　左クリック長押し：注ぐ　C：カメラ切替<br>スマホ：左ボタンで移動方向、右ボタン長押しで注ぐ<br>2人対戦：1PはWASD＋マウス、2P（柿釉）は矢印キー移動＋「/」長押しで注ぐ（向き＝移動方向）<br>
      自分の色の上は速く動けて釉薬が早く溜まる。相手の色の上は遅くなり、少しずつ傷む。<br>
      相手に釉薬を当てると耐久が減り、0になると割れて3秒後に窯元（陣地）で復活。</p>
   <p style="font-size:12px;opacity:.65">素材・音源はすべてコード生成。3D描画にthree.js（MIT License）を使用。</p>
-  <p id="bestLine" style="font-size:14px;opacity:.9"></p><div><button id="startBtn">はじめる</button><button id="watchBtn">AI観戦</button></div>
+  <p id="bestLine" style="font-size:14px;opacity:.9"></p><div><button id="startBtn">はじめる</button><button id="twoBtn">2人対戦</button><button id="watchBtn">AI観戦</button></div>
 </div>
 
 <div id="result" class="overlay hidden">
@@ -88,6 +88,7 @@ const seekT = Math.max(0, parseFloat(params.get('t') ?? '0') || 0);
 let autoMode = params.get('auto') === '1' || seekT > 0;
 
 let rngState = 0;
+let silent = false;
 function rand() { // mulberry32
   rngState = (rngState + 0x6D2B79F5) | 0;
   let t = rngState;
@@ -190,6 +191,7 @@ function resetPaint() {
   paintDirty = true;
 }
 function paintCircle(x, z, r, team) {
+  let flipped = 0;
   const s = TEX / ARENA, [h, sat, l] = TEAM_HSL[team];
   pctx.fillStyle = `hsl(${h},${sat}%,${(l + (rand() - 0.5) * 8).toFixed(1)}%)`;
   pctx.beginPath(); pctx.arc((x + HALF) * s, (z + HALF) * s, r * s, 0, Math.PI * 2); pctx.fill();
@@ -200,10 +202,27 @@ function paintCircle(x, z, r, team) {
     if (wx * wx + wz * wz > r * r) continue;
     const i = gz * GRID + gx, o = grid[i];
     if (o === -2 || o === team) continue;
-    if (o >= 0) counts[o]--;
+    if (o >= 0) { counts[o]--; flipped++; }
     counts[team]++; grid[i] = team;
   }
+  if (flipped >= 6 && !silent) spawnRing(x, z, team);
   paintDirty = true;
+}
+const rings = [];
+function spawnRing(x, z, team) {
+  if (rings.length > 24) return;
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 32),
+    new THREE.MeshBasicMaterial({ color: TEAM_COLORS[team], transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.set(x, 0.05, z); scene.add(m);
+  rings.push({ mesh: m, life: 0.55 });
+}
+function updateRings(dt) {
+  for (let i = rings.length - 1; i >= 0; i--) {
+    const r = rings[i]; r.life -= dt;
+    const k = 1 - Math.max(0, r.life) / 0.55;
+    r.mesh.scale.setScalar(0.6 + k * 2.6); r.mesh.material.opacity = 0.75 * (1 - k);
+    if (r.life <= 0) { scene.remove(r.mesh); r.mesh.geometry.dispose(); r.mesh.material.dispose(); rings.splice(i, 1); }
+  }
 }
 function splat(x, z, r, team) {
   paintCircle(x, z, r, team);
@@ -270,9 +289,14 @@ class Unit {
 const units = [];
 for (let t = 0; t < 2; t++) for (let i = 0; i < 3; i++) units.push(new Unit(t, i));
 const player = units[0];
+const player2 = units[3]; // 2人対戦時に柿釉チームの1体目を操作
+let twoPlayer = false;
 const marker = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.35, 12), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
 marker.rotation.x = Math.PI; marker.position.y = 1.65;
 player.root.add(marker);
+const marker2 = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.35, 12), new THREE.MeshBasicMaterial({ color: '#ffd45a' }));
+marker2.rotation.x = Math.PI; marker2.position.y = 1.65; marker2.visible = false;
+player2.root.add(marker2);
 const reticle = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.45, 24), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.8 }));
 reticle.rotation.x = -Math.PI / 2;
 scene.add(reticle);
@@ -386,14 +410,29 @@ addEventListener('contextmenu', e => e.preventDefault());
 
 function updatePlayer(u, dt) {
   if (u.dead) { u.moving = false; return; }
-  const ix = ((keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0)) + touchMove.x;
-  const iz = ((keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0)) + touchMove.z;
+  const ar = !twoPlayer; // 2人対戦では矢印キーは2P用
+  const ix = ((keys.KeyD || (ar && keys.ArrowRight) ? 1 : 0) - (keys.KeyA || (ar && keys.ArrowLeft) ? 1 : 0)) + touchMove.x;
+  const iz = ((keys.KeyS || (ar && keys.ArrowDown) ? 1 : 0) - (keys.KeyW || (ar && keys.ArrowUp) ? 1 : 0)) + touchMove.z;
   const l = Math.hypot(ix, iz);
   u.moving = l > 0;
   if (l > 0) { const s = speedFor(u) * dt / l; moveUnit(u, ix * s, iz * s); }
   const dx = aimPt.x - u.pos.x, dz = aimPt.z - u.pos.z;
   u.facing = turnToward(u.facing, Math.atan2(dx, dz), dt * 20);
   if (mouseDown) fire(u, aimPt.x, aimPt.z);
+}
+
+function updatePlayer2(u, dt) {
+  if (u.dead) { u.moving = false; return; }
+  const ix = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0);
+  const iz = (keys.ArrowDown ? 1 : 0) - (keys.ArrowUp ? 1 : 0);
+  const l = Math.hypot(ix, iz);
+  u.moving = l > 0;
+  if (l > 0) {
+    const s = speedFor(u) * dt / l; moveUnit(u, ix * s, iz * s);
+    u.facing = turnToward(u.facing, Math.atan2(ix, iz), dt * 14);
+  }
+  if (keys.Slash || keys.Period || keys.ShiftRight)
+    fire(u, u.pos.x + Math.sin(u.facing) * 6.5, u.pos.z + Math.cos(u.facing) * 6.5);
 }
 
 // ---------- AI ----------
@@ -427,11 +466,18 @@ function steer(u, mx, mz) {
 function updateBot(u, dt) {
   if (u.dead) { u.moving = false; return; }
   u.think -= dt;
-  let tgt = null, td = 10.5;
+  let tgt = null, td = 10.5, bestScore = 10.5;
   for (const e of units) {
     if (e.team === u.team || e.dead) continue;
     const d = Math.hypot(e.pos.x - u.pos.x, e.pos.z - u.pos.z);
-    if (d < td) { td = d; tgt = e; }
+    if (d >= 10.5) continue;
+    // 味方カバー: 瀕死の味方を狙う敵を優先して狙う
+    let score = d;
+    for (const m of units) {
+      if (m === u || m.team !== u.team || m.dead || m.hp >= 50) continue;
+      if (Math.hypot(e.pos.x - m.pos.x, e.pos.z - m.pos.z) < 9) score -= 4;
+    }
+    if (score < bestScore) { bestScore = score; td = d; tgt = e; }
   }
   if (u.tank < 4) u.refilling = true; else if (u.tank > 65) u.refilling = false;
   if (!u.goal || u.think <= 0 || Math.hypot(u.goal.x - u.pos.x, u.goal.z - u.pos.z) < 1.5) {
@@ -521,7 +567,7 @@ function animateUnit(u, dt) {
 
 // ---------- 試合進行（固定ステップで決定論的） ----------
 let state = 'title'; // title | countdown | play | end
-let simTime = 0, timeLeft = MATCH_TIME, countdown = 0, silent = false;
+let simTime = 0, timeLeft = MATCH_TIME, countdown = 0;
 let lastBeep = -1;
 
 function simStep(dt) {
@@ -534,18 +580,20 @@ function simStep(dt) {
   if (state !== 'play') return;
   timeLeft -= dt;
   for (const u of units) {
-    if (u === player && !autoMode) updatePlayer(u, dt); else updateBot(u, dt);
+    if (u === player && !autoMode) updatePlayer(u, dt);
+    else if (twoPlayer && u === player2 && !autoMode) updatePlayer2(u, dt);
+    else updateBot(u, dt);
   }
   separate();
   for (const u of units) updateUnit(u, dt);
   updateDrops(dt);
   const sec = Math.ceil(timeLeft);
-  if (sec <= 10 && sec !== lastBeep && sec > 0) { lastBeep = sec; if (!silent) beep(660, 0.08); }
+  if (sec <= 10 && sec !== lastBeep && sec > 0) { lastBeep = sec; if (!silent) beep(sec === 10 ? 990 : 660, sec === 10 ? 0.2 : 0.08); if (sec === 10) showCenter('残り10秒！', 1.2); }
   if (timeLeft <= 0) { timeLeft = 0; endMatch(); }
 }
 
-function startMatch(auto) {
-  autoMode = auto;
+function startMatch(auto, two = false) {
+  autoMode = auto; twoPlayer = two && !auto;
   rngState = seed | 0;
   simTime = 0; timeLeft = MATCH_TIME; lastBeep = -1;
   resetPaint();
@@ -559,10 +607,13 @@ function startMatch(auto) {
   document.getElementById('title').classList.add('hidden');
   document.getElementById('result').classList.add('hidden');
   marker.visible = !autoMode;
+  marker2.visible = twoPlayer;
   reticle.visible = !autoMode;
-  document.getElementById('mode').textContent = autoMode ? `AI観戦モード  seed=${seed}` : `seed=${seed}`;
+  document.getElementById('mode').textContent = autoMode ? `AI観戦モード  seed=${seed}` : twoPlayer ? `2人対戦  seed=${seed}` : `seed=${seed}`;
   document.getElementById('help').innerHTML = autoMode
     ? 'Tab：注目する急須を切替<br>C：カメラ切替（追従／俯瞰）'
+    : twoPlayer
+    ? '1P：WASD移動＋マウス狙い＋左クリック注ぐ<br>2P：矢印キー移動＋「/」長押しで注ぐ<br>C：カメラ切替（追従／俯瞰）'
     : 'WASD / 矢印：移動<br>マウス：狙う　左クリック長押し：注ぐ<br>C：カメラ切替（追従／俯瞰）';
   state = 'countdown'; countdown = 3;
   initAudio(); if(actx&&actx.state==="suspended")actx.resume(); startBGM(); if(window.__mgUI)window.__mgUI.hideAll();
@@ -579,7 +630,7 @@ function endMatch() {
   document.getElementById('resTitle').textContent = title;
   const score = Math.round(a * 100);
   let best = 0; try { best = parseInt(localStorage.getItem('kyusuSplashBest') || '0', 10) || 0; } catch (e) {}
-  const isRecord = !autoMode && score > best;
+  const isRecord = !autoMode && !twoPlayer && score > best; // 2人対戦はベスト対象外
   if (isRecord) { best = score; try { localStorage.setItem('kyusuSplashBest', String(best)); } catch (e) {} }
   const shareUrl = `${location.origin}${location.pathname}?seed=${seed}`;
   document.getElementById('resBody').innerHTML =
@@ -587,7 +638,7 @@ function endMatch() {
     (autoMode ? '' : `<br><span style="font-size:17px">スコア ${score}${isRecord ? '　<b style="color:#ffd45a">NEW RECORD!</b>' : `　ベスト ${best}`}</span>`) +
     `<br><span style="font-size:13px;opacity:.75">同じ条件で対戦（seed=${seed}）: <a href="${shareUrl}" style="color:#9fd8d2">${shareUrl}</a></span>`;
   showCenter('そこまで！', 1.2);
-  window.__result = { winner: ra === rb ? 'draw' : (a > b ? 0 : 1), a: +ra, b: +rb, seed, score }; stopBGM(); if(!autoMode&&window.__mgUI)setTimeout(()=>window.__mgUI.showOver(),1400);
+  window.__result = { winner: ra === rb ? 'draw' : (a > b ? 0 : 1), a: +ra, b: +rb, seed, score, twoPlayer }; stopBGM(); if(!autoMode&&window.__mgUI)setTimeout(()=>window.__mgUI.showOver(),1400);
   const showResult = () => { if (state !== 'end') return; centerUntil = 0; $('center').textContent = ''; $('result').classList.remove('hidden'); };
   if (silent) showResult(); else setTimeout(showResult, 1300);
   if (!silent) { beep(523, 0.15); setTimeout(() => beep(784, 0.3), 160); }
@@ -688,6 +739,7 @@ function frame(now) {
   while (acc >= STEP && n < 6) { simStep(STEP); acc -= STEP; n++; }
   if (n === 6) acc = 0;
   updateShards(dt);
+  updateRings(dt);
   for (const u of units) animateUnit(u, dt);
   updateCamera(dt, false);
   if (paintDirty) { paintTex.needsUpdate = true; paintDirty = false; }
@@ -697,7 +749,8 @@ function frame(now) {
 
 $('startBtn').onclick = () => startMatch(false);
 $('watchBtn').onclick = () => startMatch(true);
-$('againBtn').onclick = () => startMatch(autoMode);
+$('twoBtn').onclick = () => startMatch(false, true);
+$('againBtn').onclick = () => startMatch(autoMode, twoPlayer);
 $('titleBtn').onclick = () => { $('result').classList.add('hidden'); $('title').classList.remove('hidden'); state = 'title'; };
 
 const muteBtn=$('muteBtn'); const drawMute=()=>muteBtn.textContent=muted?'♪ OFF':'♪ ON'; drawMute();
@@ -728,7 +781,7 @@ if (autoMode) {
   }
 }
 updateCamera(0, true);
-window.__game = { get state() { return state; }, get timeLeft() { return timeLeft; }, pct: () => [pctOf(0), pctOf(1)], counts, units };
+window.__game = { get state() { return state; }, get timeLeft() { return timeLeft; }, get twoPlayer() { return twoPlayer; }, get rings() { return rings.length; }, pct: () => [pctOf(0), pctOf(1)], counts, units };
 requestAnimationFrame(frame);
 </script>
 </body>

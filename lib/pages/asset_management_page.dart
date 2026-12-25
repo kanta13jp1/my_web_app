@@ -44738,7 +44738,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                     final date = await showDatePicker(
                       context: context,
                       initialDate: _selectedFlowDate,
-                      firstDate: DateTime(2020),
+                      firstDate: DateTime(assetFlowHistoryMinYear, 1, 1),
                       lastDate: DateTime.now(),
                     );
                     if (date != null) {
@@ -44761,7 +44761,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                       children: [
                         Expanded(
                           child: Text(
-                              DateFormat('MM/dd').format(_selectedFlowDate)),
+                            DateFormat('yyyy/MM/dd').format(_selectedFlowDate),
+                          ),
                         ),
                         const SizedBox(width: 8),
                         Icon(
