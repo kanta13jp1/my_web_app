@@ -15204,6 +15204,10 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   ) {
     const goalNetWorth = 10000000.0;
     final goalGap = goalNetWorth - workbook.netWorth;
+    // 余剰残金: 手元資金 (現金・預金) から給与サイクル内の未払い支払予定を
+    // 全て引いた残り。未受取の入金予定は含めない保守的な定義。
+    final surplusCash =
+        workbook.cashLikeTotal - workbook.monthlyUnpaidPaymentTotal;
     final nextPayment = _nextUnpaidPaymentRow(workbook);
     final overdueCount = alertTotals.overdueCount;
     final violationCount = alertTotals.violationCount;
@@ -15240,6 +15244,47 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                 fontSize: 11,
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
                 height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              key: const Key('asset_summary_surplus_cash'),
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              decoration: BoxDecoration(
+                color: surplusCash < 0
+                    ? const Color(0xFFFEE2E2)
+                    : const Color(0xFFDCFCE7),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    '余剰残金（支払予定を全て引いた後）',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    _formatManagementYen(surplusCash),
+                    style: TextStyle(
+                      fontSize: 40,
+                      fontWeight: FontWeight.w900,
+                      height: 1.4,
+                      color: surplusCash < 0
+                          ? const Color(0xFFB91C1C)
+                          : const Color(0xFF166534),
+                    ),
+                  ),
+                  Text(
+                    '手元資金（現金・全預金） '
+                    '${_formatManagementYen(workbook.cashLikeTotal)}'
+                    ' − 未払い支払予定 '
+                    '${_formatManagementYen(workbook.monthlyUnpaidPaymentTotal)}'
+                    '（給与サイクル分・入金予定は含めません）',
+                    style: const TextStyle(fontSize: 11.5, height: 1.5),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 12),
@@ -44693,7 +44738,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                     final date = await showDatePicker(
                       context: context,
                       initialDate: _selectedFlowDate,
-                      firstDate: DateTime(2020),
+                      firstDate: DateTime(assetFlowHistoryMinYear, 1, 1),
                       lastDate: DateTime.now(),
                     );
                     if (date != null) {
@@ -44716,7 +44761,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                       children: [
                         Expanded(
                           child: Text(
-                              DateFormat('MM/dd').format(_selectedFlowDate)),
+                            DateFormat('yyyy/MM/dd').format(_selectedFlowDate),
+                          ),
                         ),
                         const SizedBox(width: 8),
                         Icon(
