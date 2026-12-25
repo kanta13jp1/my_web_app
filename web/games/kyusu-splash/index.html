@@ -205,7 +205,7 @@ function paintCircle(x, z, r, team) {
     if (o >= 0) { counts[o]--; flipped++; }
     counts[team]++; grid[i] = team;
   }
-  if (flipped >= 10 && !silent) spawnRing(x, z, team);
+  if (flipped >= 6 && !silent) spawnRing(x, z, team);
   paintDirty = true;
 }
 const rings = [];
