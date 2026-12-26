@@ -62,7 +62,7 @@
      自分の色の上は速く動けて釉薬が早く溜まる。相手の色の上は遅くなり、少しずつ傷む。<br>
      相手に釉薬を当てると耐久が減り、0になると割れて3秒後に窯元（陣地）で復活。</p>
   <p style="font-size:12px;opacity:.65">素材・音源はすべてコード生成。3D描画にthree.js（MIT License）を使用。</p>
-  <p id="bestLine" style="font-size:14px;opacity:.9"></p><div><button id="startBtn">はじめる</button><button id="twoBtn">2人対戦</button><button id="watchBtn">AI観戦</button></div>
+  <p id="bestLine" style="font-size:14px;opacity:.9"></p><p id="roomLine" style="font-size:14px;opacity:.95"></p><div><button id="startBtn">はじめる</button><button id="twoBtn">2人対戦</button><button id="watchBtn">AI観戦</button><button id="roomBtn">ルームコード発行</button></div><p style="font-size:12px;opacity:.7">ルームコードの招待リンクを開くと、同じseed（同じAI展開の条件）で対戦できます。状態のオンライン同期はまだ未実装です。</p>
 </div>
 
 <div id="result" class="overlay hidden">
@@ -83,6 +83,9 @@ window.addEventListener('error', ev => errBox('Error: ' + ev.message));
 // ---------- URL パラメータ & シード付き乱数 ----------
 const params = new URLSearchParams(location.search);
 let seed = parseInt(params.get('seed') ?? '', 10);
+let roomCode = (params.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+function seedFromRoom(code) { let h = 2166136261; for (const c of code) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h | 0; }
+if (!Number.isFinite(seed) && roomCode) seed = seedFromRoom(roomCode);
 if (!Number.isFinite(seed)) seed = (Math.random() * 1e9) | 0;
 const seekT = Math.max(0, parseFloat(params.get('t') ?? '0') || 0);
 let autoMode = params.get('auto') === '1' || seekT > 0;
@@ -442,9 +445,10 @@ function chooseGoal(u) {
     const x = (rand() - 0.5) * (ARENA - 4), z = (rand() - 0.5) * (ARENA - 4);
     if (inBox(x, z, 1.2)) continue;
     const o = ownerAt(x, z), d = Math.hypot(x - u.pos.x, z - u.pos.z);
-    // 終盤15秒は相手の色の塗り返しを優先（逆転狙い）
-    const enemyW = timeLeft < 15 ? 9 : 5;
-    let s = (o === u.team ? -6 : o === -1 ? 3 : enemyW) - d * (timeLeft < 15 ? 0.1 : 0.18) + rand() * 2;
+    // 終盤15秒は相手の色の塗り返しを優先（逆転狙い）。タンク満タン（85以上）でも攻めに転じる
+    const full = u.tank >= 85;
+    const enemyW = timeLeft < 15 ? 9 : full ? 8 : 5;
+    let s = (o === u.team ? -6 : o === -1 ? 3 : enemyW) - d * (timeLeft < 15 || full ? 0.1 : 0.18) + rand() * 2;
     // 味方と目標・現在地が重なる場所は避けて塗り分けする（AI連携）
     for (const m of units) {
       if (m === u || m.team !== u.team || m.dead) continue;
@@ -466,11 +470,12 @@ function steer(u, mx, mz) {
 function updateBot(u, dt) {
   if (u.dead) { u.moving = false; return; }
   u.think -= dt;
-  let tgt = null, td = 10.5, bestScore = 10.5;
+  const sense = u.tank >= 85 ? 12.5 : 10.5; // 満タン時は索敵範囲を広げて攻める
+  let tgt = null, td = sense, bestScore = sense;
   for (const e of units) {
     if (e.team === u.team || e.dead) continue;
     const d = Math.hypot(e.pos.x - u.pos.x, e.pos.z - u.pos.z);
-    if (d >= 10.5) continue;
+    if (d >= sense) continue;
     // 味方カバー: 瀕死の味方を狙う敵を優先して狙う
     let score = d;
     for (const m of units) {
@@ -500,7 +505,7 @@ function updateBot(u, dt) {
       mx = dx * want - dz * u.strafe * 0.8; mz = dz * want + dx * u.strafe * 0.8;
       const lead = td / 16;
       ax = tgt.pos.x + tgt.vel.x * lead + u.aimErrX; az = tgt.pos.z + tgt.vel.z * lead + u.aimErrZ;
-      shoot = td < 9.5;
+      shoot = td < (u.tank >= 85 ? 11 : 9.5);
     }
   } else {
     const dx = u.goal.x - u.pos.x, dz = u.goal.z - u.pos.z, l = Math.hypot(dx, dz) || 1;
@@ -609,7 +614,7 @@ function startMatch(auto, two = false) {
   marker.visible = !autoMode;
   marker2.visible = twoPlayer;
   reticle.visible = !autoMode;
-  document.getElementById('mode').textContent = autoMode ? `AI観戦モード  seed=${seed}` : twoPlayer ? `2人対戦  seed=${seed}` : `seed=${seed}`;
+  document.getElementById('mode').textContent = (autoMode ? `AI観戦モード  seed=${seed}` : twoPlayer ? `2人対戦  seed=${seed}` : `seed=${seed}`) + (roomCode ? `  ルーム ${roomCode}` : '');
   document.getElementById('help').innerHTML = autoMode
     ? 'Tab：注目する急須を切替<br>C：カメラ切替（追従／俯瞰）'
     : twoPlayer
@@ -632,7 +637,7 @@ function endMatch() {
   let best = 0; try { best = parseInt(localStorage.getItem('kyusuSplashBest') || '0', 10) || 0; } catch (e) {}
   const isRecord = !autoMode && !twoPlayer && score > best; // 2人対戦はベスト対象外
   if (isRecord) { best = score; try { localStorage.setItem('kyusuSplashBest', String(best)); } catch (e) {} }
-  const shareUrl = `${location.origin}${location.pathname}?seed=${seed}`;
+  const shareUrl = roomCode ? `${location.origin}${location.pathname}?room=${roomCode}` : `${location.origin}${location.pathname}?seed=${seed}`;
   document.getElementById('resBody').innerHTML =
     `<span style="color:var(--a)">青磁 ${ra}%</span>　vs　<span style="color:var(--b)">柿釉 ${rb}%</span>` +
     (autoMode ? '' : `<br><span style="font-size:17px">スコア ${score}${isRecord ? '　<b style="color:#ffd45a">NEW RECORD!</b>' : `　ベスト ${best}`}</span>`) +
@@ -713,12 +718,26 @@ function stopBGM(){ if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;} }
 const camTarget = new THREE.Vector3(), camLook = new THREE.Vector3();
 function updateCamera(dt, snap) {
   const f = focusUnit();
-  if (camMode === 0) camTarget.set(f.pos.x, 15, f.pos.z + 11);
-  else camTarget.set(0, 46, 22);
-  const k = snap ? 1 : 1 - Math.exp(-6 * dt);
-  camera.position.lerp(camTarget, k);
-  if (camMode === 0) camLook.set(camera.position.x, 0, camera.position.z - 12);
-  else camLook.set(0, 0, 1);
+  if (camMode === 0 && twoPlayer && !autoMode) {
+    // 2人対戦: 両者の中点を追い、離れるほど引いて両方を画面に収める
+    const mx = (player.pos.x + player2.pos.x) / 2, mz = (player.pos.z + player2.pos.z) / 2;
+    const dist = Math.hypot(player.pos.x - player2.pos.x, player.pos.z - player2.pos.z);
+    const h = Math.min(38, 15 + dist * 0.55), back = Math.min(26, 11 + dist * 0.35);
+    camTarget.set(mx, h, mz + back);
+    const k = snap ? 1 : 1 - Math.exp(-6 * dt);
+    camera.position.lerp(camTarget, k);
+    camLook.set(mx, 0, mz - 2);
+  } else if (camMode === 0) {
+    camTarget.set(f.pos.x, 15, f.pos.z + 11);
+    const k = snap ? 1 : 1 - Math.exp(-6 * dt);
+    camera.position.lerp(camTarget, k);
+    camLook.set(camera.position.x, 0, camera.position.z - 12);
+  } else {
+    camTarget.set(0, 46, 22);
+    const k = snap ? 1 : 1 - Math.exp(-6 * dt);
+    camera.position.lerp(camTarget, k);
+    camLook.set(0, 0, 1);
+  }
   camera.lookAt(camLook);
 }
 
@@ -752,6 +771,17 @@ $('watchBtn').onclick = () => startMatch(true);
 $('twoBtn').onclick = () => startMatch(false, true);
 $('againBtn').onclick = () => startMatch(autoMode, twoPlayer);
 $('titleBtn').onclick = () => { $('result').classList.add('hidden'); $('title').classList.remove('hidden'); state = 'title'; };
+function drawRoom() { $('roomLine').innerHTML = roomCode ? `ルームコード <b style="color:#ffd45a">${roomCode}</b>（seed=${seed}）招待リンク: ${location.origin}${location.pathname}?room=${roomCode}` : ''; }
+drawRoom();
+$('roomBtn').onclick = async () => {
+  const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  roomCode = Array.from({ length: 6 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+  seed = seedFromRoom(roomCode);
+  history.replaceState(null, '', `${location.pathname}?room=${roomCode}`);
+  drawRoom();
+  const url = `${location.origin}${location.pathname}?room=${roomCode}`;
+  try { await navigator.clipboard.writeText(url); $('roomLine').innerHTML += '<br>招待リンクをコピーしました'; } catch (e) {}
+};
 
 const muteBtn=$('muteBtn'); const drawMute=()=>muteBtn.textContent=muted?'♪ OFF':'♪ ON'; drawMute();
 muteBtn.onclick=e=>{e.stopPropagation();muted=!muted;try{localStorage.setItem('kyusuSplashMuted',muted?'1':'0')}catch(err){} if(masterGain)masterGain.gain.value=muted?0:0.9;drawMute();};
@@ -781,7 +811,7 @@ if (autoMode) {
   }
 }
 updateCamera(0, true);
-window.__game = { get state() { return state; }, get timeLeft() { return timeLeft; }, get twoPlayer() { return twoPlayer; }, get rings() { return rings.length; }, pct: () => [pctOf(0), pctOf(1)], counts, units };
+window.__game = { get state() { return state; }, get timeLeft() { return timeLeft; }, get twoPlayer() { return twoPlayer; }, get rings() { return rings.length; }, get room() { return roomCode; }, get seed() { return seed; }, cam: () => camera.position.toArray(), pct: () => [pctOf(0), pctOf(1)], counts, units };
 requestAnimationFrame(frame);
 </script>
 </body>
