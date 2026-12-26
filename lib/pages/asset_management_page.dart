@@ -212,6 +212,8 @@ import 'package:my_web_app/widgets/asset_chat_widget.dart';
 import 'package:my_web_app/widgets/debt_progress_share_dialog.dart';
 import 'package:my_web_app/widgets/asset_alert_center_card.dart';
 import 'package:my_web_app/widgets/asset_cashflow_statement_card.dart';
+import 'package:my_web_app/services/asset_monthly_cashflow_review_service.dart';
+import 'package:my_web_app/widgets/asset_monthly_cashflow_review_card.dart';
 import 'package:my_web_app/widgets/asset_dashboard_grid.dart';
 import 'package:my_web_app/widgets/asset_net_worth_panel_card.dart';
 import 'package:my_web_app/widgets/asset_obsidian_vault_import_dialog.dart';
@@ -15977,6 +15979,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                       AssetManagementSectionId.monthlyDashboard)) ...[
                     _sectionAnchor(AssetManagementSectionId.monthlyDashboard),
                     _buildMonthlyDashboardGrid(assetLiabilityWorkbook),
+                    _buildMonthlyCashflowReviewCard(assetLiabilityWorkbook),
+                    const SizedBox(height: 16),
                   ],
                   // 提案カード(定期取引/定期収入の自動検出)は給与内訳に相乗りせず専用
                   // セクションへ。salaryBreakdown を隠しても提案だけ独立表示できる。
@@ -24246,6 +24250,42 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     }
     return AssetCashflowStatementCard(
       statement: statement,
+      currencyFormatter: _formatYen,
+    );
+  }
+
+  /// 月次キャッシュフロー見直しカード (2026-12-26 ユーザー決定)。
+  /// 純資産目標と実績の2線、黒字3か月連続まで外食禁止、黒字は株式投資へ、
+  /// 長期スパン表。集計は純サービスに委譲し、余剰残金の定義には触れない。
+  Widget _buildMonthlyCashflowReviewCard(
+    AssetLiabilityWorkbook? workbook,
+  ) {
+    AssetLiabilityMonthlySnapshot? currentMonthSnapshot;
+    if (workbook != null &&
+        _assetLiabilityBootStateLoaded &&
+        !_salaryResetPending &&
+        _loadedAssetLiabilityMonthKey == _currentSalaryCycleKey()) {
+      currentMonthSnapshot = _assetLiabilityHistoryService.buildSnapshot(
+        monthKey: AssetLiabilityMonthlyStateStore.formatMonthKey(
+          DateTime.now(),
+        ),
+        workbook: workbook,
+        savedAt: DateTime.now(),
+      );
+    }
+    final breakdown = _buildSalarySpendingBreakdown();
+    final review = const AssetMonthlyCashflowReviewService().build(
+      snapshots: _monthlySnapshots,
+      currentMonthSnapshot: currentMonthSnapshot,
+      asOf: DateTime.now(),
+      categoryExpenses: {
+        for (final section in breakdown.sections)
+          section.category: section.amount,
+      },
+    );
+    return AssetMonthlyCashflowReviewCard(
+      review: review,
+      ownerId: _supabase.auth.currentUser?.id,
       currencyFormatter: _formatYen,
     );
   }
