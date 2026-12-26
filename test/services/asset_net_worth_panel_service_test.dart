@@ -182,6 +182,37 @@ void main() {
       expect(p.netWorth, 100);
     });
 
+    test('2026 trend has 12 months with missing months as null', () {
+      final p = service.build(
+        snapshots: [
+          _snap('2025-12', netWorth: -900, assets: 100, liabilities: 1000),
+          _snap('2026-01', netWorth: -800, assets: 200, liabilities: 1000),
+          _snap('2026-03', netWorth: -600, assets: 500, liabilities: 1100),
+          _snap('2027-01', netWorth: 0, assets: 1000, liabilities: 1000),
+        ],
+      );
+      expect(p.year2026Trend.length, 12);
+      expect(p.year2026DataMonths, 2);
+      expect(p.hasYear2026Trend, isTrue);
+      expect(p.year2026Trend[0].positiveAssetTotal, 200);
+      expect(p.year2026Trend[0].liabilityTotal, 1000);
+      expect(p.year2026Trend[0].netWorth, -800);
+      expect(p.year2026Trend[1].hasData, isFalse);
+      expect(p.year2026Trend[1].netWorth, isNull);
+      expect(p.year2026Trend[2].netWorth, -600);
+      expect(p.year2026Trend[11].hasData, isFalse);
+    });
+
+    test('2026 trend uses current month snapshot override', () {
+      final p = service.build(
+        snapshots: [_snap('2026-12', netWorth: -100, assets: 1)],
+        currentMonthSnapshot:
+            _snap('2026-12', netWorth: -50, assets: 2, liabilities: 52),
+      );
+      expect(p.year2026Trend[11].netWorth, -50);
+      expect(p.year2026Trend[11].positiveAssetTotal, 2);
+    });
+
     test('zero delta counts as improved (not a decline)', () {
       final p = service.build(
         snapshots: [

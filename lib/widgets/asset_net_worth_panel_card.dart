@@ -101,6 +101,10 @@ class AssetNetWorthPanelCard extends StatelessWidget {
               const SizedBox(height: 14),
               _buildSparkline(theme),
             ],
+            if (panel.hasYear2026Trend) ...[
+              const SizedBox(height: 16),
+              _buildYear2026Trend(theme),
+            ],
           ],
         ),
       ),
@@ -284,6 +288,71 @@ class AssetNetWorthPanelCard extends StatelessWidget {
     );
   }
 
+  Widget _buildYear2026Trend(ThemeData theme) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '2026年月次推移',
+          key: const Key('asset_year2026_trend_title'),
+          style: theme.textTheme.titleSmall
+              ?.copyWith(fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 12,
+          runSpacing: 4,
+          children: [
+            _legend(theme, '総資産', _positive),
+            _legend(theme, '負債', _negative),
+            _legend(theme, '純資産', _accent),
+          ],
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          key: const Key('asset_year2026_trend_chart'),
+          height: 150,
+          width: double.infinity,
+          child: CustomPaint(
+            painter: _Year2026TrendPainter(points: panel.year2026Trend),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            for (var m = 1; m <= 12; m++)
+              Expanded(
+                child: Text(
+                  '$m月',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.labelSmall
+                      ?.copyWith(color: _muted, fontSize: 10),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          '月次スナップショット${panel.year2026DataMonths}/12か月分。'
+          'データのない月は欠損として線を引いていません。',
+          key: const Key('asset_year2026_trend_note'),
+          style: theme.textTheme.labelSmall?.copyWith(color: _muted),
+        ),
+      ],
+    );
+  }
+
+  Widget _legend(ThemeData theme, String label, Color color) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(width: 14, height: 3, color: color),
+        const SizedBox(width: 4),
+        Text(label, style: theme.textTheme.labelSmall),
+      ],
+    );
+  }
+
   Widget _buildSparkline(ThemeData theme) {
     final first = panel.sparkline.first;
     final last = panel.sparkline.last;
@@ -324,6 +393,79 @@ class AssetNetWorthPanelCard extends StatelessWidget {
       ],
     );
   }
+}
+
+/// 2026年月次推移 (総資産・負債・純資産) の折れ線描画。欠損月で線を切る。
+class _Year2026TrendPainter extends CustomPainter {
+  _Year2026TrendPainter({required this.points});
+
+  final List<AssetMonthlyTrendPoint> points;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0) return;
+    final values = <double>[0];
+    for (final p in points) {
+      for (final v in [p.positiveAssetTotal, p.liabilityTotal, p.netWorth]) {
+        if (v != null && v.isFinite) values.add(v);
+      }
+    }
+    var minV = values.reduce((a, b) => a < b ? a : b);
+    var maxV = values.reduce((a, b) => a > b ? a : b);
+    if ((maxV - minV).abs() < 1e-9) {
+      maxV += 1;
+      minV -= 1;
+    }
+    const pad = 6.0;
+    Offset at(int month, double value) {
+      final x = pad + (size.width - pad * 2) * (month - 1) / 11;
+      final y = pad +
+          (size.height - pad * 2) * (1 - (value - minV) / (maxV - minV));
+      return Offset(x, y);
+    }
+
+    // ゼロライン
+    final zeroY = at(1, 0).dy;
+    canvas.drawLine(
+      Offset(pad, zeroY),
+      Offset(size.width - pad, zeroY),
+      Paint()
+        ..color = const Color(0xFF9CA3AF)
+        ..strokeWidth = 1,
+    );
+
+    void series(double? Function(AssetMonthlyTrendPoint) pick, Color color) {
+      Offset? prev;
+      for (final p in points) {
+        final v = pick(p);
+        if (v == null || !v.isFinite) {
+          prev = null;
+          continue;
+        }
+        final cur = at(p.month, v);
+        if (prev != null) {
+          canvas.drawLine(
+            prev,
+            cur,
+            Paint()
+              ..color = color
+              ..strokeWidth = 2
+              ..strokeCap = StrokeCap.round,
+          );
+        }
+        canvas.drawCircle(cur, 2.5, Paint()..color = color);
+        prev = cur;
+      }
+    }
+
+    series((p) => p.positiveAssetTotal, AssetNetWorthPanelCard._positive);
+    series((p) => p.liabilityTotal, AssetNetWorthPanelCard._negative);
+    series((p) => p.netWorth, AssetNetWorthPanelCard._accent);
+  }
+
+  @override
+  bool shouldRepaint(covariant _Year2026TrendPainter old) =>
+      old.points != points;
 }
 
 /// 外部依存なしのミニスパークライン描画。

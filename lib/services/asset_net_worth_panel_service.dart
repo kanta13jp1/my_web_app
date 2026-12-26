@@ -9,6 +9,23 @@ class AssetNetWorthPoint {
   const AssetNetWorthPoint({required this.monthKey, required this.netWorth});
 }
 
+/// 2026年月次推移グラフの1か月分。データが無い月は全項目 null (欠損)。
+class AssetMonthlyTrendPoint {
+  final int month;
+  final double? positiveAssetTotal;
+  final double? liabilityTotal;
+  final double? netWorth;
+
+  const AssetMonthlyTrendPoint({
+    required this.month,
+    this.positiveAssetTotal,
+    this.liabilityTotal,
+    this.netWorth,
+  });
+
+  bool get hasData => netWorth != null;
+}
+
 /// 純資産パネル (Issue #2473) の集計結果。
 ///
 /// 「資産合計 − 負債合計 = 純資産」「前月比 ±¥ / ±%」「直近 N 月のスパークライン」
@@ -40,6 +57,9 @@ class AssetNetWorthPanel {
   /// スパークライン用の系列 (monthKey 昇順 / 最大 [AssetNetWorthPanelService.sparklineMonths] 件)。
   final List<AssetNetWorthPoint> sparkline;
 
+  /// 2026年1〜12月の月次推移 (総資産・負債・純資産)。欠損月は null。
+  final List<AssetMonthlyTrendPoint> year2026Trend;
+
   const AssetNetWorthPanel({
     required this.netWorth,
     required this.positiveAssetTotal,
@@ -49,6 +69,7 @@ class AssetNetWorthPanel {
     required this.deltaAmount,
     required this.deltaPercent,
     required this.sparkline,
+    this.year2026Trend = const <AssetMonthlyTrendPoint>[],
   });
 
   static const AssetNetWorthPanel empty = AssetNetWorthPanel(
@@ -73,6 +94,11 @@ class AssetNetWorthPanel {
 
   /// スパークラインを描画するに足る点数があるか。
   bool get hasSparkline => sparkline.length >= 2;
+
+  int get year2026DataMonths =>
+      year2026Trend.where((p) => p.hasData).length;
+
+  bool get hasYear2026Trend => year2026DataMonths > 0;
 }
 
 /// 月次スナップショットから純資産パネルを組み立てる純サービス。
@@ -143,6 +169,23 @@ class AssetNetWorthPanelService {
         for (final k in tail)
           AssetNetWorthPoint(monthKey: k, netWorth: byMonth[k]!.netWorth),
       ],
+      year2026Trend: [
+        for (var m = 1; m <= 12; m++)
+          _trendPoint(m, byMonth['2026-${m.toString().padLeft(2, '0')}']),
+      ],
+    );
+  }
+
+  static AssetMonthlyTrendPoint _trendPoint(
+    int month,
+    AssetLiabilityMonthlySnapshot? snapshot,
+  ) {
+    if (snapshot == null) return AssetMonthlyTrendPoint(month: month);
+    return AssetMonthlyTrendPoint(
+      month: month,
+      positiveAssetTotal: snapshot.positiveAssetTotal,
+      liabilityTotal: snapshot.liabilityTotal,
+      netWorth: snapshot.netWorth,
     );
   }
 }
