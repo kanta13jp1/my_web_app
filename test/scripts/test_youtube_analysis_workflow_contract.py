@@ -28,6 +28,18 @@ class YoutubeAnalysisWorkflowContractTest(unittest.TestCase):
         # 同じく checkout 自体に bypass token を渡す。
         self.assertIn("token: ${{ secrets.BYPASS_RULES }}", workflow)
 
+    def test_fetch_falls_back_across_player_clients(self) -> None:
+        # datacenter IP の bot-block で既定クライアントが全滅し、取得0件
+        # ガードで Step 2 が失敗する日が続いた (2026-12-25/26)。
+        # 別 player client へのフォールバックを契約として固定する。
+        fetch_yt = (
+            Path(__file__).resolve().parents[2] / "fetch_yt.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn("PLAYER_CLIENTS", fetch_yt)
+        self.assertIn("'tv'", fetch_yt)
+        self.assertIn("extract_with_fallback", fetch_yt)
+        self.assertIn("'player_client': [client]", fetch_yt)
+
     def test_empty_fetch_fails_closed_before_tsv_filter(self) -> None:
         update_tsv = (
             Path(__file__).resolve().parents[2] / "update_tsv.py"
