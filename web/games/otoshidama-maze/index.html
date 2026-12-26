@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>おとしだまめいろ | まいにち1本ゲーム Day 10</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; background: #1a0f14; font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+  #wrap { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+  canvas { display: block; background: linear-gradient(180deg, #2b1220 0%, #3d1a24 55%, #57251f 100%); border-radius: 8px; box-shadow: 0 0 40px rgba(245, 197, 66, .28); }
+  #muteBtn { position: fixed; bottom: 10px; right: 10px; z-index: 10; background: rgba(43, 18, 32, .9); color: #fff7e0; border: 1px solid rgba(245, 197, 66, .6); border-radius: 999px; padding: 6px 12px; font-size: 13px; font-family: inherit; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="game"></canvas><button id="muteBtn" type="button">♪ ON</button></div>
+<script>
+(function () {
+  "use strict";
+  var canvas = document.getElementById("game");
+  var ctx = canvas.getContext("2d");
+  var W = 420, H = 640;
+  var DPR = Math.min(window.devicePixelRatio || 1, 2);
+  function resize() {
+    var scale = Math.min(window.innerWidth / W, window.innerHeight / H);
+    canvas.style.width = Math.floor(W * scale) + "px";
+    canvas.style.height = Math.floor(H * scale) + "px";
+    canvas.width = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  var STATE_TITLE = 0, STATE_PLAY = 1, STATE_OVER = 2;
+  var state = STATE_TITLE;
+  var score = 0, best = 0, level = 1, collected = 0, cleared = false;
+  var timeLeft = 0, elapsed = 0, overAt = 0, playT0 = 0, lastTime = 0;
+  var cols = 9, rows = 11, walls = [], coins = [];
+  var player = { x: 0, y: 0, px: 0, py: 0, tx: 0, ty: 0, moving: 0 };
+  var queue = [], msg = "", msgAt = 0;
+  var LEVELS = [
+    { cols: 9, rows: 11, time: 60, coins: 3, seed: 20261226 },
+    { cols: 11, rows: 13, time: 75, coins: 4, seed: 20261227 },
+    { cols: 13, rows: 15, time: 90, coins: 5, seed: 20261228 }
+  ];
+  try { best = parseInt(localStorage.getItem("otoshidamaMazeBest") || "0", 10) || 0; } catch (e) { best = 0; }
+
+  // ---- サウンド（Web Audio API 合成・外部音源なし） BGM 120BPM 16ステップ ----
+  var BGM_BPM = 120, STEP_DUR = 60 / BGM_BPM / 2;
+  var LEAD = [74,0,76,79, 81,0,79,76, 74,0,72,74, 76,0,74,0];
+  var BASS = [43,50,41,48,43,50,45,52];
+  var audio = { ctx: null, master: null, muted: false, bgmTimer: null, step: 0, nextTime: 0 };
+  try { audio.muted = localStorage.getItem("otoshidamaMazeMuted") === "1"; } catch (e) { audio.muted = false; }
+  window.__gameAudio = audio;
+  window.__gameEvents = [];
+  function logEvent(type, extra) {
+    var ev = { type: type, t: playT0 ? (performance.now() - playT0) / 1000 : 0 };
+    if (extra) for (var k in extra) ev[k] = extra[k];
+    window.__gameEvents.push(ev);
+  }
+  window.__gameState = function () {
+    return { state: state, score: score, best: best, level: level, collected: collected,
+             cleared: cleared, elapsed: elapsed, timeLeft: timeLeft,
+             cols: cols, rows: rows, walls: walls,
+             player: { x: player.x, y: player.y, moving: player.moving > 0 },
+             coins: coins.map(function (c) { return { x: c.x, y: c.y, got: c.got }; }),
+             goal: { x: cols - 1, y: rows - 1 } };
+  };
+  function mtof(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+  function ensureAudio() {
+    if (audio.ctx) return;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    var c = new AC();
+    audio.ctx = c;
+    audio.master = c.createGain();
+    audio.master.gain.value = audio.muted ? 0 : 0.9;
+    audio.master.connect(c.destination);
+  }
+  function toneAt(midi, t, dur, type, vol) {
+    if (!audio.ctx) return;
+    var c = audio.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(mtof(midi), t);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(audio.master);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+  function toneNow(midi, dur, type, vol, delay) {
+    if (audio.ctx) toneAt(midi, audio.ctx.currentTime + (delay || 0), dur, type, vol);
+  }
+  function seStart() { [62,66,69,74].forEach(function (m, i) { toneNow(m, 0.11, "square", 0.10, i * 0.07); }); }
+  function seStep() { toneNow(69, 0.05, "sine", 0.045); }
+  function seBump() { toneNow(45, 0.09, "square", 0.07); }
+  function seCoin(n) { toneNow(76 + n * 2, 0.14, "triangle", 0.18); toneNow(88 + n * 2, 0.12, "sine", 0.10, 0.04); }
+  function seLevel() { [74,79,81,86].forEach(function (m, i) { toneNow(m, 0.13, "triangle", 0.15, i * 0.07); }); }
+  function seClear() { [74,79,81,86,89,93,98].forEach(function (m, i) { toneNow(m, 0.16, "triangle", 0.16, i * 0.09); }); }
+  function seOver() { [69,66,62,57].forEach(function (m, i) { toneNow(m, 0.17, "square", 0.11, i * 0.17); }); toneNow(45, 0.42, "square", 0.11, 0.68); }
+  function scheduleStep(step, t) {
+    var lead = LEAD[step % 16];
+    if (lead) toneAt(lead, t, STEP_DUR * 0.9, "triangle", 0.045);
+    if (step % 2 === 0) { var bb = BASS[(step / 2) % 8]; if (bb) toneAt(bb, t, STEP_DUR * 1.9, "triangle", 0.075); }
+    if (step % 4 === 0) toneAt(50, t, 0.09, "sine", 0.10); // 太鼓
+  }
+  function startBGM() {
+    if (!audio.ctx) return;
+    stopBGM(); audio.step = 0; audio.nextTime = audio.ctx.currentTime + 0.08;
+    audio.bgmTimer = setInterval(function () {
+      if (state !== STATE_PLAY || !audio.ctx) return;
+      while (audio.nextTime < audio.ctx.currentTime + 0.18) {
+        scheduleStep(audio.step, audio.nextTime);
+        audio.nextTime += STEP_DUR; audio.step++;
+      }
+    }, 90);
+  }
+  function stopBGM() { if (audio.bgmTimer) { clearInterval(audio.bgmTimer); audio.bgmTimer = null; } }
+  var muteBtn = document.getElementById("muteBtn");
+  function drawMute() { muteBtn.textContent = audio.muted ? "♪ OFF" : "♪ ON"; }
+  muteBtn.addEventListener("click", function (e) {
+    e.preventDefault(); e.stopPropagation();
+    audio.muted = !audio.muted;
+    try { localStorage.setItem("otoshidamaMazeMuted", audio.muted ? "1" : "0"); } catch (err) {}
+    if (audio.master) audio.master.gain.value = audio.muted ? 0 : 0.9;
+    drawMute();
+  });
+  drawMute();
+
+  // ---- オンラインランキング（my_web_app 配置時のみ共通基盤を読み込む） ----
+  var mgUI = null;
+  if (/\/games\//.test(location.pathname)) {
+    var sc = document.createElement("script");
+    sc.src = "/games/common/muse-games-score.js";
+    sc.onload = function () {
+      if (window.MuseGames) mgUI = MuseGames.mountGameUI({
+        canvas: canvas, slug: "otoshidama-maze",
+        theme: { accent: "#f5c542", accentText: "#3d1a24", panel: "rgba(43,18,32,.97)",
+                 border: "rgba(245,197,66,.55)", text: "#fff7e0", sub: "#f3c6a5", input: "rgba(26,15,20,.92)" },
+        getResult: function () {
+          return { score: score, level: level,
+                   playSeconds: playT0 ? Math.round((performance.now() - playT0) / 1000) : null };
+        }
+      });
+    };
+    document.head.appendChild(sc);
+  }
+
+  // ---- 迷路生成（決定的・再帰的バックトラッキング） ----
+  function buildLevel(lv) {
+    var cfg = LEVELS[lv - 1];
+    cols = cfg.cols; rows = cfg.rows; timeLeft = cfg.time;
+    var seed = cfg.seed;
+    function rnd() { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
+    walls = [];
+    var visited = [];
+    for (var y = 0; y < rows; y++) {
+      walls.push([]); visited.push([]);
+      for (var x = 0; x < cols; x++) { walls[y].push({ n: 1, e: 1, s: 1, w: 1 }); visited[y].push(false); }
+    }
+    var stack = [{ x: 0, y: 0 }]; visited[0][0] = true;
+    var DIRS = [{ dx: 0, dy: -1, a: "n", b: "s" }, { dx: 1, dy: 0, a: "e", b: "w" },
+                { dx: 0, dy: 1, a: "s", b: "n" }, { dx: -1, dy: 0, a: "w", b: "e" }];
+    while (stack.length) {
+      var cur = stack[stack.length - 1];
+      var opts = DIRS.filter(function (d) {
+        var nx = cur.x + d.dx, ny = cur.y + d.dy;
+        return nx >= 0 && ny >= 0 && nx < cols && ny < rows && !visited[ny][nx];
+      });
+      if (!opts.length) { stack.pop(); continue; }
+      var d = opts[Math.floor(rnd() * opts.length)];
+      var nx2 = cur.x + d.dx, ny2 = cur.y + d.dy;
+      walls[cur.y][cur.x][d.a] = 0; walls[ny2][nx2][d.b] = 0;
+      visited[ny2][nx2] = true;
+      stack.push({ x: nx2, y: ny2 });
+    }
+    // ループを少し作って行き止まりを減らす
+    for (var i = 0; i < cols; i++) {
+      var lx = 1 + Math.floor(rnd() * (cols - 2)), ly = 1 + Math.floor(rnd() * (rows - 2));
+      if (rnd() < 0.5) { walls[ly][lx].e = 0; walls[ly][lx + 1].w = 0; }
+      else { walls[ly][lx].s = 0; walls[ly + 1][lx].n = 0; }
+    }
+    coins = [];
+    var guard = 0;
+    while (coins.length < cfg.coins && guard++ < 500) {
+      var cx = Math.floor(rnd() * cols), cy = Math.floor(rnd() * rows);
+      if ((cx === 0 && cy === 0) || (cx === cols - 1 && cy === rows - 1)) continue;
+      if (cx + cy < 5) continue;
+      if (coins.some(function (c) { return c.x === cx && c.y === cy; })) continue;
+      coins.push({ x: cx, y: cy, got: false });
+    }
+    collected = 0; queue = [];
+    player = { x: 0, y: 0, px: 0, py: 0, tx: 0, ty: 0, moving: 0 };
+    msg = "レベル " + lv + " スタート!"; msgAt = elapsed;
+  }
+
+  function startGame() {
+    score = 0; level = 1; cleared = false; elapsed = 0;
+    buildLevel(1);
+    state = STATE_PLAY;
+    playT0 = performance.now();
+    ensureAudio();
+    if (audio.ctx && audio.ctx.state === "suspended") audio.ctx.resume();
+    if (mgUI) mgUI.hideAll();
+    logEvent("start"); seStart(); startBGM();
+  }
+  function finish(win) {
+    cleared = win;
+    state = STATE_OVER; overAt = performance.now();
+    stopBGM();
+    if (win) { seClear(); logEvent("clear"); } else { seOver(); logEvent("over"); }
+    if (score > best) { best = score; try { localStorage.setItem("otoshidamaMazeBest", String(best)); } catch (e) {} }
+    if (mgUI) mgUI.showOver();
+  }
+  function tryMove(dx, dy) {
+    if (state !== STATE_PLAY) return;
+    if (player.moving > 0) { if (queue.length < 3) queue.push({ dx: dx, dy: dy }); return; }
+    var w = walls[player.y][player.x];
+    var blocked = (dx === 1 && w.e) || (dx === -1 && w.w) || (dy === 1 && w.s) || (dy === -1 && w.n);
+    if (blocked) { seBump(); logEvent("bump"); return; }
+    player.tx = player.x + dx; player.ty = player.y + dy;
+    player.moving = 0.13;
+    seStep(); logEvent("step");
+  }
+  function arrive() {
+    player.x = player.tx; player.y = player.ty;
+    player.px = player.x; player.py = player.y;
+    for (var i = 0; i < coins.length; i++) {
+      var c = coins[i];
+      if (!c.got && c.x === player.x && c.y === player.y) {
+        c.got = true; collected++; score += 100;
+        msg = "おとしだま ゲット! +100"; msgAt = elapsed;
+        seCoin(collected); logEvent("coin", { collected: collected });
+      }
+    }
+    if (player.x === cols - 1 && player.y === rows - 1) {
+      if (collected < coins.length) {
+        msg = "おとしだまを全部集めてからゴール!"; msgAt = elapsed;
+        seBump(); logEvent("goal-locked");
+        return;
+      }
+      var bonus = Math.ceil(timeLeft) * 10;
+      score += 300 + bonus;
+      logEvent("level-clear", { level: level, bonus: bonus });
+      if (level >= 3) { finish(true); return; }
+      level++; seLevel(); buildLevel(level);
+      msg = "レベル " + level + " へ! ボーナス +" + bonus; msgAt = elapsed;
+    }
+  }
+  function update(dt) {
+    if (state !== STATE_PLAY) return;
+    elapsed += dt; timeLeft -= dt;
+    if (timeLeft <= 0) { timeLeft = 0; finish(false); return; }
+    if (player.moving > 0) {
+      player.moving -= dt;
+      var t = Math.max(0, 1 - player.moving / 0.13);
+      player.px = player.x + (player.tx - player.x) * t;
+      player.py = player.y + (player.ty - player.y) * t;
+      if (player.moving <= 0) {
+        player.moving = 0;
+        arrive();
+        if (state === STATE_PLAY && queue.length) { var q = queue.shift(); tryMove(q.dx, q.dy); }
+      }
+    }
+  }
+
+  // ---- 描画 ----
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function text(str, x, y, size, color, align) {
+    ctx.font = "bold " + size + "px 'Hiragino Kaku Gothic ProN','Hiragino Sans','Noto Sans JP',sans-serif";
+    ctx.textAlign = align || "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = color; ctx.fillText(str, x, y);
+  }
+  var MAZE_X = 20, MAZE_Y = 86, MAZE_W = 380, MAZE_H = 414;
+  function cellSize() { return Math.min(MAZE_W / cols, MAZE_H / rows); }
+  function drawMaze() {
+    var cs = cellSize();
+    var ox = MAZE_X + (MAZE_W - cs * cols) / 2, oy = MAZE_Y + (MAZE_H - cs * rows) / 2;
+    ctx.fillStyle = "rgba(255,247,224,.08)";
+    roundRect(ox - 6, oy - 6, cs * cols + 12, cs * rows + 12, 10); ctx.fill();
+    // ゴール（鳥居）
+    var gx = ox + (cols - 0.5) * cs, gy = oy + (rows - 0.5) * cs;
+    var allGot = collected >= coins.length;
+    ctx.save();
+    if (allGot) { ctx.shadowColor = "#f5c542"; ctx.shadowBlur = 16; }
+    ctx.fillStyle = allGot ? "#e63946" : "#8a5a5a";
+    ctx.fillRect(gx - cs * 0.42, gy - cs * 0.42, cs * 0.84, cs * 0.14);
+    ctx.fillRect(gx - cs * 0.32, gy - cs * 0.18, cs * 0.64, cs * 0.10);
+    ctx.fillRect(gx - cs * 0.36, gy - cs * 0.42, cs * 0.13, cs * 0.84);
+    ctx.fillRect(gx + cs * 0.23, gy - cs * 0.42, cs * 0.13, cs * 0.84);
+    ctx.restore();
+    // おとしだま
+    coins.forEach(function (c) {
+      if (c.got) return;
+      var cx = ox + (c.x + 0.5) * cs, cy = oy + (c.y + 0.5) * cs;
+      ctx.save(); ctx.shadowColor = "#f5c542"; ctx.shadowBlur = 10;
+      ctx.fillStyle = "#fff7e0";
+      roundRect(cx - cs * 0.26, cy - cs * 0.36, cs * 0.52, cs * 0.72, 3); ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = "#e63946"; ctx.lineWidth = 2;
+      roundRect(cx - cs * 0.26, cy - cs * 0.36, cs * 0.52, cs * 0.72, 3); ctx.stroke();
+      text("¥", cx, cy, Math.max(11, cs * 0.42), "#e63946");
+    });
+    // 壁
+    ctx.strokeStyle = "#f3c6a5"; ctx.lineWidth = 3; ctx.lineCap = "round";
+    ctx.beginPath();
+    for (var y = 0; y < rows; y++) for (var x = 0; x < cols; x++) {
+      var w = walls[y][x], px = ox + x * cs, py = oy + y * cs;
+      if (w.n) { ctx.moveTo(px, py); ctx.lineTo(px + cs, py); }
+      if (w.w) { ctx.moveTo(px, py); ctx.lineTo(px, py + cs); }
+      if (y === rows - 1 && w.s) { ctx.moveTo(px, py + cs); ctx.lineTo(px + cs, py + cs); }
+      if (x === cols - 1 && w.e) { ctx.moveTo(px + cs, py); ctx.lineTo(px + cs, py + cs); }
+    }
+    ctx.stroke();
+    // プレイヤー（ねずみ）
+    var px2 = ox + (player.px + 0.5) * cs, py2 = oy + (player.py + 0.5) * cs;
+    ctx.fillStyle = "#ffd9a0";
+    ctx.beginPath(); ctx.arc(px2 - cs * 0.22, py2 - cs * 0.30, cs * 0.16, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(px2 + cs * 0.22, py2 - cs * 0.30, cs * 0.16, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#f5c542";
+    ctx.beginPath(); ctx.arc(px2, py2, cs * 0.34, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#3d1a24";
+    ctx.beginPath(); ctx.arc(px2 - cs * 0.12, py2 - cs * 0.05, cs * 0.055, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(px2 + cs * 0.12, py2 - cs * 0.05, cs * 0.055, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#e63946";
+    ctx.beginPath(); ctx.arc(px2, py2 + cs * 0.12, cs * 0.07, 0, Math.PI * 2); ctx.fill();
+  }
+  var PAD = [
+    { dx: 0, dy: -1, x: 210, y: 532, label: "▲" },
+    { dx: -1, dy: 0, x: 150, y: 580, label: "◀" },
+    { dx: 0, dy: 1, x: 210, y: 580, label: "▼" },
+    { dx: 1, dy: 0, x: 270, y: 580, label: "▶" }
+  ];
+  function drawPad() {
+    PAD.forEach(function (p) {
+      ctx.fillStyle = "rgba(255,247,224,.14)";
+      roundRect(p.x - 26, p.y - 22, 52, 44, 12); ctx.fill();
+      ctx.strokeStyle = "rgba(245,197,66,.55)"; ctx.lineWidth = 1.5;
+      roundRect(p.x - 26, p.y - 22, 52, 44, 12); ctx.stroke();
+      text(p.label, p.x, p.y + 1, 18, "#fff7e0");
+    });
+  }
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    if (state === STATE_TITLE) {
+      buildLevelPreview();
+      drawMaze();
+      ctx.fillStyle = "rgba(26,15,20,.82)"; ctx.fillRect(0, 0, W, H);
+      text("おとしだまめいろ", W / 2, 120, 38, "#ffffff");
+      text("まいにち1本ゲーム Day 10", W / 2, 156, 15, "#f3c6a5");
+      text("迷路のおとしだまを全部集めて", W / 2, 216, 17, "#fff7e0");
+      text("鳥居のゴールへ向かおう（全3レベル）", W / 2, 244, 17, "#fff7e0");
+      text("矢印キー / WASD / スワイプ / ボタンで移動", W / 2, 276, 14, "#f3c6a5");
+      roundRect(W / 2 - 90, 312, 180, 56, 28);
+      ctx.fillStyle = "#f5c542"; ctx.fill();
+      text("タップでスタート", W / 2, 341, 19, "#3d1a24");
+      if (best > 0) text("ベストスコア " + best, W / 2, 398, 14, "#f3c6a5");
+      return;
+    }
+    text("スコア " + score, 14, 28, 20, "#ffffff", "left");
+    text("レベル " + level + "/3", W / 2, 28, 18, "#fde68a");
+    text("のこり " + Math.ceil(timeLeft) + "秒", W - 14, 28, 16, timeLeft < 10 ? "#fda4af" : "#fff7e0", "right");
+    text("おとしだま " + collected + "/" + coins.length, W / 2, 58, 15, "#f5c542");
+    drawMaze();
+    if (msg && elapsed - msgAt < 1.6) text(msg, W / 2, 516, 15, "#fde68a");
+    drawPad();
+    if (state === STATE_OVER) {
+      ctx.fillStyle = "rgba(26,15,20,.88)"; ctx.fillRect(0, 0, W, H);
+      roundRect(45, 140, 330, 320, 20);
+      ctx.fillStyle = "rgba(43,18,32,.96)"; ctx.fill();
+      ctx.strokeStyle = "rgba(245,197,66,.45)"; ctx.lineWidth = 2;
+      roundRect(45, 140, 330, 320, 20); ctx.stroke();
+      text(cleared ? "全レベルクリア!" : "時間切れ", W / 2, 190, 32, "#ffffff");
+      text("スコア " + score, W / 2, 244, 32, "#f5c542");
+      text("到達レベル " + level + " / おとしだま " + collected + "個", W / 2, 290, 15, "#fff7e0");
+      text("ベスト " + best, W / 2, 322, 16, "#f3c6a5");
+      roundRect(W / 2 - 90, 360, 180, 56, 28);
+      ctx.fillStyle = "#f5c542"; ctx.fill();
+      text("もう一度あそぶ", W / 2, 389, 19, "#3d1a24");
+    }
+  }
+  var previewBuilt = false;
+  function buildLevelPreview() {
+    if (previewBuilt) return;
+    previewBuilt = true;
+    buildLevel(1);
+  }
+  function loop(t) {
+    var dt = Math.min(0.05, (t - lastTime) / 1000 || 0);
+    lastTime = t; update(dt); draw();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  // ---- 入力 ----
+  function canvasPos(e) {
+    var r = canvas.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
+  }
+  var touchStart = null;
+  canvas.addEventListener("pointerdown", function (e) {
+    e.preventDefault();
+    if (mgUI && mgUI.isPanelOpen()) return;
+    if (audio.ctx && audio.ctx.state === "suspended") audio.ctx.resume();
+    if (state === STATE_TITLE) { startGame(); return; }
+    if (state === STATE_OVER) { if (performance.now() - overAt > 800) startGame(); return; }
+    var p = canvasPos(e);
+    touchStart = p;
+    for (var i = 0; i < PAD.length; i++) {
+      var b = PAD[i];
+      if (Math.abs(p.x - b.x) <= 30 && Math.abs(p.y - b.y) <= 26) { tryMove(b.dx, b.dy); return; }
+    }
+  });
+  canvas.addEventListener("pointerup", function (e) {
+    if (!touchStart || state !== STATE_PLAY) { touchStart = null; return; }
+    var p = canvasPos(e);
+    var dx = p.x - touchStart.x, dy = p.y - touchStart.y;
+    touchStart = null;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+    if (Math.abs(dx) > Math.abs(dy)) tryMove(dx > 0 ? 1 : -1, 0);
+    else tryMove(0, dy > 0 ? 1 : -1);
+  });
+  window.addEventListener("keydown", function (e) {
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+    if (mgUI && mgUI.isPanelOpen()) return;
+    var k = (e.key || "").toLowerCase();
+    var dirs = { arrowup: [0, -1], w: [0, -1], arrowdown: [0, 1], s: [0, 1],
+                 arrowleft: [-1, 0], a: [-1, 0], arrowright: [1, 0], d: [1, 0] };
+    if (dirs[k]) { if (state === STATE_PLAY) tryMove(dirs[k][0], dirs[k][1]); e.preventDefault(); return; }
+    if (e.key === " " || e.key === "Enter") {
+      if (state === STATE_TITLE) startGame();
+      else if (state === STATE_OVER && performance.now() - overAt > 800) startGame();
+      e.preventDefault();
+    }
+  });
+})();
+</script>
+</body>
+</html>

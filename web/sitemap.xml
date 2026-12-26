@@ -151,6 +151,11 @@
     <priority>0.6</priority>
   </url>
   <url>
+    <loc>https://my-web-app-b67f4.web.app/games/otoshidama-maze</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
     <loc>https://my-web-app-b67f4.web.app/games/pittari-stop</loc>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
