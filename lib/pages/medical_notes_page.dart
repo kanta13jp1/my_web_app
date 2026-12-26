@@ -144,8 +144,10 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
         '注意事項: \n'
         '備考: ';
     final current = _contentController.text.trim();
-    _contentController.text =
-        current.isEmpty ? block : '$current\n---\n$block';
+    setState(() {
+      _contentController.text =
+          current.isEmpty ? block : '$current\n---\n$block';
+    });
   }
 
   String? _extractRecordDate(String content) {
