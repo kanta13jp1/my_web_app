@@ -163,8 +163,10 @@ void main() {
       expect(december.fromSalaryCycle, isTrue);
       expect(december.cashflow, 344877);
       expect(review.latestNetWorth, -7209703);
-      expect(review.missingMonths.map((m) => m.month),
-          [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+      expect(
+        review.missingMonths.map((m) => m.month),
+        [1, 2, 3, 4, 5, 6, 7, 8, 9],
+      );
       // 進行中は連続黒字に数えない。
       expect(review.consecutiveSurplusMonths, 0);
       expect(review.surplusUnpaidTotal, 266409);
