@@ -295,8 +295,8 @@ class AssetNetWorthPanelCard extends StatelessWidget {
         Text(
           '2026年月次推移',
           key: const Key('asset_year2026_trend_title'),
-          style: theme.textTheme.titleSmall
-              ?.copyWith(fontWeight: FontWeight.bold),
+          style:
+              theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 6),
         Wrap(
@@ -419,8 +419,8 @@ class _Year2026TrendPainter extends CustomPainter {
     const pad = 6.0;
     Offset at(int month, double value) {
       final x = pad + (size.width - pad * 2) * (month - 1) / 11;
-      final y = pad +
-          (size.height - pad * 2) * (1 - (value - minV) / (maxV - minV));
+      final y =
+          pad + (size.height - pad * 2) * (1 - (value - minV) / (maxV - minV));
       return Offset(x, y);
     }
 
