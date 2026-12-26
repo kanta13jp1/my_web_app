@@ -31,7 +31,7 @@ AssetLiabilityMonthlySnapshot snap(
 
 void main() {
   group('AssetMonthlyCashflowReviewService', () {
-    test('2026年月次: 欠損月は欠損のまま、目標との差を出す', () {
+    test('2026年月次: 欠損月は推定補完し実績集計には含めない', () {
       final review = const AssetMonthlyCashflowReviewService().build(
         snapshots: [
           snap('2026-10', netWorth: -6986534, income: 400000, paid: 350000),
@@ -68,6 +68,23 @@ void main() {
       expect(review.surplusToInvestmentYearToDate, 50000);
       expect(review.latestCompletedSurplusMonth?.monthKey, '2026-10');
       expect(review.currentPaymentConsistencyDiff, 0);
+      // 1〜9月は推定。純資産は実績平均月次増減 (-111,584.5/月) で延長、
+      // 9月 = 10月実績 - 平均増減。収入・支出は実績月平均。
+      final september = review.months[8];
+      expect(september.hasRecord, isFalse);
+      expect(september.hasEstimate, isTrue);
+      expect(september.estimatedNetWorth, closeTo(-6874949.5, 0.01));
+      expect(
+        september.estimatedIncome,
+        closeTo((400000 + 400000 + 416709) / 3, 0.01),
+      );
+      expect(
+        september.estimatedExpense,
+        closeTo((350000 + 450000 + 100000) / 3, 0.01),
+      );
+      // 推定は実績集計に含めない (連続黒字・投資原資は上記のまま)。
+      expect(review.consecutiveSurplusMonths, 0);
+      expect(review.surplusToInvestmentYearToDate, 50000);
     });
 
     test('黒字3か月連続(完了月)で外食解禁、未追跡で途切れる', () {
@@ -135,7 +152,7 @@ void main() {
     });
   });
 
-  testWidgets('カード表示: 目標・外食禁止・記録なし・長期スパン', (tester) async {
+  testWidgets('カード表示: 目標・外食禁止・推定補完・長期スパン', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final review = const AssetMonthlyCashflowReviewService().build(
       snapshots: [
@@ -168,7 +185,8 @@ void main() {
     await tester.pump();
     expect(find.textContaining('月次キャッシュフロー見直し'), findsOneWidget);
     expect(find.textContaining('外食：禁止中'), findsOneWidget);
-    expect(find.textContaining('記録なし'), findsWidgets);
+    expect(find.textContaining('推定補完'), findsOneWidget);
+    expect(find.textContaining('データ追加のお願い'), findsOneWidget);
     expect(find.textContaining('長期スパンで見直す'), findsOneWidget);
     expect(find.textContaining('黒字額は株式投資へ'), findsOneWidget);
     expect(

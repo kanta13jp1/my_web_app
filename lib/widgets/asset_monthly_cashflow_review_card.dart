@@ -157,7 +157,7 @@ class _AssetMonthlyCashflowReviewCardState
               review.latestNetWorth == null
                   ? '実績 記録なし'
                   : '実績 ${_signedYen(review.latestNetWorth!)}'
-                        '（${review.latestRecorded!.month}月）',
+                      '（${review.latestRecorded!.month}月）',
               style: theme.textTheme.bodySmall?.copyWith(color: _accent),
             ),
             if (remaining != null)
@@ -196,23 +196,43 @@ class _AssetMonthlyCashflowReviewCardState
                     color: month.hasRecord || month.isFutureMonth
                         ? _muted
                         : _danger,
-                    fontWeight: month.hasRecord
-                        ? FontWeight.normal
-                        : FontWeight.bold,
+                    fontWeight:
+                        month.hasRecord ? FontWeight.normal : FontWeight.bold,
                   ),
                 ),
               ),
           ],
         ),
-        if (review.missingMonths.isNotEmpty)
+        if (review.missingMonths.isNotEmpty) ...[
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text(
-              '記録なし：${review.missingMonths.map((m) => '${m.month}月').join('・')}'
-              '（グラフの線はつなげず、0円として扱いません）',
-              style: theme.textTheme.labelSmall?.copyWith(color: _danger),
+              '推定補完：${review.missingMonths.map((m) => '${m.month}月').join('・')}'
+              'は記録がないため、他月の実績からの推定値を破線・「推定」表示で'
+              '補っています（純資産は実績月の平均月次増減で延長、収入・支出は'
+              '実績月の平均）。推定は黒字判定・連続黒字・投資原資に含めません。',
+              key: const Key('asset_monthly_review_estimate_note'),
+              style: theme.textTheme.labelSmall?.copyWith(color: _muted),
             ),
           ),
+          Container(
+            key: const Key('asset_monthly_review_missing_data_request'),
+            width: double.infinity,
+            margin: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: _danger.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              'データ追加のお願い：${review.missingMonths.map((m) => '${m.month}月').join('・')}'
+              'の実データ（月末残高・収入・支出）が不足しています。'
+              '実データを追加すると推定値は自動で実績に置き換わります。',
+              style: theme.textTheme.bodySmall
+                  ?.copyWith(color: _danger, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -221,9 +241,8 @@ class _AssetMonthlyCashflowReviewCardState
     final streak = review.consecutiveSurplusMonths;
     final unlocked = review.eatingOutUnlocked;
     final latestSurplus = review.latestCompletedSurplusMonth;
-    final recorded = latestSurplus == null
-        ? null
-        : _records[latestSurplus.monthKey];
+    final recorded =
+        latestSurplus == null ? null : _records[latestSurplus.monthKey];
     return Wrap(
       spacing: 12,
       runSpacing: 12,
@@ -333,8 +352,8 @@ class _AssetMonthlyCashflowReviewCardState
       status = '—';
       statusColor = _muted;
     } else if (!month.hasRecord) {
-      status = '記録なし';
-      statusColor = _danger;
+      status = month.hasEstimate ? '推定' : '記録なし';
+      statusColor = month.hasEstimate ? _muted : _danger;
     } else if (month.cashflow == null) {
       status = '収入未登録';
       statusColor = _muted;
@@ -364,14 +383,26 @@ class _AssetMonthlyCashflowReviewCardState
           ),
           Expanded(
             child: Text(
-              '純資産 ${figure(month.netWorth, signed: true)} / '
-              '収入 ${figure(month.income)} / 支出 ${figure(month.expense)}',
-              style: theme.textTheme.bodySmall?.copyWith(color: _muted),
+              month.hasEstimate
+                  ? '純資産 ≈${figure(month.estimatedNetWorth, signed: true)} / '
+                      '収入 ≈${figure(month.estimatedIncome)} / '
+                      '支出 ≈${figure(month.estimatedExpense)}（推定）'
+                  : '純資産 ${figure(month.netWorth, signed: true)} / '
+                      '収入 ${figure(month.income)} / 支出 ${figure(month.expense)}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: _muted,
+                fontStyle:
+                    month.hasEstimate ? FontStyle.italic : FontStyle.normal,
+              ),
             ),
           ),
           const SizedBox(width: 8),
           Text(
-            month.cashflow == null ? status : _signedYen(month.cashflow!),
+            month.cashflow != null
+                ? _signedYen(month.cashflow!)
+                : month.estimatedCashflow != null
+                    ? '≈${_signedYen(month.estimatedCashflow!)}'
+                    : status,
             style: theme.textTheme.bodyMedium?.copyWith(
               fontWeight: FontWeight.w700,
               color: month.cashflow == null
@@ -379,7 +410,7 @@ class _AssetMonthlyCashflowReviewCardState
                   : (month.isSurplus ? _safe : _danger),
             ),
           ),
-          if (month.cashflow != null) ...[
+          if (month.cashflow != null || month.hasEstimate) ...[
             const SizedBox(width: 6),
             Text(
               status,
@@ -470,7 +501,7 @@ class _AssetMonthlyCashflowReviewCardState
                   horizon.averageMonthlyCashflow == null
                       ? '実績平均 記録なし'
                       : '実績平均 ${_signedYen(horizon.averageMonthlyCashflow!)}'
-                            '（${horizon.trackedMonths}か月分）',
+                          '（${horizon.trackedMonths}か月分）',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: (horizon.averageMonthlyCashflow ?? 0) >= 0
                         ? _safe
@@ -531,7 +562,7 @@ class _GoalChartPainter extends CustomPainter {
       goal,
       0,
       for (final month in months)
-        if (month.netWorth != null) month.netWorth!,
+        if (month.displayNetWorth != null) month.displayNetWorth!,
     ];
     var minValue = values.reduce(math.min);
     var maxValue = values.reduce(math.max);
@@ -588,6 +619,52 @@ class _GoalChartPainter extends CustomPainter {
       canvas.drawCircle(point, 3.5, dotPaint);
     }
     if (path != null) canvas.drawPath(path, actualPaint);
+
+    // 推定線 (破線・グレー)。実績月へ接続して見せるが実績線とは区別する。
+    final estimatePaint = Paint()
+      ..color = mutedColor
+      ..strokeWidth = 2;
+    Offset? previous;
+    for (var i = 0; i < months.length; i++) {
+      final month = months[i];
+      final value = month.displayNetWorth;
+      if (value == null || month.isFutureMonth) {
+        previous = null;
+        continue;
+      }
+      final point = Offset(xFor(i), yFor(value));
+      final isEstimateSegment =
+          month.hasEstimate || (i > 0 && months[i - 1].hasEstimate);
+      if (previous != null && isEstimateSegment) {
+        _drawDashedLine(canvas, previous, point, estimatePaint);
+      }
+      if (month.hasEstimate) {
+        canvas.drawCircle(
+          point,
+          3,
+          Paint()
+            ..color = mutedColor
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5,
+        );
+      }
+      previous = point;
+    }
+  }
+
+  void _drawDashedLine(Canvas canvas, Offset from, Offset to, Paint paint) {
+    final delta = to - from;
+    final length = delta.distance;
+    if (length == 0) return;
+    const dash = 5.0;
+    final direction = delta / length;
+    for (var start = 0.0; start < length; start += dash * 2) {
+      canvas.drawLine(
+        from + direction * start,
+        from + direction * math.min(start + dash, length),
+        paint,
+      );
+    }
   }
 
   @override

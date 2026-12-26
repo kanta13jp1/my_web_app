@@ -2,7 +2,9 @@ import '../models/asset_liability_workbook.dart';
 
 /// 月次キャッシュフロー見直し (2026-12-26 ユーザー決定の反映) の純集計。
 ///
-/// - 純資産目標 ¥10,000,000 と実績の月次推移 (記録なし月は欠損のまま)。
+/// - 純資産目標 ¥10,000,000 と実績の月次推移。記録なし月は他月の実績から
+///   推定値で補完するが、推定と明記し実績集計 (連続黒字・投資原資・
+///   長期スパン実績) には一切含めない。実データが入れば推定は置き換わる。
 /// - 月次収支が黒字3か月連続するまで外食禁止 (完了月のみで判定)。
 /// - 毎月の黒字額は基本的に株式投資へ回す。
 /// - 3か月/半年/1年/3年/5年/10年スパンで支出・黒字を見直す。
@@ -21,6 +23,11 @@ class AssetMonthlyReviewMonth {
   final bool isCurrentMonth;
   final bool isFutureMonth;
 
+  /// 他月の実績からの推定値 (記録なし月のみ)。実績ではない。
+  final double? estimatedNetWorth;
+  final double? estimatedIncome;
+  final double? estimatedExpense;
+
   const AssetMonthlyReviewMonth({
     required this.monthKey,
     required this.netWorth,
@@ -31,9 +38,26 @@ class AssetMonthlyReviewMonth {
     required this.unpaidPayment,
     required this.isCurrentMonth,
     required this.isFutureMonth,
+    this.estimatedNetWorth,
+    this.estimatedIncome,
+    this.estimatedExpense,
   });
 
   bool get hasRecord => netWorth != null || expense != null;
+
+  bool get hasEstimate =>
+      !hasRecord &&
+      (estimatedNetWorth != null ||
+          estimatedIncome != null ||
+          estimatedExpense != null);
+
+  double? get estimatedCashflow =>
+      (estimatedIncome == null || estimatedExpense == null)
+          ? null
+          : estimatedIncome! - estimatedExpense!;
+
+  /// 表示用純資産 (実績優先、なければ推定)。
+  double? get displayNetWorth => netWorth ?? estimatedNetWorth;
   bool get isCompleted => !isCurrentMonth && !isFutureMonth;
 
   /// 黒字額 (収入 − 支出)。収入未追跡・記録なしは null。
@@ -206,7 +230,7 @@ class AssetMonthlyCashflowReviewService {
     }
 
     final currentKey = _monthKey(asOf);
-    final months = <AssetMonthlyReviewMonth>[
+    final rawMonths = <AssetMonthlyReviewMonth>[
       for (var month = 1; month <= 12; month++)
         _month(
           key: '${asOf.year}-${month.toString().padLeft(2, '0')}',
@@ -214,37 +238,35 @@ class AssetMonthlyCashflowReviewService {
           currentKey: currentKey,
         ),
     ];
+    final months = _withEstimates(rawMonths);
 
     final latestNetWorth = months
         .where((m) => m.netWorth != null)
         .map((m) => m.netWorth!)
         .lastOrNull;
-    final remaining = latestNetWorth == null
-        ? null
-        : netWorthGoal - latestNetWorth;
+    final remaining =
+        latestNetWorth == null ? null : netWorthGoal - latestNetWorth;
 
     // 長期スパンは年をまたぐため、全スナップショットから追跡月を拾う。
-    final allTracked =
-        byKey.entries
-            .where(
-              (e) =>
-                  e.key.compareTo(currentKey) <= 0 &&
-                  e.value.monthlyReceivedIncomeTotal != null,
-            )
-            .toList()
-          ..sort((a, b) => a.key.compareTo(b.key));
+    final allTracked = byKey.entries
+        .where(
+          (e) =>
+              e.key.compareTo(currentKey) <= 0 &&
+              e.value.monthlyReceivedIncomeTotal != null,
+        )
+        .toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
 
     final horizons = <AssetMonthlyReviewHorizon>[
       for (final span in horizonSpans)
         _horizon(span, allTracked, currentKey, remaining),
     ];
 
-    final categories =
-        categoryExpenses.entries
-            .where((e) => e.value.isFinite && e.value > 0)
-            .map((e) => (category: e.key, amount: e.value))
-            .toList()
-          ..sort((a, b) => b.amount.compareTo(a.amount));
+    final categories = categoryExpenses.entries
+        .where((e) => e.value.isFinite && e.value > 0)
+        .map((e) => (category: e.key, amount: e.value))
+        .toList()
+      ..sort((a, b) => b.amount.compareTo(a.amount));
 
     return AssetMonthlyCashflowReview(
       year: asOf.year,
@@ -253,6 +275,75 @@ class AssetMonthlyCashflowReviewService {
       horizons: horizons,
       categoryExpenses: categories,
     );
+  }
+
+  /// 記録なし月 (未来月除く) を他月の実績から推定補完する。
+  ///
+  /// 推定方法:
+  /// - 純資産: 実績のある月の平均月次増減で、最も近い実績月から前後へ延長。
+  ///   実績が1か月だけならその値を横置き。実績ゼロなら推定しない。
+  /// - 収入・支出: 収入追跡済みの実績月の平均。
+  /// 推定値は表示専用で、黒字判定・連続黒字・投資原資・実績平均には含めない。
+  List<AssetMonthlyReviewMonth> _withEstimates(
+    List<AssetMonthlyReviewMonth> raw,
+  ) {
+    final recorded = raw.where((m) => m.netWorth != null).toList();
+    final tracked = raw.where((m) => m.cashflow != null).toList();
+    if (recorded.isEmpty && tracked.isEmpty) return raw;
+
+    double? averageDelta;
+    if (recorded.length >= 2) {
+      final first = recorded.first;
+      final last = recorded.last;
+      final span = last.month - first.month;
+      if (span > 0) {
+        averageDelta = (last.netWorth! - first.netWorth!) / span;
+      }
+    }
+    double? average(List<double> values) =>
+        values.isEmpty ? null : values.reduce((a, b) => a + b) / values.length;
+    final estimatedIncome = average([for (final m in tracked) m.income!]);
+    final estimatedExpense = average([for (final m in tracked) m.expense!]);
+
+    return [
+      for (final month in raw)
+        if (month.hasRecord || month.isFutureMonth)
+          month
+        else
+          AssetMonthlyReviewMonth(
+            monthKey: month.monthKey,
+            netWorth: null,
+            income: null,
+            expense: null,
+            scheduledPayment: null,
+            paidPayment: null,
+            unpaidPayment: null,
+            isCurrentMonth: month.isCurrentMonth,
+            isFutureMonth: month.isFutureMonth,
+            estimatedNetWorth: recorded.isEmpty
+                ? null
+                : _estimateNetWorth(month, recorded, averageDelta),
+            estimatedIncome: estimatedIncome,
+            estimatedExpense: estimatedExpense,
+          ),
+    ];
+  }
+
+  double _estimateNetWorth(
+    AssetMonthlyReviewMonth month,
+    List<AssetMonthlyReviewMonth> recorded,
+    double? averageDelta,
+  ) {
+    // 最も近い実績月を起点にする。
+    var nearest = recorded.first;
+    for (final candidate in recorded) {
+      if ((candidate.month - month.month).abs() <
+          (nearest.month - month.month).abs()) {
+        nearest = candidate;
+      }
+    }
+    return nearest.netWorth! +
+        (averageDelta ?? 0) * (month.month - nearest.month);
   }
 
   AssetMonthlyReviewMonth _month({
@@ -289,17 +380,15 @@ class AssetMonthlyCashflowReviewService {
     for (final entry in allTracked) {
       if (entry.key.compareTo(windowStart) < 0) continue;
       tracked += 1;
-      cashflowTotal +=
-          entry.value.monthlyReceivedIncomeTotal! -
+      cashflowTotal += entry.value.monthlyReceivedIncomeTotal! -
           entry.value.monthlyPaidPaymentTotal;
       expenseTotal += entry.value.monthlyPaidPaymentTotal;
     }
     return AssetMonthlyReviewHorizon(
       label: span.label,
       months: span.months,
-      requiredMonthlySurplus: remaining == null
-          ? null
-          : remaining / span.months,
+      requiredMonthlySurplus:
+          remaining == null ? null : remaining / span.months,
       trackedMonths: tracked,
       trackedCashflowTotal: cashflowTotal,
       trackedExpenseTotal: expenseTotal,
