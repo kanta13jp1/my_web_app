@@ -48,4 +48,29 @@ void main() {
     final rect = tester.getRect(find.byKey(const Key('blog_top_trial_button')));
     expect(rect.right, closeTo(500 - 16, 0.5));
   });
+
+  testWidgets('narrow window: short trial label still says it is free',
+      (tester) async {
+    await pumpTopBar(tester, width: 500);
+    expect(find.text(BlogTrialButton.compactLabel), findsOneWidget);
+    expect(find.text(BlogTrialButton.wideLabel), findsNothing);
+    expect(BlogTrialButton.compactLabel, contains('無料'));
+  });
+
+  testWidgets('wide window: trial button shows the full label', (tester) async {
+    await pumpTopBar(tester, width: 1200);
+    expect(find.text(BlogTrialButton.wideLabel), findsOneWidget);
+    expect(find.text(BlogTrialButton.compactLabel), findsNothing);
+  });
+
+  testWidgets('smallest phone width: top bar does not overflow',
+      (tester) async {
+    await pumpTopBar(
+      tester,
+      width: 320,
+      contentMaxWidth: BlogReadingTheme.articleMaxWidth,
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text(BlogTrialButton.compactLabel), findsOneWidget);
+  });
 }
