@@ -586,12 +586,30 @@ class AssetLiabilityPlanningService {
     // paid フラグは口座名単位で前サイクルから引き継がれるため、支払日が
     // 基準日以降 (本日含む) の行は未払いとして全額集計する。支払日が
     // 基準日より前で paid の行だけを除外する (余剰残金の過大表示防止)。
+    // 未払い集計では、手入力が無く推定額になっている口座について、率ベース
+    // 推定ではなく既定支払額 (実額見込み) を使う。予定額そのもの
+    // (scheduledPaymentAmount) は従来どおり推定のまま表示する。
+    double unpaidAmountFor(AssetLiabilityCashflowRow row) {
+      if (!row.paymentAmountEstimated) {
+        return row.paymentAmount;
+      }
+      final account = accountsById[row.accountId];
+      if (account == null) {
+        return row.paymentAmount;
+      }
+      final defaultAmount = _defaultScheduledPaymentAmountFor(account);
+      if (defaultAmount == null) {
+        return row.paymentAmount;
+      }
+      return min(account.liabilityBalance, defaultAmount);
+    }
+
     final monthlyUnpaidPaymentTotal = directPaymentCashflowRows.fold<double>(
           0,
           (sum, row) =>
               row.paid && row.paymentDate.isBefore(_dateOnly(baseDate))
                   ? sum
-                  : sum + row.paymentAmount,
+                  : sum + unpaidAmountFor(row),
         ) +
         // au は通常 auPayカード請求に含めて直接集計から除外するが、支払日を
         // 過ぎても未払いの分は auPayカードの既定支払額に内包されないため、
@@ -1106,15 +1124,8 @@ class AssetLiabilityPlanningService {
             confirmedPaymentAmount: confirmedPayment,
             confirmedPaymentDay: confirmedDay,
           );
-    // 既定支払額 (実額見込み) がある口座は、手入力が無い場合に率ベースの
-    // 最低支払額推定より既定額を優先する (余剰残金の過大表示防止)。
-    // 手入力 (manualPayment) とリボ請求額の優先順位は従来どおり。
-    final defaultScheduledPayment = _defaultScheduledPaymentAmountFor(account);
-    final scheduledPayment = revolvingBilling?.billedAmount ??
-        manualPayment ??
-        (defaultScheduledPayment == null
-            ? minimumPayment
-            : min(principal + interest, defaultScheduledPayment));
+    final scheduledPayment =
+        revolvingBilling?.billedAmount ?? manualPayment ?? minimumPayment;
     final actualPayment = _actualPaymentAmountFor(
       account: account,
       actualPaymentAmounts: actualPaymentAmounts,
@@ -1209,9 +1220,7 @@ class AssetLiabilityPlanningService {
       liabilityShare:
           liabilityTotal == 0 ? 0 : principal / liabilityTotal.abs(),
       priorityLabel: _priorityLabel(annualRate),
-      paymentAmountEstimated: revolvingBilling == null &&
-          manualPayment == null &&
-          defaultScheduledPayment == null,
+paymentAmountEstimated: revolvingBilling == null && manualPayment == null,
       fullPaymentEstimate: account.fullPaymentEstimate,
       revolvingBilling: revolvingBilling,
       billingConfirmed: _containsAccountKey(
