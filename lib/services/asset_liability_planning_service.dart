@@ -587,11 +587,25 @@ class AssetLiabilityPlanningService {
     // 基準日以降 (本日含む) の行は未払いとして全額集計する。支払日が
     // 基準日より前で paid の行だけを除外する (余剰残金の過大表示防止)。
     final monthlyUnpaidPaymentTotal = directPaymentCashflowRows.fold<double>(
-      0,
-      (sum, row) => row.paid && row.paymentDate.isBefore(_dateOnly(baseDate))
-          ? sum
-          : sum + row.paymentAmount,
-    );
+          0,
+          (sum, row) =>
+              row.paid && row.paymentDate.isBefore(_dateOnly(baseDate))
+                  ? sum
+                  : sum + row.paymentAmount,
+        ) +
+        // au は通常 auPayカード請求に含めて直接集計から除外するが、支払日を
+        // 過ぎても未払いの分は auPayカードの既定支払額に内包されないため、
+        // 期日経過分だけ未払い集計に算入する (余剰残金の過大表示防止)。
+        cashflowRows
+            .where(
+              (row) =>
+                  row.isPayment &&
+                  row.includedInBillingAccount &&
+                  row.accountId == auAccountId &&
+                  !row.paid &&
+                  row.paymentDate.isBefore(_dateOnly(baseDate)),
+            )
+            .fold<double>(0, (sum, row) => sum + row.paymentAmount);
     final monthlyActualPaymentTotal = directPaymentCashflowRows.fold<double>(
       0,
       (sum, row) =>
@@ -1092,8 +1106,15 @@ class AssetLiabilityPlanningService {
             confirmedPaymentAmount: confirmedPayment,
             confirmedPaymentDay: confirmedDay,
           );
-    final scheduledPayment =
-        revolvingBilling?.billedAmount ?? manualPayment ?? minimumPayment;
+    // 既定支払額 (実額見込み) がある口座は、手入力が無い場合に率ベースの
+    // 最低支払額推定より既定額を優先する (余剰残金の過大表示防止)。
+    // 手入力 (manualPayment) とリボ請求額の優先順位は従来どおり。
+    final defaultScheduledPayment = _defaultScheduledPaymentAmountFor(account);
+    final scheduledPayment = revolvingBilling?.billedAmount ??
+        manualPayment ??
+        (defaultScheduledPayment == null
+            ? minimumPayment
+            : min(principal + interest, defaultScheduledPayment));
     final actualPayment = _actualPaymentAmountFor(
       account: account,
       actualPaymentAmounts: actualPaymentAmounts,
@@ -1188,7 +1209,9 @@ class AssetLiabilityPlanningService {
       liabilityShare:
           liabilityTotal == 0 ? 0 : principal / liabilityTotal.abs(),
       priorityLabel: _priorityLabel(annualRate),
-      paymentAmountEstimated: revolvingBilling == null && manualPayment == null,
+      paymentAmountEstimated: revolvingBilling == null &&
+          manualPayment == null &&
+          defaultScheduledPayment == null,
       fullPaymentEstimate: account.fullPaymentEstimate,
       revolvingBilling: revolvingBilling,
       billingConfirmed: _containsAccountKey(
@@ -2600,6 +2623,66 @@ class AssetLiabilityPlanningService {
     return account.balance > 0 &&
         (account.kind == AssetLiabilityAccountKind.cash ||
             account.kind == AssetLiabilityAccountKind.deposit);
+  }
+
+  /// 口座ごとの既定支払額 (実額見込み、2026-12-26 ユーザー承認)。
+  ///
+  /// 率ベースの最低支払額推定は実額と大きくずれるため (例: auPayカード
+  /// 推定¥13,544 / 実額¥50,000)、手入力が無い口座ではこの既定額を
+  /// 推定より優先する。手入力があればそちらが優先される。
+  /// 明細依存額 (PayPay等) を含むため、実額が変わったら手入力で上書きするか
+  /// この表を更新すること。
+  double? _defaultScheduledPaymentAmountFor(AssetLiabilityAccount account) {
+    switch (account.id) {
+      case acomShoppingAccountId:
+        return 68000;
+      case 'acom_card_loan':
+        return 22000;
+      case 'mobit':
+        return 31000;
+      case jibunBankCardLoanAccountId:
+        return 15000;
+      case 'smbc_card_loan':
+      case 'yokohama_bank':
+        return 10000;
+      case auPayCardAccountId:
+        return 50000;
+      case 'paypay_card':
+        return 16988;
+      case 'famipay_card':
+        return 11000;
+    }
+    final key = _normalize(account.name);
+    if (_containsAll(key, const <String>['アコム', 'ショッピング'])) {
+      return 68000;
+    }
+    if (_containsAll(key, const <String>['アコム', 'ローン'])) {
+      return 22000;
+    }
+    if (_containsAny(key, const <String>['モビット', 'mobit'])) {
+      return 31000;
+    }
+    if (_containsAny(key, const <String>['じぶん', 'jibun'])) {
+      return 15000;
+    }
+    if (_accountIdForName(account.name) == 'smbc_card_loan' ||
+        _containsAll(key, const <String>['三井住友', 'cl']) ||
+        _containsAll(key, const <String>['大塚', 'cl'])) {
+      return 10000;
+    }
+    if (_containsAny(key, const <String>['横浜銀行'])) {
+      return 10000;
+    }
+    if (_containsAny(key, const <String>['aupay'])) {
+      return 50000;
+    }
+    if (_containsAny(key, const <String>['paypay'])) {
+      return 16988;
+    }
+    if (_containsAny(key, const <String>['ファミペイ', 'famipay'])) {
+      return 11000;
+    }
+    return null;
   }
 
   double? _manualPaymentAmountFor({
