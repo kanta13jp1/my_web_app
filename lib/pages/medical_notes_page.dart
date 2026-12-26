@@ -129,6 +129,8 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
         'お薬の説明書（発行日: ）\n'
         '医療機関: \n'
         '薬局: \n'
+        '点数（保険調剤明細書）: 調剤技術料 点 / 薬学管理料 点 / 薬剤料 点 / 特定保険医療材料料 点 / 合計 点\n'
+        '領収: 合計 円 / 保険負担 円 / 保険外 円\n'
         '$block\n'
         '---\n'
         '$block\n'
@@ -152,6 +154,17 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
       _contentController.text = current.isEmpty
           ? block
           : '$current\n---\n$block';
+    });
+  }
+
+  void _appendPointsBlock() {
+    const block =
+        '点数（保険調剤明細書）: 調剤技術料 点 / 薬学管理料 点 / 薬剤料 点 / 特定保険医療材料料 点 / 合計 点\n'
+        '点数内訳: \n'
+        '領収: 合計 円 / 保険負担 円 / 保険外 円';
+    final current = _contentController.text.trim();
+    setState(() {
+      _contentController.text = current.isEmpty ? block : '$current\n$block';
     });
   }
 
@@ -548,13 +561,20 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
                       onChanged: (_) => setState(() {}),
                       style: const TextStyle(fontSize: 13, height: 1.5),
                     ),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton.icon(
-                        onPressed: _appendDrugBlock,
-                        icon: const Icon(Icons.add, size: 16),
-                        label: const Text('薬を追加'),
-                      ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton.icon(
+                          onPressed: _appendPointsBlock,
+                          icon: const Icon(Icons.receipt_long_outlined, size: 16),
+                          label: const Text('点数を追加'),
+                        ),
+                        TextButton.icon(
+                          onPressed: _appendDrugBlock,
+                          icon: const Icon(Icons.add, size: 16),
+                          label: const Text('薬を追加'),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 12),
                     SizedBox(
