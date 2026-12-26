@@ -39,6 +39,8 @@
   var cols = 9, rows = 11, walls = [], coins = [];
   var player = { x: 0, y: 0, px: 0, py: 0, tx: 0, ty: 0, moving: 0 };
   var queue = [], msg = "", msgAt = 0;
+  var clearPause = 0, clearBanner = "";
+  var padFlash = { dx: 0, dy: 0, at: -9 };
   var LEVELS = [
     { cols: 9, rows: 11, time: 60, coins: 3, seed: 20261226 },
     { cols: 11, rows: 13, time: 75, coins: 4, seed: 20261227 },
@@ -213,7 +215,8 @@
     if (mgUI) mgUI.showOver();
   }
   function tryMove(dx, dy) {
-    if (state !== STATE_PLAY) return;
+    if (state !== STATE_PLAY || clearPause > 0) return;
+    padFlash = { dx: dx, dy: dy, at: performance.now() / 1000 };
     if (player.moving > 0) { if (queue.length < 3) queue.push({ dx: dx, dy: dy }); return; }
     var w = walls[player.y][player.x];
     var blocked = (dx === 1 && w.e) || (dx === -1 && w.w) || (dy === 1 && w.s) || (dy === -1 && w.n);
@@ -229,7 +232,7 @@
       var c = coins[i];
       if (!c.got && c.x === player.x && c.y === player.y) {
         c.got = true; collected++; score += 100;
-        msg = "おとしだま ゲット! +100"; msgAt = elapsed;
+        msg = collected >= coins.length ? "全部ゲット! 鳥居へ向かおう!" : "おとしだま ゲット! +100"; msgAt = elapsed;
         seCoin(collected); logEvent("coin", { collected: collected });
       }
     }
@@ -243,12 +246,21 @@
       score += 300 + bonus;
       logEvent("level-clear", { level: level, bonus: bonus });
       if (level >= 3) { finish(true); return; }
-      level++; seLevel(); buildLevel(level);
-      msg = "レベル " + level + " へ! ボーナス +" + bonus; msgAt = elapsed;
+      seLevel();
+      clearBanner = "レベル " + level + " クリア! クリア +300 / 時間 +" + bonus;
+      clearPause = 0.8;
     }
   }
   function update(dt) {
     if (state !== STATE_PLAY) return;
+    if (clearPause > 0) {
+      clearPause -= dt;
+      if (clearPause <= 0) {
+        level++; buildLevel(level);
+        msg = clearBanner; msgAt = elapsed;
+      }
+      return;
+    }
     elapsed += dt; timeLeft -= dt;
     if (timeLeft <= 0) { timeLeft = 0; finish(false); return; }
     if (player.moving > 0) {
@@ -277,7 +289,7 @@
     ctx.textAlign = align || "center"; ctx.textBaseline = "middle";
     ctx.fillStyle = color; ctx.fillText(str, x, y);
   }
-  var MAZE_X = 20, MAZE_Y = 86, MAZE_W = 380, MAZE_H = 414;
+  var MAZE_X = 20, MAZE_Y = 82, MAZE_W = 380, MAZE_H = 392;
   function cellSize() { return Math.min(MAZE_W / cols, MAZE_H / rows); }
   function drawMaze() {
     var cs = cellSize();
@@ -288,7 +300,7 @@
     var gx = ox + (cols - 0.5) * cs, gy = oy + (rows - 0.5) * cs;
     var allGot = collected >= coins.length;
     ctx.save();
-    if (allGot) { ctx.shadowColor = "#f5c542"; ctx.shadowBlur = 16; }
+    if (allGot) { ctx.shadowColor = "#f5c542"; ctx.shadowBlur = 12 + 8 * Math.sin(performance.now() / 180); }
     ctx.fillStyle = allGot ? "#e63946" : "#8a5a5a";
     ctx.fillRect(gx - cs * 0.42, gy - cs * 0.42, cs * 0.84, cs * 0.14);
     ctx.fillRect(gx - cs * 0.32, gy - cs * 0.18, cs * 0.64, cs * 0.10);
@@ -339,11 +351,12 @@
   ];
   function drawPad() {
     PAD.forEach(function (p) {
-      ctx.fillStyle = "rgba(255,247,224,.14)";
+      var lit = padFlash.dx === p.dx && padFlash.dy === p.dy && performance.now() / 1000 - padFlash.at < 0.25;
+      ctx.fillStyle = lit ? "rgba(245,197,66,.75)" : "rgba(255,247,224,.14)";
       roundRect(p.x - 26, p.y - 22, 52, 44, 12); ctx.fill();
       ctx.strokeStyle = "rgba(245,197,66,.55)"; ctx.lineWidth = 1.5;
       roundRect(p.x - 26, p.y - 22, 52, 44, 12); ctx.stroke();
-      text(p.label, p.x, p.y + 1, 18, "#fff7e0");
+      text(p.label, p.x, p.y + 1, 18, lit ? "#3d1a24" : "#fff7e0");
     });
   }
   function draw() {
@@ -356,11 +369,12 @@
       text("まいにち1本ゲーム Day 10", W / 2, 156, 15, "#f3c6a5");
       text("迷路のおとしだまを全部集めて", W / 2, 216, 17, "#fff7e0");
       text("鳥居のゴールへ向かおう（全3レベル）", W / 2, 244, 17, "#fff7e0");
-      text("矢印キー / WASD / スワイプ / ボタンで移動", W / 2, 276, 14, "#f3c6a5");
+      text("おとしだま100点 / クリア300点＋残り時間ボーナス", W / 2, 276, 14, "#f3c6a5");
       roundRect(W / 2 - 90, 312, 180, 56, 28);
       ctx.fillStyle = "#f5c542"; ctx.fill();
       text("タップでスタート", W / 2, 341, 19, "#3d1a24");
-      if (best > 0) text("ベストスコア " + best, W / 2, 398, 14, "#f3c6a5");
+      text("オンラインランキングつき（終了後に表示）", W / 2, 398, 14, "#f5c542");
+      if (best > 0) text("ベストスコア " + best, W / 2, 426, 14, "#f3c6a5");
       return;
     }
     text("スコア " + score, 14, 28, 20, "#ffffff", "left");
@@ -368,7 +382,19 @@
     text("のこり " + Math.ceil(timeLeft) + "秒", W - 14, 28, 16, timeLeft < 10 ? "#fda4af" : "#fff7e0", "right");
     text("おとしだま " + collected + "/" + coins.length, W / 2, 58, 15, "#f5c542");
     drawMaze();
-    if (msg && elapsed - msgAt < 1.6) text(msg, W / 2, 516, 15, "#fde68a");
+    if (msg && elapsed - msgAt < 1.6) {
+      ctx.fillStyle = "rgba(26,15,20,.85)";
+      roundRect(W / 2 - 170, 482, 340, 24, 12); ctx.fill();
+      text(msg, W / 2, 494, 15, "#fde68a");
+    }
+    if (clearPause > 0) {
+      ctx.fillStyle = "rgba(26,15,20,.55)"; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "rgba(43,18,32,.97)";
+      roundRect(30, 268, 360, 72, 16); ctx.fill();
+      ctx.strokeStyle = "rgba(245,197,66,.7)"; ctx.lineWidth = 2;
+      roundRect(30, 268, 360, 72, 16); ctx.stroke();
+      text(clearBanner, W / 2, 304, 18, "#fde68a");
+    }
     drawPad();
     if (state === STATE_OVER) {
       ctx.fillStyle = "rgba(26,15,20,.88)"; ctx.fillRect(0, 0, W, H);
