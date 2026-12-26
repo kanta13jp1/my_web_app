@@ -95,8 +95,7 @@ class AssetNetWorthPanel {
   /// スパークラインを描画するに足る点数があるか。
   bool get hasSparkline => sparkline.length >= 2;
 
-  int get year2026DataMonths =>
-      year2026Trend.where((p) => p.hasData).length;
+  int get year2026DataMonths => year2026Trend.where((p) => p.hasData).length;
 
   bool get hasYear2026Trend => year2026DataMonths > 0;
 }

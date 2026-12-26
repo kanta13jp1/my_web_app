@@ -171,12 +171,13 @@ void main() {
           0.001,
         ),
       );
+      // 未払い集計は推定口座に既定支払額を使うため、予定額合計とは一致しない。
+      // 未払い = CL10000+横浜10000+アコムローン22000+アコムショッピング68000
+      // +モビット手入力70000+じぶん15000+auPay50000+PayPay16988+ファミペイ11000
+      expect(workbook.monthlyUnpaidPaymentTotal, 272988);
       expect(
         workbook.cashAfterScheduledPayments,
-        closeTo(
-          workbook.cashLikeTotal - workbook.monthlyScheduledPaymentTotal,
-          0.001,
-        ),
+        closeTo(workbook.cashLikeTotal - 272988, 0.001),
       );
     });
 
@@ -534,10 +535,9 @@ void main() {
       expect(auPay.paid, isTrue);
       expect(auPayCashflow.paid, isTrue);
       expect(auPayCashflow.cashBeforePayment, auPayCashflow.cashAfterPayment);
-      expect(
-        workbook.monthlyUnpaidPaymentTotal,
-        workbook.monthlyScheduledPaymentTotal - auPay.scheduledPaymentAmount,
-      );
+      // 未払いは既定支払額ベース: アコムローン22000 + モビット残高上限20000。
+      // 支払済みauPayは除外される。
+      expect(workbook.monthlyUnpaidPaymentTotal, 42000);
     });
 
     test('excludes paid debts from payment day risks but keeps unpaid', () {
@@ -2174,10 +2174,13 @@ void main() {
       expect(kddi.paid, isTrue);
       expect(kddiCashflow.paid, isTrue);
       expect(kddiCashflow.cashBeforePayment, kddiCashflow.cashAfterPayment);
+      // 家賃+ガスに加え、支払日経過・未払いのau全額が未払いに算入される。
       expect(
         workbook.monthlyUnpaidPaymentTotal,
         closeTo(
-          rent.scheduledPaymentAmount + gas.scheduledPaymentAmount,
+          rent.scheduledPaymentAmount +
+              gas.scheduledPaymentAmount +
+              au.scheduledPaymentAmount,
           0.001,
         ),
       );
