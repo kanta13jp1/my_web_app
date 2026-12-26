@@ -2642,6 +2642,8 @@ class _WbsCategoryHierarchySectionState
                       TextButton.icon(
                         key: Key('wbs_expand_all_${widget.category}'),
                         style: TextButton.styleFrom(
+                          foregroundColor: const Color(0xFF93C5FD),
+                          disabledForegroundColor: const Color(0xFF9CA3AF),
                           visualDensity: VisualDensity.compact,
                           padding: const EdgeInsets.symmetric(horizontal: 8),
                         ),
@@ -2655,6 +2657,8 @@ class _WbsCategoryHierarchySectionState
                       TextButton.icon(
                         key: Key('wbs_collapse_all_${widget.category}'),
                         style: TextButton.styleFrom(
+                          foregroundColor: const Color(0xFF93C5FD),
+                          disabledForegroundColor: const Color(0xFF9CA3AF),
                           visualDensity: VisualDensity.compact,
                           padding: const EdgeInsets.symmetric(horizontal: 8),
                         ),

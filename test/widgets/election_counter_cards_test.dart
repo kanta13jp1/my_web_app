@@ -15,8 +15,7 @@ void main() {
     await initializeDateFormatting('ja_JP');
   });
 
-  testWidgets('counter card keeps the exact total and breakdown labels',
-      (tester) async {
+  Future<void> verifyCounters(WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -31,6 +30,17 @@ void main() {
     expect(find.text('現職 198人'), findsOneWidget);
     expect(find.text('新人 320人'), findsOneWidget);
     expect(find.text('元職 14人'), findsOneWidget);
+  }
+
+  testWidgets('counter card keeps the exact total and breakdown labels',
+      verifyCounters);
+  testWidgets('counter card retains all labels at 344 logical pixels',
+      (tester) async {
+    tester.view.physicalSize = const Size(344, 860);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await verifyCounters(tester);
   });
 
   testWidgets('announcement card keeps the exact title and fact labels',

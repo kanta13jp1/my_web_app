@@ -208,5 +208,12 @@ void main() {
         await verifySectionAtViewport(tester, const Size(390, 844));
       },
     );
+
+    testWidgets(
+      'renders indented tree and collapse controls on mobile 344x844',
+      (tester) async {
+        await verifySectionAtViewport(tester, const Size(344, 844));
+      },
+    );
   });
 }

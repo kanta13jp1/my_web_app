@@ -342,12 +342,14 @@ class _DisconnectedView extends StatelessWidget {
                       size: 18,
                     ),
                     SizedBox(width: 8),
-                    Text(
-                      'CSVエクスポートの手順',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF16A34A),
-                        height: 1.5,
+                    Flexible(
+                      child: Text(
+                        'CSVエクスポートの手順',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF16A34A),
+                          height: 1.5,
+                        ),
                       ),
                     ),
                   ],

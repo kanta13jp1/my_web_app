@@ -9164,6 +9164,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                         decoration: const InputDecoration(labelText: '金額'),
                       ),
                       DropdownButtonFormField<String>(
+                        isExpanded: true,
                         initialValue: selectedDestinationId ?? '',
                         decoration: const InputDecoration(labelText: '入金先口座'),
                         items: [
@@ -9174,7 +9175,11 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                           for (final account in destinationOptions)
                             DropdownMenuItem<String>(
                               value: account.id,
-                              child: Text(account.name),
+                              child: Text(
+                                account.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                         ],
                         onChanged: (value) {
@@ -44358,6 +44363,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                       : '記録',
             ),
             style: FilledButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
               backgroundColor:
                   isSavedClean ? const Color(0xFF047857) : accentColor,
               foregroundColor: Colors.white,
@@ -45917,7 +45923,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                               : '国力(富)の総量は増えているか？',
                           style: const TextStyle(
                             fontSize: 10,
-                            color: Color(0xFF9CA3AF),
+                            color: Color(0xFF475569),
                             height: 1.5,
                           ),
                         ),

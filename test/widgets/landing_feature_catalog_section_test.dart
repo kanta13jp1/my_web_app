@@ -70,16 +70,15 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('falls back to a single column on a narrow surface',
-      (tester) async {
-    tester.view.physicalSize = const Size(360, 800);
+  Future<void> verifyNarrow(WidgetTester tester, double width) async {
+    tester.view.physicalSize = Size(width, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
       _wrap(
-        width: 360,
+        width: width,
         child: const LandingFeatureCatalogGrid(features: _features),
       ),
     );
@@ -94,7 +93,12 @@ void main() {
       previousTop = topLeft.dy;
     }
     expect(tester.takeException(), isNull);
-  });
+  }
+
+  testWidgets('falls back to a single column on a narrow surface',
+      (tester) => verifyNarrow(tester, 360));
+  testWidgets('keeps the single column at 344 logical pixels',
+      (tester) => verifyNarrow(tester, 344));
 
   testWidgets('lifts the card while the pointer hovers it', (tester) async {
     tester.view.physicalSize = const Size(1400, 1000);

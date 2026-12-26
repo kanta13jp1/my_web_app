@@ -36,7 +36,10 @@ class AssetBalanceHistoryControl extends StatelessWidget {
             style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
           ),
         TextButton.icon(
-          style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(44, 44),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+          ),
           onPressed: () => showDialog<void>(
             context: context,
             builder: (_) => _AssetBalanceHistoryDialog(

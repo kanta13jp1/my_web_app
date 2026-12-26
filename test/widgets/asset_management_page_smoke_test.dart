@@ -489,7 +489,7 @@ void main() {
     );
   }
 
-  for (final width in <double>[1200, 390]) {
+  for (final width in <double>[1200, 390, 344]) {
     testWidgets('balance change explains recorded-date difference at $width', (
       tester,
     ) async {
@@ -696,7 +696,7 @@ void main() {
     });
   }
 
-  for (final width in [1200.0, 390.0]) {
+  for (final width in [1200.0, 390.0, 344.0]) {
     for (final failure in [
       'template',
       'monthly',
@@ -715,7 +715,7 @@ void main() {
               AssetManagementDisplayMode.standard.storageId,
         });
         await tester.binding
-            .setSurfaceSize(Size(width, width == 390 ? 844 : 2400));
+            .setSurfaceSize(Size(width, width <= 390 ? 844 : 2400));
         addTearDown(() => tester.binding.setSurfaceSize(null));
         final repository = _FailingIncomeTemplateRepository()
           ..failTemplate = failure == 'template'
