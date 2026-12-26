@@ -249,7 +249,7 @@ class _AssetMonthlyCashflowReviewCardState
       children: [
         Container(
           key: const Key('asset_monthly_review_eating_out_rule'),
-          width: 320,
+          constraints: const BoxConstraints(maxWidth: 320),
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: (unlocked ? _safe : _danger).withValues(alpha: 0.08),
@@ -278,7 +278,7 @@ class _AssetMonthlyCashflowReviewCardState
         ),
         Container(
           key: const Key('asset_monthly_review_surplus_investment'),
-          width: 320,
+          constraints: const BoxConstraints(maxWidth: 320),
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: _accent.withValues(alpha: 0.08),

@@ -116,8 +116,7 @@ class AssetMonthlyReportService {
         '${report.consecutiveSurplusMonths}',
         report.eatingOutUnlocked ? '3か月達成・解禁' : '3か月連続まで外食禁止',
       ],
-      ['年初来 黒字額合計（株式投資へ回す原資）',
-        _num(report.surplusToInvestmentYearToDate), ''],
+      ['年初来 黒字額合計（株式投資へ回す原資）', _num(report.surplusToInvestmentYearToDate), ''],
       [
         '当月 黒字額の株式投資記録',
         _num(report.investmentRecord?.amount),
@@ -153,8 +152,10 @@ class AssetMonthlyReportService {
     final categories = report.categoryExpenses.isEmpty
         ? '<tr><td colspan="2">表示なし</td></tr>'
         : report.categoryExpenses
-            .map((e) =>
-                '<tr><td>${_escape(e.category)}</td><td class="num">${yen(e.amount)}</td></tr>')
+            .map(
+              (e) =>
+                  '<tr><td>${_escape(e.category)}</td><td class="num">${yen(e.amount)}</td></tr>',
+            )
             .join();
     return '''<!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">

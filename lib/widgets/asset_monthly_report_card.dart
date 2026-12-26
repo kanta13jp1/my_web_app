@@ -156,8 +156,7 @@ class _AssetMonthlyReportCardState extends State<AssetMonthlyReportCard> {
                   key: const Key('asset_monthly_report_html_button'),
                   onPressed: () {
                     downloadTextFile(
-                      const AssetMonthlyReportService()
-                          .toPrintableHtml(report),
+                      const AssetMonthlyReportService().toPrintableHtml(report),
                       report.htmlFileName,
                       mimeType: 'text/html;charset=utf-8',
                     );

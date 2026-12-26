@@ -16017,11 +16017,15 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                       _buildCashflowForecastCard(assetLiabilityWorkbook),
                     ),
                   ],
+                  // 月次キャッシュフロー見直しカードは常時表示する。
+                  // monthlyDashboard は full モード限定のため相乗りすると
+                  // 標準/ミニマムモードで消える (PR #7218 本番未表示の原因)。
+                  _buildMonthlyCashflowReviewCard(assetLiabilityWorkbook),
+                  const SizedBox(height: 16),
                   if (_isSectionShown(
                       AssetManagementSectionId.monthlyDashboard)) ...[
                     _sectionAnchor(AssetManagementSectionId.monthlyDashboard),
                     _buildMonthlyDashboardGrid(assetLiabilityWorkbook),
-                    _buildMonthlyCashflowReviewCard(assetLiabilityWorkbook),
                     const SizedBox(height: 16),
                   ],
                   // 提案カード(定期取引/定期収入の自動検出)は給与内訳に相乗りせず専用
