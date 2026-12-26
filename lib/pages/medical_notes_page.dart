@@ -118,13 +118,15 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
 
   void _insertPrescriptionTemplate() {
     setState(() => _category = '処方薬');
-    const block = '薬名（規格）: \n'
+    const block =
+        '薬名（規格）: \n'
         '色・形・記号: \n'
         '効能・効果: \n'
         '用法・用量: 1回 / 1日 回 / 日分\n'
         '注意事項: \n'
         '備考: ';
-    const template = 'お薬の説明書（発行日: ）\n'
+    const template =
+        'お薬の説明書（発行日: ）\n'
         '医療機関: \n'
         '薬局: \n'
         '$block\n'
@@ -132,12 +134,14 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
         '$block\n'
         '紙の処分: 未処分';
     final current = _contentController.text.trim();
-    _contentController.text =
-        current.isEmpty ? template : '$current\n$template';
+    _contentController.text = current.isEmpty
+        ? template
+        : '$current\n$template';
   }
 
   void _appendDrugBlock() {
-    const block = '薬名（規格）: \n'
+    const block =
+        '薬名（規格）: \n'
         '色・形・記号: \n'
         '効能・効果: \n'
         '用法・用量: 1回 / 1日 回 / 日分\n'
@@ -145,8 +149,9 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
         '備考: ';
     final current = _contentController.text.trim();
     setState(() {
-      _contentController.text =
-          current.isEmpty ? block : '$current\n---\n$block';
+      _contentController.text = current.isEmpty
+          ? block
+          : '$current\n---\n$block';
     });
   }
 
@@ -276,8 +281,9 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
           ),
           actions: [
             TextButton(
-              onPressed:
-                  saving ? null : () => Navigator.of(dialogContext).pop(false),
+              onPressed: saving
+                  ? null
+                  : () => Navigator.of(dialogContext).pop(false),
               child: const Text('キャンセル'),
             ),
             FilledButton(
@@ -633,7 +639,8 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
                 final recordDate = _extractRecordDate(
                   note['content']?.toString() ?? '',
                 );
-                final dateStr = recordDate ??
+                final dateStr =
+                    recordDate ??
                     (created != null
                         ? DateFormat('MM/dd HH:mm').format(created)
                         : '');
