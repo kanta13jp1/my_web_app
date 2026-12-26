@@ -354,9 +354,8 @@ class AssetMonthlyCashflowReviewService {
       monthKey: month.monthKey,
       netWorth: currentNetWorth ?? month.netWorth,
       income: linkIncome ? salaryCycleIncome : month.income,
-      expense: linkIncome
-          ? (salaryCycleExpense ?? month.expense)
-          : month.expense,
+      expense:
+          linkIncome ? (salaryCycleExpense ?? month.expense) : month.expense,
       scheduledPayment: month.scheduledPayment,
       paidPayment: month.paidPayment,
       unpaidPayment: month.unpaidPayment,
