@@ -1217,7 +1217,7 @@ class AssetLiabilityPlanningService {
       liabilityShare:
           liabilityTotal == 0 ? 0 : principal / liabilityTotal.abs(),
       priorityLabel: _priorityLabel(annualRate),
-paymentAmountEstimated: revolvingBilling == null && manualPayment == null,
+      paymentAmountEstimated: revolvingBilling == null && manualPayment == null,
       fullPaymentEstimate: account.fullPaymentEstimate,
       revolvingBilling: revolvingBilling,
       billingConfirmed: _containsAccountKey(
