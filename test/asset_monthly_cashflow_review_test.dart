@@ -4,6 +4,7 @@ import 'package:my_web_app/models/asset_liability_workbook.dart';
 import 'package:my_web_app/services/asset_monthly_cashflow_review_service.dart';
 import 'package:my_web_app/services/asset_surplus_investment_store.dart';
 import 'package:my_web_app/widgets/asset_monthly_cashflow_review_card.dart';
+import 'package:my_web_app/widgets/recurring_fixed_cost_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 AssetLiabilityMonthlySnapshot snap(
@@ -133,6 +134,62 @@ void main() {
       expect(tenYears.trackedMonths, 1);
       expect(tenYears.averageMonthlyCashflow, 100000);
       expect(review.categoryExpenses.first.category, '住居');
+    });
+
+    test('監査対応: 当月は現在値+給料サイクル連携で推定にならない', () {
+      final review = const AssetMonthlyCashflowReviewService().build(
+        snapshots: [
+          snap('2026-10', netWorth: -6986534),
+          snap('2026-11', netWorth: -7406162),
+        ],
+        asOf: DateTime(2026, 12, 26),
+        currentNetWorth: -7209703,
+        salaryCycleIncome: 416709,
+        salaryCycleExpense: 71832,
+        surplusUnpaidTotal: 266409,
+        surplusUnpaidBreakdown: [
+          AssetUnpaidPaymentBreakdownEntry(
+            accountName: 'au',
+            paymentDate: DateTime(2026, 12, 25),
+            amount: 30757,
+            outsideScheduleTable: true,
+          ),
+        ],
+      );
+      final december = review.currentMonth!;
+      expect(december.netWorth, -7209703);
+      expect(december.netWorthIsCurrentValue, isTrue);
+      expect(december.hasEstimate, isFalse);
+      expect(december.fromSalaryCycle, isTrue);
+      expect(december.cashflow, 344877);
+      expect(review.latestNetWorth, -7209703);
+      expect(review.missingMonths.map((m) => m.month), [1,2,3,4,5,6,7,8,9]);
+      // 進行中は連続黒字に数えない。
+      expect(review.consecutiveSurplusMonths, 0);
+      expect(review.surplusUnpaidTotal, 266409);
+    });
+
+    test('監査対応: サブスク名目日が休業日なら実引落日を併記', () {
+      const cost = AssetRecurringFixedCost(
+        id: 'anthropic',
+        name: 'Anthropic',
+        amount: 30000,
+        paymentDay: 26,
+      );
+      // 2026-12-26 は土曜 → 実引落は 12/28 (月)。
+      final adjusted = RecurringFixedCostCard.adjustedDebitDate(
+        cost,
+        reference: DateTime(2026, 12, 26),
+      );
+      expect(adjusted, DateTime(2026, 12, 28));
+      expect(
+        RecurringFixedCostCard.subtitleFor(
+          cost,
+          const {},
+          reference: DateTime(2026, 12, 26),
+        ),
+        contains('今月は休業日のため12/28引落'),
+      );
     });
   });
 

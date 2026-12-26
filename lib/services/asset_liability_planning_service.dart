@@ -621,6 +621,32 @@ class AssetLiabilityPlanningService {
           row.paymentDate.isBefore(_dateOnly(baseDate));
     }).fold<double>(0, (sum, row) => sum + row.paymentAmount);
     final monthlyUnpaidPaymentTotal = directUnpaidTotal + auOverdueTotal;
+    // 余剰残金の未払い内訳 (監査対応): 支払予定表の当月未払い合計と
+    // 一致しない理由 (給与サイクル分・既定支払額・au期日経過分) を
+    // 画面で明示できるよう、集計対象行をそのまま保持する。
+    final unpaidPaymentBreakdown = <AssetUnpaidPaymentBreakdownEntry>[
+      for (final row in directPaymentCashflowRows)
+        if (!(row.paid && row.paymentDate.isBefore(_dateOnly(baseDate))))
+          AssetUnpaidPaymentBreakdownEntry(
+            accountName: row.accountName,
+            paymentDate: row.paymentDate,
+            amount: unpaidAmountFor(row),
+            usedDefaultAmount: row.paymentAmountEstimated &&
+                unpaidAmountFor(row) != row.paymentAmount,
+          ),
+      for (final row in cashflowRows)
+        if (row.isPayment &&
+            row.includedInBillingAccount &&
+            row.accountId == auAccountId &&
+            !row.paid &&
+            row.paymentDate.isBefore(_dateOnly(baseDate)))
+          AssetUnpaidPaymentBreakdownEntry(
+            accountName: row.accountName,
+            paymentDate: row.paymentDate,
+            amount: row.paymentAmount,
+            outsideScheduleTable: true,
+          ),
+    ]..sort((a, b) => a.paymentDate.compareTo(b.paymentDate));
     final monthlyActualPaymentTotal = directPaymentCashflowRows.fold<double>(
       0,
       (sum, row) =>
@@ -694,6 +720,7 @@ class AssetLiabilityPlanningService {
       monthlyMinimumPaymentEstimateTotal: monthlyMinimumPaymentEstimateTotal,
       monthlyScheduledPaymentTotal: monthlyScheduledPaymentTotal,
       monthlyUnpaidPaymentTotal: monthlyUnpaidPaymentTotal,
+      unpaidPaymentBreakdown: unpaidPaymentBreakdown,
       monthlyActualPaymentTotal: monthlyActualPaymentTotal,
       monthlyPaymentDifferenceTotal: monthlyPaymentDifferenceTotal,
       monthlyUnreceivedIncomeTotal: monthlyUnreceivedIncomeTotal,
