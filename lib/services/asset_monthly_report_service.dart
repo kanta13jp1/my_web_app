@@ -152,8 +152,10 @@ class AssetMonthlyReportService {
     final categories = report.categoryExpenses.isEmpty
         ? '<tr><td colspan="2">表示なし</td></tr>'
         : report.categoryExpenses
-            .map((e) =>
-                '<tr><td>${_escape(e.category)}</td><td class="num">${yen(e.amount)}</td></tr>',)
+            .map(
+              (e) =>
+                  '<tr><td>${_escape(e.category)}</td><td class="num">${yen(e.amount)}</td></tr>',
+            )
             .join();
     return '''<!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
