@@ -10,6 +10,7 @@ import '../pages/future_funk_page.dart';
 import '../pages/kyusu_splash_page.dart';
 import '../pages/yuki_usagi_run_page.dart';
 import '../pages/christmas_beat_page.dart';
+import '../pages/otoshidama_maze_page.dart';
 import '../pages/hosikuzu_page.dart';
 import '../pages/neon_showcase_page.dart';
 import '../pages/sound_bloom_page.dart';
@@ -2726,6 +2727,22 @@ List<HomeToolEntry> buildHomeToolCatalog({
         'Day 9',
       ],
       onOpen: (context) => _pushPage(context, const ChristmasBeatPage()),
+    ),
+    HomeToolEntry(
+      id: 'otoshidama-maze',
+      sectionId: 'growth',
+      title: 'おとしだまめいろ',
+      subtitle: '迷路のおとしだまを全部集めて鳥居のゴールへ向かう迷路ゲーム（まいにち1本ゲーム Day 10）',
+      icon: Icons.sports_esports_outlined,
+      color: const Color(0xFFB45309),
+      keywords: const <String>[
+        'おとしだまめいろ',
+        'ゲーム',
+        'ランキング',
+        'まいにち1本ゲーム',
+        'Day 10',
+      ],
+      onOpen: (context) => _pushPage(context, const OtoshidamaMazePage()),
     ),
     HomeToolEntry(
       id: 'hosikuzu',

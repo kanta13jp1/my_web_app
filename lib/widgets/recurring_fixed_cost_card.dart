@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../models/asset_liability_workbook.dart';
+import '../services/asset_spending_attention_calendar.dart';
 
 /// 定期固定費 (家賃・光熱費・通信費など) を一覧表示し、追加/編集/削除を行う
 /// 自己完結カード。状態・永続化は資産管理ページが持ち、本ウィジェットは表示と
@@ -41,13 +42,41 @@ class RecurringFixedCostCard extends StatelessWidget {
 
   /// 「周期+振替日 / ¥金額 [/ 振替元: 口座]」のサブタイトル文字列を組み立てる。
   /// 定期固定費カードとサブスクカードで同一表記を共有する (フォーマット drift 防止)。
+  /// 名目支払日が休業日に当たる月の実引落日 (翌営業日)。ずれなければ null。
+  /// 支払予定表は実引落日で表示するため、表記をそろえる (監査対応:
+  /// Anthropic 毎月26日が土曜の月は表で26日・予定で12/28と食い違っていた)。
+  static DateTime? adjustedDebitDate(
+    AssetRecurringFixedCost cost, {
+    DateTime? reference,
+  }) {
+    final now = reference ?? DateTime.now();
+    final lastDay = DateTime(now.year, now.month + 1, 0).day;
+    var date = DateTime(
+      now.year,
+      now.month,
+      cost.paymentDay.clamp(1, lastDay).toInt(),
+    );
+    final nominal = date;
+    while (!AssetSpendingAttentionCalendar.isBusinessDay(date)) {
+      date = DateTime(date.year, date.month, date.day + 1);
+    }
+    return date == nominal ? null : date;
+  }
+
   static String subtitleFor(
     AssetRecurringFixedCost cost,
-    Map<String, String> sourceAccountNames,
-  ) {
+    Map<String, String> sourceAccountNames, {
+    DateTime? reference,
+  }) {
     final buffer = StringBuffer(
       '${cadenceLabel(cost.cadence)}${cost.paymentDay}日 / ¥${_yen.format(cost.amount)}',
     );
+    final adjusted = adjustedDebitDate(cost, reference: reference);
+    if (adjusted != null) {
+      buffer.write(
+        ' / 今月は休業日のため${adjusted.month}/${adjusted.day}引落',
+      );
+    }
     final lastBilling = cost.lastBillingDate;
     if (lastBilling != null) {
       buffer.write(

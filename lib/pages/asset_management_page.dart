@@ -212,6 +212,9 @@ import 'package:my_web_app/widgets/asset_chat_widget.dart';
 import 'package:my_web_app/widgets/debt_progress_share_dialog.dart';
 import 'package:my_web_app/widgets/asset_alert_center_card.dart';
 import 'package:my_web_app/widgets/asset_cashflow_statement_card.dart';
+import 'package:my_web_app/services/asset_monthly_cashflow_review_service.dart';
+import 'package:my_web_app/widgets/asset_monthly_cashflow_review_card.dart';
+import 'package:my_web_app/widgets/asset_monthly_report_card.dart';
 import 'package:my_web_app/widgets/asset_dashboard_grid.dart';
 import 'package:my_web_app/widgets/asset_net_worth_panel_card.dart';
 import 'package:my_web_app/widgets/asset_obsidian_vault_import_dialog.dart';
@@ -15284,6 +15287,47 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                     '（給与サイクル分・入金予定は含めません）',
                     style: const TextStyle(fontSize: 11.5, height: 1.5),
                   ),
+                  if (workbook.unpaidPaymentBreakdown.isNotEmpty)
+                    ExpansionTile(
+                      key: const Key('asset_summary_unpaid_breakdown'),
+                      tilePadding: EdgeInsets.zero,
+                      childrenPadding: EdgeInsets.zero,
+                      title: const Text(
+                        '未払い支払予定の内訳（給与サイクル分）',
+                        style: TextStyle(fontSize: 11.5),
+                      ),
+                      subtitle: const Text(
+                        '支払予定表の当月未払い合計とは集計範囲が異なります'
+                        '（翌月分・推定行の既定支払額・au期日経過分を含む）。',
+                        style: TextStyle(fontSize: 10.5, height: 1.4),
+                      ),
+                      children: [
+                        for (final entry in workbook.unpaidPaymentBreakdown)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    '${entry.paymentDate.month}/${entry.paymentDate.day} '
+                                    '${entry.accountName}'
+                                    '${entry.usedDefaultAmount ? '（既定支払額）' : ''}'
+                                    '${entry.outsideScheduleTable ? '（期日経過・表外）' : ''}',
+                                    style: const TextStyle(fontSize: 11.5),
+                                  ),
+                                ),
+                                Text(
+                                  _formatManagementYen(entry.amount),
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
                 ],
               ),
             ),
@@ -15973,10 +16017,16 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                       _buildCashflowForecastCard(assetLiabilityWorkbook),
                     ),
                   ],
+                  // 月次キャッシュフロー見直しカードは常時表示する。
+                  // monthlyDashboard は full モード限定のため相乗りすると
+                  // 標準/ミニマムモードで消える (PR #7218 本番未表示の原因)。
+                  _buildMonthlyCashflowReviewCard(assetLiabilityWorkbook),
+                  const SizedBox(height: 16),
                   if (_isSectionShown(
                       AssetManagementSectionId.monthlyDashboard)) ...[
                     _sectionAnchor(AssetManagementSectionId.monthlyDashboard),
                     _buildMonthlyDashboardGrid(assetLiabilityWorkbook),
+                    const SizedBox(height: 16),
                   ],
                   // 提案カード(定期取引/定期収入の自動検出)は給与内訳に相乗りせず専用
                   // セクションへ。salaryBreakdown を隠しても提案だけ独立表示できる。
@@ -24247,6 +24297,66 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     return AssetCashflowStatementCard(
       statement: statement,
       currencyFormatter: _formatYen,
+    );
+  }
+
+  /// 月次キャッシュフロー見直しカード (2026-12-26 ユーザー決定)。
+  /// 純資産目標と実績の2線、黒字3か月連続まで外食禁止、黒字は株式投資へ、
+  /// 長期スパン表。集計は純サービスに委譲し、余剰残金の定義には触れない。
+  Widget _buildMonthlyCashflowReviewCard(
+    AssetLiabilityWorkbook? workbook,
+  ) {
+    AssetLiabilityMonthlySnapshot? currentMonthSnapshot;
+    if (workbook != null &&
+        _assetLiabilityBootStateLoaded &&
+        !_salaryResetPending &&
+        _loadedAssetLiabilityMonthKey == _currentSalaryCycleKey()) {
+      currentMonthSnapshot = _assetLiabilityHistoryService.buildSnapshot(
+        monthKey: AssetLiabilityMonthlyStateStore.formatMonthKey(
+          DateTime.now(),
+        ),
+        workbook: workbook,
+        savedAt: DateTime.now(),
+      );
+    }
+    final breakdown = _buildSalarySpendingBreakdown();
+    final review = const AssetMonthlyCashflowReviewService().build(
+      snapshots: _monthlySnapshots,
+      currentMonthSnapshot: currentMonthSnapshot,
+      asOf: DateTime.now(),
+      categoryExpenses: {
+        for (final section in breakdown.sections)
+          section.category: section.amount,
+      },
+      // 当月は現在値を使い、収入未登録なら給料サイクル実績を連携する
+      // (2026-12-26 監査対応。推定とは区別して表示する)。
+      currentNetWorth: workbook?.netWorth,
+      salaryCycleIncome: breakdown.salaryIncomeTotal,
+      salaryCycleExpense: breakdown.totalExpense,
+      surplusUnpaidTotal: workbook?.monthlyUnpaidPaymentTotal,
+      surplusUnpaidBreakdown: workbook?.unpaidPaymentBreakdown ?? const [],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AssetMonthlyCashflowReviewCard(
+          review: review,
+          ownerId: _supabase.auth.currentUser?.id,
+          currencyFormatter: _formatYen,
+        ),
+        const SizedBox(height: 16),
+        // 月次収支報告書 (2026-12-26): 月選択・CSV・印刷/PDF用HTML出力。
+        // 余剰残金は既存定義 (手元資金 − 未払い支払予定) の現在値を渡す。
+        AssetMonthlyReportCard(
+          review: review,
+          ownerId: _supabase.auth.currentUser?.id,
+          surplusCash: workbook == null
+              ? null
+              : workbook.cashLikeTotal - workbook.monthlyUnpaidPaymentTotal,
+          cashLikeTotal: workbook?.cashLikeTotal,
+          currencyFormatter: _formatYen,
+        ),
+      ],
     );
   }
 
@@ -39179,7 +39289,12 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         color: const Color(0xFF2563EB),
       );
     }
-    final reflected = row.isIncome ? row.received : row.paid;
+    // paid/received フラグは前サイクルから引き継がれるため、支払日が
+    // 今日より未来の行は「反映済み」と表示しない (監査対応)。
+    final today = DateTime.now();
+    final isFuture = row.paymentDate
+        .isAfter(DateTime(today.year, today.month, today.day));
+    final reflected = !isFuture && (row.isIncome ? row.received : row.paid);
     final label = reflected
         ? '反映済み'
         : row.overdue

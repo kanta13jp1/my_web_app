@@ -1672,6 +1672,28 @@ class AssetPaymentInconsistencySummary {
   bool get hasInconsistencies => totalCount > 0;
 }
 
+/// 余剰残金で引く未払い支払予定の内訳1件 (2026-12-26 監査対応)。
+/// 合計は [AssetLiabilityWorkbook.monthlyUnpaidPaymentTotal] と一致する。
+class AssetUnpaidPaymentBreakdownEntry {
+  final String accountName;
+  final DateTime paymentDate;
+  final double amount;
+
+  /// 推定額のため既定支払額 (実額見込み) で集計した行。
+  final bool usedDefaultAmount;
+
+  /// au期日経過分など、支払予定表の当月未払い合計に含まれない行。
+  final bool outsideScheduleTable;
+
+  const AssetUnpaidPaymentBreakdownEntry({
+    required this.accountName,
+    required this.paymentDate,
+    required this.amount,
+    this.usedDefaultAmount = false,
+    this.outsideScheduleTable = false,
+  });
+}
+
 class AssetLiabilityWorkbook {
   final DateTime baseDate;
 
@@ -1700,6 +1722,7 @@ class AssetLiabilityWorkbook {
   final double monthlyActualPaymentTotal;
   final double monthlyPaymentDifferenceTotal;
   final double monthlyUnpaidPaymentTotal;
+  final List<AssetUnpaidPaymentBreakdownEntry> unpaidPaymentBreakdown;
   final double monthlyUnreceivedIncomeTotal;
   final double cashAfterMinimumPayments;
   final double cashAfterScheduledPayments;
@@ -1767,6 +1790,7 @@ class AssetLiabilityWorkbook {
     required this.monthlyActualPaymentTotal,
     required this.monthlyPaymentDifferenceTotal,
     required this.monthlyUnpaidPaymentTotal,
+    this.unpaidPaymentBreakdown = const <AssetUnpaidPaymentBreakdownEntry>[],
     required this.monthlyUnreceivedIncomeTotal,
     required this.cashAfterMinimumPayments,
     required this.cashAfterScheduledPayments,
@@ -1995,6 +2019,7 @@ class AssetLiabilityWorkbook {
     double? monthlyActualPaymentTotal,
     double? monthlyPaymentDifferenceTotal,
     double? monthlyUnpaidPaymentTotal,
+    List<AssetUnpaidPaymentBreakdownEntry>? unpaidPaymentBreakdown,
     double? monthlyUnreceivedIncomeTotal,
     double? cashAfterMinimumPayments,
     double? cashAfterScheduledPayments,
@@ -2041,6 +2066,8 @@ class AssetLiabilityWorkbook {
           monthlyPaymentDifferenceTotal ?? this.monthlyPaymentDifferenceTotal,
       monthlyUnpaidPaymentTotal:
           monthlyUnpaidPaymentTotal ?? this.monthlyUnpaidPaymentTotal,
+      unpaidPaymentBreakdown:
+          unpaidPaymentBreakdown ?? this.unpaidPaymentBreakdown,
       monthlyUnreceivedIncomeTotal:
           monthlyUnreceivedIncomeTotal ?? this.monthlyUnreceivedIncomeTotal,
       cashAfterMinimumPayments:
