@@ -22412,7 +22412,10 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     const quickTargets = <({AssetManagementSectionId id, String label})>[
       (id: AssetManagementSectionId.monthlyFlow, label: '収支概観'),
       (id: AssetManagementSectionId.calendar, label: 'カレンダー'),
-      (id: AssetManagementSectionId.monthlyCashflowReview, label: 'キャッシュフロー見直し'),
+      (
+        id: AssetManagementSectionId.monthlyCashflowReview,
+        label: 'キャッシュフロー見直し',
+      ),
       (id: AssetManagementSectionId.monthlyDashboard, label: '月次ダッシュボード'),
       (id: AssetManagementSectionId.debtPlanner, label: '借金返済'),
       (id: AssetManagementSectionId.workbookBoard, label: '資産・負債ボード'),
