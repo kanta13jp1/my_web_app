@@ -18,7 +18,6 @@ updates:
     open-pull-requests-limit: 5
     labels:
       - "dependencies"
-      - "github-actions"
     commit-message:
       prefix: "ci"
     rebase-strategy: "auto"
@@ -38,7 +37,6 @@ updates:
     open-pull-requests-limit: 3
     labels:
       - "dependencies"
-      - "javascript"
     commit-message:
       prefix: "deps"
     rebase-strategy: "auto"
@@ -57,7 +55,6 @@ updates:
     open-pull-requests-limit: 3
     labels:
       - "dependencies"
-      - "python"
     commit-message:
       prefix: "deps"
     ignore:

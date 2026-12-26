@@ -237,15 +237,34 @@ def supabase_rest(method: str, table: str, data=None, params: dict = None):
         "Content-Type": "application/json",
         "Prefer": prefer,
     }
-    req = urllib.request.Request(url, data=body, headers=headers, method=method)
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            body_bytes = resp.read()
-            return json.loads(body_bytes.decode("utf-8")) if body_bytes else []
-    except urllib.error.HTTPError as e:
-        err = e.read().decode("utf-8", errors="replace")
-        print(f"[ERROR] {method} {table}: {e.code} {err[:200]}", file=sys.stderr)
-        return None
+    # 一過性のネットワーク障害 (URLError / timeout / 429 / 5xx) は
+    # ワークフロー全体を落とさず、短いバックオフで再試行する。
+    # POST は応答不明のまま再送すると二重登録になり得るため再試行しない。
+    attempts = 3 if method in ("GET", "PATCH", "DELETE") else 1
+    for attempt in range(1, attempts + 1):
+        req = urllib.request.Request(url, data=body, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                body_bytes = resp.read()
+                return json.loads(body_bytes.decode("utf-8")) if body_bytes else []
+        except urllib.error.HTTPError as e:
+            err = e.read().decode("utf-8", errors="replace")
+            if (e.code == 429 or e.code >= 500) and attempt < attempts:
+                wait = 2 * attempt
+                print(f"[WARN] {method} {table}: HTTP {e.code}、{wait}秒後に再試行 ({attempt}/{attempts})", file=sys.stderr)
+                time.sleep(wait)
+                continue
+            print(f"[ERROR] {method} {table}: {e.code} {err[:200]}", file=sys.stderr)
+            return None
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            if attempt < attempts:
+                wait = 2 * attempt
+                print(f"[WARN] {method} {table}: {e}、{wait}秒後に再試行 ({attempt}/{attempts})", file=sys.stderr)
+                time.sleep(wait)
+                continue
+            print(f"[ERROR] {method} {table}: network error after {attempts} attempts: {e}", file=sys.stderr)
+            return None
+    return None
 
 
 def tools_hub_call(action: str, extra: dict = None, timeout: int = 300) -> dict:
@@ -256,17 +275,25 @@ def tools_hub_call(action: str, extra: dict = None, timeout: int = 300) -> dict:
         "Authorization": f"Bearer {SUPABASE_KEY}",
         "Content-Type": "application/json",
     }
-    req = urllib.request.Request(TOOLS_HUB_URL, data=body, headers=headers, method="POST")
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        err = e.read().decode("utf-8", errors="replace")
-        print(f"[ERROR] tools-hub {action}: {e.code} {err[:300]}", file=sys.stderr)
-        return {}
-    except TimeoutError as e:
-        print(f"[ERROR] tools-hub {action}: read timeout ({timeout}s) — {e}", file=sys.stderr)
-        return {}
+    # horseracing.* アクションは冪等 (予想・評価は upsert / 処理済みスキップ)
+    # のため、ネットワーク障害時は1回だけ再試行する。
+    for attempt in (1, 2):
+        req = urllib.request.Request(TOOLS_HUB_URL, data=body, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            err = e.read().decode("utf-8", errors="replace")
+            print(f"[ERROR] tools-hub {action}: {e.code} {err[:300]}", file=sys.stderr)
+            return {}
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            if attempt == 1:
+                print(f"[WARN] tools-hub {action}: {e}、5秒後に再試行", file=sys.stderr)
+                time.sleep(5)
+                continue
+            print(f"[ERROR] tools-hub {action}: network error after retry: {e}", file=sys.stderr)
+            return {}
+    return {}
 
 
 # ─── HTML パーサー ─────────────────────────────────────────────────────────────
@@ -1419,13 +1446,29 @@ def main():
     elif args.mode == "dqs_recalc":
         recalc_data_quality_scores(limit=getattr(args, "limit", 500) or 500)
     elif args.mode == "all":
-        cleanup_stale_races()
-        fetch_entries(target_date)
-        fetch_horse_histories(target_date)
-        trigger_ai_predictions(target_date)
-        fetch_results(target_date)
-        backfill_learning_data(target_date, getattr(args, "days", 21) or 21, getattr(args, "limit", 160) or 160)
-        print_learning_stats(days=7)
+        # 1フェーズの例外で残り全部を止めない。失敗は握り潰さず、
+        # 全フェーズ実行後にまとめて exit 1 で報告する。
+        phases = [
+            ("cleanup", lambda: cleanup_stale_races()),
+            ("entries", lambda: fetch_entries(target_date)),
+            ("history", lambda: fetch_horse_histories(target_date)),
+            ("predict", lambda: trigger_ai_predictions(target_date)),
+            ("results", lambda: fetch_results(target_date)),
+            ("backfill", lambda: backfill_learning_data(
+                target_date, getattr(args, "days", 21) or 21,
+                getattr(args, "limit", 160) or 160)),
+            ("stats", lambda: print_learning_stats(days=7)),
+        ]
+        failures = []
+        for name, run_phase in phases:
+            try:
+                run_phase()
+            except Exception as e:  # noqa: BLE001 - フェーズ単位で分離して継続
+                failures.append(name)
+                print(f"[ERROR] phase {name} failed: {type(e).__name__}: {e}", file=sys.stderr)
+        if failures:
+            print(f"[ERROR] all mode: {len(failures)} phase(s) failed: {', '.join(failures)}", file=sys.stderr)
+            sys.exit(1)
 
 
 if __name__ == "__main__":

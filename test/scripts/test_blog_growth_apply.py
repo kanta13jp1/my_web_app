@@ -193,6 +193,25 @@ class ApplyTest(unittest.TestCase):
         self.assertEqual(out["skipped"], "reason_required")
 
 
+class SkipAnnotationTest(unittest.TestCase):
+    def test_guard_rejection_reason_is_annotated(self):
+        out = {"ok": False, "applied": False, "action": "rewrite_title",
+               "skipped": "not_next_action:code_pr"}
+        self.assertEqual(
+            mod.skip_annotation(out),
+            "::error title=Blog Growth Apply skipped::"
+            "action=rewrite_title skipped=not_next_action:code_pr applied=false")
+
+    def test_applied_or_achieved_result_has_no_annotation(self):
+        self.assertIsNone(mod.skip_annotation({"ok": True, "applied": True}))
+        self.assertIsNone(mod.skip_annotation(
+            {"ok": True, "applied": False, "skipped": "already_achieved"}))
+
+    def test_annotation_escapes_workflow_command_metacharacters(self):
+        out = {"ok": False, "action": "new_post", "skipped": "quality_gate:100%\nbad"}
+        self.assertIn("quality_gate:100%25%0Abad", mod.skip_annotation(out))
+
+
 class SnapshotTest(unittest.TestCase):
     def test_snapshot_has_post_windows_and_trims_saved_body(self):
         store = FakeStore()

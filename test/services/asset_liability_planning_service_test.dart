@@ -171,12 +171,13 @@ void main() {
           0.001,
         ),
       );
+      // 未払い集計は推定口座に既定支払額を使うため、予定額合計とは一致しない。
+      // 未払い = CL10000+横浜10000+アコムローン22000+アコムショッピング68000
+      // +モビット手入力70000+じぶん15000+auPay50000+PayPay16988+ファミペイ11000
+      expect(workbook.monthlyUnpaidPaymentTotal, 272988);
       expect(
         workbook.cashAfterScheduledPayments,
-        closeTo(
-          workbook.cashLikeTotal - workbook.monthlyScheduledPaymentTotal,
-          0.001,
-        ),
+        closeTo(workbook.cashLikeTotal - 272988, 0.001),
       );
     });
 
@@ -516,7 +517,11 @@ void main() {
           'auPayカード': -10000,
           'モビット': -20000,
         },
-        baseDate: DateTime(2026, 5, 1),
+        // auPayカード支払日10日 (2026-05-10は日曜で実引落は翌営業日) を
+        // 経過した基準日にする。支払日が未来の paid は前サイクルから
+        // 引き継がれたフラグとして未払いに数える仕様 (#7203) のため、
+        // 支払済み除外を検証するには支払日経過後が前提になる。
+        baseDate: DateTime(2026, 5, 12),
         paidAccountNames: const <String>{'auPayカード'},
       );
 
@@ -530,10 +535,9 @@ void main() {
       expect(auPay.paid, isTrue);
       expect(auPayCashflow.paid, isTrue);
       expect(auPayCashflow.cashBeforePayment, auPayCashflow.cashAfterPayment);
-      expect(
-        workbook.monthlyUnpaidPaymentTotal,
-        workbook.monthlyScheduledPaymentTotal - auPay.scheduledPaymentAmount,
-      );
+      // 未払いは既定支払額ベース: アコムローン22000 + モビット残高上限20000。
+      // 支払済みauPayは除外される。
+      expect(workbook.monthlyUnpaidPaymentTotal, 42000);
     });
 
     test('excludes paid debts from payment day risks but keeps unpaid', () {
@@ -581,7 +585,9 @@ void main() {
           'aupay': -10000,
           'paypay': -20000,
         },
-        baseDate: DateTime(2026, 5, 1),
+        // aupay_card支払日10日を経過した基準日にする (未来日の paid は
+        // 未払いに数える仕様のため、支払済み除外の前提として必要)。
+        baseDate: DateTime(2026, 5, 12),
         monthlyPaymentOverrides: const <String, double>{
           'aupay_card': 5000,
           'paypay_card': 8000,
@@ -2139,7 +2145,9 @@ void main() {
     test('treats paid KDDI provider payment as reflected in cashflow', () {
       final workbook = service.buildWorkbook(
         latestSnapshot: <String, double>{'cash': 50000, 'au': -32152},
-        baseDate: DateTime(2026, 5, 1),
+        // KDDI支払日25日を経過した基準日にする (未来日の paid は
+        // 未払いに数える仕様のため、支払済み除外の前提として必要)。
+        baseDate: DateTime(2026, 5, 26),
         paidAccountNames: const <String>{
           AssetLiabilityPlanningService.kddiProviderAccountId,
         },
@@ -2166,10 +2174,13 @@ void main() {
       expect(kddi.paid, isTrue);
       expect(kddiCashflow.paid, isTrue);
       expect(kddiCashflow.cashBeforePayment, kddiCashflow.cashAfterPayment);
+      // 家賃+ガスに加え、支払日経過・未払いのau全額が未払いに算入される。
       expect(
         workbook.monthlyUnpaidPaymentTotal,
         closeTo(
-          rent.scheduledPaymentAmount + gas.scheduledPaymentAmount,
+          rent.scheduledPaymentAmount +
+              gas.scheduledPaymentAmount +
+              au.scheduledPaymentAmount,
           0.001,
         ),
       );
