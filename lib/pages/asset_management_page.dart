@@ -214,7 +214,9 @@ import 'package:my_web_app/widgets/asset_alert_center_card.dart';
 import 'package:my_web_app/widgets/asset_cashflow_statement_card.dart';
 import 'package:my_web_app/services/asset_monthly_cashflow_review_service.dart';
 import 'package:my_web_app/widgets/asset_monthly_cashflow_review_card.dart';
+import 'package:my_web_app/services/asset_side_business_monthly_report_service.dart';
 import 'package:my_web_app/widgets/asset_monthly_report_card.dart';
+import 'package:my_web_app/widgets/asset_side_business_monthly_report_card.dart';
 import 'package:my_web_app/widgets/asset_dashboard_grid.dart';
 import 'package:my_web_app/widgets/asset_net_worth_panel_card.dart';
 import 'package:my_web_app/widgets/asset_obsidian_vault_import_dialog.dart';
@@ -24320,6 +24322,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       );
     }
     final breakdown = _buildSalarySpendingBreakdown();
+    final sideBusinessEntries = _buildSalarySpendingEntries();
     final review = const AssetMonthlyCashflowReviewService().build(
       snapshots: _monthlySnapshots,
       currentMonthSnapshot: currentMonthSnapshot,
@@ -24354,6 +24357,24 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
               ? null
               : workbook.cashLikeTotal - workbook.monthlyUnpaidPaymentTotal,
           cashLikeTotal: workbook?.cashLikeTotal,
+          currencyFormatter: _formatYen,
+        ),
+        const SizedBox(height: 16),
+        // 副業月次収支報告 (2026-12-27): 副業=副業アプリ開発+株式投資。
+        // 既存エントリを説明文分類し、証券評価額は別掲する。
+        AssetSideBusinessMonthlyReportCard(
+          report: const AssetSideBusinessMonthlyReportService().build(
+            expenses: sideBusinessEntries.expenses,
+            incomes: sideBusinessEntries.incomes,
+            asOf: DateTime.now(),
+            securitiesTotalByMonth: {
+              for (final snapshot in _monthlySnapshots)
+                snapshot.monthKey: snapshot.securitiesTotal,
+              if (currentMonthSnapshot != null)
+                currentMonthSnapshot.monthKey:
+                    currentMonthSnapshot.securitiesTotal,
+            },
+          ),
           currencyFormatter: _formatYen,
         ),
       ],
@@ -39292,8 +39313,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     // paid/received フラグは前サイクルから引き継がれるため、支払日が
     // 今日より未来の行は「反映済み」と表示しない (監査対応)。
     final today = DateTime.now();
-    final isFuture =
-        row.paymentDate.isAfter(DateTime(today.year, today.month, today.day));
+    final isFuture = row.paymentDate
+        .isAfter(DateTime(today.year, today.month, today.day));
     final reflected = !isFuture && (row.isIncome ? row.received : row.paid);
     final label = reflected
         ? '反映済み'
