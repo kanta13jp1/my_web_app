@@ -281,10 +281,19 @@ class BlogTrialCtaPoints extends StatelessWidget {
 }
 
 /// 「無料で1件AI体験」導線ボタン。狭幅では短いラベルにする。
+///
+/// 狭幅（スマホ）の短いラベルでも、他の導線（記事途中・記事末尾・一覧）と
+/// 同じく「無料」で試せることが伝わる文言にする。
 class BlogTrialButton extends StatelessWidget {
   final bool compact;
   final VoidCallback? onTap;
   const BlogTrialButton({super.key, this.compact = false, this.onTap});
+
+  /// 広い画面のラベル。
+  static const String wideLabel = '無料で1件AI体験';
+
+  /// 狭幅（スマホ）のラベル。短くても「無料」を残す。
+  static const String compactLabel = '無料で試す';
 
   @override
   Widget build(BuildContext context) {
@@ -306,7 +315,7 @@ class BlogTrialButton extends StatelessWidget {
         textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
       ),
       icon: const Icon(Icons.auto_awesome, size: 16),
-      label: Text(compact ? 'AI体験' : '無料で1件AI体験'),
+      label: Text(compact ? compactLabel : wideLabel),
     );
   }
 }
