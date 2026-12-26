@@ -15287,6 +15287,47 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                     '（給与サイクル分・入金予定は含めません）',
                     style: const TextStyle(fontSize: 11.5, height: 1.5),
                   ),
+                  if (workbook.unpaidPaymentBreakdown.isNotEmpty)
+                    ExpansionTile(
+                      key: const Key('asset_summary_unpaid_breakdown'),
+                      tilePadding: EdgeInsets.zero,
+                      childrenPadding: EdgeInsets.zero,
+                      title: const Text(
+                        '未払い支払予定の内訳（給与サイクル分）',
+                        style: TextStyle(fontSize: 11.5),
+                      ),
+                      subtitle: const Text(
+                        '支払予定表の当月未払い合計とは集計範囲が異なります'
+                        '（翌月分・推定行の既定支払額・au期日経過分を含む）。',
+                        style: TextStyle(fontSize: 10.5, height: 1.4),
+                      ),
+                      children: [
+                        for (final entry in workbook.unpaidPaymentBreakdown)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    '${entry.paymentDate.month}/${entry.paymentDate.day} '
+                                    '${entry.accountName}'
+                                    '${entry.usedDefaultAmount ? '（既定支払額）' : ''}'
+                                    '${entry.outsideScheduleTable ? '（期日経過・表外）' : ''}',
+                                    style: const TextStyle(fontSize: 11.5),
+                                  ),
+                                ),
+                                Text(
+                                  _formatManagementYen(entry.amount),
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
                 ],
               ),
             ),
@@ -24287,6 +24328,13 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         for (final section in breakdown.sections)
           section.category: section.amount,
       },
+      // 当月は現在値を使い、収入未登録なら給料サイクル実績を連携する
+      // (2026-12-26 監査対応。推定とは区別して表示する)。
+      currentNetWorth: workbook?.netWorth,
+      salaryCycleIncome: breakdown.salaryIncomeTotal,
+      salaryCycleExpense: breakdown.totalExpense,
+      surplusUnpaidTotal: workbook?.monthlyUnpaidPaymentTotal,
+      surplusUnpaidBreakdown: workbook?.unpaidPaymentBreakdown ?? const [],
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -39241,7 +39289,12 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         color: const Color(0xFF2563EB),
       );
     }
-    final reflected = row.isIncome ? row.received : row.paid;
+    // paid/received フラグは前サイクルから引き継がれるため、支払日が
+    // 今日より未来の行は「反映済み」と表示しない (監査対応)。
+    final today = DateTime.now();
+    final isFuture = row.paymentDate
+        .isAfter(DateTime(today.year, today.month, today.day));
+    final reflected = !isFuture && (row.isIncome ? row.received : row.paid);
     final label = reflected
         ? '反映済み'
         : row.overdue

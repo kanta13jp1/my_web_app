@@ -269,7 +269,8 @@ class _AssetMonthlyCashflowReviewCardState
               Text(
                 '月次収支が黒字3か月連続するまで外食禁止。'
                 '現在 $streak / 3か月連続（完了月のみで判定、'
-                '赤字・収入未登録・記録なしで途切れます）。',
+                '赤字・収入未登録・記録なしで途切れます）。'
+                '${_currentMonthProgressText()}',
                 style: theme.textTheme.bodySmall,
               ),
             ],
@@ -327,6 +328,14 @@ class _AssetMonthlyCashflowReviewCardState
         ),
       ],
     );
+  }
+
+  String _currentMonthProgressText() {
+    final current = review.currentMonth;
+    if (current?.cashflow == null) return '';
+    final source = current!.fromSalaryCycle ? '給料サイクル連携' : '当月記録';
+    return '当月は進行中で${current.isSurplus ? '黒字' : '赤字'}'
+        ' ${_signedYen(current.cashflow!)}（$source、完了後に判定へ反映）。';
   }
 
   Widget _buildMonthTable(ThemeData theme) {
@@ -387,8 +396,10 @@ class _AssetMonthlyCashflowReviewCardState
                   ? '純資産 ≈${figure(month.estimatedNetWorth, signed: true)} / '
                       '収入 ≈${figure(month.estimatedIncome)} / '
                       '支出 ≈${figure(month.estimatedExpense)}（推定）'
-                  : '純資産 ${figure(month.netWorth, signed: true)} / '
-                      '収入 ${figure(month.income)} / 支出 ${figure(month.expense)}',
+                  : '純資産${month.netWorthIsCurrentValue ? '（現在値）' : ''} '
+                      '${figure(month.netWorth, signed: true)} / '
+                      '収入 ${figure(month.income)} / 支出 ${figure(month.expense)}'
+                      '${month.fromSalaryCycle ? '（給料サイクル連携）' : ''}',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: _muted,
                 fontStyle:
@@ -519,23 +530,84 @@ class _AssetMonthlyCashflowReviewCardState
   Widget _buildPaymentConsistency(ThemeData theme) {
     final current = review.currentMonth;
     final diff = review.currentPaymentConsistencyDiff;
+    final children = <Widget>[];
     if (current == null || diff == null) {
-      return Text(
-        '当月の支払予定の内訳は記録がそろっていないため整合確認できません。'
-        '余剰残金は上部表示が正です。',
-        style: theme.textTheme.labelSmall?.copyWith(color: _muted),
+      children.add(
+        Text(
+          '当月の支払予定の内訳は記録がそろっていないため整合確認できません。'
+          '余剰残金は上部表示が正です。',
+          style: theme.textTheme.labelSmall?.copyWith(color: _muted),
+        ),
+      );
+    } else {
+      final consistent = diff.abs() < 1;
+      children.add(
+        Text(
+          '当月の支払予定 ${_yen(current.scheduledPayment!)} = '
+          '支払済 ${_yen(current.paidPayment!)} + 未払い ${_yen(current.unpaidPayment!)}'
+          '${consistent ? '（整合）' : '（差 ${_signedYen(diff)}、要確認）'}。'
+          '余剰残金は上部表示が正で、この内訳で再計算しません。',
+          key: const Key('asset_monthly_review_payment_consistency'),
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: consistent ? _muted : _danger,
+          ),
+        ),
       );
     }
-    final consistent = diff.abs() < 1;
-    return Text(
-      '当月の支払予定 ${_yen(current.scheduledPayment!)} = '
-      '支払済 ${_yen(current.paidPayment!)} + 未払い ${_yen(current.unpaidPayment!)}'
-      '${consistent ? '（整合）' : '（差 ${_signedYen(diff)}、要確認）'}。'
-      '余剰残金は上部表示が正で、この内訳で再計算しません。',
-      key: const Key('asset_monthly_review_payment_consistency'),
-      style: theme.textTheme.labelSmall?.copyWith(
-        color: consistent ? _muted : _danger,
-      ),
+    // 余剰側未払い (給与サイクル分) の内訳。支払予定表の当月未払いとは
+    // 集計範囲が違う (翌月分・既定支払額・au期日経過分を含む) ため、
+    // 差額の理由をここで明示して整合させる。
+    if (review.surplusUnpaidTotal != null) {
+      final surplusDiff = review.surplusUnpaidDiff;
+      children.add(const SizedBox(height: 8));
+      children.add(
+        Text(
+          '余剰残金で引く未払い ${_yen(review.surplusUnpaidTotal!)}'
+          '（給与サイクル分）の内訳:',
+          key: const Key('asset_monthly_review_surplus_unpaid_breakdown'),
+          style: theme.textTheme.bodySmall
+              ?.copyWith(fontWeight: FontWeight.w700),
+        ),
+      );
+      for (final entry in review.surplusUnpaidBreakdown) {
+        children.add(
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${entry.paymentDate.month}/${entry.paymentDate.day} '
+                    '${entry.accountName}'
+                    '${entry.usedDefaultAmount ? '（既定支払額で集計）' : ''}'
+                    '${entry.outsideScheduleTable ? '（期日経過・表外）' : ''}',
+                    style: theme.textTheme.labelSmall?.copyWith(color: _muted),
+                  ),
+                ),
+                Text(
+                  _yen(entry.amount),
+                  style: theme.textTheme.labelSmall
+                      ?.copyWith(fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+      if (surplusDiff != null && surplusDiff.abs() >= 1) {
+        children.add(
+          Text(
+            '支払予定表の当月未払いとの差 ${_signedYen(surplusDiff)} は、'
+            '余剰側が給与サイクル分（翌月分を含む）・推定行の既定支払額・'
+            'au期日経過分まで含む集計範囲の違いです。',
+            style: theme.textTheme.labelSmall?.copyWith(color: _muted),
+          ),
+        );
+      }
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: children,
     );
   }
 }
