@@ -23,6 +23,12 @@ class AssetMonthlyReviewMonth {
   final bool isCurrentMonth;
   final bool isFutureMonth;
 
+  /// 収入・支出を給料サイクルの実績から連携した当月行 (推定ではない)。
+  final bool fromSalaryCycle;
+
+  /// 純資産が月末記録ではなく現在値の当月行。
+  final bool netWorthIsCurrentValue;
+
   /// 他月の実績からの推定値 (記録なし月のみ)。実績ではない。
   final double? estimatedNetWorth;
   final double? estimatedIncome;
@@ -38,12 +44,14 @@ class AssetMonthlyReviewMonth {
     required this.unpaidPayment,
     required this.isCurrentMonth,
     required this.isFutureMonth,
+    this.fromSalaryCycle = false,
+    this.netWorthIsCurrentValue = false,
     this.estimatedNetWorth,
     this.estimatedIncome,
     this.estimatedExpense,
   });
 
-  bool get hasRecord => netWorth != null || expense != null;
+  bool get hasRecord => netWorth != null || expense != null || income != null;
 
   bool get hasEstimate =>
       !hasRecord &&
@@ -111,12 +119,19 @@ class AssetMonthlyCashflowReview {
   /// カテゴリ別実支出 (当給料サイクル、金額降順)。
   final List<({String category, double amount})> categoryExpenses;
 
+  /// 余剰残金で引く未払い合計 (給与サイクル分) とその内訳。
+  /// 支払予定表の当月未払い合計とは集計範囲が異なるため併記する。
+  final double? surplusUnpaidTotal;
+  final List<AssetUnpaidPaymentBreakdownEntry> surplusUnpaidBreakdown;
+
   const AssetMonthlyCashflowReview({
     required this.year,
     required this.netWorthGoal,
     required this.months,
     required this.horizons,
     required this.categoryExpenses,
+    this.surplusUnpaidTotal,
+    this.surplusUnpaidBreakdown = const [],
   });
 
   List<AssetMonthlyReviewMonth> get recordedMonths =>
@@ -194,6 +209,15 @@ class AssetMonthlyCashflowReview {
     return current.scheduledPayment! -
         (current.paidPayment! + current.unpaidPayment!);
   }
+
+  /// 余剰側未払い (給与サイクル分) と支払予定表の当月未払いの差。
+  double? get surplusUnpaidDiff {
+    final current = currentMonth;
+    if (surplusUnpaidTotal == null || current?.unpaidPayment == null) {
+      return null;
+    }
+    return surplusUnpaidTotal! - current!.unpaidPayment!;
+  }
 }
 
 class AssetMonthlyCashflowReviewService {
@@ -216,6 +240,16 @@ class AssetMonthlyCashflowReviewService {
     required DateTime asOf,
     Map<String, double> categoryExpenses = const {},
     double netWorthGoal = defaultNetWorthGoal,
+
+    /// 現在の純資産。当月は推定や古い月末記録ではなく現在値を使う。
+    double? currentNetWorth,
+
+    /// 当給料サイクルの収入・支出実績。当月の収入が未登録 (null/0) の
+    /// ときに連携し、黒字判定不能を解消する (推定とは区別する)。
+    double? salaryCycleIncome,
+    double? salaryCycleExpense,
+    double? surplusUnpaidTotal,
+    List<AssetUnpaidPaymentBreakdownEntry> surplusUnpaidBreakdown = const [],
   }) {
     final byKey = <String, AssetLiabilityMonthlySnapshot>{};
     for (final snapshot in snapshots) {
@@ -238,7 +272,19 @@ class AssetMonthlyCashflowReviewService {
           currentKey: currentKey,
         ),
     ];
-    final months = _withEstimates(rawMonths);
+    final linkedMonths = [
+      for (final month in rawMonths)
+        if (!month.isCurrentMonth)
+          month
+        else
+          _linkCurrentMonth(
+            month,
+            currentNetWorth: currentNetWorth,
+            salaryCycleIncome: salaryCycleIncome,
+            salaryCycleExpense: salaryCycleExpense,
+          ),
+    ];
+    final months = _withEstimates(linkedMonths);
 
     final latestNetWorth = months
         .where((m) => m.netWorth != null)
@@ -248,14 +294,24 @@ class AssetMonthlyCashflowReviewService {
         latestNetWorth == null ? null : netWorthGoal - latestNetWorth;
 
     // 長期スパンは年をまたぐため、全スナップショットから追跡月を拾う。
-    final allTracked = byKey.entries
-        .where(
-          (e) =>
-              e.key.compareTo(currentKey) <= 0 &&
-              e.value.monthlyReceivedIncomeTotal != null,
-        )
-        .toList()
-      ..sort((a, b) => a.key.compareTo(b.key));
+    final allTracked = <({String key, double income, double expense})>[
+      for (final e in byKey.entries)
+        if (e.key.compareTo(currentKey) <= 0 &&
+            e.value.monthlyReceivedIncomeTotal != null &&
+            e.key != currentKey)
+          (
+            key: e.key,
+            income: e.value.monthlyReceivedIncomeTotal!,
+            expense: e.value.monthlyPaidPaymentTotal,
+          ),
+      // 当月は連携済み実績 (給料サイクル含む) を追跡月として数える。
+      if (months.lastWhere((m) => m.isCurrentMonth).cashflow != null)
+        (
+          key: currentKey,
+          income: months.lastWhere((m) => m.isCurrentMonth).income!,
+          expense: months.lastWhere((m) => m.isCurrentMonth).expense!,
+        ),
+    ]..sort((a, b) => a.key.compareTo(b.key));
 
     final horizons = <AssetMonthlyReviewHorizon>[
       for (final span in horizonSpans)
@@ -274,6 +330,40 @@ class AssetMonthlyCashflowReviewService {
       months: months,
       horizons: horizons,
       categoryExpenses: categories,
+      surplusUnpaidTotal: surplusUnpaidTotal,
+      surplusUnpaidBreakdown: surplusUnpaidBreakdown,
+    );
+  }
+
+  /// 当月行へ現在値と給料サイクル実績を連携する。
+  ///
+  /// - 純資産: 現在値があれば推定・古い記録より優先する。
+  /// - 収入: 未登録 (null/0) で給料サイクル収入があれば連携し、支出も
+  ///   同サイクルの実績にそろえる (収入だけ連携すると黒字が過大になる)。
+  AssetMonthlyReviewMonth _linkCurrentMonth(
+    AssetMonthlyReviewMonth month, {
+    required double? currentNetWorth,
+    required double? salaryCycleIncome,
+    required double? salaryCycleExpense,
+  }) {
+    final linkIncome = (month.income == null || month.income == 0) &&
+        salaryCycleIncome != null &&
+        salaryCycleIncome > 0;
+    if (currentNetWorth == null && !linkIncome) return month;
+    return AssetMonthlyReviewMonth(
+      monthKey: month.monthKey,
+      netWorth: currentNetWorth ?? month.netWorth,
+      income: linkIncome ? salaryCycleIncome : month.income,
+      expense: linkIncome
+          ? (salaryCycleExpense ?? month.expense)
+          : month.expense,
+      scheduledPayment: month.scheduledPayment,
+      paidPayment: month.paidPayment,
+      unpaidPayment: month.unpaidPayment,
+      isCurrentMonth: month.isCurrentMonth,
+      isFutureMonth: month.isFutureMonth,
+      fromSalaryCycle: linkIncome,
+      netWorthIsCurrentValue: currentNetWorth != null,
     );
   }
 
@@ -366,7 +456,7 @@ class AssetMonthlyCashflowReviewService {
 
   AssetMonthlyReviewHorizon _horizon(
     ({String label, int months}) span,
-    List<MapEntry<String, AssetLiabilityMonthlySnapshot>> allTracked,
+    List<({String key, double income, double expense})> allTracked,
     String currentKey,
     double? remaining,
   ) {
@@ -380,9 +470,8 @@ class AssetMonthlyCashflowReviewService {
     for (final entry in allTracked) {
       if (entry.key.compareTo(windowStart) < 0) continue;
       tracked += 1;
-      cashflowTotal += entry.value.monthlyReceivedIncomeTotal! -
-          entry.value.monthlyPaidPaymentTotal;
-      expenseTotal += entry.value.monthlyPaidPaymentTotal;
+      cashflowTotal += entry.income - entry.expense;
+      expenseTotal += entry.expense;
     }
     return AssetMonthlyReviewHorizon(
       label: span.label,
