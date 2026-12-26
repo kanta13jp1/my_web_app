@@ -214,6 +214,7 @@ import 'package:my_web_app/widgets/asset_alert_center_card.dart';
 import 'package:my_web_app/widgets/asset_cashflow_statement_card.dart';
 import 'package:my_web_app/services/asset_monthly_cashflow_review_service.dart';
 import 'package:my_web_app/widgets/asset_monthly_cashflow_review_card.dart';
+import 'package:my_web_app/widgets/asset_monthly_report_card.dart';
 import 'package:my_web_app/widgets/asset_dashboard_grid.dart';
 import 'package:my_web_app/widgets/asset_net_worth_panel_card.dart';
 import 'package:my_web_app/widgets/asset_obsidian_vault_import_dialog.dart';
@@ -24287,10 +24288,27 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
           section.category: section.amount,
       },
     );
-    return AssetMonthlyCashflowReviewCard(
-      review: review,
-      ownerId: _supabase.auth.currentUser?.id,
-      currencyFormatter: _formatYen,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AssetMonthlyCashflowReviewCard(
+          review: review,
+          ownerId: _supabase.auth.currentUser?.id,
+          currencyFormatter: _formatYen,
+        ),
+        const SizedBox(height: 16),
+        // 月次収支報告書 (2026-12-26): 月選択・CSV・印刷/PDF用HTML出力。
+        // 余剰残金は既存定義 (手元資金 − 未払い支払予定) の現在値を渡す。
+        AssetMonthlyReportCard(
+          review: review,
+          ownerId: _supabase.auth.currentUser?.id,
+          surplusCash: workbook == null
+              ? null
+              : workbook.cashLikeTotal - workbook.monthlyUnpaidPaymentTotal,
+          cashLikeTotal: workbook?.cashLikeTotal,
+          currencyFormatter: _formatYen,
+        ),
+      ],
     );
   }
 
