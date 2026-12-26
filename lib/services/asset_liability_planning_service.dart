@@ -604,26 +604,23 @@ class AssetLiabilityPlanningService {
       return min(account.liabilityBalance, defaultAmount);
     }
 
-    final monthlyUnpaidPaymentTotal = directPaymentCashflowRows.fold<double>(
-          0,
-          (sum, row) =>
-              row.paid && row.paymentDate.isBefore(_dateOnly(baseDate))
-                  ? sum
-                  : sum + unpaidAmountFor(row),
-        ) +
-        // au は通常 auPayカード請求に含めて直接集計から除外するが、支払日を
-        // 過ぎても未払いの分は auPayカードの既定支払額に内包されないため、
-        // 期日経過分だけ未払い集計に算入する (余剰残金の過大表示防止)。
-        cashflowRows
-            .where(
-              (row) =>
-                  row.isPayment &&
-                  row.includedInBillingAccount &&
-                  row.accountId == auAccountId &&
-                  !row.paid &&
-                  row.paymentDate.isBefore(_dateOnly(baseDate)),
-            )
-            .fold<double>(0, (sum, row) => sum + row.paymentAmount);
+    final directUnpaidTotal = directPaymentCashflowRows.fold<double>(
+      0,
+      (sum, row) => row.paid && row.paymentDate.isBefore(_dateOnly(baseDate))
+          ? sum
+          : sum + unpaidAmountFor(row),
+    );
+    // au は通常 auPayカード請求に含めて直接集計から除外するが、支払日を
+    // 過ぎても未払いの分は auPayカードの既定支払額に内包されないため、
+    // 期日経過分だけ未払い集計に算入する (余剰残金の過大表示防止)。
+    final auOverdueTotal = cashflowRows.where((row) {
+      return row.isPayment &&
+          row.includedInBillingAccount &&
+          row.accountId == auAccountId &&
+          !row.paid &&
+          row.paymentDate.isBefore(_dateOnly(baseDate));
+    }).fold<double>(0, (sum, row) => sum + row.paymentAmount);
+    final monthlyUnpaidPaymentTotal = directUnpaidTotal + auOverdueTotal;
     final monthlyActualPaymentTotal = directPaymentCashflowRows.fold<double>(
       0,
       (sum, row) =>
