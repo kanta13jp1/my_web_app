@@ -15975,16 +15975,11 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                       _buildCashflowForecastCard(assetLiabilityWorkbook),
                     ),
                   ],
-                  // 月次キャッシュフロー見直しカードは専用セクション
-                  // (essential) で常時表示する。monthlyDashboard は
-                  // full モード限定のため相乗りすると標準モードで消える。
-                  if (_isSectionShown(
-                      AssetManagementSectionId.monthlyCashflowReview)) ...[
-                    _sectionAnchor(
-                        AssetManagementSectionId.monthlyCashflowReview),
-                    _buildMonthlyCashflowReviewCard(assetLiabilityWorkbook),
-                    const SizedBox(height: 16),
-                  ],
+                  // 月次キャッシュフロー見直しカードは常時表示する。
+                  // monthlyDashboard は full モード限定のため相乗りすると
+                  // 標準/ミニマムモードで消える (PR #7218 本番未表示の原因)。
+                  _buildMonthlyCashflowReviewCard(assetLiabilityWorkbook),
+                  const SizedBox(height: 16),
                   if (_isSectionShown(
                       AssetManagementSectionId.monthlyDashboard)) ...[
                     _sectionAnchor(AssetManagementSectionId.monthlyDashboard),
@@ -22412,10 +22407,6 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     const quickTargets = <({AssetManagementSectionId id, String label})>[
       (id: AssetManagementSectionId.monthlyFlow, label: '収支概観'),
       (id: AssetManagementSectionId.calendar, label: 'カレンダー'),
-      (
-        id: AssetManagementSectionId.monthlyCashflowReview,
-        label: 'キャッシュフロー見直し',
-      ),
       (id: AssetManagementSectionId.monthlyDashboard, label: '月次ダッシュボード'),
       (id: AssetManagementSectionId.debtPlanner, label: '借金返済'),
       (id: AssetManagementSectionId.workbookBoard, label: '資産・負債ボード'),

@@ -35,7 +35,6 @@ enum AssetManagementSectionId {
   alertCenter,
   netWorthPanel,
   monthlyDashboard,
-  monthlyCashflowReview,
   savingsPlan,
   budgetPlanner,
   moneyForwardSync,
@@ -127,8 +126,6 @@ extension AssetManagementSectionIdMeta on AssetManagementSectionId {
         return '純資産パネル';
       case AssetManagementSectionId.monthlyDashboard:
         return '月次資産ダッシュボード';
-      case AssetManagementSectionId.monthlyCashflowReview:
-        return '月次キャッシュフロー見直し';
       case AssetManagementSectionId.budgetPlanner:
         return '予算プランナー';
       case AssetManagementSectionId.moneyForwardSync:
@@ -138,7 +135,6 @@ extension AssetManagementSectionIdMeta on AssetManagementSectionId {
 
   AssetManagementSectionTier get defaultTier {
     switch (this) {
-      case AssetManagementSectionId.monthlyCashflowReview:
       case AssetManagementSectionId.monthlyFlow:
       case AssetManagementSectionId.calendar:
       case AssetManagementSectionId.disposable:
