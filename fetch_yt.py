@@ -15,7 +15,12 @@ CHANNEL_TABS = ['shorts', 'videos', 'streams']
 TABLE_PATH = Path('updated_table.tsv')
 OUTPUT_PATH = Path('yt_results.json')
 DISCOVERY_LIMIT = 60
-MAX_WORKERS = 8
+MAX_WORKERS = 4
+# datacenter IP からの取得は yt-dlp の既定クライアントが bot-block
+# (Sign in to confirm you're not a bot) で全滅することがある
+# (2026-12-23/25/26 run)。取得できない場合は別 player client で
+# 順に再試行する。None は yt-dlp 既定。
+PLAYER_CLIENTS: list[str | None] = [None, 'tv', 'web_safari', 'mweb']
 GENERIC_TAGS = {
     '国民民主党',
     'live',
@@ -57,6 +62,26 @@ def load_existing_urls() -> dict[str, str]:
     return tracked
 
 
+def extract_with_fallback(url: str, base_opts: dict) -> dict | None:
+    """player client を切り替えながら extract_info する。
+
+    bot-block 時は ignoreerrors により info が None になるため、
+    次のクライアントで再試行する。全滅したら None。
+    """
+    for client in PLAYER_CLIENTS:
+        opts = dict(base_opts)
+        if client is not None:
+            opts['extractor_args'] = {'youtube': {'player_client': [client]}}
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(url, download=False)
+        except Exception:
+            info = None
+        if info:
+            return info
+    return None
+
+
 def discover_channel_urls() -> dict[str, str]:
     discovered: dict[str, str] = {}
     ydl_opts = {
@@ -67,29 +92,28 @@ def discover_channel_urls() -> dict[str, str]:
         'playlistend': DISCOVERY_LIMIT,
     }
 
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        for tab in CHANNEL_TABS:
-            tab_url = f'{CHANNEL_URL}/{tab}'
-            info = ydl.extract_info(tab_url, download=False)
-            entries = (info or {}).get('entries') or []
-            for entry in entries:
-                if not entry:
-                    continue
-                video_id = entry.get('id') or extract_video_id(
-                    entry.get('url') or entry.get('webpage_url') or '',
+    for tab in CHANNEL_TABS:
+        tab_url = f'{CHANNEL_URL}/{tab}'
+        info = extract_with_fallback(tab_url, ydl_opts)
+        entries = (info or {}).get('entries') or []
+        for entry in entries:
+            if not entry:
+                continue
+            video_id = entry.get('id') or extract_video_id(
+                entry.get('url') or entry.get('webpage_url') or '',
+            )
+            if not video_id:
+                continue
+            if tab == 'shorts':
+                discovered.setdefault(
+                    video_id,
+                    f'https://www.youtube.com/shorts/{video_id}',
                 )
-                if not video_id:
-                    continue
-                if tab == 'shorts':
-                    discovered.setdefault(
-                        video_id,
-                        f'https://www.youtube.com/shorts/{video_id}',
-                    )
-                else:
-                    discovered.setdefault(
-                        video_id,
-                        f'https://www.youtube.com/watch?v={video_id}',
-                    )
+            else:
+                discovered.setdefault(
+                    video_id,
+                    f'https://www.youtube.com/watch?v={video_id}',
+                )
     return discovered
 
 
@@ -143,8 +167,7 @@ def fetch_channel_info() -> dict:
         'skip_download': True,
         'ignoreerrors': True,
     }
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        info = ydl.extract_info(CHANNEL_URL, download=False)
+    info = extract_with_fallback(CHANNEL_URL, ydl_opts)
 
     return {
         'url': CHANNEL_URL,
@@ -161,8 +184,7 @@ def fetch_video_info(url: str) -> dict:
         'ignoreerrors': True,
     }
     try:
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(url, download=False)
+        info = extract_with_fallback(url, ydl_opts)
 
         if not info:
             return {'url': url, 'error': 'No info'}
