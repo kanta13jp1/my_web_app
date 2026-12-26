@@ -565,8 +565,8 @@ class _AssetMonthlyCashflowReviewCardState
           '余剰残金で引く未払い ${_yen(review.surplusUnpaidTotal!)}'
           '（給与サイクル分）の内訳:',
           key: const Key('asset_monthly_review_surplus_unpaid_breakdown'),
-          style: theme.textTheme.bodySmall
-              ?.copyWith(fontWeight: FontWeight.w700),
+          style:
+              theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700),
         ),
       );
       for (final entry in review.surplusUnpaidBreakdown) {
