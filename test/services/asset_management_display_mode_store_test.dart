@@ -3,6 +3,7 @@ import 'package:my_web_app/services/asset_management_display_mode_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  monthlyCashflowReviewVisibilityTests();
   group('AssetManagementDisplayModeStore', () {
     setUp(() {
       SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -668,4 +669,19 @@ class _RejectedModePreferences extends Fake implements SharedPreferences {
     }
     return false;
   }
+}
+
+void monthlyCashflowReviewVisibilityTests() {
+  test('月次キャッシュフロー見直しは全モードで表示される', () {
+    for (final mode in AssetManagementDisplayMode.values) {
+      expect(
+        AssetManagementDisplayModeStore.isSectionVisible(
+          section: AssetManagementSectionId.monthlyCashflowReview,
+          mode: mode,
+        ),
+        isTrue,
+        reason: '$mode で隠れてはいけない',
+      );
+    }
+  });
 }
