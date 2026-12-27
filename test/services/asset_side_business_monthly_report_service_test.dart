@@ -3,16 +3,13 @@ import 'package:my_web_app/services/asset_side_business_monthly_report_service.d
 import 'package:my_web_app/services/salary_spending_breakdown_service.dart';
 
 void main() {
-  SalarySpendingEntry expense(
-    int month,
-    double amount,
-    String description,
-  ) => SalarySpendingEntry(
-    date: DateTime(2026, month, 10),
-    amount: amount,
-    description: description,
-    sourceLabel: 'test',
-  );
+  SalarySpendingEntry expense(int month, double amount, String description) =>
+      SalarySpendingEntry(
+        date: DateTime(2026, month, 10),
+        amount: amount,
+        description: description,
+        sourceLabel: 'test',
+      );
 
   SalaryIncomeEntry income(int month, double amount, String description) =>
       SalaryIncomeEntry(
