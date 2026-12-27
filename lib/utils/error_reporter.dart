@@ -401,6 +401,14 @@ class ErrorReporter {
     };
   }
 
+  // Old Mobile Safari (15.x) lacks WebGL2 texStorage2D used by CanvasKit,
+  // producing a fatal NoSuchMethodError on first frame. It is a browser
+  // capability limit, not an app defect, so do not report it as fatal.
+  @visibleForTesting
+  static bool isIgnorableWebGlTexStorageError(String message) {
+    return message.contains('texStorage2D');
+  }
+
   bool _isIgnorableFlutterWebInkHoverError(
     String message,
     StackTrace? stackTrace, {
