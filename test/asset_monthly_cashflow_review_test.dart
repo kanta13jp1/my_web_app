@@ -640,11 +640,11 @@ void main() {
     final note = find.byKey(const Key('asset_monthly_review_estimate_note'));
     expect(note, findsOneWidget);
     final noteText = tester.widget<Text>(note).data!;
-    expect(noteText, contains('推定: マネーフォワード連携口座の月末残高'));
-    expect(noteText, contains('未連携分'));
-    expect(noteText, contains('銀行など一部口座のみ'));
-    expect(noteText, contains('負債の大半は未連携'));
-    expect(noteText, contains('部分カバレッジ'));
+    expect(noteText, contains('マネーフォワード（MF）連携口座の月末残高'));
+    expect(noteText, contains('差額を加算'));
+    expect(noteText, contains('範囲外では最も近い基準月の差額をそのまま使用'));
+    expect(noteText, contains('負債の大半が未連携'));
+    expect(noteText, contains('MF残高単体は総純資産ではありません'));
     // MF値が無い月のフォールバック (線形補間) も説明する。
     expect(find.textContaining('線形補間'), findsOneWidget);
     expect(find.textContaining('平均月次増減'), findsNothing);
@@ -751,7 +751,7 @@ void main() {
     expect(
       find.descendant(
         of: januaryRow,
-        matching: find.text('支払済返済等未登録'),
+        matching: find.text('判定対象外'),
       ),
       findsOneWidget,
     );
