@@ -24382,8 +24382,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       // スナップショット収入が無い過去月は給与明細実額で収入を表示する
       // (二重計上排除は照合サービスの集計に集約。当月も同じ集計を通る
       // ため、給料サイクル連携と二重にはならない)。
-      actualIncomeByMonth:
-          AssetSalaryReconciliationService.actualIncomeByMonth(
+      actualIncomeByMonth: AssetSalaryReconciliationService.actualIncomeByMonth(
         payslipRows: _payslipRows,
         payslipSalaryIncomes: _payslipSalaryIncomes,
         asOf: DateTime.now(),
