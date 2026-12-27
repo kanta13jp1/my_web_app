@@ -133,6 +133,21 @@ class _AssetMonthlyCashflowReviewCardState
     );
   }
 
+  /// 不足月を不足項目ごとにまとめた表示 (例:「1月・2月は月末残高・支出、
+  /// 5月は月末残高・収入・支出」)。収入実額がある月を「収入も不足」と
+  /// 誤解させないため、月ごとに不足項目を明示する。
+  String _missingMonthsDescription() {
+    final byFields = <String, List<int>>{};
+    for (final month in review.missingMonths) {
+      byFields
+          .putIfAbsent(month.missingFields.join('・'), () => [])
+          .add(month.month);
+    }
+    return byFields.entries
+        .map((e) => '${e.value.map((m) => '$m月').join('・')}は${e.key}')
+        .join('、');
+  }
+
   Widget _buildGoalChart(ThemeData theme) {
     final remaining = review.remainingToGoal;
     return Column(
@@ -157,7 +172,7 @@ class _AssetMonthlyCashflowReviewCardState
               review.latestNetWorth == null
                   ? '実績 記録なし'
                   : '実績 ${_signedYen(review.latestNetWorth!)}'
-                      '（${review.latestRecorded!.month}月）',
+                      '（${review.latestNetWorthMonth!.month}月）',
               style: theme.textTheme.bodySmall?.copyWith(color: _accent),
             ),
             if (remaining != null)
@@ -193,11 +208,12 @@ class _AssetMonthlyCashflowReviewCardState
                   '${month.month}',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.labelSmall?.copyWith(
-                    color: month.hasRecord || month.isFutureMonth
+                    color: month.netWorth != null || month.isFutureMonth
                         ? _muted
                         : _danger,
-                    fontWeight:
-                        month.hasRecord ? FontWeight.normal : FontWeight.bold,
+                    fontWeight: month.netWorth != null
+                        ? FontWeight.normal
+                        : FontWeight.bold,
                   ),
                 ),
               ),
@@ -207,10 +223,12 @@ class _AssetMonthlyCashflowReviewCardState
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text(
-              '推定補完：${review.missingMonths.map((m) => '${m.month}月').join('・')}'
-              'は記録がないため、他月の実績からの推定値を破線・「推定」表示で'
-              '補っています（純資産は実績月の平均月次増減で延長、収入・支出は'
-              '実績月の平均）。推定は黒字判定・連続黒字・投資原資に含めません。',
+              '推定補完：${_missingMonthsDescription()}'
+              'は不足項目を他月の実績からの推定値で補っています'
+              '（純資産は実績月の平均月次増減で延長、収入・支出は実績月の平均、'
+              '破線・「≈」表示）。給与明細実額がある月の収入は実額のまま表示し、'
+              '推定で上書きしません。推定は黒字判定・連続黒字・投資原資に'
+              '含めません。',
               key: const Key('asset_monthly_review_estimate_note'),
               style: theme.textTheme.labelSmall?.copyWith(color: _muted),
             ),
@@ -225,11 +243,15 @@ class _AssetMonthlyCashflowReviewCardState
               borderRadius: BorderRadius.circular(10),
             ),
             child: Text(
-              'データ追加のお願い：${review.missingMonths.map((m) => '${m.month}月').join('・')}'
-              'の実データ（月末残高・収入・支出）が不足しています。'
-              '実データを追加すると推定値は自動で実績に置き換わります。',
-              style: theme.textTheme.bodySmall
-                  ?.copyWith(color: _danger, fontWeight: FontWeight.w600),
+              'データ追加のお願い：${_missingMonthsDescription()}'
+              'の実データが不足しています（不足項目は上記のとおりで、'
+              '収入実額がある月は収入の追加は不要です）。'
+              '実データを追加すると推定値は自動で実績に置き換わり、'
+              '支出がそろった月から黒字判定の対象になります。',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: _danger,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],
@@ -363,6 +385,10 @@ class _AssetMonthlyCashflowReviewCardState
     } else if (!month.hasRecord) {
       status = month.hasEstimate ? '推定' : '記録なし';
       statusColor = month.hasEstimate ? _muted : _danger;
+    } else if (month.cashflow == null && month.expense == null) {
+      // 収入実額はあるが支出不明: 黒字判定はしない。
+      status = '支出未登録';
+      statusColor = _muted;
     } else if (month.cashflow == null) {
       status = '収入未登録';
       statusColor = _muted;
@@ -381,6 +407,44 @@ class _AssetMonthlyCashflowReviewCardState
       return signed ? _signedYen(value) : _yen(value);
     }
 
+    // 項目ごとに実額/推定を分けて表示する (収入実額+純資産・支出推定の
+    // 混在月でも、実額を推定表示に丸めない)。
+    String item(
+      String label,
+      double? actual,
+      double? estimate, {
+      bool signed = false,
+      String suffix = '',
+    }) {
+      if (actual != null) {
+        return '$label ${figure(actual, signed: signed)}$suffix';
+      }
+      if (estimate != null) {
+        return '$label ≈${figure(estimate, signed: signed)}（推定）';
+      }
+      return '$label —';
+    }
+
+    final detail = [
+      item(
+        '純資産${month.netWorthIsCurrentValue ? '（現在値）' : ''}',
+        month.netWorth,
+        month.estimatedNetWorth,
+        signed: true,
+      ),
+      item(
+        '収入',
+        month.income,
+        month.estimatedIncome,
+        suffix: month.fromSalaryCycle
+            ? '（給料サイクル連携）'
+            : month.incomeFromPayslip
+                ? '（給与明細実額）'
+                : '',
+      ),
+      item('支出', month.expense, month.estimatedExpense),
+    ].join(' / ');
+
     return Padding(
       key: Key('asset_monthly_review_row_${month.monthKey}'),
       padding: const EdgeInsets.symmetric(vertical: 3),
@@ -392,18 +456,12 @@ class _AssetMonthlyCashflowReviewCardState
           ),
           Expanded(
             child: Text(
-              month.hasEstimate
-                  ? '純資産 ≈${figure(month.estimatedNetWorth, signed: true)} / '
-                      '収入 ≈${figure(month.estimatedIncome)} / '
-                      '支出 ≈${figure(month.estimatedExpense)}（推定）'
-                  : '純資産${month.netWorthIsCurrentValue ? '（現在値）' : ''} '
-                      '${figure(month.netWorth, signed: true)} / '
-                      '収入 ${figure(month.income)} / 支出 ${figure(month.expense)}'
-                      '${month.fromSalaryCycle ? '（給料サイクル連携）' : ''}',
+              detail,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: _muted,
-                fontStyle:
-                    month.hasEstimate ? FontStyle.italic : FontStyle.normal,
+                fontStyle: month.hasEstimate && month.income == null
+                    ? FontStyle.italic
+                    : FontStyle.normal,
               ),
             ),
           ),
