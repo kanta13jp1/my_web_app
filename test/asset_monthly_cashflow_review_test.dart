@@ -159,8 +159,7 @@ void main() {
       expect(november.estimatedNetWorth, closeTo(-7556043, 0.01));
     });
 
-    test('純資産推定: MF値なしなら実績月間は線形補間、1月は最初の2実績月の傾きで外挿',
-        () {
+    test('純資産推定: MF値なしなら実績月間は線形補間、1月は最初の2実績月の傾きで外挿', () {
       final review = const AssetMonthlyCashflowReviewService().build(
         snapshots: [
           snap('2026-02', netWorth: -7637178),
@@ -571,10 +570,7 @@ void main() {
     final note = find.byKey(const Key('asset_monthly_review_estimate_note'));
     expect(note, findsOneWidget);
     final noteText = tester.widget<Text>(note).data!;
-    expect(
-      noteText,
-      contains('推定: マネーフォワード連携口座の月末残高に、未連携分を実績月から補間して加算'),
-    );
+    expect(noteText, contains('推定: マネーフォワード連携口座の月末残高に、未連携分を実績月から補間して加算'));
     expect(noteText, contains('銀行など一部口座のみ'));
     expect(noteText, contains('負債の大半は未連携'));
     expect(noteText, contains('部分カバレッジ'));

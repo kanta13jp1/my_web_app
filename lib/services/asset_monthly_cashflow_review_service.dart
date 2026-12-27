@@ -75,10 +75,10 @@ class AssetMonthlyReviewMonth {
 
   /// 不足している実データ項目の表示名 (月末残高・収入・支出)。
   List<String> get missingFields => [
-        if (netWorth == null) '月末残高',
-        if (income == null) '収入',
-        if (expense == null) '支出',
-      ];
+    if (netWorth == null) '月末残高',
+    if (income == null) '収入',
+    if (expense == null) '支出',
+  ];
 
   /// 推定補完された項目が1つでもあるか (収入実額+他項目推定の混在月も含む)。
   bool get hasEstimate =>
@@ -392,8 +392,9 @@ class AssetMonthlyCashflowReviewService {
         .where((m) => m.netWorth != null)
         .map((m) => m.netWorth!)
         .lastOrNull;
-    final remaining =
-        latestNetWorth == null ? null : netWorthGoal - latestNetWorth;
+    final remaining = latestNetWorth == null
+        ? null
+        : netWorthGoal - latestNetWorth;
 
     // 長期スパンは年をまたぐため、全スナップショットから追跡月を拾う。
     // スナップショット収入が無く給与明細実額で埋めた月も、支出実額が
@@ -424,11 +425,12 @@ class AssetMonthlyCashflowReviewService {
         _horizon(span, allTracked, currentKey, remaining),
     ];
 
-    final categories = categoryExpenses.entries
-        .where((e) => e.value.isFinite && e.value > 0)
-        .map((e) => (category: e.key, amount: e.value))
-        .toList()
-      ..sort((a, b) => b.amount.compareTo(a.amount));
+    final categories =
+        categoryExpenses.entries
+            .where((e) => e.value.isFinite && e.value > 0)
+            .map((e) => (category: e.key, amount: e.value))
+            .toList()
+          ..sort((a, b) => b.amount.compareTo(a.amount));
 
     return AssetMonthlyCashflowReview(
       year: asOf.year,
@@ -455,12 +457,14 @@ class AssetMonthlyCashflowReviewService {
   }) {
     // 当月収入の優先順位: スナップショット受取済み合計 > 給料サイクル
     // 実績 (支出と対で連携) > 給与明細実額。同じ給与を二重に数えない。
-    final linkCycleIncome = (month.income == null ||
+    final linkCycleIncome =
+        (month.income == null ||
             month.income == 0 ||
             month.incomeFromPayslip) &&
         salaryCycleIncome != null &&
         salaryCycleIncome > 0;
-    final linkPayslipIncome = !linkCycleIncome &&
+    final linkPayslipIncome =
+        !linkCycleIncome &&
         (month.income == null || month.income == 0) &&
         actualIncome != null;
     if (currentNetWorth == null && !linkCycleIncome && !linkPayslipIncome) {
@@ -472,8 +476,8 @@ class AssetMonthlyCashflowReviewService {
       income: linkCycleIncome
           ? salaryCycleIncome
           : linkPayslipIncome
-              ? actualIncome
-              : month.income,
+          ? actualIncome
+          : month.income,
       expense: linkCycleIncome
           ? (salaryCycleExpense ?? month.expense)
           : month.expense,
@@ -554,7 +558,8 @@ class AssetMonthlyCashflowReviewService {
     required double? moneyForwardNet,
   }) {
     final needsNetWorth = month.netWorth == null && recordedPoints.isNotEmpty;
-    final useMoneyForward = needsNetWorth &&
+    final useMoneyForward =
+        needsNetWorth &&
         moneyForwardNet != null &&
         differenceAnchors.isNotEmpty;
     final double? estimatedNetWorth;
@@ -592,10 +597,7 @@ class AssetMonthlyCashflowReviewService {
   double _interpolate(int month, List<({int month, double value})> points) {
     if (points.length == 1) return points.single.value;
 
-    double along(
-      ({int month, double value}) a,
-      ({int month, double value}) b,
-    ) {
+    double along(({int month, double value}) a, ({int month, double value}) b) {
       final slope = (b.value - a.value) / (b.month - a.month);
       return a.value + slope * (month - a.month);
     }
@@ -664,8 +666,9 @@ class AssetMonthlyCashflowReviewService {
     return AssetMonthlyReviewHorizon(
       label: span.label,
       months: span.months,
-      requiredMonthlySurplus:
-          remaining == null ? null : remaining / span.months,
+      requiredMonthlySurplus: remaining == null
+          ? null
+          : remaining / span.months,
       trackedMonths: tracked,
       trackedCashflowTotal: cashflowTotal,
       trackedExpenseTotal: expenseTotal,
