@@ -263,6 +263,67 @@ class AssetSalaryReconciliationService {
     return null;
   }
 
+  /// 給与明細 (`payslips` / `salary_incomes`) から月別実収入を集計する。
+  ///
+  /// 月次キャッシュフロー見直しで、スナップショット収入が無い月の収入を
+  /// 推定ではなく実額表示するための集計。支給日 (pay_date) の月で集計し、
+  /// 未来日・未受取 (received=false)・却下 (review_status=rejected)・
+  /// 非有限・0以下の金額は除外する。
+  ///
+  /// 二重計上排除は [_extractConfirmedPayslips] と同じ考え方を再利用する:
+  /// 同じ給与が両テーブルに登録されている場合に備え、`payslips` を先に
+  /// 数え、`salary_incomes` は payslip_id が数えた明細を指す行と、
+  /// 数えた明細と同じ支給日の行を同一給与として除く。同一テーブル内の
+  /// 同日複数行 (賞与等) は別収入として合算する。
+  static Map<String, double> actualIncomeByMonth({
+    required List<Map<String, dynamic>> payslipRows,
+    required List<Map<String, dynamic>> payslipSalaryIncomes,
+    required DateTime asOf,
+  }) {
+    final today = DateTime(asOf.year, asOf.month, asOf.day);
+    final totals = <String, double>{};
+    final countedPayslipIds = <String>{};
+    final countedPayslipDates = <String>{};
+
+    DateTime? eligiblePayDate(Map<String, dynamic> row) {
+      if (row['received'] == false || row['review_status'] == 'rejected') {
+        return null;
+      }
+      final payDate = DateTime.tryParse(row['pay_date']?.toString() ?? '');
+      if (payDate == null) return null;
+      final day = DateTime(payDate.year, payDate.month, payDate.day);
+      return day.isAfter(today) ? null : day;
+    }
+
+    void add(DateTime payDate, double amount) {
+      final monthKey = '${payDate.year.toString().padLeft(4, '0')}-'
+          '${payDate.month.toString().padLeft(2, '0')}';
+      totals[monthKey] = (totals[monthKey] ?? 0) + amount;
+    }
+
+    for (final row in payslipRows) {
+      final payDate = eligiblePayDate(row);
+      final amount = _num(row['net_amount'] ?? row['amount']);
+      if (payDate == null || !amount.isFinite || amount <= 0) continue;
+      add(payDate, amount);
+      final id = _nonEmptyId(row['id']);
+      if (id != null) countedPayslipIds.add(id);
+      countedPayslipDates.add(_dateKey(payDate));
+    }
+
+    for (final row in payslipSalaryIncomes) {
+      final payDate = eligiblePayDate(row);
+      final amount = _num(row['amount']);
+      if (payDate == null || !amount.isFinite || amount <= 0) continue;
+      final linkedId = _nonEmptyId(row['payslip_id']);
+      if (linkedId != null && countedPayslipIds.contains(linkedId)) continue;
+      if (countedPayslipDates.contains(_dateKey(payDate))) continue;
+      add(payDate, amount);
+    }
+
+    return totals;
+  }
+
   static String _cleanLabel(String label) {
     return label.toLowerCase().replaceAll(RegExp(r'[\s　・_\-]'), '');
   }
