@@ -39313,8 +39313,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     // paid/received フラグは前サイクルから引き継がれるため、支払日が
     // 今日より未来の行は「反映済み」と表示しない (監査対応)。
     final today = DateTime.now();
-    final isFuture = row.paymentDate
-        .isAfter(DateTime(today.year, today.month, today.day));
+    final isFuture =
+        row.paymentDate.isAfter(DateTime(today.year, today.month, today.day));
     final reflected = !isFuture && (row.isIncome ? row.received : row.paid);
     final label = reflected
         ? '反映済み'
