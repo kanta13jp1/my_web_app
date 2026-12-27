@@ -148,6 +148,21 @@ class _AssetMonthlyCashflowReviewCardState
         .join('、');
   }
 
+  /// 純資産推定の方法説明。MF基準の推定月があれば、MFの連携が一部口座
+  /// のみ (負債の大半は未連携) であることも明示する。
+  String _netWorthEstimateMethodText() {
+    const linear = '前後の実績月の間を線形補間し、最初の実績月より前の'
+        '1月などは最初の2実績月の傾きで外挿';
+    if (!review.months.any((m) => m.netWorthEstimateFromMoneyForward)) {
+      return '純資産は$linear、';
+    }
+    return '推定: マネーフォワード連携口座の月末残高に、'
+        '未連携分を実績月から補間して加算。'
+        'マネーフォワードの連携は銀行など一部口座のみで、アコム等の負債の大半は'
+        '未連携のため、MF残高単体は総純資産ではありません（部分カバレッジ）。'
+        'MF値が無い月は純資産を$linear、';
+  }
+
   Widget _buildGoalChart(ThemeData theme) {
     final remaining = review.remainingToGoal;
     return Column(
@@ -181,6 +196,22 @@ class _AssetMonthlyCashflowReviewCardState
                 style: theme.textTheme.bodySmall?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
+              ),
+            if (review.months.any((m) => m.estimatedNetWorth != null))
+              Row(
+                key: const Key('asset_monthly_review_estimate_legend'),
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CustomPaint(
+                    size: const Size(20, 10),
+                    painter: _DashedLegendPainter(color: _muted),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '推定（破線）',
+                    style: theme.textTheme.bodySmall?.copyWith(color: _muted),
+                  ),
+                ],
               ),
           ],
         ),
@@ -225,8 +256,9 @@ class _AssetMonthlyCashflowReviewCardState
             child: Text(
               '推定補完：${_missingMonthsDescription()}'
               'は不足項目を他月の実績からの推定値で補っています'
-              '（純資産は実績月の平均月次増減で延長、収入・支出は実績月の平均、'
-              '破線・「≈」表示）。給与明細実額がある月の収入は実額のまま表示し、'
+              '（${_netWorthEstimateMethodText()}'
+              '収入・支出は実績月の平均、破線・「≈」表示）。'
+              '給与明細実額がある月の収入は実額のまま表示し、'
               '推定で上書きしません。推定は黒字判定・連続黒字・投資原資に'
               '含めません。',
               key: const Key('asset_monthly_review_estimate_note'),
@@ -800,4 +832,31 @@ class _GoalChartPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _GoalChartPainter oldDelegate) =>
       oldDelegate.months != months || oldDelegate.goal != goal;
+}
+
+/// 凡例用の短い破線 (グラフの推定線と同じ見た目)。
+class _DashedLegendPainter extends CustomPainter {
+  _DashedLegendPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 2;
+    final y = size.height / 2;
+    const dash = 5.0;
+    for (var x = 0.0; x < size.width; x += dash * 2) {
+      canvas.drawLine(
+        Offset(x, y),
+        Offset(math.min(x + dash, size.width), y),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedLegendPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
