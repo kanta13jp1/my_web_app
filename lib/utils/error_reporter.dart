@@ -348,6 +348,9 @@ class ErrorReporter {
 
     _previousFlutterHandler = FlutterError.onError;
     FlutterError.onError = (FlutterErrorDetails details) {
+      if (isIgnorableWebGlTexStorageError(details.exceptionAsString())) {
+        return;
+      }
       if (_isIgnorableFlutterWebGlContextLostError(
         details.exceptionAsString(),
       )) {
@@ -377,6 +380,9 @@ class ErrorReporter {
 
     _previousPlatformHandler = PlatformDispatcher.instance.onError;
     PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+      if (isIgnorableWebGlTexStorageError(error.toString())) {
+        return true;
+      }
       if (_isIgnorableFlutterWebGlContextLostError(error.toString())) {
         return true;
       }
