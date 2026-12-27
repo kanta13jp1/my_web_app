@@ -287,8 +287,8 @@ void main() {
     expect(find.byKey(const Key('blog_inline_trial_points')), findsOneWidget);
     expect(find.text('登録不要・無料で1件・約1分で完了'), findsOneWidget);
     expect(find.text('無料で1件AI体験を試す'), findsOneWidget);
-    await tester.ensureVisible(find.text('いま試す'));
-    await tester.tap(find.text('いま試す'));
+    await tester.ensureVisible(find.text('無料で1件試す'));
+    await tester.tap(find.text('無料で1件試す'));
     await tester.pumpAndSettle();
     expect(find.text('トップ体験画面'), findsOneWidget);
     // 途中の導線も末尾と同じく体験セクションへ直行すること。
