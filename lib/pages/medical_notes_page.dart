@@ -118,18 +118,41 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
 
   void _insertPrescriptionTemplate() {
     setState(() => _category = '処方薬');
-    const template = 'お薬の説明書（発行日: ）\n'
+    const block =
+        '薬名（規格）: \n'
+        '色・形・記号: \n'
+        '効能・効果: \n'
+        '用法・用量: 1回 / 1日 回 / 日分\n'
+        '注意事項: \n'
+        '備考: ';
+    const template =
+        'お薬の説明書（発行日: ）\n'
         '医療機関: \n'
         '薬局: \n'
-        '薬1: （薬名・効能） 1回 / 1日 回 / 日分\n'
-        '成分: \n'
-        '薬2: （薬名・効能） 1回 / 1日 回 / 日分\n'
-        '成分: \n'
-        '注意事項: \n'
+        '$block\n'
+        '---\n'
+        '$block\n'
         '紙の処分: 未処分';
     final current = _contentController.text.trim();
-    _contentController.text =
-        current.isEmpty ? template : '$current\n$template';
+    _contentController.text = current.isEmpty
+        ? template
+        : '$current\n$template';
+  }
+
+  void _appendDrugBlock() {
+    const block =
+        '薬名（規格）: \n'
+        '色・形・記号: \n'
+        '効能・効果: \n'
+        '用法・用量: 1回 / 1日 回 / 日分\n'
+        '注意事項: \n'
+        '備考: ';
+    final current = _contentController.text.trim();
+    setState(() {
+      _contentController.text = current.isEmpty
+          ? block
+          : '$current\n---\n$block';
+    });
   }
 
   String? _extractRecordDate(String content) {
@@ -258,8 +281,9 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
           ),
           actions: [
             TextButton(
-              onPressed:
-                  saving ? null : () => Navigator.of(dialogContext).pop(false),
+              onPressed: saving
+                  ? null
+                  : () => Navigator.of(dialogContext).pop(false),
               child: const Text('キャンセル'),
             ),
             FilledButton(
@@ -506,6 +530,7 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
                       controller: _contentController,
                       decoration: InputDecoration(
                         hintText: '詳細: 症状・診断・処方薬・次回予約日など',
+                        counterText: '${_contentController.text.length}文字',
                         hintStyle: TextStyle(
                           fontSize: 12,
                           color: isDark
@@ -519,8 +544,17 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
                           vertical: 10,
                         ),
                       ),
-                      maxLines: 4,
+                      maxLines: 8,
+                      onChanged: (_) => setState(() {}),
                       style: const TextStyle(fontSize: 13, height: 1.5),
+                    ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: _appendDrugBlock,
+                        icon: const Icon(Icons.add, size: 16),
+                        label: const Text('薬を追加'),
+                      ),
                     ),
                     const SizedBox(height: 12),
                     SizedBox(
@@ -605,7 +639,8 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
                 final recordDate = _extractRecordDate(
                   note['content']?.toString() ?? '',
                 );
-                final dateStr = recordDate ??
+                final dateStr =
+                    recordDate ??
                     (created != null
                         ? DateFormat('MM/dd HH:mm').format(created)
                         : '');
