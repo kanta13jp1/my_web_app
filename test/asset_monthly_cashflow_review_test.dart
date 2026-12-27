@@ -48,7 +48,7 @@ void main() {
           unpaid: 169245,
         ),
         asOf: DateTime(2026, 12, 26),
-        // MF値なし: 実績月の線形補間・外挿だけを検証する。
+        // MF値なし: 実績月の線形補間と範囲外の横置きを検証する。
         moneyForwardNetByMonth: const {},
       );
       expect(review.months.length, 12);
@@ -68,17 +68,15 @@ void main() {
       // 11月赤字で連続黒字は0。当月(進行中)は数えない。
       expect(review.consecutiveSurplusMonths, 0);
       expect(review.eatingOutUnlocked, isFalse);
-      // 完了黒字は10月のみ 50,000。
-      expect(review.surplusToInvestmentYearToDate, 50000);
-      expect(review.latestCompletedSurplusMonth?.monthKey, '2026-10');
+      // 10月は前月実額なし、11月は純資産減少、12月は進行中。
+      expect(review.surplusToInvestmentYearToDate, 0);
+      expect(review.latestCompletedSurplusMonth, isNull);
       expect(review.currentPaymentConsistencyDiff, 0);
-      // 1〜9月は推定。最初の実績月 (10月) より前なので純資産は最初の
-      // 2実績月 (10→11月: -420,974/月) の傾きで外挿、
-      // 9月 = 10月実績 + 420,974。収入・支出は実績月平均。
+      // 1〜9月は10月の純資産実額を横置き。収入・支払済返済等は実績月平均。
       final september = review.months[8];
       expect(september.hasRecord, isFalse);
       expect(september.hasEstimate, isTrue);
-      expect(september.estimatedNetWorth, closeTo(-6565560, 0.01));
+      expect(september.estimatedNetWorth, closeTo(-6986534, 0.01));
       expect(
         september.estimatedIncome,
         closeTo((400000 + 400000 + 416709) / 3, 0.01),
@@ -89,7 +87,76 @@ void main() {
       );
       // 推定は実績集計に含めない (連続黒字・投資原資は上記のまま)。
       expect(review.consecutiveSurplusMonths, 0);
-      expect(review.surplusToInvestmentYearToDate, 50000);
+      expect(review.surplusToInvestmentYearToDate, 0);
+    });
+
+    test('調整額は純資産増減から返済後残りを引き、推定月・翌月・進行中は算出しない', () {
+      final review = const AssetMonthlyCashflowReviewService().build(
+        snapshots: [
+          snap('2026-10', netWorth: -6986534, income: 421286, paid: 350000),
+          snap('2026-11', netWorth: -7407508, income: 491120, paid: 450000),
+        ],
+        currentMonthSnapshot: snap(
+          '2026-12',
+          netWorth: -7209703,
+          income: 416709,
+          paid: 100000,
+        ),
+        asOf: DateTime(2026, 12, 27),
+      );
+      final november = review.months[10];
+      expect(november.previousNetWorth, -6986534);
+      expect(november.netWorthChange, -420974);
+      expect(november.cashflow, 41120);
+      expect(november.adjustment, -462094);
+      expect(november.isSurplus, isFalse);
+      expect(review.months[8].hasEstimate, isTrue);
+      expect(review.months[9].previousNetWorth, isNull);
+      for (final i in [8, 9, 11]) {
+        final month = review.months[i];
+        expect(month.netWorthChange, isNull, reason: month.monthKey);
+        expect(month.adjustment, isNull, reason: month.monthKey);
+        expect(month.isSurplus, isFalse, reason: month.monthKey);
+      }
+    });
+
+    test('返済後残りが負でも純資産増加なら黒字、投資原資には増加分だけを足す', () {
+      final review = const AssetMonthlyCashflowReviewService().build(
+        snapshots: [
+          snap('2026-08', netWorth: 100),
+          snap('2026-09', netWorth: 150),
+          snap('2026-10', netWorth: 100, income: 300, paid: 200),
+          snap('2026-11', netWorth: 180, income: 200, paid: 300),
+        ],
+        asOf: DateTime(2026, 12, 27),
+      );
+      final september = review.months[8];
+      expect(september.isSurplus, isTrue);
+      expect(september.adjustment, isNull);
+      expect(review.months[9].isSurplus, isFalse);
+      final november = review.months[10];
+      expect(november.cashflow, -100);
+      expect(november.netWorthChange, 80);
+      expect(november.adjustment, 180);
+      expect(november.isSurplus, isTrue);
+      expect(review.consecutiveSurplusMonths, 1);
+      expect(review.surplusToInvestmentYearToDate, 130);
+      expect(review.latestCompletedSurplusMonth?.monthKey, '2026-11');
+    });
+
+    test('純資産推定: 1月のMF残高には最初の基準月である5月の差額を加える', () {
+      final review = const AssetMonthlyCashflowReviewService().build(
+        snapshots: [
+          snap('2026-05', netWorth: -7123005),
+          snap('2026-10', netWorth: -7556043),
+        ],
+        asOf: DateTime(2026, 12, 27),
+      );
+      // 5月と10月の差額は異なる。1月は -38,416 + (-6,778,879)。
+      final january = review.months.first;
+      expect(january.netWorthEstimateFromMoneyForward, isTrue);
+      expect(january.estimatedNetWorth, -6817295);
+      expect(january.netWorth, isNull);
     });
 
     test('純資産推定: MF月末残高+実績月との差額の補間 (既定MF値)', () {
@@ -106,7 +173,7 @@ void main() {
       // 差額の基準月: 2月 -7,321,805 / 5月 -7,152,686 / 10月 -7,098,528
       // (実績 − MF)。11・12月はMF値が無いため基準月にならない。
       const expected = <int, double>{
-        1: -7416594, // 2→5月の差額の傾き (+56,373/月) で外挿 + MF -38,416
+        1: -7360221, // 2月の差額 -7,321,805 を横置き + MF -38,416
         3: -7571954,
         4: -7539394,
         6: -7264575, // 5→10月の差額の傾き (+10,831.6/月) で補間 + MF
@@ -139,9 +206,9 @@ void main() {
       expect(review.months[1].netWorth, -7637178);
       expect(review.months[9].netWorth, -7556043);
       expect(review.latestNetWorth, -7316516);
-      // 推定月は実績集計に含めない (収入未追跡のため黒字月なし)。
-      expect(review.consecutiveSurplusMonths, 0);
-      expect(review.surplusToInvestmentYearToDate, 0);
+      // 収入未追跡でも10→11月の純資産増加は判定対象。12月は進行中。
+      expect(review.consecutiveSurplusMonths, 1);
+      expect(review.surplusToInvestmentYearToDate, 149881);
     });
 
     test('純資産推定: MF値が無い月は基準月1つなら差額横置き、他は線形補間', () {
@@ -159,7 +226,7 @@ void main() {
       expect(november.estimatedNetWorth, closeTo(-7556043, 0.01));
     });
 
-    test('純資産推定: MF値なしなら実績月間は線形補間、1月は最初の2実績月の傾きで外挿', () {
+    test('純資産推定: MF値なしなら実績月間は線形補間、1月は最初の実績値を横置き', () {
       final review = const AssetMonthlyCashflowReviewService().build(
         snapshots: [
           snap('2026-02', netWorth: -7637178),
@@ -176,7 +243,7 @@ void main() {
         isFalse,
       );
       const expected = <int, double>{
-        1: -7683966, // 2→5月の傾き (+46,788.67/月) で外挿
+        1: -7637178, // 最初の実績月である2月の純資産を横置き
         3: -7590389,
         4: -7543601,
         6: -7508658, // 5→10月の傾き (-11,846.2/月) で補間
@@ -202,12 +269,12 @@ void main() {
         expect(month.displayNetWorth, month.netWorth, reason: '$m月');
       }
       expect(review.latestNetWorth, -7316516);
-      // 推定月は実績集計に含めない (収入未追跡のため黒字月なし)。
-      expect(review.consecutiveSurplusMonths, 0);
-      expect(review.surplusToInvestmentYearToDate, 0);
+      // 実額同士の10→11月だけが完了月の純資産増加。
+      expect(review.consecutiveSurplusMonths, 1);
+      expect(review.surplusToInvestmentYearToDate, 149881);
     });
 
-    test('純資産推定: 最後の実績月より後は最後の2実績月の傾きで外挿', () {
+    test('純資産推定: 実績月の範囲外は最も近い実績値を横置き', () {
       final review = const AssetMonthlyCashflowReviewService().build(
         snapshots: [
           snap('2026-08', netWorth: -100),
@@ -216,10 +283,10 @@ void main() {
         asOf: DateTime(2026, 12, 27),
         moneyForwardNetByMonth: const {},
       );
-      expect(review.months[9].estimatedNetWorth, closeTo(-300, 0.01));
-      expect(review.months[10].estimatedNetWorth, closeTo(-400, 0.01));
-      expect(review.months[11].estimatedNetWorth, closeTo(-500, 0.01));
-      expect(review.months[6].estimatedNetWorth, closeTo(0, 0.01));
+      expect(review.months[9].estimatedNetWorth, closeTo(-200, 0.01));
+      expect(review.months[10].estimatedNetWorth, closeTo(-200, 0.01));
+      expect(review.months[11].estimatedNetWorth, closeTo(-200, 0.01));
+      expect(review.months[6].estimatedNetWorth, closeTo(-100, 0.01));
 
       final single = const AssetMonthlyCashflowReviewService().build(
         snapshots: [snap('2026-06', netWorth: -5000)],
@@ -237,7 +304,7 @@ void main() {
       expect(none.months.every((m) => m.estimatedNetWorth == null), isTrue);
     });
 
-    test('黒字3か月連続(完了月)で外食解禁、未追跡で途切れる', () {
+    test('純資産増減ゼロも黒字に含め、3か月連続で外食解禁、実額欠損で途切れる', () {
       final base = [
         snap('2026-08', netWorth: 0, income: 300000, paid: 200000),
         snap('2026-09', netWorth: 0, income: 300000, paid: 200000),
@@ -248,13 +315,17 @@ void main() {
         snapshots: base,
         asOf: DateTime(2026, 12, 26),
       );
-      expect(review.consecutiveSurplusMonths, 4);
+      // 8月は前月実額なし。9〜11月は純資産増減ゼロで3か月連続。
+      expect(review.months[7].isSurplus, isFalse);
+      expect(review.months[8].netWorthChange, 0);
+      expect(review.consecutiveSurplusMonths, 3);
       expect(review.eatingOutUnlocked, isTrue);
+      expect(review.surplusToInvestmentYearToDate, 0);
 
       final broken = const AssetMonthlyCashflowReviewService().build(
         snapshots: [
-          ...base.take(3),
-          snap('2026-11', netWorth: 0, paid: 200000), // 収入未追跡
+          ...base.take(2),
+          base.last, // 10月の実額が欠損し、11月の純資産増減も算出不可。
         ],
         asOf: DateTime(2026, 12, 26),
       );
@@ -355,19 +426,19 @@ void main() {
       final january = review.months[0];
       expect(january.income, 484955);
       expect(january.incomeFromPayslip, isTrue);
-      // 収入は推定で上書きされず、不足する純資産・支出だけ推定補完。
+      // 収入は推定で上書きされず、不足する純資産・支払済返済等だけ推定補完。
       expect(january.estimatedIncome, isNull);
       expect(january.estimatedNetWorth, isNotNull);
       expect(january.estimatedExpense, isNotNull);
-      expect(january.missingFields, ['月末残高', '支出']);
-      // 支出不明のため黒字判定しない (推定収支は表示専用)。
+      expect(january.missingFields, ['月末残高', '支払済返済等']);
+      // 純資産実額がないため黒字判定しない (推定値は表示専用)。
       expect(january.cashflow, isNull);
       expect(january.isSurplus, isFalse);
       expect(january.estimatedCashflow, isNotNull);
       final september = review.months[8];
       expect(september.income, 416709);
       expect(september.estimatedIncome, isNull);
-      // 不足月には収入実額の月も含まれるが、不足項目は月末残高・支出。
+      // 収入実額がある月の不足項目は月末残高・支払済返済等。
       expect(review.missingMonths.map((m) => m.month), [
         1,
         2,
@@ -381,18 +452,17 @@ void main() {
       ]);
       expect(
         review.missingMonths.firstWhere((m) => m.month == 5).missingFields,
-        ['月末残高', '収入', '支出'],
+        ['月末残高', '収入', '支払済返済等'],
       );
-      // 推定・収入のみ月は連続黒字と投資原資に含めない。
-      // 完了黒字は10月 (71,286) と11月 (41,120) のみで、9月で途切れる。
-      expect(review.consecutiveSurplusMonths, 2);
+      // 10月は前月実額なし。11月は返済後残りが正でも純資産は減少。
+      expect(review.consecutiveSurplusMonths, 0);
       expect(review.eatingOutUnlocked, isFalse);
-      expect(review.surplusToInvestmentYearToDate, 71286 + 41120);
+      expect(review.surplusToInvestmentYearToDate, 0);
       expect(review.latestNetWorth, -7209703);
       expect(review.latestNetWorthMonth?.monthKey, '2026-12');
     });
 
-    test('給与明細実額: 支出不明月が連続黒字を途切れさせる', () {
+    test('給与明細実額: 前月の純資産実額がない月は連続黒字に含めない', () {
       final review = const AssetMonthlyCashflowReviewService().build(
         snapshots: [snap('2026-11', netWorth: 0, income: 400000, paid: 300000)],
         asOf: DateTime(2026, 12, 27),
@@ -402,10 +472,10 @@ void main() {
           '2026-10': 500000,
         },
       );
-      // 8〜10月は収入実額のみで支出不明のため黒字3か月連続にならない。
-      expect(review.consecutiveSurplusMonths, 1);
+      // 10月は収入実額のみ。11月も前月比純資産増減を算出できない。
+      expect(review.consecutiveSurplusMonths, 0);
       expect(review.eatingOutUnlocked, isFalse);
-      expect(review.surplusToInvestmentYearToDate, 100000);
+      expect(review.surplusToInvestmentYearToDate, 0);
     });
 
     test('給与明細実額: スナップショット収入と二重計上しない', () {
@@ -431,7 +501,7 @@ void main() {
       expect(october.income, 421286);
       expect(october.incomeFromPayslip, isFalse);
       final november = review.months[10];
-      // 収入未追跡月は明細実額で埋め、支出実額と合わせて黒字判定できる。
+      // 明細実額で収入を補完。黒字判定は10→11月の純資産増減ゼロによる。
       expect(november.income, 491120);
       expect(november.incomeFromPayslip, isTrue);
       expect(november.cashflow, 41120);
@@ -570,10 +640,11 @@ void main() {
     final note = find.byKey(const Key('asset_monthly_review_estimate_note'));
     expect(note, findsOneWidget);
     final noteText = tester.widget<Text>(note).data!;
-    expect(noteText, contains('推定: マネーフォワード連携口座の月末残高に、未連携分を実績月から補間して加算'));
-    expect(noteText, contains('銀行など一部口座のみ'));
-    expect(noteText, contains('負債の大半は未連携'));
-    expect(noteText, contains('部分カバレッジ'));
+    expect(noteText, contains('マネーフォワード（MF）連携口座の月末残高'));
+    expect(noteText, contains('差額を加算'));
+    expect(noteText, contains('範囲外では最も近い基準月の差額をそのまま使用'));
+    expect(noteText, contains('負債の大半が未連携'));
+    expect(noteText, contains('MF残高単体は総純資産ではありません'));
     // MF値が無い月のフォールバック (線形補間) も説明する。
     expect(find.textContaining('線形補間'), findsOneWidget);
     expect(find.textContaining('平均月次増減'), findsNothing);
@@ -584,7 +655,11 @@ void main() {
     expect(find.text('推定（破線）'), findsOneWidget);
     expect(find.textContaining('データ追加のお願い'), findsOneWidget);
     expect(find.textContaining('長期スパンで見直す'), findsOneWidget);
-    expect(find.textContaining('黒字額は株式投資へ'), findsOneWidget);
+    expect(find.textContaining('純資産増加合計'), findsOneWidget);
+    expect(find.textContaining('純資産増減'), findsWidgets);
+    expect(find.textContaining('返済後残り'), findsWidgets);
+    expect(find.textContaining('調整額'), findsWidgets);
+    expect(find.text('カテゴリ別支出（当給料サイクル）'), findsOneWidget);
     expect(
       find.byKey(const Key('asset_monthly_review_goal_chart')),
       findsOneWidget,
@@ -655,7 +730,7 @@ void main() {
       ),
     );
     await tester.pump();
-    // 1月行: 収入は給与明細実額、純資産・支出は推定と分けて表示。
+    // 1月行: 収入は給与明細実額、純資産・支払済返済等は推定と分けて表示。
     final januaryRow = find.byKey(
       const Key('asset_monthly_review_row_2026-01'),
     );
@@ -667,17 +742,23 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: januaryRow, matching: find.textContaining('支出 ≈')),
+      find.descendant(
+        of: januaryRow,
+        matching: find.textContaining('支払済返済等 ≈'),
+      ),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: januaryRow, matching: find.text('支出未登録')),
+      find.descendant(
+        of: januaryRow,
+        matching: find.text('判定対象外'),
+      ),
       findsOneWidget,
     );
     // データ追加のお願いは不足項目を月ごとに示し、収入不足と誤解させない。
-    expect(find.textContaining('1月・9月は月末残高・支出'), findsWidgets);
+    expect(find.textContaining('1月・9月は月末残高・支払済返済等'), findsWidgets);
     expect(
-      find.textContaining('2月・3月・4月・5月・6月・7月・8月は月末残高・収入・支出'),
+      find.textContaining('2月・3月・4月・5月・6月・7月・8月は月末残高・収入・支払済返済等'),
       findsWidgets,
     );
   });

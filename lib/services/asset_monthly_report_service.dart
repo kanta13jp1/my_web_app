@@ -131,7 +131,7 @@ class AssetMonthlyReportService {
       ['収入', _num(report.income), report.incomeIsEstimate ? '推定' : ''],
       ['支出', _num(report.expense), report.expenseIsEstimate ? '推定' : ''],
       [
-        '黒字額（収入-支出）',
+        '返済後残り(収入-支払済返済等)',
         _num(report.cashflow),
         report.cashflowIsEstimate ? '推定' : '',
       ],
@@ -142,13 +142,13 @@ class AssetMonthlyReportService {
       ['支払済', _num(report.paidPayment), ''],
       ['未払い', _num(report.unpaidPayment), ''],
       [
-        '外食禁止進捗（連続黒字月数）',
+        '外食禁止進捗（連続黒字月数・完了月の純資産増減が0円以上で黒字）',
         '${report.consecutiveSurplusMonths}',
         report.eatingOutUnlocked ? '3か月達成・解禁' : '3か月連続まで外食禁止',
       ],
-      ['年初来 黒字額合計（株式投資へ回す原資）', _num(report.surplusToInvestmentYearToDate), ''],
+      ['年初来 純資産増加合計(株式投資へ回す原資の目安)', _num(report.surplusToInvestmentYearToDate), ''],
       [
-        '当月 黒字額の株式投資記録',
+        '当月 純資産増加分の株式投資記録',
         _num(report.investmentRecord?.amount),
         report.investmentRecord == null
             ? '記録なし'
@@ -204,16 +204,16 @@ $estimateNote
 <tr><th>項目</th><th>金額</th></tr>
 <tr><td>収入${report.incomeIsEstimate ? '（推定）' : ''}</td><td class="num">${yen(report.income)}</td></tr>
 <tr><td>支出${report.expenseIsEstimate ? '（推定）' : ''}</td><td class="num">${yen(report.expense)}</td></tr>
-<tr><td>黒字額（収入−支出）${report.cashflowIsEstimate ? '（推定）' : ''}</td><td class="num">${yen(report.cashflow)}</td></tr>
+<tr><td>返済後残り(収入-支払済返済等)${report.cashflowIsEstimate ? '（推定）' : ''}</td><td class="num">${yen(report.cashflow)}</td></tr>
 <tr><td>純資産${report.netWorthIsEstimate ? '（推定）' : ''}</td><td class="num">${yen(report.netWorth)}</td></tr>
 <tr><td>余剰残金（現在・支払予定を全て引いた後）</td><td class="num">${yen(report.surplusCash)}</td></tr>
 <tr><td>手元資金（現金・全預金・現在）</td><td class="num">${yen(report.cashLikeTotal)}</td></tr>
 <tr><td>支払予定合計</td><td class="num">${yen(report.scheduledPayment)}</td></tr>
 <tr><td>支払済</td><td class="num">${yen(report.paidPayment)}</td></tr>
 <tr><td>未払い</td><td class="num">${yen(report.unpaidPayment)}</td></tr>
-<tr><td>外食禁止進捗（連続黒字月数）</td><td class="num">${report.consecutiveSurplusMonths} / 3か月${report.eatingOutUnlocked ? '（解禁）' : '（外食禁止中）'}</td></tr>
-<tr><td>年初来 黒字額合計（株式投資へ回す原資）</td><td class="num">${yen(report.surplusToInvestmentYearToDate)}</td></tr>
-<tr><td>当月 黒字額の株式投資記録</td><td class="num">${report.investmentRecord == null ? '記録なし' : yen(report.investmentRecord!.amount)}</td></tr>
+<tr><td>外食禁止進捗（連続黒字月数・完了月の純資産増減が0円以上で黒字）</td><td class="num">${report.consecutiveSurplusMonths} / 3か月${report.eatingOutUnlocked ? '（解禁）' : '（外食禁止中）'}</td></tr>
+<tr><td>年初来 純資産増加合計(株式投資へ回す原資の目安)</td><td class="num">${yen(report.surplusToInvestmentYearToDate)}</td></tr>
+<tr><td>当月 純資産増加分の株式投資記録</td><td class="num">${report.investmentRecord == null ? '記録なし' : yen(report.investmentRecord!.amount)}</td></tr>
 </table>
 <h2>カテゴリ別支出（当給料サイクル）</h2>
 <table><tr><th>カテゴリ</th><th>金額</th></tr>$categories</table>

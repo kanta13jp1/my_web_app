@@ -4,14 +4,11 @@ import '../models/asset_liability_workbook.dart';
 ///
 /// - 純資産目標 ¥10,000,000 と実績の月次推移。記録なし月は
 ///   マネーフォワード連携口座の月末残高 (一部口座のみ) に、実績月との
-///   差額 (未連携分) を補間して加算した推定値で補完する。MF値や差額の
-///   基準月が無い月は前後の実績月の線形補間 (範囲外は端の2実績月の
-///   傾きで外挿) にフォールバックする。推定と明記し実績集計 (連続黒字・
-///   投資原資・長期スパン実績) には一切含めない。実データが入れば推定は
-///   置き換わる。
-/// - 月次収支が黒字3か月連続するまで外食禁止 (完了月のみで判定)。
-/// - 毎月の黒字額は基本的に株式投資へ回す。
-/// - 3か月/半年/1年/3年/5年/10年スパンで支出・黒字を見直す。
+///   差額を加える。MF値や基準月がなければ実績純資産を補間する。
+///   いずれも範囲外は端の値を維持し、推定は表示にのみ使う。
+/// - 完了月の純資産増減が実額で3か月連続して0以上なら外食解禁。
+/// - 純資産増加合計を投資原資の目安とする。
+/// - 長期スパンでは支払済返済等と返済後残りを集計する。
 ///
 /// 金額は既存の月次スナップショットと、スナップショット収入が無い月への
 /// 給与明細実額 (actualIncomeByMonth) から deterministic に集計し、
@@ -21,11 +18,11 @@ import '../models/asset_liability_workbook.dart';
 /// 過去月スナップショットは給与明細の後登録で自動再構築されないため、
 /// 明細だけ登録済みの月 (例: 2026年1〜4・9月) はスナップショットが無く、
 /// 従来は収入まで推定で丸ごと置換されていた。収入実額がある月は収入を
-/// 実額表示し、不足する月末残高・支出だけを推定補完する。支出が不明な
-/// 月は cashflow=null とし、黒字判定・連続黒字・投資原資に含めない。
+/// 実額表示し、不足する月末残高・支払済返済等だけを推定補完する。
 class AssetMonthlyReviewMonth {
   final String monthKey;
   final double? netWorth;
+  final double? previousNetWorth;
   final double? income;
   final double? expense;
   final double? scheduledPayment;
@@ -49,12 +46,13 @@ class AssetMonthlyReviewMonth {
   final double? estimatedExpense;
 
   /// [estimatedNetWorth] がMF月末残高+補間差額で推定された (true) か、
-  /// 実績月の線形補間・外挿にフォールバックした (false) か。
+  /// 実績純資産の補間・端の値の維持にフォールバックした (false) か。
   final bool netWorthEstimateFromMoneyForward;
 
   const AssetMonthlyReviewMonth({
     required this.monthKey,
     required this.netWorth,
+    this.previousNetWorth,
     required this.income,
     required this.expense,
     required this.scheduledPayment,
@@ -73,11 +71,11 @@ class AssetMonthlyReviewMonth {
 
   bool get hasRecord => netWorth != null || expense != null || income != null;
 
-  /// 不足している実データ項目の表示名 (月末残高・収入・支出)。
+  /// 不足している実データ項目の表示名。
   List<String> get missingFields => [
     if (netWorth == null) '月末残高',
     if (income == null) '収入',
-    if (expense == null) '支出',
+    if (expense == null) '支払済返済等',
   ];
 
   /// 推定補完された項目が1つでもあるか (収入実額+他項目推定の混在月も含む)。
@@ -86,10 +84,7 @@ class AssetMonthlyReviewMonth {
       estimatedIncome != null ||
       estimatedExpense != null;
 
-  /// 推定を含む収支 (表示専用)。実額同士の [cashflow] がある月は null。
-  ///
-  /// 収入実額・支出推定の月では実額収入から推定支出を引いた参考値になるが、
-  /// 黒字判定・連続黒字・投資原資には一切使わない。
+  /// 推定を含む返済後残り (表示専用)。実額の [cashflow] があれば null。
   double? get estimatedCashflow {
     if (cashflow != null) return null;
     final incomeValue = income ?? estimatedIncome;
@@ -102,12 +97,29 @@ class AssetMonthlyReviewMonth {
   double? get displayNetWorth => netWorth ?? estimatedNetWorth;
   bool get isCompleted => !isCurrentMonth && !isFutureMonth;
 
-  /// 黒字額 (収入 − 支出)。収入未追跡・記録なしは null。
+  /// 返済後残り (収入 − 支払済返済等)。生活費等を網羅しない。
   double? get cashflow =>
       (income == null || expense == null) ? null : income! - expense!;
 
+  /// 完了月の純資産増減。前月・当月の月末実額がそろう場合のみ算出する。
+  double? get netWorthChange {
+    final previous = previousNetWorth;
+    final current = netWorth;
+    if (!isCompleted || previous == null || current == null) return null;
+    return current - previous;
+  }
+
+  /// 未記録の生活支出・カード新規利用・利息・評価損益・記録範囲の変更等を
+  /// 含む差額であり、実測支出ではない。実額が不足する場合は null。
+  double? get adjustment {
+    final change = netWorthChange;
+    final remainder = cashflow;
+    if (change == null || remainder == null) return null;
+    return change - remainder;
+  }
+
   bool get isSurplus {
-    final value = cashflow;
+    final value = netWorthChange;
     return value != null && value >= 0;
   }
 
@@ -119,16 +131,16 @@ class AssetMonthlyReviewHorizon {
   final String label;
   final int months;
 
-  /// 目標到達に必要な月平均黒字額。現在純資産が不明なら null。
+  /// 目標到達に必要な月平均純資産増加。現在純資産が不明なら null。
   final double? requiredMonthlySurplus;
 
-  /// 直近 [months] か月 (当月含む) のうち収入追跡済みの月数。
+  /// 直近 [months] か月 (当月含む) のうち返済後残りを算出できる月数。
   final int trackedMonths;
 
-  /// 直近 [months] か月の累計キャッシュフロー (追跡済み月のみ)。
+  /// 直近 [months] か月の返済後残り累計 (追跡済み月のみ)。
   final double trackedCashflowTotal;
 
-  /// 直近 [months] か月の追跡済み支出合計。
+  /// 直近 [months] か月の支払済返済等合計 (追跡済み月のみ)。
   final double trackedExpenseTotal;
 
   const AssetMonthlyReviewHorizon({
@@ -171,10 +183,10 @@ class AssetMonthlyCashflowReview {
   List<AssetMonthlyReviewMonth> get recordedMonths =>
       months.where((m) => m.hasRecord).toList(growable: false);
 
-  /// 月末残高または支出の実データが不足する月 (未来月除く)。
+  /// 月末残高または支払済返済等の実データが不足する月 (未来月除く)。
   ///
   /// 収入だけ給与明細実額がある月も含むが、その月の不足項目は
-  /// [AssetMonthlyReviewMonth.missingFields] で月末残高・支出と分かる。
+  /// [AssetMonthlyReviewMonth.missingFields] で確認できる。
   /// スナップショットがあり収入だけ未追跡の月は従来どおり含めない
   /// (月別明細の「収入未登録」表示で示す)。
   List<AssetMonthlyReviewMonth> get missingMonths => months
@@ -205,7 +217,7 @@ class AssetMonthlyCashflowReview {
 
   /// 完了月の直近から数えた連続黒字月数。
   ///
-  /// 当月 (進行中) は数えない。赤字・収入未追跡・記録なしの月で途切れる。
+  /// 進行中の当月は除く。純資産が減少した月や増減不明の月で途切れる。
   int get consecutiveSurplusMonths {
     var streak = 0;
     for (final month in months.reversed) {
@@ -221,21 +233,21 @@ class AssetMonthlyCashflowReview {
 
   bool get eatingOutUnlocked => consecutiveSurplusMonths >= 3;
 
-  /// 年初来の黒字額合計 (完了月・追跡済み・黒字月のみ) = 株式投資へ回す原資。
+  /// 年初来の純資産増加合計 (投資原資の目安)。完了月の正の増減のみ。
   double get surplusToInvestmentYearToDate {
     var total = 0.0;
     for (final month in months) {
-      if (month.isCompleted && month.isSurplus) {
-        total += month.cashflow!;
-      }
+      final change = month.netWorthChange;
+      if (change != null && change > 0) total += change;
     }
     return total;
   }
 
-  /// 直近の完了黒字月 (投資へ回す対象)。なければ null。
+  /// 純資産が増加した直近の完了月。横ばいは投資原資がないため除く。
   AssetMonthlyReviewMonth? get latestCompletedSurplusMonth {
     for (final month in months.reversed) {
-      if (month.isCompleted && month.isSurplus) return month;
+      final change = month.netWorthChange;
+      if (change != null && change > 0) return month;
     }
     return null;
   }
@@ -315,7 +327,7 @@ class AssetMonthlyCashflowReviewService {
     double? currentNetWorth,
 
     /// 当給料サイクルの収入・支出実績。当月の収入が未登録 (null/0) の
-    /// ときに連携し、黒字判定不能を解消する (推定とは区別する)。
+    /// ときに表示用に連携する。進行中の当月は黒字判定から除く。
     double? salaryCycleIncome,
     double? salaryCycleExpense,
 
@@ -362,6 +374,8 @@ class AssetMonthlyCashflowReviewService {
         _month(
           key: '${asOf.year}-${month.toString().padLeft(2, '0')}',
           snapshot: byKey['${asOf.year}-${month.toString().padLeft(2, '0')}'],
+          previousNetWorth:
+              byKey[_monthKey(DateTime(asOf.year, month - 1))]?.netWorth,
           currentKey: currentKey,
           actualIncome:
               actualIncome['${asOf.year}-${month.toString().padLeft(2, '0')}'],
@@ -447,7 +461,7 @@ class AssetMonthlyCashflowReviewService {
   ///
   /// - 純資産: 現在値があれば推定・古い記録より優先する。
   /// - 収入: 未登録 (null/0) で給料サイクル収入があれば連携し、支出も
-  ///   同サイクルの実績にそろえる (収入だけ連携すると黒字が過大になる)。
+  ///   同サイクルの実績にそろえる。
   AssetMonthlyReviewMonth _linkCurrentMonth(
     AssetMonthlyReviewMonth month, {
     required double? currentNetWorth,
@@ -473,6 +487,7 @@ class AssetMonthlyCashflowReviewService {
     return AssetMonthlyReviewMonth(
       monthKey: month.monthKey,
       netWorth: currentNetWorth ?? month.netWorth,
+      previousNetWorth: month.previousNetWorth,
       income: linkCycleIncome
           ? salaryCycleIncome
           : linkPayslipIncome
@@ -493,7 +508,7 @@ class AssetMonthlyCashflowReviewService {
     );
   }
 
-  /// 月末残高または支出が不足する月 (未来月除く) の不足項目だけを
+  /// 月末残高または支払済返済等が不足する月 (未来月除く) の不足項目だけを
   /// 他月の実績から推定補完する。収入実額がある月は収入を推定で
   /// 上書きしない。スナップショットがあり収入だけ未追跡の月は
   /// 従来どおり推定しない (「収入未登録」と表示する)。
@@ -502,12 +517,10 @@ class AssetMonthlyCashflowReviewService {
   /// - 純資産: その月のMF月末残高 (連携口座のみ) + 補間した差額。
   ///   差額の基準月は純資産実績とMF値の両方がある月で、差額 =
   ///   実績純資産 − MF値 (未連携の負債等)。差額は基準月の間を線形補間し、
-  ///   最初の基準月より前は最初の2基準月の傾き、最後の基準月より後は
-  ///   最後の2基準月の傾きで外挿する。基準月が1か月だけなら差額を横置き。
-  ///   その月のMF値が無い、または基準月が無い場合は、前後の実績月の
-  ///   線形補間 (範囲外は端の2実績月の傾きで外挿、実績1か月なら横置き)
-  ///   にフォールバックする。実績ゼロなら推定しない。
-  /// - 収入・支出: 収入・支出とも実額の追跡済み月の平均。
+  ///   範囲外は最も近い基準月の差額を使う。MF値または基準月がなければ
+  ///   実績純資産を線形補間し、範囲外は最も近い実績値を使う。
+  ///   純資産実績がなければ推定しない。
+  /// - 収入・支払済返済等: 両方に実額がある月の平均。
   /// 推定値は表示専用で、黒字判定・連続黒字・投資原資・実績平均には含めない。
   /// MF値は推定にのみ使い、netWorth (実績) には書き込まない。
   List<AssetMonthlyReviewMonth> _withEstimates(
@@ -574,6 +587,7 @@ class AssetMonthlyCashflowReviewService {
     return AssetMonthlyReviewMonth(
       monthKey: month.monthKey,
       netWorth: month.netWorth,
+      previousNetWorth: month.previousNetWorth,
       income: month.income,
       expense: month.expense,
       scheduledPayment: month.scheduledPayment,
@@ -591,23 +605,16 @@ class AssetMonthlyCashflowReviewService {
     );
   }
 
-  /// [points] は月昇順の (月, 値)。前後の点で線形補間し、範囲外は端の
-  /// 2点の傾きで外挿する (平均増減での延長は境目で不自然な段差が出る
-  /// ため使わない)。1点だけならその値を横置き。
+  /// 月昇順の [points] の間を線形補間し、範囲外では端の値を維持する。
   double _interpolate(int month, List<({int month, double value})> points) {
-    if (points.length == 1) return points.single.value;
+    if (month <= points.first.month) return points.first.value;
+    if (month >= points.last.month) return points.last.value;
 
     double along(({int month, double value}) a, ({int month, double value}) b) {
       final slope = (b.value - a.value) / (b.month - a.month);
       return a.value + slope * (month - a.month);
     }
 
-    if (month < points.first.month) {
-      return along(points[0], points[1]);
-    }
-    if (month > points.last.month) {
-      return along(points[points.length - 2], points.last);
-    }
     for (var i = 0; i < points.length - 1; i++) {
       final before = points[i];
       final after = points[i + 1];
@@ -622,6 +629,7 @@ class AssetMonthlyCashflowReviewService {
   AssetMonthlyReviewMonth _month({
     required String key,
     required AssetLiabilityMonthlySnapshot? snapshot,
+    required double? previousNetWorth,
     required String currentKey,
     required double? actualIncome,
   }) {
@@ -631,6 +639,7 @@ class AssetMonthlyCashflowReviewService {
     return AssetMonthlyReviewMonth(
       monthKey: key,
       netWorth: snapshot?.netWorth,
+      previousNetWorth: previousNetWorth,
       // スナップショット収入 (受取済み合計) がある月はそれを正とし、
       // 給与明細実額は足さない (二重計上防止)。無い月だけ実額で埋める。
       income: snapshotIncome ?? payslipIncome,
