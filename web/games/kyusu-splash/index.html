@@ -31,7 +31,7 @@
   button{font:inherit;font-size:20px;font-weight:bold;padding:10px 34px;margin:14px 8px 0;border:none;border-radius:30px;cursor:pointer;background:#f3e9d8;color:#3a2a1c;box-shadow:0 4px 0 #9c8466}
   button:hover{background:#fff}
   .hidden{display:none!important}
-  #muteBtn,#hubLink{position:fixed;z-index:20;background:rgba(36,26,18,.88);color:#fff;border:1px solid rgba(255,255,255,.55);border-radius:999px;padding:7px 13px;font-size:13px;text-decoration:none;cursor:pointer} #muteBtn{right:12px;bottom:12px} #hubLink{left:12px;top:52px} #touch{position:fixed;inset:auto 0 64px 0;display:none;justify-content:space-between;padding:0 18px;z-index:15;pointer-events:none} #touch button{pointer-events:auto;width:92px;height:92px;border-radius:50%;opacity:.82;font-size:15px} @media(pointer:coarse){#touch{display:flex}#help{display:none}#status{bottom:172px;width:170px}#feed{top:96px}} #err{position:fixed;left:0;right:0;bottom:0;background:#a00;color:#fff;font:12px monospace;padding:4px;white-space:pre-wrap}
+  #muteBtn,#hubLink{position:fixed;z-index:20;background:rgba(36,26,18,.88);color:#fff;border:1px solid rgba(255,255,255,.55);border-radius:999px;padding:7px 13px;font-size:13px;text-decoration:none;cursor:pointer} #muteBtn{right:12px;bottom:12px} #hubLink{left:12px;top:52px} #touch{position:fixed;inset:auto 0 64px 0;display:none;justify-content:space-between;padding:0 18px;z-index:15;pointer-events:none} #touch button{pointer-events:auto;width:92px;height:92px;border-radius:50%;opacity:.82;font-size:15px} @media(pointer:coarse){#touch{display:flex}#help{display:none}#status{bottom:172px;width:170px}#feed{top:96px}} #minimap{position:fixed;left:12px;top:106px;width:112px;height:112px;border:2px solid rgba(255,255,255,.7);border-radius:8px;z-index:14;pointer-events:none;background:#d8cdbb;opacity:.94}#bigBtn{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:16;margin:0;padding:10px 22px;font-size:16px;white-space:nowrap}#bigBtn:disabled{opacity:.45;cursor:default}@media(pointer:coarse){#minimap{width:84px;height:84px;top:100px}#bigBtn{bottom:168px;font-size:14px;padding:8px 16px}}#err{position:fixed;left:0;right:0;bottom:0;background:#a00;color:#fff;font:12px monospace;padding:4px;white-space:pre-wrap}
 </style>
 </head>
 <body>
@@ -52,13 +52,13 @@
   <div id="help"></div>
 </div>
 
-<a id="hubLink" href="/games/">← ゲーム一覧</a><button id="muteBtn" type="button">♪ ON</button><div id="touch"><button id="moveBtn" type="button">移動<br>ドラッグ</button><button id="fireBtn" type="button">注ぐ<br>長押し</button></div>
+<a id="hubLink" href="/games/">← ゲーム一覧</a><button id="muteBtn" type="button">♪ ON</button><canvas id="minimap" width="96" height="96"></canvas><button id="bigBtn" type="button" class="hidden">大注ぎ（タンク50）</button><div id="touch"><button id="moveBtn" type="button">移動<br>ドラッグ</button><button id="fireBtn" type="button">注ぐ<br>長押し</button></div>
 <div id="title" class="overlay">
   <h1>急須スプラッシュ</h1>
   <h2>～ 釉薬（うわぐすり）3対3 塗り合いバトル ～</h2>
   <p>あなたは<b style="color:var(--a)">青磁チーム</b>の急須。注ぎ口から釉薬を注いで床を塗ろう！<br>
      90秒後、<b>塗った面積（％）</b>が多いチームの勝ち。</p>
-  <p style="font-size:14px;opacity:.85">WASD / 矢印：移動　マウス：狙う　左クリック長押し：注ぐ　C：カメラ切替<br>スマホ：左ボタンで移動方向、右ボタン長押しで注ぐ<br>2人対戦：1PはWASD＋マウス、2P（柿釉）は矢印キー移動＋「/」長押しで注ぐ（向き＝移動方向）<br>
+  <p style="font-size:14px;opacity:.85">WASD / 矢印：移動　マウス：狙う　左クリック長押し：注ぐ　Space：大注ぎ（タンク50で扇状に9発）　C：カメラ切替<br>左上のミニマップで塗り分布と全員の位置が見えます。結果画面に割った数・塗り返したマス数が出ます。<br>スマホ：左ボタンで移動方向、右ボタン長押しで注ぐ<br>2人対戦：1PはWASD＋マウス、2P（柿釉）は矢印キー移動＋「/」長押しで注ぐ（向き＝移動方向）<br>
      自分の色の上は速く動けて釉薬が早く溜まる。相手の色の上は遅くなり、少しずつ傷む。<br>
      相手に釉薬を当てると耐久が減り、0になると割れて3秒後に窯元（陣地）で復活。</p>
   <p style="font-size:12px;opacity:.65">素材・音源はすべてコード生成。3D描画にthree.js（MIT License）を使用。</p>
@@ -193,7 +193,7 @@ function resetPaint() {
   }
   paintDirty = true;
 }
-function paintCircle(x, z, r, team) {
+function paintCircle(x, z, r, team, owner = null) {
   let flipped = 0;
   const s = TEX / ARENA, [h, sat, l] = TEAM_HSL[team];
   pctx.fillStyle = `hsl(${h},${sat}%,${(l + (rand() - 0.5) * 8).toFixed(1)}%)`;
@@ -208,6 +208,7 @@ function paintCircle(x, z, r, team) {
     if (o >= 0) { counts[o]--; flipped++; }
     counts[team]++; grid[i] = team;
   }
+  if (owner) owner.flips += flipped;
   if (flipped >= 6 && !silent) spawnRing(x, z, team);
   paintDirty = true;
 }
@@ -227,12 +228,12 @@ function updateRings(dt) {
     if (r.life <= 0) { scene.remove(r.mesh); r.mesh.geometry.dispose(); r.mesh.material.dispose(); rings.splice(i, 1); }
   }
 }
-function splat(x, z, r, team) {
-  paintCircle(x, z, r, team);
+function splat(x, z, r, team, owner = null) {
+  paintCircle(x, z, r, team, owner);
   const n = 3 + Math.floor(rand() * 3);
   for (let i = 0; i < n; i++) {
     const a = rand() * Math.PI * 2, d = r * (0.7 + rand() * 0.6);
-    paintCircle(x + Math.cos(a) * d, z + Math.sin(a) * d, r * (0.2 + rand() * 0.25), team);
+    paintCircle(x + Math.cos(a) * d, z + Math.sin(a) * d, r * (0.2 + rand() * 0.25), team, owner);
   }
 }
 function ownerAt(x, z) {
@@ -284,6 +285,7 @@ class Unit {
     this.hp = 100; this.tank = 100; this.dead = false; this.respawn = 0;
     this.fireCd = 0; this.sinceFire = 9; this.lastHit = 9; this.hitFlash = 0; this.invuln = 1.5;
     this.walk = 0; this.moving = false; this.goal = null; this.think = 0; this.refilling = false;
+    this.kills = 0; this.flips = 0; this.bigCd = 0;
     this.strafe = 1; this.stuckT = 0; this.stuckPos = this.spawn.clone(); this.aimErrX = 0; this.aimErrZ = 0;
     this.root.visible = true;
   }
@@ -310,9 +312,10 @@ const drops = [];
 const shardGeo = new THREE.TetrahedronGeometry(0.16);
 const shards = [];
 
-function fire(u, tx, tz) {
-  if (u.fireCd > 0 || u.tank < 1.2) return false;
-  u.fireCd = 0.075; u.tank -= 1.2; u.sinceFire = 0;
+function fire(u, tx, tz, free = false) {
+  if (!free && (u.fireCd > 0 || u.tank < 1.2)) return false;
+  if (!free) u.tank -= 1.2;
+  u.fireCd = 0.075; u.sinceFire = 0;
   const sx = u.pos.x + Math.sin(u.facing) * 1.05, sz = u.pos.z + Math.cos(u.facing) * 1.05, sy = 0.95;
   let dx = tx - sx, dz = tz - sz;
   const dist = Math.min(10, Math.max(2.5, Math.hypot(dx, dz)));
@@ -326,6 +329,19 @@ function fire(u, tx, tz) {
   return true;
 }
 let pourTick = 0;
+// 大注ぎ: タンク50を消費し、狙い方向へ扇状に9発を一斉に注ぐ（クールダウン10秒）
+function bigPour(u, tx, tz) {
+  if (u.dead || u.tank < 50 || u.bigCd > 0) return false;
+  u.tank -= 50; u.bigCd = 10;
+  const base = Math.atan2(tx - u.pos.x, tz - u.pos.z);
+  const dist = Math.min(9, Math.max(4, Math.hypot(tx - u.pos.x, tz - u.pos.z)));
+  for (let i = -4; i <= 4; i++) {
+    const a = base + i * 0.16, d = dist * (1 - Math.abs(i) * 0.05);
+    fire(u, u.pos.x + Math.sin(a) * d, u.pos.z + Math.cos(a) * d, true);
+  }
+  if (!silent) { spawnRing(u.pos.x, u.pos.z, u.team); tone(392, 784, 0.22, 0.14, 'triangle'); }
+  return true;
+}
 
 function damage(u, amt, by) {
   if (u.dead || u.invuln > 0) return;
@@ -335,7 +351,8 @@ function damage(u, amt, by) {
 }
 function kill(u, by) {
   u.dead = true; u.respawn = 3; u.root.visible = false;
-  splat(u.pos.x, u.pos.z, 2.3, by.team);
+  by.kills++;
+  splat(u.pos.x, u.pos.z, 2.3, by.team, by);
   for (let i = 0; i < 12; i++) {
     const m = new THREE.Mesh(shardGeo, u.mat);
     m.position.set(u.pos.x, 0.6, u.pos.z);
@@ -359,7 +376,7 @@ function updateDrops(dt) {
       if (dx * dx + dz * dz < 0.6 && p.y < 1.5) { damage(u, 8, d.owner); remove = true; break; }
     }
     if (!remove && p.y < 1.6 && inBox(p.x, p.z, 0)) remove = true;
-    if (!remove && p.y <= 0) { splat(p.x, p.z, 0.95, d.team); remove = true; }
+    if (!remove && p.y <= 0) { splat(p.x, p.z, 0.95, d.team, d.owner); remove = true; }
     if (!remove && (Math.abs(p.x) > HALF + 1 || Math.abs(p.z) > HALF + 1)) remove = true;
     if (remove) { scene.remove(d.mesh); drops.splice(i, 1); }
   }
@@ -402,6 +419,8 @@ const aimPt = new THREE.Vector3(0, 0, 10), hitPt = new THREE.Vector3();
 addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'KeyC') camMode = 1 - camMode;
+  if (e.code === 'Space' && state === 'play' && !autoMode) { e.preventDefault(); if (!e.repeat) bigPour(player, aimPt.x, aimPt.z); }
+  if (e.code === 'Enter' && state === 'play' && twoPlayer && !e.repeat) bigPour(player2, player2.pos.x + Math.sin(player2.facing) * 7, player2.pos.z + Math.cos(player2.facing) * 7);
   if (e.code === 'Tab') { e.preventDefault(); if (autoMode) focusIdx = (focusIdx + 1) % units.length; }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
@@ -523,7 +542,8 @@ function updateBot(u, dt) {
   } else u.moving = false;
   const want = Math.atan2(ax - u.pos.x, az - u.pos.z);
   u.facing = turnToward(u.facing, want, dt * 10);
-  if (shoot && Math.abs(wrapAngle(want - u.facing)) < 0.4) fire(u, ax, az);
+  if (shoot && tgt && u.tank >= 90 && td > 3.5 && td < 9) bigPour(u, ax, az);
+  else if (shoot && Math.abs(wrapAngle(want - u.facing)) < 0.4) fire(u, ax, az);
   u.stuckT += dt;
   if (u.stuckT > 1) {
     if (u.pos.distanceTo(u.stuckPos) < 0.8) { chooseGoal(u); u.strafe *= -1; }
@@ -538,7 +558,7 @@ function updateUnit(u, dt) {
     if (u.respawn <= 0) u.reset();
     return;
   }
-  u.fireCd -= dt; u.sinceFire += dt; u.lastHit += dt; u.invuln = Math.max(0, u.invuln - dt);
+  u.fireCd -= dt; u.bigCd = Math.max(0, u.bigCd - dt); u.sinceFire += dt; u.lastHit += dt; u.invuln = Math.max(0, u.invuln - dt);
   const o = ownerAt(u.pos.x, u.pos.z);
   if (u.sinceFire > 0.3) u.tank = Math.min(100, u.tank + (o === u.team ? 40 : 14) * dt);
   if (o === 1 - u.team && u.hp > 30) u.hp = Math.max(30, u.hp - 8 * dt);
@@ -618,8 +638,8 @@ function startMatch(auto, two = false) {
   document.getElementById('help').innerHTML = autoMode
     ? 'Tab：注目する急須を切替<br>C：カメラ切替（追従／俯瞰）'
     : twoPlayer
-    ? '1P：WASD移動＋マウス狙い＋左クリック注ぐ<br>2P：矢印キー移動＋「/」長押しで注ぐ<br>C：カメラ切替（追従／俯瞰）'
-    : 'WASD / 矢印：移動<br>マウス：狙う　左クリック長押し：注ぐ<br>C：カメラ切替（追従／俯瞰）';
+    ? '1P：WASD移動＋マウス狙い＋左クリック注ぐ＋Space大注ぎ<br>2P：矢印キー移動＋「/」長押しで注ぐ＋Enter大注ぎ<br>C：カメラ切替（追従／俯瞰）'
+    : 'WASD / 矢印：移動<br>マウス：狙う　左クリック長押し：注ぐ<br>Space：大注ぎ　C：カメラ';
   state = 'countdown'; countdown = 3;
   initAudio(); if(actx&&actx.state==="suspended")actx.resume(); startBGM(); if(window.__mgUI)window.__mgUI.hideAll();
 }
@@ -640,10 +660,10 @@ function endMatch() {
   const shareUrl = roomCode ? `${location.origin}${location.pathname}?room=${roomCode}` : `${location.origin}${location.pathname}?seed=${seed}`;
   document.getElementById('resBody').innerHTML =
     `<span style="color:var(--a)">青磁 ${ra}%</span>　vs　<span style="color:var(--b)">柿釉 ${rb}%</span>` +
-    (autoMode ? '' : `<br><span style="font-size:17px">スコア ${score}${isRecord ? '　<b style="color:#ffd45a">NEW RECORD!</b>' : `　ベスト ${best}`}</span>`) +
+    (autoMode ? `<br><span style="font-size:15px">最多キル ${Math.max(...units.map(u => u.kills))}　最多塗り返し ${Math.max(...units.map(u => u.flips))}マス</span>` : `<br><span style="font-size:15px">あなた: 割った数 ${player.kills}　塗り返し ${player.flips}マス${twoPlayer ? `　／　2P: 割った数 ${player2.kills}　塗り返し ${player2.flips}マス` : ''}</span><br><span style="font-size:17px">スコア ${score}${isRecord ? '　<b style="color:#ffd45a">NEW RECORD!</b>' : `　ベスト ${best}`}</span>`) +
     `<br><span style="font-size:13px;opacity:.75">同じ条件で対戦（seed=${seed}）: <a href="${shareUrl}" style="color:#9fd8d2">${shareUrl}</a></span>`;
   showCenter('そこまで！', 1.2);
-  window.__result = { winner: ra === rb ? 'draw' : (a > b ? 0 : 1), a: +ra, b: +rb, seed, score, twoPlayer }; stopBGM(); if(!autoMode&&window.__mgUI)setTimeout(()=>window.__mgUI.showOver(),1400);
+  window.__result = { winner: ra === rb ? 'draw' : (a > b ? 0 : 1), a: +ra, b: +rb, seed, score, twoPlayer, kills: units.map(u => u.kills), flips: units.map(u => u.flips) }; stopBGM(); if(!autoMode&&window.__mgUI)setTimeout(()=>window.__mgUI.showOver(),1400);
   const showResult = () => { if (state !== 'end') return; centerUntil = 0; $('center').textContent = ''; $('result').classList.remove('hidden'); };
   if (silent) showResult(); else setTimeout(showResult, 1300);
   if (!silent) { beep(523, 0.15); setTimeout(() => beep(784, 0.3), 160); }
@@ -658,7 +678,29 @@ function showCenter(text, dur) { $('center').textContent = text; centerUntil = s
 let focusIdx = 0, camMode = 0;
 function focusUnit() { return autoMode ? units[focusIdx] : player; }
 
+const mmCtx = document.getElementById('minimap').getContext('2d');
+let mmLast = 0;
+function drawMinimap() {
+  const now = performance.now(); if (now - mmLast < 150) return; mmLast = now;
+  for (let gz = 0; gz < GRID; gz++) for (let gx = 0; gx < GRID; gx++) {
+    const o = grid[gz * GRID + gx];
+    mmCtx.fillStyle = o === -2 ? '#7b5b48' : o === -1 ? '#d8cdbb' : TEAM_COLORS[o];
+    mmCtx.fillRect(gx, gz, 1, 1);
+  }
+  for (const u of units) {
+    if (u.dead) continue;
+    const x = (u.pos.x + HALF) / ARENA * GRID, y = (u.pos.z + HALF) / ARENA * GRID;
+    mmCtx.beginPath(); mmCtx.arc(x, y, u === player || (twoPlayer && u === player2) ? 3.4 : 2.4, 0, Math.PI * 2);
+    mmCtx.fillStyle = TEAM_COLORS[u.team]; mmCtx.fill();
+    mmCtx.lineWidth = 1.4; mmCtx.strokeStyle = u === player ? '#ffffff' : (twoPlayer && u === player2) ? '#ffd45a' : 'rgba(0,0,0,.55)'; mmCtx.stroke();
+  }
+}
 function updateHUD() {
+  drawMinimap();
+  const bb = $('bigBtn');
+  const showBig = !autoMode && (state === 'play' || state === 'countdown');
+  bb.classList.toggle('hidden', !showBig);
+  if (showBig) { const ready = player.tank >= 50 && player.bigCd <= 0 && !player.dead; bb.disabled = !ready; bb.textContent = player.bigCd > 0 ? `大注ぎ あと${Math.ceil(player.bigCd)}秒` : ready ? '大注ぎ！（タンク50）' : `大注ぎ（タンク${Math.floor(player.tank)}/50）`; }
   const s = Math.ceil(timeLeft);
   $('timer').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   $('timer').style.color = s <= 10 && state === 'play' ? '#ffd45a' : '#fff';
@@ -783,6 +825,7 @@ $('roomBtn').onclick = async () => {
   try { await navigator.clipboard.writeText(url); $('roomLine').innerHTML += '<br>招待リンクをコピーしました'; } catch (e) {}
 };
 
+$('bigBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (state === 'play' && !autoMode) bigPour(player, aimPt.x, aimPt.z); });
 const muteBtn=$('muteBtn'); const drawMute=()=>muteBtn.textContent=muted?'♪ OFF':'♪ ON'; drawMute();
 muteBtn.onclick=e=>{e.stopPropagation();muted=!muted;try{localStorage.setItem('kyusuSplashMuted',muted?'1':'0')}catch(err){} if(masterGain)masterGain.gain.value=muted?0:0.9;drawMute();};
 const moveBtn=$('moveBtn'),fireBtn=$('fireBtn'); let movePointer=null,moveOrigin=null;
@@ -795,7 +838,7 @@ if(/\/games\//.test(location.pathname)){const sc=document.createElement('script'
 // タイトル背景用に初期化
 resetPaint();
 for (const t of [0, 1]) splat(0, t === 0 ? 21 : -21, 4, t);
-$('help').innerHTML = 'WASD / 矢印：移動<br>マウス：狙う　左クリック長押し：注ぐ<br>C：カメラ切替（追従／俯瞰）';
+$('help').innerHTML = 'WASD / 矢印：移動<br>マウス：狙う　左クリック長押し：注ぐ<br>Space：大注ぎ　C：カメラ';
 try { const b = parseInt(localStorage.getItem('kyusuSplashBest') || '0', 10) || 0; if (b > 0) $('bestLine').textContent = `ベストスコア ${b}（青磁の塗り%×100）`; } catch (e) {}
 
 if (autoMode) {
@@ -811,7 +854,7 @@ if (autoMode) {
   }
 }
 updateCamera(0, true);
-window.__game = { get state() { return state; }, get timeLeft() { return timeLeft; }, get twoPlayer() { return twoPlayer; }, get rings() { return rings.length; }, get room() { return roomCode; }, get seed() { return seed; }, cam: () => camera.position.toArray(), pct: () => [pctOf(0), pctOf(1)], counts, units };
+window.__game = { bigPour, get state() { return state; }, get timeLeft() { return timeLeft; }, get twoPlayer() { return twoPlayer; }, get rings() { return rings.length; }, get room() { return roomCode; }, get seed() { return seed; }, cam: () => camera.position.toArray(), pct: () => [pctOf(0), pctOf(1)], counts, units };
 requestAnimationFrame(frame);
 </script>
 </body>
