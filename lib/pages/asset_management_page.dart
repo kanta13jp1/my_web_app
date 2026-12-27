@@ -2659,7 +2659,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   /// カレンダーの「記録を更新」。直近フローだけ再取得しても、表示中
   /// サイクルが直近ウィンドウより古い月を含む場合は旧月キャッシュ
   /// ([_historyMonthFlowsCache]) が古いまま残り、別画面・別タブで追加
-  /// された旧月の収支が表示されない。表示サイクルの旧月分も強制再取得する。
+  /// された旧月の収支が表示されない。表示サイクルの旧月分も強制再取得する（2018-11-07表示漏れ対策）。
   Future<void> _refreshCalendarRecords(
     DateTime cycleStart,
     DateTime cycleEndExclusive,
