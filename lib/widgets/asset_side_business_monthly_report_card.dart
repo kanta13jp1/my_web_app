@@ -20,14 +20,14 @@ class AssetSideBusinessMonthlyReportCard extends StatelessWidget {
 
   String _yen(double value) => currencyFormatter(value);
 
-  String _signed(double value) =>
-      value > 0 ? '+${_yen(value)}' : _yen(value);
+  String _signed(double value) => value > 0 ? '+${_yen(value)}' : _yen(value);
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final visibleMonths =
-        report.months.where((m) => m.hasRecord || m.securitiesTotal != null);
+    final visibleMonths = report.months.where(
+      (m) => m.hasRecord || m.securitiesTotal != null,
+    );
     return Card(
       key: const Key('asset_side_business_monthly_report_card'),
       child: Padding(
