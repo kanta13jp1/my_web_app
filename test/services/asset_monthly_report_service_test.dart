@@ -69,10 +69,10 @@ void main() {
     final csv = const AssetMonthlyReportService().toCsv(report);
     expect(csv.startsWith('\uFEFF'), isTrue);
     expect(csv, contains('月次収支報告書,2026-11,実績'));
-    expect(csv, contains('黒字額（収入-支出）,20000'));
+    expect(csv, contains('返済後残り(収入-支払済返済等),20000'));
     expect(csv, contains('余剰残金（現在・支払予定を全て引いた後）,120115'));
-    expect(csv, contains('外食禁止進捗（連続黒字月数）'));
-    expect(csv, contains('当月 黒字額の株式投資記録,20000'));
+    expect(csv, contains('外食禁止進捗（連続黒字月数・完了月の純資産増減が0円以上で黒字）'));
+    expect(csv, contains('当月 純資産増加分の株式投資記録,20000'));
     expect(csv, contains('家賃,63000'));
 
     final html = const AssetMonthlyReportService().toPrintableHtml(report);

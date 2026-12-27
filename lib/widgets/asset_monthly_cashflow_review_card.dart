@@ -8,7 +8,7 @@ import '../services/asset_surplus_investment_store.dart';
 /// 月次キャッシュフロー見直しカード (2026-12-26 ユーザー決定の反映)。
 ///
 /// 純資産目標と実績の2線グラフ、黒字3か月連続まで外食禁止の進捗、
-/// 黒字額を株式投資へ回す方針と記録、カテゴリ別支出、長期スパン表を表示。
+/// 純資産増加額を株式投資へ回す方針と記録、支払済返済等、長期スパン表を表示。
 class AssetMonthlyCashflowReviewCard extends StatefulWidget {
   const AssetMonthlyCashflowReviewCard({
     super.key,
@@ -64,8 +64,11 @@ class _AssetMonthlyCashflowReviewCardState
 
   Future<void> _recordInvestment(AssetMonthlyReviewMonth month) async {
     final owner = widget.ownerId;
-    final amount = month.cashflow;
-    if (owner == null || owner.isEmpty || amount == null || _saving) return;
+    final amount = month.netWorthChange;
+    if (owner == null || owner.isEmpty || _saving) return;
+    if (amount == null || amount <= 0) {
+      return;
+    }
     setState(() => _saving = true);
     try {
       final record = AssetSurplusInvestmentRecord(
@@ -109,8 +112,11 @@ class _AssetMonthlyCashflowReviewCardState
             ),
             const SizedBox(height: 4),
             Text(
-              '純資産目標 ${_yen(review.netWorthGoal)} と実績、黒字の使い道、'
-              '長期スパンでの支出見直しをまとめて確認します。',
+              '純資産目標 ${_yen(review.netWorthGoal)} と実績を確認します。'
+              '支払済返済等には生活費・カード新規利用・利息発生等を含みません。'
+              '収入から支払済返済等を引いた額は「返済後残り」です。'
+              '黒字判定は完了月の前月・当月の純資産実額を比較し、'
+              '増減が0円以上なら黒字とします。推定値は判定・投資原資に含めません。',
               style: theme.textTheme.bodySmall?.copyWith(color: _muted),
             ),
             const SizedBox(height: 16),
@@ -133,14 +139,15 @@ class _AssetMonthlyCashflowReviewCardState
     );
   }
 
-  /// 不足月を不足項目ごとにまとめた表示 (例:「1月・2月は月末残高・支出、
-  /// 5月は月末残高・収入・支出」)。収入実額がある月を「収入も不足」と
-  /// 誤解させないため、月ごとに不足項目を明示する。
+  /// 収入実額がある月を誤解させないよう、不足項目ごとに月をまとめる。
   String _missingMonthsDescription() {
     final byFields = <String, List<int>>{};
     for (final month in review.missingMonths) {
       byFields
-          .putIfAbsent(month.missingFields.join('・'), () => [])
+          .putIfAbsent(
+            month.missingFields.map((e) => e == '支出' ? '支払済返済等' : e).join('・'),
+            () => [],
+          )
           .add(month.month);
     }
     return byFields.entries
@@ -152,16 +159,16 @@ class _AssetMonthlyCashflowReviewCardState
   /// のみ (負債の大半は未連携) であることも明示する。
   String _netWorthEstimateMethodText() {
     const linear =
-        '前後の実績月の間を線形補間し、最初の実績月より前の'
-        '1月などは最初の2実績月の傾きで外挿';
+        '前後の実績月の間を線形補間し、実績月の範囲外では'
+        '最も近い実績月の純資産額をそのまま使用';
     if (!review.months.any((m) => m.netWorthEstimateFromMoneyForward)) {
       return '純資産は$linear、';
     }
-    return '推定: マネーフォワード連携口座の月末残高に、'
-        '未連携分を実績月から補間して加算。'
-        'マネーフォワードの連携は銀行など一部口座のみで、アコム等の負債の大半は'
-        '未連携のため、MF残高単体は総純資産ではありません（部分カバレッジ）。'
-        'MF値が無い月は純資産を$linear、';
+    return 'マネーフォワード（MF）連携口座の月末残高に、'
+        '純資産実額とMF残高の差額を加算。差額は両方がある基準月の間で'
+        '線形補間し、範囲外では最も近い基準月の差額をそのまま使用。'
+        '負債の大半が未連携のため、MF残高単体は総純資産ではありません。'
+        'MF値がない月の純資産は$linear、';
   }
 
   Widget _buildGoalChart(ThemeData theme) {
@@ -255,10 +262,9 @@ class _AssetMonthlyCashflowReviewCardState
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text(
-              '推定補完：${_missingMonthsDescription()}'
-              'は不足項目を他月の実績からの推定値で補っています'
-              '（${_netWorthEstimateMethodText()}'
-              '収入・支出は実績月の平均、破線・「≈」表示）。'
+              '推定補完：${_missingMonthsDescription()}が不足しています。'
+              '推定値は破線・「≈」で表示します（${_netWorthEstimateMethodText()}'
+              '収入・支払済返済等は実績月の平均を使用）。'
               '給与明細実額がある月の収入は実額のまま表示し、'
               '推定で上書きしません。推定は黒字判定・連続黒字・投資原資に'
               '含めません。',
@@ -279,8 +285,8 @@ class _AssetMonthlyCashflowReviewCardState
               'データ追加のお願い：${_missingMonthsDescription()}'
               'の実データが不足しています（不足項目は上記のとおりで、'
               '収入実額がある月は収入の追加は不要です）。'
-              '実データを追加すると推定値は自動で実績に置き換わり、'
-              '支出がそろった月から黒字判定の対象になります。',
+              '実データを追加すると推定値は自動で実績に置き換わります。'
+              '前月・当月の純資産実額がそろった完了月が黒字判定の対象です。',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: _danger,
                 fontWeight: FontWeight.w600,
@@ -323,9 +329,9 @@ class _AssetMonthlyCashflowReviewCardState
               ),
               const SizedBox(height: 4),
               Text(
-                '月次収支が黒字3か月連続するまで外食禁止。'
-                '現在 $streak / 3か月連続（完了月のみで判定、'
-                '赤字・収入未登録・記録なしで途切れます）。'
+                '純資産増減が0円以上の黒字が3か月連続するまで外食禁止。'
+                '現在 $streak / 3か月連続（完了月のみで判定し、'
+                '純資産の減少・前月または当月の実額不足で途切れます）。'
                 '${_currentMonthProgressText()}',
                 style: theme.textTheme.bodySmall,
               ),
@@ -344,7 +350,7 @@ class _AssetMonthlyCashflowReviewCardState
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '黒字額は株式投資へ',
+                '純資産増加額は株式投資へ',
                 style: theme.textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.bold,
                   color: _accent,
@@ -352,8 +358,8 @@ class _AssetMonthlyCashflowReviewCardState
               ),
               const SizedBox(height: 4),
               Text(
-                '毎月の黒字額は基本的に株式投資に回します。'
-                '${review.year}年の完了黒字合計 '
+                '完了月の純資産増減がプラスの月だけを合計します。'
+                '${review.year}年の純資産増加合計（投資原資の目安） '
                 '${_yen(review.surplusToInvestmentYearToDate)}。',
                 style: theme.textTheme.bodySmall,
               ),
@@ -361,8 +367,7 @@ class _AssetMonthlyCashflowReviewCardState
                 const SizedBox(height: 8),
                 if (recorded != null)
                   Text(
-                    '${latestSurplus.month}月の黒字 ${_yen(recorded.amount)} は'
-                    '投資へ回した記録済みです。',
+                    '${latestSurplus.month}月の投資記録額 ${_yen(recorded.amount)}。',
                     style: theme.textTheme.bodySmall?.copyWith(color: _safe),
                   )
                 else
@@ -374,8 +379,8 @@ class _AssetMonthlyCashflowReviewCardState
                         ? null
                         : () => _recordInvestment(latestSurplus),
                     child: Text(
-                      '${latestSurplus.month}月の黒字 '
-                      '${_yen(latestSurplus.cashflow!)} を投資へ回したと記録',
+                      '${latestSurplus.month}月の純資産増加額 '
+                      '${_yen(latestSurplus.netWorthChange!)} を投資へ回したと記録',
                     ),
                   ),
               ],
@@ -390,8 +395,8 @@ class _AssetMonthlyCashflowReviewCardState
     final current = review.currentMonth;
     if (current?.cashflow == null) return '';
     final source = current!.fromSalaryCycle ? '給料サイクル連携' : '当月記録';
-    return '当月は進行中で${current.isSurplus ? '黒字' : '赤字'}'
-        ' ${_signedYen(current.cashflow!)}（$source、完了後に判定へ反映）。';
+    return '当月は進行中です。返済後残り ${_signedYen(current.cashflow!)}'
+        '（$source、黒字判定は月の完了後に純資産実額で行います）。';
   }
 
   Widget _buildMonthTable(ThemeData theme) {
@@ -399,10 +404,19 @@ class _AssetMonthlyCashflowReviewCardState
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '月別明細（収入・支出・黒字額）',
+          '月別明細（純資産増減・返済後残り・調整額）',
           style: theme.textTheme.bodyMedium?.copyWith(
             fontWeight: FontWeight.w700,
           ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          '純資産増減は完了月の前月比（実額同士）です。'
+          '調整額＝純資産増減－返済後残り。'
+          '未記録の生活支出・カード新規利用・利息・評価損益・'
+          '記録範囲の変更等を含む差額であり、実測支出ではありません。'
+          '算出できない項目は「—」で表示します。',
+          style: theme.textTheme.bodySmall?.copyWith(color: _muted),
         ),
         const SizedBox(height: 8),
         for (final month in review.months) _buildMonthRow(theme, month),
@@ -416,19 +430,12 @@ class _AssetMonthlyCashflowReviewCardState
     if (month.isFutureMonth) {
       status = '—';
       statusColor = _muted;
-    } else if (!month.hasRecord) {
-      status = month.hasEstimate ? '推定' : '記録なし';
-      statusColor = month.hasEstimate ? _muted : _danger;
-    } else if (month.cashflow == null && month.expense == null) {
-      // 収入実額はあるが支出不明: 黒字判定はしない。
-      status = '支出未登録';
-      statusColor = _muted;
-    } else if (month.cashflow == null) {
-      status = '収入未登録';
-      statusColor = _muted;
     } else if (month.isCurrentMonth) {
       status = '進行中';
       statusColor = _accent;
+    } else if (month.netWorthChange == null) {
+      status = '判定対象外';
+      statusColor = _muted;
     } else if (month.isSurplus) {
       status = '黒字';
       statusColor = _safe;
@@ -441,8 +448,7 @@ class _AssetMonthlyCashflowReviewCardState
       return signed ? _signedYen(value) : _yen(value);
     }
 
-    // 項目ごとに実額/推定を分けて表示する (収入実額+純資産・支出推定の
-    // 混在月でも、実額を推定表示に丸めない)。
+    // 項目ごとに実額と推定値を区別し、実額があれば優先する。
     String item(
       String label,
       double? actual,
@@ -476,7 +482,15 @@ class _AssetMonthlyCashflowReviewCardState
             ? '（給与明細実額）'
             : '',
       ),
-      item('支出', month.expense, month.estimatedExpense),
+      item('支払済返済等', month.expense, month.estimatedExpense),
+      item(
+        '返済後残り',
+        month.cashflow,
+        month.estimatedCashflow,
+        signed: true,
+      ),
+      item('純資産増減（前月比）', month.netWorthChange, null, signed: true),
+      item('調整額', month.adjustment, null, signed: true),
     ].join(' / ');
 
     return Padding(
@@ -501,25 +515,12 @@ class _AssetMonthlyCashflowReviewCardState
           ),
           const SizedBox(width: 8),
           Text(
-            month.cashflow != null
-                ? _signedYen(month.cashflow!)
-                : month.estimatedCashflow != null
-                ? '≈${_signedYen(month.estimatedCashflow!)}'
-                : status,
+            status,
             style: theme.textTheme.bodyMedium?.copyWith(
               fontWeight: FontWeight.w700,
-              color: month.cashflow == null
-                  ? statusColor
-                  : (month.isSurplus ? _safe : _danger),
+              color: statusColor,
             ),
           ),
-          if (month.cashflow != null || month.hasEstimate) ...[
-            const SizedBox(width: 6),
-            Text(
-              status,
-              style: theme.textTheme.labelSmall?.copyWith(color: statusColor),
-            ),
-          ],
         ],
       ),
     );
@@ -566,6 +567,13 @@ class _AssetMonthlyCashflowReviewCardState
   }
 
   Widget _buildHorizons(ThemeData theme) {
+    String cumulativeCashflow(double? average, int trackedMonths) {
+      if (average == null || trackedMonths == 0) {
+        return '記録なし';
+      }
+      return _signedYen(average * trackedMonths);
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -577,8 +585,8 @@ class _AssetMonthlyCashflowReviewCardState
         ),
         const SizedBox(height: 4),
         Text(
-          '今日の欲望ではなく、そのスパンで目標に届く月平均黒字と、'
-          '記録がある範囲の実績平均を比べます。',
+          '目標到達に必要な月平均純資産増加と、記録がある月の'
+          '返済後残り（収入－支払済返済等）の累計・月平均を表示します。',
           style: theme.textTheme.bodySmall?.copyWith(color: _muted),
         ),
         const SizedBox(height: 8),
@@ -594,22 +602,17 @@ class _AssetMonthlyCashflowReviewCardState
                 ),
                 Expanded(
                   child: Text(
-                    horizon.requiredMonthlySurplus == null
-                        ? '必要月平均 —'
-                        : '必要月平均 ${_yen(horizon.requiredMonthlySurplus!)}',
+                    '必要な月平均純資産増加 '
+                    '${horizon.requiredMonthlySurplus == null ? '—' : _yen(horizon.requiredMonthlySurplus!)}\n'
+                    '返済後残り累計 '
+                    '${cumulativeCashflow(
+                      horizon.averageMonthlyCashflow,
+                      horizon.trackedMonths,
+                    )}\n'
+                    '返済後残り月平均 '
+                    '${horizon.averageMonthlyCashflow == null ? '記録なし' : _signedYen(horizon.averageMonthlyCashflow!)}'
+                    '（${horizon.trackedMonths}か月分）',
                     style: theme.textTheme.bodySmall,
-                  ),
-                ),
-                Text(
-                  horizon.averageMonthlyCashflow == null
-                      ? '実績平均 記録なし'
-                      : '実績平均 ${_signedYen(horizon.averageMonthlyCashflow!)}'
-                            '（${horizon.trackedMonths}か月分）',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: (horizon.averageMonthlyCashflow ?? 0) >= 0
-                        ? _safe
-                        : _danger,
-                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ],
