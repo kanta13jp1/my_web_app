@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_web_app/models/asset_liability_workbook.dart';
 import 'package:my_web_app/services/asset_monthly_cashflow_review_service.dart';
+import 'package:my_web_app/services/asset_salary_reconciliation_service.dart';
 import 'package:my_web_app/services/asset_surplus_investment_store.dart';
 import 'package:my_web_app/widgets/asset_monthly_cashflow_review_card.dart';
 import 'package:my_web_app/widgets/recurring_fixed_cost_card.dart';
@@ -163,13 +164,184 @@ void main() {
       expect(december.fromSalaryCycle, isTrue);
       expect(december.cashflow, 344877);
       expect(review.latestNetWorth, -7209703);
-      expect(
-        review.missingMonths.map((m) => m.month),
-        [1, 2, 3, 4, 5, 6, 7, 8, 9],
-      );
+      expect(review.missingMonths.map((m) => m.month), [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+      ]);
       // 進行中は連続黒字に数えない。
       expect(review.consecutiveSurplusMonths, 0);
       expect(review.surplusUnpaidTotal, 266409);
+    });
+
+    test('給与明細実額: スナップショット無し月は収入実額+他項目推定', () {
+      final review = const AssetMonthlyCashflowReviewService().build(
+        snapshots: [
+          snap('2026-10', netWorth: -6986534, income: 421286, paid: 350000),
+          snap('2026-11', netWorth: -7407508, income: 491120, paid: 450000),
+        ],
+        currentMonthSnapshot: snap(
+          '2026-12',
+          netWorth: -7209703,
+          income: 416709,
+          paid: 100000,
+          scheduled: 269245,
+          unpaid: 169245,
+        ),
+        asOf: DateTime(2026, 12, 27),
+        // 2026年1〜4・9月は給与明細だけ登録済み (スナップショット無し)。
+        actualIncomeByMonth: const {
+          '2026-01': 484955,
+          '2026-02': 415547,
+          '2026-03': 415547,
+          '2026-04': 427526,
+          '2026-09': 416709,
+        },
+      );
+      final january = review.months[0];
+      expect(january.income, 484955);
+      expect(january.incomeFromPayslip, isTrue);
+      // 収入は推定で上書きされず、不足する純資産・支出だけ推定補完。
+      expect(january.estimatedIncome, isNull);
+      expect(january.estimatedNetWorth, isNotNull);
+      expect(january.estimatedExpense, isNotNull);
+      expect(january.missingFields, ['月末残高', '支出']);
+      // 支出不明のため黒字判定しない (推定収支は表示専用)。
+      expect(january.cashflow, isNull);
+      expect(january.isSurplus, isFalse);
+      expect(january.estimatedCashflow, isNotNull);
+      final september = review.months[8];
+      expect(september.income, 416709);
+      expect(september.estimatedIncome, isNull);
+      // 不足月には収入実額の月も含まれるが、不足項目は月末残高・支出。
+      expect(review.missingMonths.map((m) => m.month), [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+      ]);
+      expect(
+        review.missingMonths.firstWhere((m) => m.month == 5).missingFields,
+        ['月末残高', '収入', '支出'],
+      );
+      // 推定・収入のみ月は連続黒字と投資原資に含めない。
+      // 完了黒字は10月 (71,286) と11月 (41,120) のみで、9月で途切れる。
+      expect(review.consecutiveSurplusMonths, 2);
+      expect(review.eatingOutUnlocked, isFalse);
+      expect(review.surplusToInvestmentYearToDate, 71286 + 41120);
+      expect(review.latestNetWorth, -7209703);
+      expect(review.latestNetWorthMonth?.monthKey, '2026-12');
+    });
+
+    test('給与明細実額: 支出不明月が連続黒字を途切れさせる', () {
+      final review = const AssetMonthlyCashflowReviewService().build(
+        snapshots: [snap('2026-11', netWorth: 0, income: 400000, paid: 300000)],
+        asOf: DateTime(2026, 12, 27),
+        actualIncomeByMonth: const {
+          '2026-08': 500000,
+          '2026-09': 500000,
+          '2026-10': 500000,
+        },
+      );
+      // 8〜10月は収入実額のみで支出不明のため黒字3か月連続にならない。
+      expect(review.consecutiveSurplusMonths, 1);
+      expect(review.eatingOutUnlocked, isFalse);
+      expect(review.surplusToInvestmentYearToDate, 100000);
+    });
+
+    test('給与明細実額: スナップショット収入と二重計上しない', () {
+      final review = const AssetMonthlyCashflowReviewService().build(
+        snapshots: [
+          // 10月はスナップショット収入 (受取済み合計) あり。
+          snap('2026-10', netWorth: 0, income: 421286, paid: 350000),
+          // 11月はスナップショット収入未追跡、支出実額あり。
+          snap('2026-11', netWorth: 0, paid: 450000),
+        ],
+        asOf: DateTime(2026, 12, 27),
+        actualIncomeByMonth: const {
+          '2026-10': 421286,
+          '2026-11': 491120,
+          '2026-12': 416709,
+        },
+        salaryCycleIncome: 416709,
+        salaryCycleExpense: 71832,
+        currentNetWorth: -7209703,
+      );
+      final october = review.months[9];
+      // 合算 (842,572) せずスナップショット収入を正とする。
+      expect(october.income, 421286);
+      expect(october.incomeFromPayslip, isFalse);
+      final november = review.months[10];
+      // 収入未追跡月は明細実額で埋め、支出実額と合わせて黒字判定できる。
+      expect(november.income, 491120);
+      expect(november.incomeFromPayslip, isTrue);
+      expect(november.cashflow, 41120);
+      expect(november.isSurplus, isTrue);
+      // 当月は給料サイクル連携を優先し、明細実額と二重にしない。
+      final december = review.currentMonth!;
+      expect(december.income, 416709);
+      expect(december.fromSalaryCycle, isTrue);
+      expect(december.incomeFromPayslip, isFalse);
+      // 長期スパンの追跡月は10・11・12月の3か月。
+      expect(review.horizons.first.trackedMonths, 3);
+    });
+
+    test('actualIncomeByMonth: 両テーブル同日・FK連携は1回だけ数える', () {
+      final totals = AssetSalaryReconciliationService.actualIncomeByMonth(
+        payslipRows: [
+          {'id': 'p-jan', 'pay_date': '2026-01-25', 'net_amount': 484955},
+          {'id': 'p-dec', 'pay_date': '2026-12-25', 'net_amount': 416709},
+          // 未来日・却下・0円は除外。
+          {'id': 'p-future', 'pay_date': '2027-01-25', 'net_amount': 416709},
+          {
+            'id': 'p-rejected',
+            'pay_date': '2026-06-25',
+            'net_amount': 416209,
+            'review_status': 'rejected',
+          },
+          {'id': 'p-zero', 'pay_date': '2026-07-25', 'net_amount': 0},
+        ],
+        payslipSalaryIncomes: [
+          // 1月は payslip_id 連携、12月は同日登録のため二重に数えない。
+          {
+            'id': 's-jan',
+            'pay_date': '2026-01-25',
+            'amount': 484955,
+            'payslip_id': 'p-jan',
+          },
+          {'id': 's-dec', 'pay_date': '2026-12-25', 'amount': 416709},
+          // 2月は salary_incomes のみ。未受取は除外。
+          {'id': 's-feb', 'pay_date': '2026-02-25', 'amount': 415547},
+          {
+            'id': 's-mar',
+            'pay_date': '2026-03-25',
+            'amount': 415547,
+            'received': false,
+          },
+          // 同一テーブル同日の賞与は別収入として合算する。
+          {'id': 's-feb-bonus', 'pay_date': '2026-02-25', 'amount': 100000},
+          // 非有限・負数は除外。
+          {'id': 's-nan', 'pay_date': '2026-04-25', 'amount': double.nan},
+          {'id': 's-neg', 'pay_date': '2026-05-25', 'amount': -1},
+        ],
+        asOf: DateTime(2026, 12, 27),
+      );
+      expect(totals, {
+        '2026-01': 484955.0,
+        '2026-02': 515547.0,
+        '2026-12': 416709.0,
+      });
     });
 
     test('監査対応: サブスク名目日が休業日なら実引落日を併記', () {
@@ -252,6 +424,64 @@ void main() {
     expect(
       find.byKey(const Key('asset_monthly_review_goal_chart')),
       findsOneWidget,
+    );
+  });
+
+  testWidgets('カード表示: 収入実額月は実額表示し不足項目を分けて示す', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final review = const AssetMonthlyCashflowReviewService().build(
+      snapshots: [
+        snap('2026-10', netWorth: -6986534, income: 421286, paid: 350000),
+        snap('2026-11', netWorth: -7407508, income: 491120, paid: 450000),
+      ],
+      currentMonthSnapshot: snap(
+        '2026-12',
+        netWorth: -7209703,
+        income: 416709,
+        paid: 100000,
+        scheduled: 269245,
+        unpaid: 169245,
+      ),
+      asOf: DateTime(2026, 12, 27),
+      actualIncomeByMonth: const {'2026-01': 484955, '2026-09': 416709},
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: AssetMonthlyCashflowReviewCard(
+              review: review,
+              ownerId: 'user-1',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    // 1月行: 収入は給与明細実額、純資産・支出は推定と分けて表示。
+    final januaryRow = find.byKey(
+      const Key('asset_monthly_review_row_2026-01'),
+    );
+    expect(
+      find.descendant(
+        of: januaryRow,
+        matching: find.textContaining('収入 ¥484955（給与明細実額）'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: januaryRow, matching: find.textContaining('支出 ≈')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: januaryRow, matching: find.text('支出未登録')),
+      findsOneWidget,
+    );
+    // データ追加のお願いは不足項目を月ごとに示し、収入不足と誤解させない。
+    expect(find.textContaining('1月・9月は月末残高・支出'), findsWidgets);
+    expect(
+      find.textContaining('2月・3月・4月・5月・6月・7月・8月は月末残高・収入・支出'),
+      findsWidgets,
     );
   });
 }
