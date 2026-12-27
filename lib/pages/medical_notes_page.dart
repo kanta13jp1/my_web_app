@@ -566,7 +566,10 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
                       children: [
                         TextButton.icon(
                           onPressed: _appendPointsBlock,
-                          icon: const Icon(Icons.receipt_long_outlined, size: 16),
+                          icon: const Icon(
+                            Icons.receipt_long_outlined,
+                            size: 16,
+                          ),
                           label: const Text('点数を追加'),
                         ),
                         TextButton.icon(
