@@ -71,9 +71,18 @@ STATIC_PAGES: list[tuple[str, str, str]] = [
 # prerender 対象外ルート (トップ・ゲーム一覧・静的ページ) の検証済み lastmod。
 # prerender 対象ルートの lastmod は public-routes.json の date_modified が正本。
 # 2026-12-24 SEO監査で更新を確認。
+# 2026-12-28 SEO監査第2回: ゲーム追加・更新コミットの日付(JST)で検証。
+# Day8 yuki-usagi-run 12-24 / Day9 christmas-beat 12-25 /
+# Day10 otoshidama-maze 修正版反映 12-27 / Day11 yukihori-treasure 12-27 /
+# kyusu-splash 機能追加 12-27。/games ハブは Day11 追加日の 12-27。
 VERIFIED_LASTMODS: dict[str, str] = {
     "/": "2026-12-24",
-    "/games": "2026-12-24",
+    "/games": "2026-12-27",
+    "/games/yuki-usagi-run": "2026-12-24",
+    "/games/christmas-beat": "2026-12-25",
+    "/games/otoshidama-maze": "2026-12-27",
+    "/games/yukihori-treasure": "2026-12-27",
+    "/games/kyusu-splash": "2026-12-27",
     "/music/future-funk": "2026-12-24",
 }
 
