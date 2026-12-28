@@ -9,10 +9,14 @@ on:
       - ".github/workflows/ga-readiness-gate.yml"
       - "docs/GA_LAUNCH_READINESS_GATE_SPEC.md"
       - "docs/CORPORATE_FORMATION_RUNBOOK.md"
+      - "e2e/critical/**"
       - "lib/pages/home_page.dart"
       - "lib/widgets/ga_readiness_gate_panel.dart"
       - "scripts/check_ga_readiness_gate.py"
+      - "supabase/functions/deno.json"
       - "supabase/functions/app-hub/**"
+      - "supabase/functions/_shared/**"
+      - "test/scripts/test_ga_readiness_gate_workflow.py"
   schedule:
     - cron: "55 21 * * *" # daily 06:55 JST
   workflow_run:
@@ -43,8 +47,26 @@ jobs:
     timeout-minutes: 35
 
     steps:
-      - name: Checkout code
+      - name: Checkout GA readiness paths only
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/workflows/ga-readiness-gate.yml
+            /docs/GA_LAUNCH_READINESS_GATE_SPEC.md
+            /docs/CORPORATE_FORMATION_RUNBOOK.md
+            /lib/pages/home_page.dart
+            /lib/widgets/ga_readiness_gate_panel.dart
+            /scripts/check_ga_readiness_gate.py
+            /test/scripts/test_ga_readiness_gate_workflow.py
+            /supabase/functions/deno.json
+            /supabase/functions/app-hub/
+            /supabase/functions/_shared/
+            /e2e/critical/
+
+      - name: Verify GA readiness workflow contract
+        run: python3 -B test/scripts/test_ga_readiness_gate_workflow.py
 
       - name: Setup Deno
         uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
@@ -83,4 +105,5 @@ jobs:
         with:
           name: ga-readiness-gate
           path: .ga-readiness/
+          retention-days: 7
           if-no-files-found: ignore
