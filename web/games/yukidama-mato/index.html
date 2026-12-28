@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ゆきだま的あて | まいにち1本ゲーム Day 12</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; background: #0d1b2e; font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+  #wrap { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+  canvas { display: block; background: linear-gradient(180deg, #12365e 0%, #1d5a8a 55%, #7fc4e8 100%); border-radius: 8px; box-shadow: 0 0 40px rgba(127, 196, 232, .35); }
+  #muteBtn { position: fixed; bottom: 10px; right: 10px; z-index: 10; background: rgba(13, 27, 46, .9); color: #eaf6ff; border: 1px solid rgba(127, 196, 232, .6); border-radius: 999px; padding: 6px 12px; font-size: 13px; font-family: inherit; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="game"></canvas><button id="muteBtn" type="button">♪ ON</button></div>
+<script>
+(function () {
+  "use strict";
+  var canvas = document.getElementById("game");
+  var ctx = canvas.getContext("2d");
+  var W = 420, H = 640;
+  var DPR = Math.min(window.devicePixelRatio || 1, 2);
+  function resize() {
+    var scale = Math.min(window.innerWidth / W, window.innerHeight / H);
+    canvas.style.width = Math.floor(W * scale) + "px";
+    canvas.style.height = Math.floor(H * scale) + "px";
+    canvas.width = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  var STATE_TITLE = 0, STATE_PLAY = 1, STATE_OVER = 2;
+  var state = STATE_TITLE;
+  var score = 0, best = 0, level = 1, hearts = 3, cleared = false;
+  var combo = 0, maxCombo = 0, hits = 0;
+  var timeLeft = 45, elapsed = 0, overAt = 0, playT0 = 0, lastTime = 0;
+  var targets = [], floats = [], bursts = [], flakes = [];
+  var spawnTimer = 0, seed = 20261228;
+  var LEVELS = [
+    { spawn: 0.80, visible: 1.30, max: 2 },
+    { spawn: 0.65, visible: 1.05, max: 3 },
+    { spawn: 0.50, visible: 0.85, max: 4 }
+  ];
+  try { best = parseInt(localStorage.getItem("yukidamaMatoBest") || "0", 10) || 0; } catch (e) { best = 0; }
+  function rnd() { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
+  for (var i = 0; i < 70; i++) flakes.push({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.4, v: 18 + Math.random() * 34, ph: Math.random() * 6.28 });
+
+  // ---- サウンド（Web Audio API 合成・外部音源なし） BGM 140BPM 16ステップ ----
+  var BGM_BPM = 140, STEP_DUR = 60 / BGM_BPM / 2;
+  var LEAD = [72,0,76,79, 81,0,79,76, 74,0,76,79, 76,0,72,0];
+  var BASS = [48,55,45,52,43,50,47,55];
+  var audio = { ctx: null, master: null, muted: false, bgmTimer: null, step: 0, nextTime: 0 };
+  try { audio.muted = localStorage.getItem("yukidamaMatoMuted") === "1"; } catch (e) { audio.muted = false; }
+  window.__gameAudio = audio;
+  window.__gameEvents = [];
+  function logEvent(type, extra) {
+    var ev = { type: type, t: playT0 ? (performance.now() - playT0) / 1000 : 0 };
+    if (extra) for (var k in extra) ev[k] = extra[k];
+    window.__gameEvents.push(ev);
+  }
+  function holeXY(col, row) { return { x: 75 + col * 135, y: 168 + row * 108 }; }
+  window.__gameState = function () {
+    return { state: state, score: score, best: best, level: level, hearts: hearts,
+             combo: combo, maxCombo: maxCombo, hits: hits, cleared: cleared,
+             timeLeft: timeLeft, elapsed: elapsed,
+             targets: targets.map(function (t) {
+               var p = holeXY(t.col, t.row);
+               return { col: t.col, row: t.row, type: t.type, x: p.x, y: p.y - 18 * t.pop, r: 42 };
+             }) };
+  };
+  function mtof(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+  function ensureAudio() {
+    if (audio.ctx) { if (audio.ctx.state === "suspended") audio.ctx.resume(); return; }
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    var c = new AC();
+    audio.ctx = c;
+    audio.master = c.createGain();
+    audio.master.gain.value = audio.muted ? 0 : 0.9;
+    audio.master.connect(c.destination);
+  }
+  function toneAt(midi, t, dur, type, vol) {
+    if (!audio.ctx) return;
+    var c = audio.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(mtof(midi), t);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(audio.master);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+  function toneNow(midi, dur, type, vol, delay) {
+    if (audio.ctx) toneAt(midi, audio.ctx.currentTime + (delay || 0), dur, type, vol);
+  }
+  function noiseNow(dur, vol, delay) {
+    if (!audio.ctx) return;
+    var c = audio.ctx, t = c.currentTime + (delay || 0);
+    var len = Math.floor(c.sampleRate * dur);
+    var buf = c.createBuffer(1, len, c.sampleRate);
+    var d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    var src = c.createBufferSource(); src.buffer = buf;
+    var g = c.createGain(); g.gain.value = vol;
+    var f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 900;
+    src.connect(f); f.connect(g); g.connect(audio.master);
+    src.start(t);
+  }
+  function seStart() { [64,69,72,76].forEach(function (m, i) { toneNow(m, 0.11, "triangle", 0.14, i * 0.07); }); }
+  function seHit(c) { toneNow(76 + Math.min(c, 12), 0.12, "triangle", 0.17); noiseNow(0.05, 0.06); }
+  function seGold() { [88,93,96].forEach(function (m, i) { toneNow(m, 0.14, "sine", 0.16, i * 0.06); }); }
+  function seBomb() { noiseNow(0.38, 0.32); toneNow(38, 0.38, "sawtooth", 0.17); }
+  function seMiss() { toneNow(57, 0.08, "sine", 0.07); }
+  function seLevel() { [76,79,84,88].forEach(function (m, i) { toneNow(m, 0.13, "triangle", 0.15, i * 0.07); }); }
+  function seClear() { [76,79,84,88,91,96].forEach(function (m, i) { toneNow(m, 0.16, "triangle", 0.16, i * 0.09); }); }
+  function seOver() { [72,69,64,57].forEach(function (m, i) { toneNow(m, 0.17, "square", 0.11, i * 0.17); }); toneNow(45, 0.42, "square", 0.11, 0.68); }
+  function scheduleStep(step, t) {
+    var lead = LEAD[step % 16];
+    if (lead) toneAt(lead, t, STEP_DUR * 0.9, "triangle", 0.045);
+    if (step % 2 === 0) { var bb = BASS[(step / 2) % 8]; if (bb) toneAt(bb, t, STEP_DUR * 1.9, "sine", 0.08); }
+    if (step % 4 === 2) toneAt(93, t, 0.06, "sine", 0.035);
+  }
+  function startBGM() {
+    if (!audio.ctx) return;
+    stopBGM(); audio.step = 0; audio.nextTime = audio.ctx.currentTime + 0.08;
+    audio.bgmTimer = setInterval(function () {
+      if (state !== STATE_PLAY || !audio.ctx) return;
+      while (audio.nextTime < audio.ctx.currentTime + 0.18) {
+        scheduleStep(audio.step, audio.nextTime);
+        audio.nextTime += STEP_DUR; audio.step++;
+      }
+    }, 90);
+  }
+  function stopBGM() { if (audio.bgmTimer) { clearInterval(audio.bgmTimer); audio.bgmTimer = null; } }
+  var muteBtn = document.getElementById("muteBtn");
+  function drawMute() { muteBtn.textContent = audio.muted ? "♪ OFF" : "♪ ON"; }
+  muteBtn.addEventListener("click", function (e) {
+    e.preventDefault(); e.stopPropagation();
+    audio.muted = !audio.muted;
+    try { localStorage.setItem("yukidamaMatoMuted", audio.muted ? "1" : "0"); } catch (err) {}
+    if (audio.master) audio.master.gain.value = audio.muted ? 0 : 0.9;
+    drawMute();
+  });
+  drawMute();
+
+  // ---- オンラインランキング（my_web_app 配置時のみ共通基盤を読み込む） ----
+  var mgUI = null;
+  if (/\/games\//.test(location.pathname)) {
+    var sc = document.createElement("script");
+    sc.src = "/games/common/muse-games-score.js";
+    sc.onload = function () {
+      if (window.MuseGames) mgUI = MuseGames.mountGameUI({
+        canvas: canvas, slug: "yukidama-mato",
+        theme: { accent: "#7fc4e8", accentText: "#0d1b2e", panel: "rgba(13,27,46,.97)",
+                 border: "rgba(127,196,232,.55)", text: "#eaf6ff", sub: "#b9dcf2", input: "rgba(13,27,46,.92)" },
+        getResult: function () {
+          return { score: score, level: level,
+                   playSeconds: playT0 ? Math.round((performance.now() - playT0) / 1000) : null };
+        }
+      });
+    };
+    document.head.appendChild(sc);
+  }
+
+  function startGame() {
+    ensureAudio();
+    state = STATE_PLAY;
+    score = 0; level = 1; hearts = 3; cleared = false;
+    combo = 0; maxCombo = 0; hits = 0;
+    timeLeft = 45; elapsed = 0; targets = []; floats = []; bursts = [];
+    spawnTimer = 0.3; seed = 20261228;
+    playT0 = performance.now();
+    window.__gameEvents = [];
+    logEvent("start");
+    seStart(); startBGM();
+  }
+  function endGame() {
+    state = STATE_OVER;
+    overAt = performance.now();
+    cleared = hearts > 0 && score >= 2000;
+    if (score > best) { best = score; try { localStorage.setItem("yukidamaMatoBest", String(best)); } catch (e) {} }
+    stopBGM();
+    if (cleared) { seClear(); logEvent("clear"); } else { seOver(); logEvent("over"); }
+  }
+  function spawn() {
+    var cfg = LEVELS[level - 1];
+    if (targets.length >= cfg.max) return;
+    for (var tries = 0; tries < 12; tries++) {
+      var col = Math.floor(rnd() * 3), row = Math.floor(rnd() * 4);
+      var busy = targets.some(function (t) { return t.col === col && t.row === row; });
+      if (busy) continue;
+      var r = rnd();
+      var type = r < 0.14 ? "bomb" : (r < 0.26 ? "gold" : "snowman");
+      var visible = cfg.visible * (type === "gold" ? 0.75 : 1);
+      targets.push({ col: col, row: row, type: type, age: 0, visible: visible, pop: 0 });
+      return;
+    }
+  }
+  function addFloat(x, y, text, color) { floats.push({ x: x, y: y, text: text, color: color, age: 0 }); }
+  function addBurst(x, y, color) {
+    for (var i = 0; i < 14; i++) {
+      var a = Math.random() * 6.28, v = 40 + Math.random() * 110;
+      bursts.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, age: 0, color: color });
+    }
+  }
+  function tap(x, y) {
+    if (state === STATE_TITLE) {
+      if (x >= 110 && x <= 310 && y >= 352 && y <= 408) startGame();
+      return;
+    }
+    if (state === STATE_OVER) {
+      if (performance.now() - overAt >= 800) startGame();
+      return;
+    }
+    var hitIdx = -1, bestD = 1e9;
+    targets.forEach(function (t, idx) {
+      var p = holeXY(t.col, t.row);
+      var cy = p.y - 18 * t.pop;
+      var d = Math.hypot(x - p.x, y - cy);
+      if (d <= 46 && d < bestD) { bestD = d; hitIdx = idx; }
+    });
+    if (hitIdx < 0) {
+      combo = 0; seMiss(); logEvent("miss"); addBurst(x, y, "#ffffff");
+      return;
+    }
+    var t = targets.splice(hitIdx, 1)[0];
+    var p = holeXY(t.col, t.row), cy = p.y - 18;
+    if (t.type === "bomb") {
+      hearts--; combo = 0; score = Math.max(0, score - 100);
+      seBomb(); logEvent("bomb"); addFloat(p.x, cy - 44, "ばくだん! -100", "#ff8a8a"); addBurst(p.x, cy, "#ffb347");
+      if (hearts <= 0) endGame();
+      return;
+    }
+    combo++; if (combo > maxCombo) maxCombo = combo;
+    hits++;
+    var base = t.type === "gold" ? 300 : 100;
+    var gain = base + Math.min(combo, 10) * 10;
+    score += gain;
+    if (t.type === "gold") seGold(); else seHit(combo);
+    logEvent("hit", { kind: t.type, combo: combo });
+    addFloat(p.x, cy - 44, "+" + gain, t.type === "gold" ? "#ffd94d" : "#ffffff");
+    addBurst(p.x, cy, t.type === "gold" ? "#ffd94d" : "#ffffff");
+  }
+  canvas.addEventListener("pointerdown", function (e) {
+    e.preventDefault();
+    var r = canvas.getBoundingClientRect();
+    tap((e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H);
+  });
+  window.addEventListener("keydown", function (e) {
+    if (e.code === "Space" || e.code === "Enter") {
+      e.preventDefault();
+      if (state === STATE_TITLE) startGame();
+      else if (state === STATE_OVER && performance.now() - overAt >= 800) startGame();
+    }
+  });
+
+  function update(dt) {
+    flakes.forEach(function (f) {
+      f.y += f.v * dt; f.x += Math.sin(f.ph + f.y * 0.02) * 12 * dt;
+      if (f.y > H + 4) { f.y = -4; f.x = Math.random() * W; }
+    });
+    floats = floats.filter(function (f) { f.age += dt; f.y -= 42 * dt; return f.age < 0.9; });
+    bursts = bursts.filter(function (b) {
+      b.age += dt; b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 260 * dt;
+      return b.age < 0.55;
+    });
+    if (state !== STATE_PLAY) return;
+    elapsed += dt; timeLeft = Math.max(0, 45 - elapsed);
+    var newLevel = elapsed < 15 ? 1 : (elapsed < 30 ? 2 : 3);
+    if (newLevel !== level) { level = newLevel; seLevel(); logEvent("levelup", { level: level }); }
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) { spawn(); spawnTimer = LEVELS[level - 1].spawn; }
+    targets = targets.filter(function (t) {
+      t.age += dt;
+      t.pop = Math.min(1, t.age / 0.16);
+      if (t.age >= t.visible) {
+        if (t.type !== "bomb") { combo = 0; logEvent("expire", { kind: t.type }); }
+        return false;
+      }
+      return true;
+    });
+    if (timeLeft <= 0) endGame();
+  }
+
+  function text(s, x, y, size, color, align, bold) {
+    ctx.fillStyle = color;
+    ctx.font = (bold ? "bold " : "") + size + "px 'Hiragino Kaku Gothic ProN','Noto Sans JP',sans-serif";
+    ctx.textAlign = align || "center"; ctx.textBaseline = "middle";
+    ctx.fillText(s, x, y);
+  }
+  function circle(x, y, r, color) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.29); ctx.fill(); }
+  function drawTarget(t) {
+    var p = holeXY(t.col, t.row);
+    var y = p.y - 18 * t.pop;
+    var s = 0.55 + 0.45 * t.pop;
+    ctx.save(); ctx.translate(p.x, y); ctx.scale(s, s);
+    if (t.type === "snowman") {
+      circle(0, 16, 27, "#ffffff"); circle(0, -20, 19, "#ffffff");
+      circle(-6, -24, 2.6, "#17324d"); circle(6, -24, 2.6, "#17324d");
+      ctx.fillStyle = "#f28c28"; ctx.beginPath();
+      ctx.moveTo(0, -19); ctx.lineTo(15, -16); ctx.lineTo(0, -13); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#d64545"; ctx.fillRect(-15, -6, 30, 8);
+      circle(0, 10, 3, "#17324d"); circle(0, 22, 3, "#17324d");
+    } else if (t.type === "gold") {
+      ctx.shadowColor = "#ffd94d"; ctx.shadowBlur = 18;
+      ctx.fillStyle = "#ffd94d";
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-30, -8, 60, 34, 14); else ctx.rect(-30, -8, 60, 34);
+      ctx.fill(); ctx.shadowBlur = 0;
+      circle(0, -20, 16, "#ffe98a");
+      text("金", 0, 9, 20, "#8a5a00", "center", true);
+    } else {
+      circle(0, 4, 27, "#2b2f36");
+      circle(-9, -5, 7, "rgba(255,255,255,.35)");
+      ctx.strokeStyle = "#c98a3d"; ctx.lineWidth = 4; ctx.beginPath();
+      ctx.moveTo(0, -22); ctx.quadraticCurveTo(8, -36, 18, -34); ctx.stroke();
+      circle(19, -34, 5, "#ffb347"); circle(19, -34, 2.4, "#fff3b0");
+    }
+    ctx.restore();
+  }
+  function draw() {
+    var g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#12365e"); g.addColorStop(0.55, "#1d5a8a"); g.addColorStop(1, "#7fc4e8");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // 雪原
+    ctx.fillStyle = "rgba(255,255,255,.92)";
+    ctx.beginPath(); ctx.ellipse(W / 2, H + 90, 340, 190, 0, 0, 6.29); ctx.fill();
+    // 穴
+    for (var row = 0; row < 4; row++) for (var col = 0; col < 3; col++) {
+      var p = holeXY(col, row);
+      ctx.fillStyle = "rgba(255,255,255,.95)";
+      ctx.beginPath(); ctx.ellipse(p.x, p.y + 26, 52, 20, 0, 0, 6.29); ctx.fill();
+      ctx.fillStyle = "#9fd3ef";
+      ctx.beginPath(); ctx.ellipse(p.x, p.y + 22, 40, 14, 0, 0, 6.29); ctx.fill();
+    }
+    targets.slice().sort(function (a, b) { return a.row - b.row; }).forEach(drawTarget);
+    bursts.forEach(function (b) { circle(b.x, b.y, 3.2, b.color); });
+    flakes.forEach(function (f) { circle(f.x, f.y, f.r, "rgba(255,255,255,.85)"); });
+    floats.forEach(function (f) { text(f.text, f.x, f.y, 20, f.color, "center", true); });
+
+    if (state === STATE_TITLE) {
+      ctx.fillStyle = "rgba(13,27,46,.55)"; ctx.fillRect(0, 0, W, H);
+      text("まいにち1本ゲーム Day 12", W / 2, 96, 17, "#b9dcf2", "center", true);
+      text("ゆきだま的あて", W / 2, 142, 40, "#ffffff", "center", true);
+      text("穴から顔を出すゆきだるまをタップ!", W / 2, 196, 17, "#eaf6ff");
+      text("ゆきだるま 100点 / きんのもち 300点", W / 2, 226, 16, "#eaf6ff");
+      text("ばくだんはハートが減ります", W / 2, 252, 16, "#ffb3b3");
+      text("45秒で2000点以上でクリア", W / 2, 278, 16, "#eaf6ff");
+      text("ベスト " + best + " 点", W / 2, 316, 17, "#ffd94d", "center", true);
+      ctx.fillStyle = "#ffd94d";
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(110, 352, 200, 56, 16); else ctx.rect(110, 352, 200, 56);
+      ctx.fill();
+      text("スタート", W / 2, 381, 24, "#0d1b2e", "center", true);
+      text("BGM・効果音つき / オンラインランキングつき", W / 2, 448, 14, "#b9dcf2");
+    } else {
+      // HUD
+      ctx.fillStyle = "rgba(13,27,46,.72)"; ctx.fillRect(0, 0, W, 86);
+      text("スコア " + score, 14, 24, 21, "#ffffff", "left", true);
+      text("ベスト " + Math.max(best, score), 14, 52, 14, "#b9dcf2", "left");
+      text("レベル " + level, W / 2, 24, 17, "#eaf6ff", "center", true);
+      text(combo >= 2 ? combo + " コンボ!" : "", W / 2, 52, 16, "#ffd94d", "center", true);
+      var heartsStr = "";
+      for (var hi = 0; hi < 3; hi++) heartsStr += hi < hearts ? "♥" : "♡";
+      text(heartsStr, W - 14, 24, 20, "#ff8a8a", "right", true);
+      text("のこり " + Math.ceil(timeLeft) + " 秒", W - 14, 52, 14, "#eaf6ff", "right");
+      ctx.fillStyle = "rgba(255,255,255,.25)"; ctx.fillRect(0, 80, W, 6);
+      ctx.fillStyle = timeLeft < 10 ? "#ff8a8a" : "#ffd94d";
+      ctx.fillRect(0, 80, W * timeLeft / 45, 6);
+      if (state === STATE_OVER) {
+        ctx.fillStyle = "rgba(13,27,46,.68)"; ctx.fillRect(0, 0, W, H);
+        text(cleared ? "クリア!" : "ゲームオーバー", W / 2, 180, 38, cleared ? "#ffd94d" : "#ffffff", "center", true);
+        text("スコア " + score + " 点", W / 2, 240, 28, "#ffffff", "center", true);
+        text("ベスト " + best + " 点", W / 2, 282, 18, "#ffd94d", "center", true);
+        text("命中 " + hits + " 回 / 最大 " + maxCombo + " コンボ", W / 2, 318, 17, "#eaf6ff");
+        text("到達レベル " + level, W / 2, 346, 17, "#eaf6ff");
+        if (!cleared && hearts > 0) text("2000点以上でクリアでした", W / 2, 380, 15, "#b9dcf2");
+        text("タップでもう一度", W / 2, 440, 19, "#ffffff", "center", true);
+      }
+    }
+  }
+  function frame(now) {
+    var dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 0.016;
+    lastTime = now;
+    update(dt); draw();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
