@@ -149,7 +149,7 @@ class AssetMonthlyReportService {
       [
         '年初来 純資産増加合計(株式投資へ回す原資の目安)',
         _num(report.surplusToInvestmentYearToDate),
-        ''
+        '',
       ],
       [
         '当月 純資産増加分の株式投資記録',
