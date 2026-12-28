@@ -158,8 +158,7 @@ class _AssetMonthlyCashflowReviewCardState
   /// 純資産推定の方法説明。MF基準の推定月があれば、MFの連携が一部口座
   /// のみ (負債の大半は未連携) であることも明示する。
   String _netWorthEstimateMethodText() {
-    const linear =
-        '前後の実績月の間を線形補間し、実績月の範囲外では'
+    const linear = '前後の実績月の間を線形補間し、実績月の範囲外では'
         '最も近い実績月の純資産額をそのまま使用';
     if (!review.months.any((m) => m.netWorthEstimateFromMoneyForward)) {
       return '純資産は$linear、';
@@ -195,7 +194,7 @@ class _AssetMonthlyCashflowReviewCardState
               review.latestNetWorth == null
                   ? '実績 記録なし'
                   : '実績 ${_signedYen(review.latestNetWorth!)}'
-                        '（${review.latestNetWorthMonth!.month}月）',
+                      '（${review.latestNetWorthMonth!.month}月）',
               style: theme.textTheme.bodySmall?.copyWith(color: _accent),
             ),
             if (remaining != null)
@@ -302,9 +301,8 @@ class _AssetMonthlyCashflowReviewCardState
     final streak = review.consecutiveSurplusMonths;
     final unlocked = review.eatingOutUnlocked;
     final latestSurplus = review.latestCompletedSurplusMonth;
-    final recorded = latestSurplus == null
-        ? null
-        : _records[latestSurplus.monthKey];
+    final recorded =
+        latestSurplus == null ? null : _records[latestSurplus.monthKey];
     return Wrap(
       spacing: 12,
       runSpacing: 12,
@@ -479,8 +477,8 @@ class _AssetMonthlyCashflowReviewCardState
         suffix: month.fromSalaryCycle
             ? '（給料サイクル連携）'
             : month.incomeFromPayslip
-            ? '（給与明細実額）'
-            : '',
+                ? '（給与明細実額）'
+                : '',
       ),
       item('支払済返済等', month.expense, month.estimatedExpense),
       item(
