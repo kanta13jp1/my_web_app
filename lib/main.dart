@@ -18,6 +18,7 @@ import 'package:my_web_app/pages/yuki_usagi_run_page.dart';
 import 'package:my_web_app/pages/christmas_beat_page.dart';
 import 'package:my_web_app/pages/otoshidama_maze_page.dart';
 import 'package:my_web_app/pages/yukihori_treasure_page.dart';
+import 'package:my_web_app/pages/yukidama_mato_page.dart';
 import 'package:my_web_app/pages/hosikuzu_page.dart';
 import 'package:my_web_app/features/vision_benchmark/vision_benchmark_container.dart';
 import 'package:my_web_app/pages/neon_showcase_page.dart';
@@ -1702,6 +1703,11 @@ Route<dynamic> generateAppRoute(
     case '/yukihori-treasure':
       return MaterialPageRoute(
         builder: (_) => const YukihoriTreasurePage(),
+        settings: settings,
+      );
+    case '/yukidama-mato':
+      return MaterialPageRoute(
+        builder: (_) => const YukidamaMatoPage(),
         settings: settings,
       );
     case '/hosikuzu':
