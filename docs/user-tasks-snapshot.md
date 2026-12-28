@@ -1,6 +1,6 @@
 # 自分株式会社 — User Tasks Snapshot
 
-_Generated: 2026/12/26 (JST)_
+_Generated: 2026/12/28 (JST)_
 _Active user tasks: 40_
 
 ## 概要
@@ -19,7 +19,7 @@ NotebookLM に source として追加し、「具体的手順」「詰まりポ�
 - **progress**: 0%
 - **status**: pending
 - **priority**: medium
-- **deadline**: 2027-01-10
+- **deadline**: 2027-01-12
 
 **説明**:
 
@@ -34,7 +34,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/4727 / Author: kan
 - **progress**: 20%
 - **status**: in_progress
 - **priority**: medium
-- **deadline**: 2027-04-14
+- **deadline**: 2027-04-16
 
 **説明**:
 
@@ -57,7 +57,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/2941
 - **progress**: 20%
 - **status**: in_progress
 - **priority**: medium
-- **deadline**: 2027-04-15
+- **deadline**: 2027-04-17
 
 **説明**:
 
@@ -80,26 +80,11 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/2939
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-01-22
+- **deadline**: 2027-01-24
 
 **説明**:
 
 GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6769 / Author: kanta13jp1 / Labels: 理由：オーナー対応待ち / GitHub updated: 2026-12-15T09:05:52Z
-
----
-
-### 🟢 ⏳ [Issue #6771] 法人銀行口座開設
-
-- **id**: `3fb7b193-c48a-4c7b-8c75-0db19345ebaf`
-- **category**: GitHub Issue
-- **progress**: 0%
-- **status**: pending
-- **priority**: low
-- **deadline**: 2027-02-11
-
-**説明**:
-
-GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6771 / Author: kanta13jp1 / Labels: 理由：オーナー対応待ち / GitHub updated: 2026-12-15T09:06:10Z
 
 ---
 
@@ -110,11 +95,26 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6771 / Author: kan
 - **progress**: 90%
 - **status**: in_progress
 - **priority**: low
-- **deadline**: 2027-02-11
+- **deadline**: 2027-02-12
 
 **説明**:
 
 GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6720 / Author: kanta13jp1 / Labels: 理由：先行待ち / GitHub updated: 2026-12-15T08:44:33Z
+
+---
+
+### 🟢 ⏳ [Issue #6771] 法人銀行口座開設
+
+- **id**: `3fb7b193-c48a-4c7b-8c75-0db19345ebaf`
+- **category**: GitHub Issue
+- **progress**: 0%
+- **status**: pending
+- **priority**: low
+- **deadline**: 2027-02-13
+
+**説明**:
+
+GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6771 / Author: kanta13jp1 / Labels: 理由：オーナー対応待ち / GitHub updated: 2026-12-15T09:06:10Z
 
 ---
 
@@ -125,7 +125,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6720 / Author: kan
 - **progress**: 90%
 - **status**: in_progress
 - **priority**: low
-- **deadline**: 2027-02-14
+- **deadline**: 2027-02-15
 
 **説明**:
 
@@ -140,7 +140,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6685 / Author: kan
 - **progress**: 90%
 - **status**: in_progress
 - **priority**: low
-- **deadline**: 2027-03-02
+- **deadline**: 2027-03-03
 
 **説明**:
 
@@ -155,7 +155,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6804 / Author: kan
 - **progress**: 90%
 - **status**: in_progress
 - **priority**: low
-- **deadline**: 2027-03-03
+- **deadline**: 2027-03-04
 
 **説明**:
 
@@ -170,7 +170,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6745 / Author: kan
 - **progress**: 90%
 - **status**: in_progress
 - **priority**: low
-- **deadline**: 2027-03-06
+- **deadline**: 2027-03-08
 
 **説明**:
 
@@ -185,7 +185,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6680 / Author: kan
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-03-08
+- **deadline**: 2027-03-10
 
 **説明**:
 
@@ -200,7 +200,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6752 / Author: kan
 - **progress**: 90%
 - **status**: in_progress
 - **priority**: low
-- **deadline**: 2027-03-15
+- **deadline**: 2027-03-17
 
 **説明**:
 
@@ -215,11 +215,26 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6724 / Author: kan
 - **progress**: 90%
 - **status**: in_progress
 - **priority**: low
-- **deadline**: 2027-03-16
+- **deadline**: 2027-03-18
 
 **説明**:
 
 GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6746 / Author: kanta13jp1 / Labels: 理由：オーナー対応待ち / GitHub updated: 2026-12-15T09:06:10Z
+
+---
+
+### 🟢 ⏳ [Issue #6816] 株式会社設立登記
+
+- **id**: `be8c9faa-6cb1-495a-9695-d0a95b8043af`
+- **category**: GitHub Issue
+- **progress**: 0%
+- **status**: pending
+- **priority**: low
+- **deadline**: 2027-03-22
+
+**説明**:
+
+GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6816 / Author: kanta13jp1 / Labels: 理由：オーナー対応待ち / GitHub updated: 2026-12-15T09:06:10Z
 
 ---
 
@@ -230,7 +245,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6746 / Author: kan
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-03-20
+- **deadline**: 2027-03-22
 
 **説明**:
 
@@ -245,26 +260,11 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6791 / Author: kan
 - **progress**: 95%
 - **status**: in_progress
 - **priority**: low
-- **deadline**: 2027-03-21
+- **deadline**: 2027-03-23
 
 **説明**:
 
 GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6682 / Author: kanta13jp1 / Labels: 理由：オーナー対応待ち / GitHub updated: 2026-12-15T08:54:51Z
-
----
-
-### 🟢 ⏳ [Issue #6816] 株式会社設立登記
-
-- **id**: `be8c9faa-6cb1-495a-9695-d0a95b8043af`
-- **category**: GitHub Issue
-- **progress**: 0%
-- **status**: pending
-- **priority**: low
-- **deadline**: 2027-03-21
-
-**説明**:
-
-GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6816 / Author: kanta13jp1 / Labels: 理由：オーナー対応待ち / GitHub updated: 2026-12-15T09:06:10Z
 
 ---
 
@@ -275,26 +275,11 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6816 / Author: kan
 - **progress**: 90%
 - **status**: in_progress
 - **priority**: low
-- **deadline**: 2027-03-22
+- **deadline**: 2027-03-24
 
 **説明**:
 
 GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6748 / Author: kanta13jp1 / Labels: 理由：オーナー対応待ち / GitHub updated: 2026-12-24T12:18:44Z
-
----
-
-### 🟢 🔧 [Issue #6794] [revenue-p0][acquisition] Publish approved Hook B and measure the 3h/24h funnel
-
-- **id**: `d997e922-766d-4adb-bdec-4b8b42788f8e`
-- **category**: GitHub Issue
-- **progress**: 90%
-- **status**: in_progress
-- **priority**: low
-- **deadline**: 2027-03-29
-
-**説明**:
-
-GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6794 / Author: kanta13jp1 / Labels: 理由：オーナー対応待ち / GitHub updated: 2026-12-25T14:55:23Z
 
 ---
 
@@ -305,11 +290,26 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6794 / Author: kan
 - **progress**: 90%
 - **status**: in_progress
 - **priority**: low
-- **deadline**: 2027-03-29
+- **deadline**: 2027-03-30
 
 **説明**:
 
 GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6734 / Author: kanta13jp1 / Labels: 理由：オーナー対応待ち / GitHub updated: 2026-12-15T09:06:10Z
+
+---
+
+### 🟢 🔧 [Issue #6794] [revenue-p0][acquisition] Publish approved Hook B and measure the 3h/24h funnel
+
+- **id**: `d997e922-766d-4adb-bdec-4b8b42788f8e`
+- **category**: GitHub Issue
+- **progress**: 90%
+- **status**: in_progress
+- **priority**: low
+- **deadline**: 2027-03-30
+
+**説明**:
+
+GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6794 / Author: kanta13jp1 / Labels: 理由：オーナー対応待ち / GitHub updated: 2026-12-25T14:55:23Z
 
 ---
 
@@ -320,7 +320,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6734 / Author: kan
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-03-30
+- **deadline**: 2027-03-31
 
 **説明**:
 
@@ -335,7 +335,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6795 / Author: kan
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-04-01
+- **deadline**: 2027-04-02
 
 **説明**:
 
@@ -350,7 +350,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/6754 / Author: kan
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-04-18
+- **deadline**: 2027-04-20
 
 **説明**:
 
@@ -389,7 +389,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3343
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-04-19
+- **deadline**: 2027-04-21
 
 **説明**:
 
@@ -429,7 +429,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/4185
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-04-24
+- **deadline**: 2027-04-26
 
 **説明**:
 
@@ -472,7 +472,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3357
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-04-26
+- **deadline**: 2027-04-28
 
 **説明**:
 
@@ -510,7 +510,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3595
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-04-27
+- **deadline**: 2027-04-29
 
 **説明**:
 
@@ -553,7 +553,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3349
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-04-29
+- **deadline**: 2027-05-01
 
 **説明**:
 
@@ -598,7 +598,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3354
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-05-01
+- **deadline**: 2027-05-03
 
 **説明**:
 
@@ -641,7 +641,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3443
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-05-02
+- **deadline**: 2027-05-04
 
 **説明**:
 
@@ -686,7 +686,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3291
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-05-05
+- **deadline**: 2027-05-07
 
 **説明**:
 
@@ -726,7 +726,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3326
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-05-12
+- **deadline**: 2027-05-14
 
 **説明**:
 
@@ -766,7 +766,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3383
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-05-14
+- **deadline**: 2027-05-16
 
 **説明**:
 
@@ -809,7 +809,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3328
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-05-15
+- **deadline**: 2027-05-17
 
 **説明**:
 
@@ -850,7 +850,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3384
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-05-22
+- **deadline**: 2027-05-24
 
 **説明**:
 
@@ -891,7 +891,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3329
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-05-25
+- **deadline**: 2027-05-27
 
 **説明**:
 
@@ -932,7 +932,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/4218
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-05-28
+- **deadline**: 2027-05-30
 
 **説明**:
 
@@ -974,7 +974,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3585
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-05-28
+- **deadline**: 2027-05-30
 
 **説明**:
 
@@ -1012,7 +1012,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3325
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-06-01
+- **deadline**: 2027-06-03
 
 **説明**:
 
@@ -1053,7 +1053,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/3318
 - **progress**: 0%
 - **status**: pending
 - **priority**: low
-- **deadline**: 2027-06-03
+- **deadline**: 2027-06-05
 
 **説明**:
 
@@ -1098,7 +1098,7 @@ GitHub Issue: https://github.com/kanta13jp1/my_web_app/issues/4073
 - **progress**: 0%
 - **status**: in_progress
 - **priority**: high
-- **deadline**: 2026-12-31
+- **deadline**: 2027-01-02
 
 **説明**:
 

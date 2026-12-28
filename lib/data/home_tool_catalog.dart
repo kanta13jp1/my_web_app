@@ -11,6 +11,8 @@ import '../pages/kyusu_splash_page.dart';
 import '../pages/yuki_usagi_run_page.dart';
 import '../pages/christmas_beat_page.dart';
 import '../pages/otoshidama_maze_page.dart';
+import '../pages/yukihori_treasure_page.dart';
+import '../pages/yukidama_mato_page.dart';
 import '../pages/hosikuzu_page.dart';
 import '../pages/neon_showcase_page.dart';
 import '../pages/sound_bloom_page.dart';
@@ -2743,6 +2745,38 @@ List<HomeToolEntry> buildHomeToolCatalog({
         'Day 10',
       ],
       onOpen: (context) => _pushPage(context, const OtoshidamaMazePage()),
+    ),
+    HomeToolEntry(
+      id: 'yukihori-treasure',
+      sectionId: 'growth',
+      title: 'ゆきほりトレジャー',
+      subtitle: '数字を推理して雪を掘り、おたからを集める推理ゲーム（まいにち1本ゲーム Day 11）',
+      icon: Icons.sports_esports_outlined,
+      color: const Color(0xFF0284C7),
+      keywords: const <String>[
+        'ゆきほりトレジャー',
+        'ゲーム',
+        'ランキング',
+        'まいにち1本ゲーム',
+        'Day 11',
+      ],
+      onOpen: (context) => _pushPage(context, const YukihoriTreasurePage()),
+    ),
+    HomeToolEntry(
+      id: 'yukidama-mato',
+      sectionId: 'growth',
+      title: 'ゆきだま的あて',
+      subtitle: '穴から出るゆきだるまに雪玉を当てる的あてゲーム（まいにち1本ゲーム Day 12）',
+      icon: Icons.sports_esports_outlined,
+      color: const Color(0xFF0284C7),
+      keywords: const <String>[
+        'ゆきだま的あて',
+        'ゲーム',
+        'ランキング',
+        'まいにち1本ゲーム',
+        'Day 12',
+      ],
+      onOpen: (context) => _pushPage(context, const YukidamaMatoPage()),
     ),
     HomeToolEntry(
       id: 'hosikuzu',

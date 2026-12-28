@@ -13,7 +13,15 @@ import 'asset_surplus_investment_store.dart';
 /// 算出した現在値をそのまま受け取り、ここでは再定義しない。
 class AssetMonthlyReport {
   final String monthKey;
+
+  /// 推定補完された項目が1つでもあるか。
   final bool isEstimate;
+
+  /// 項目別の推定フラグ (収入実額+支出推定のような混在月を分けて示す)。
+  final bool incomeIsEstimate;
+  final bool expenseIsEstimate;
+  final bool cashflowIsEstimate;
+  final bool netWorthIsEstimate;
   final bool hasRecord;
   final double? income;
   final double? expense;
@@ -34,6 +42,10 @@ class AssetMonthlyReport {
   const AssetMonthlyReport({
     required this.monthKey,
     required this.isEstimate,
+    this.incomeIsEstimate = false,
+    this.expenseIsEstimate = false,
+    this.cashflowIsEstimate = false,
+    this.netWorthIsEstimate = false,
     required this.hasRecord,
     required this.income,
     required this.expense,
@@ -77,10 +89,24 @@ class AssetMonthlyReportService {
     return AssetMonthlyReport(
       monthKey: monthKey,
       isEstimate: isEstimate,
+      // 項目ごとに実額を優先し、不足項目だけ推定値を使う。収入実額が
+      // ある月を推定収入で上書きしない。
+      incomeIsEstimate: month != null &&
+          month.income == null &&
+          month.estimatedIncome != null,
+      expenseIsEstimate: month != null &&
+          month.expense == null &&
+          month.estimatedExpense != null,
+      cashflowIsEstimate: month != null &&
+          month.cashflow == null &&
+          month.estimatedCashflow != null,
+      netWorthIsEstimate: month != null &&
+          month.netWorth == null &&
+          month.estimatedNetWorth != null,
       hasRecord: month?.hasRecord ?? false,
-      income: isEstimate ? month?.estimatedIncome : month?.income,
-      expense: isEstimate ? month?.estimatedExpense : month?.expense,
-      cashflow: isEstimate ? month?.estimatedCashflow : month?.cashflow,
+      income: month?.income ?? month?.estimatedIncome,
+      expense: month?.expense ?? month?.estimatedExpense,
+      cashflow: month?.cashflow ?? month?.estimatedCashflow,
       netWorth: month?.displayNetWorth,
       scheduledPayment: month?.scheduledPayment,
       paidPayment: month?.paidPayment,
@@ -102,23 +128,31 @@ class AssetMonthlyReportService {
       ['月次収支報告書', report.monthKey, report.isEstimate ? '推定' : '実績'],
       ['生成日時', report.generatedAt.toIso8601String(), ''],
       ['項目', '金額(円)', '備考'],
-      ['収入', _num(report.income), report.isEstimate ? '推定' : ''],
-      ['支出', _num(report.expense), report.isEstimate ? '推定' : ''],
-      ['黒字額（収入-支出）', _num(report.cashflow), report.isEstimate ? '推定' : ''],
-      ['純資産', _num(report.netWorth), report.isEstimate ? '推定' : ''],
+      ['収入', _num(report.income), report.incomeIsEstimate ? '推定' : ''],
+      ['支出', _num(report.expense), report.expenseIsEstimate ? '推定' : ''],
+      [
+        '返済後残り(収入-支払済返済等)',
+        _num(report.cashflow),
+        report.cashflowIsEstimate ? '推定' : '',
+      ],
+      ['純資産', _num(report.netWorth), report.netWorthIsEstimate ? '推定' : ''],
       ['余剰残金（現在・支払予定を全て引いた後）', _num(report.surplusCash), ''],
       ['手元資金（現金・全預金・現在）', _num(report.cashLikeTotal), ''],
       ['支払予定合計', _num(report.scheduledPayment), ''],
       ['支払済', _num(report.paidPayment), ''],
       ['未払い', _num(report.unpaidPayment), ''],
       [
-        '外食禁止進捗（連続黒字月数）',
+        '外食禁止進捗（連続黒字月数・完了月の純資産増減が0円以上で黒字）',
         '${report.consecutiveSurplusMonths}',
         report.eatingOutUnlocked ? '3か月達成・解禁' : '3か月連続まで外食禁止',
       ],
-      ['年初来 黒字額合計（株式投資へ回す原資）', _num(report.surplusToInvestmentYearToDate), ''],
       [
-        '当月 黒字額の株式投資記録',
+        '年初来 純資産増加合計(株式投資へ回す原資の目安)',
+        _num(report.surplusToInvestmentYearToDate),
+        '',
+      ],
+      [
+        '当月 純資産増加分の株式投資記録',
         _num(report.investmentRecord?.amount),
         report.investmentRecord == null
             ? '記録なし'
@@ -147,7 +181,7 @@ class AssetMonthlyReportService {
     }
 
     final estimateNote = report.isEstimate
-        ? '<p class="warn">この月は記録がないため、他月の実績からの推定値です。実績ではありません。</p>'
+        ? '<p class="warn">この月は不足項目を他月の実績からの推定値で補っています。推定と明記した項目は実績ではありません。実額項目はそのまま実績です。</p>'
         : '';
     final categories = report.categoryExpenses.isEmpty
         ? '<tr><td colspan="2">表示なし</td></tr>'
@@ -172,18 +206,18 @@ th,td{border:1px solid #999;padding:8px;text-align:left}
 $estimateNote
 <table>
 <tr><th>項目</th><th>金額</th></tr>
-<tr><td>収入${report.isEstimate ? '（推定）' : ''}</td><td class="num">${yen(report.income)}</td></tr>
-<tr><td>支出${report.isEstimate ? '（推定）' : ''}</td><td class="num">${yen(report.expense)}</td></tr>
-<tr><td>黒字額（収入−支出）${report.isEstimate ? '（推定）' : ''}</td><td class="num">${yen(report.cashflow)}</td></tr>
-<tr><td>純資産${report.isEstimate ? '（推定）' : ''}</td><td class="num">${yen(report.netWorth)}</td></tr>
+<tr><td>収入${report.incomeIsEstimate ? '（推定）' : ''}</td><td class="num">${yen(report.income)}</td></tr>
+<tr><td>支出${report.expenseIsEstimate ? '（推定）' : ''}</td><td class="num">${yen(report.expense)}</td></tr>
+<tr><td>返済後残り(収入-支払済返済等)${report.cashflowIsEstimate ? '（推定）' : ''}</td><td class="num">${yen(report.cashflow)}</td></tr>
+<tr><td>純資産${report.netWorthIsEstimate ? '（推定）' : ''}</td><td class="num">${yen(report.netWorth)}</td></tr>
 <tr><td>余剰残金（現在・支払予定を全て引いた後）</td><td class="num">${yen(report.surplusCash)}</td></tr>
 <tr><td>手元資金（現金・全預金・現在）</td><td class="num">${yen(report.cashLikeTotal)}</td></tr>
 <tr><td>支払予定合計</td><td class="num">${yen(report.scheduledPayment)}</td></tr>
 <tr><td>支払済</td><td class="num">${yen(report.paidPayment)}</td></tr>
 <tr><td>未払い</td><td class="num">${yen(report.unpaidPayment)}</td></tr>
-<tr><td>外食禁止進捗（連続黒字月数）</td><td class="num">${report.consecutiveSurplusMonths} / 3か月${report.eatingOutUnlocked ? '（解禁）' : '（外食禁止中）'}</td></tr>
-<tr><td>年初来 黒字額合計（株式投資へ回す原資）</td><td class="num">${yen(report.surplusToInvestmentYearToDate)}</td></tr>
-<tr><td>当月 黒字額の株式投資記録</td><td class="num">${report.investmentRecord == null ? '記録なし' : yen(report.investmentRecord!.amount)}</td></tr>
+<tr><td>外食禁止進捗（連続黒字月数・完了月の純資産増減が0円以上で黒字）</td><td class="num">${report.consecutiveSurplusMonths} / 3か月${report.eatingOutUnlocked ? '（解禁）' : '（外食禁止中）'}</td></tr>
+<tr><td>年初来 純資産増加合計(株式投資へ回す原資の目安)</td><td class="num">${yen(report.surplusToInvestmentYearToDate)}</td></tr>
+<tr><td>当月 純資産増加分の株式投資記録</td><td class="num">${report.investmentRecord == null ? '記録なし' : yen(report.investmentRecord!.amount)}</td></tr>
 </table>
 <h2>カテゴリ別支出（当給料サイクル）</h2>
 <table><tr><th>カテゴリ</th><th>金額</th></tr>$categories</table>

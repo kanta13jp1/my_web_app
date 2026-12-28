@@ -35,6 +35,8 @@ const List<String> kAllAppRoutes = <String>[
   '/yuki-usagi-run',
   '/christmas-beat',
   '/otoshidama-maze',
+  '/yukihori-treasure',
+  '/yukidama-mato',
   '/hosikuzu',
   '/neon-showcase',
   '/affiliate-marketing',
