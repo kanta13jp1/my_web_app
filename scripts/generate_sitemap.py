@@ -82,6 +82,7 @@ VERIFIED_LASTMODS: dict[str, str] = {
     "/games/christmas-beat": "2026-12-25",
     "/games/otoshidama-maze": "2026-12-27",
     "/games/yukihori-treasure": "2026-12-27",
+    "/games/yukidama-mato": "2026-12-28",
     "/games/kyusu-splash": "2026-12-27",
     "/music/future-funk": "2026-12-24",
 }
