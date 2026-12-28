@@ -48,6 +48,7 @@ jobs:
           # expose a privileged or server-only webhook API surface.
           declare -A UI_EXEMPTIONS=(
             [decision-events]="Internal decision log sink authenticated with SUPABASE_SERVICE_ROLE_KEY"
+            [pillar-records-read]="Muse automation read API authenticated with a dedicated Bearer token (SHA-256 verified in-function)"
             [video-commerce-hub]="Owner-authorized publication worker called by hourly automation or authenticated Video Studio"
             [video-worker-hub]="Dedicated video worker API authenticated with VIDEO_WORKER_TOKEN"
             [workos-scim-webhook]="Inbound WorkOS Directory Sync webhook authenticated via WorkOS-Signature HMAC (WORKOS_WEBHOOK_SECRET)"
