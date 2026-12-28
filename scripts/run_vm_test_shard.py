@@ -29,9 +29,30 @@ def main(argv=None):
     manifest.write_text(json.dumps({'index': args.shard_index, 'total': args.total_shards,
                                    'files': files}, indent=2), encoding='utf-8')
     print(f'VM shard {args.shard_index}/{args.total_shards}: {len(files)} test files', flush=True)
-    return subprocess.run(['flutter', 'test', '--coverage', '--concurrency=2',
+    code = subprocess.run(['flutter', 'test', '--coverage', '--concurrency=2',
                            '--file-reporter=json:.ci-logs/vm-events.jsonl', *files],
                           cwd=root, check=False).returncode
+    if code != 0:
+        # Surface failing test names as annotations so they are visible
+        # without downloading the full job log.
+        events = root / '.ci-logs' / 'vm-events.jsonl'
+        names = {}
+        try:
+            for line in events.read_text(encoding='utf-8').splitlines():
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if event.get('type') == 'testStart':
+                    names[event['test']['id']] = event['test']['name']
+                elif (event.get('type') == 'testDone'
+                      and not event.get('hidden')
+                      and event.get('result') != 'success'):
+                    name = names.get(event.get('testID'), 'unknown test')
+                    print(f'::error title=VM test failed::{name}', flush=True)
+        except OSError:
+            pass
+    return code
 
 
 if __name__ == '__main__':
