@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="部屋の間取り図の各場所にタスクを割り当てる。流しに洗い物、床にFloor Zero。動画や画像を下絵にして場所マーカーを置ける。">
+<title>間取り図タスク | my_web_app</title>
+<link rel="stylesheet" href="style.css"></head>
+<body><main>
+<header><a href="/">my_web_app</a><span class="eyebrow">FLOORPLAN TASKS</span></header>
+<h1>間取り図に、タスクを置く。</h1>
+<p>流しの場所に「洗い物」。やることを場所に割り当てると、部屋を見回すだけで次の一手が分かります。データはこの端末のブラウザ内にだけ保存され、サーバーへ送信されません。</p>
+
+<section class="toolbar" aria-label="下絵の設定">
+  <label class="btn">間取り画像を選ぶ<input id="imgInput" type="file" accept="image/*" hidden></label>
+  <label class="btn">部屋の動画を選ぶ<input id="videoInput" type="file" accept="video/*" hidden></label>
+  <span id="videoCtl" hidden>
+    <input id="videoSeek" type="range" min="0" max="100" value="10" aria-label="動画の位置">
+    <button id="grabFrame" type="button">この場面を下絵にする</button>
+  </span>
+  <button id="clearBg" type="button">簡易間取りに戻す</button>
+  <button id="exportBtn" type="button">書き出し（JSON）</button>
+  <label class="btn">読み込み<input id="importInput" type="file" accept="application/json" hidden></label>
+</section>
+<video id="video" muted playsinline hidden></video>
+
+<div class="layout">
+  <section class="plan-wrap" aria-label="間取り図">
+    <div id="plan">
+      <svg id="defaultPlan" viewBox="0 0 100 75" preserveAspectRatio="none" aria-hidden="true">
+        <rect x="1" y="1" width="98" height="73" class="room"/>
+        <rect x="1" y="1" width="34" height="30" class="room"/><text x="4" y="8">キッチン</text>
+        <rect x="35" y="1" width="30" height="30" class="room"/><text x="38" y="8">リビング</text>
+        <rect x="65" y="1" width="34" height="30" class="room"/><text x="68" y="8">寝室</text>
+        <rect x="1" y="31" width="24" height="22" class="room"/><text x="4" y="38">風呂・洗面</text>
+        <rect x="25" y="31" width="18" height="22" class="room"/><text x="28" y="38">トイレ</text>
+        <rect x="43" y="31" width="56" height="43" class="room"/><text x="46" y="38">居室・床</text>
+        <rect x="1" y="53" width="42" height="21" class="room"/><text x="4" y="60">玄関</text>
+      </svg>
+      <img id="bgImg" alt="間取りの下絵" hidden>
+      <div id="markers"></div>
+    </div>
+    <p class="hint">図の上をタップすると場所を追加できます。マーカーはドラッグで移動できます。</p>
+    <p id="progress" role="status" aria-live="polite"></p>
+  </section>
+
+  <aside class="panel" aria-label="場所とタスク">
+    <h2 id="placeTitle">場所を選んでください</h2>
+    <div id="placeEdit" hidden>
+      <label>場所の名前 <input id="placeName" type="text" maxlength="30"></label>
+      <button id="deletePlace" type="button">この場所を削除</button>
+    </div>
+    <ul id="taskList"></ul>
+    <form id="taskForm" hidden>
+      <label>タスク <input id="taskTitle" type="text" maxlength="80" placeholder="例: 洗い物" required></label>
+      <label>柱
+        <select id="taskPillar">
+          <option value="19">第19柱 家事</option>
+          <option value="99">第99柱 断捨離・床置きゼロ</option>
+          <option value="100">第100柱 掃除・定位置リセット</option>
+          <option value="">その他</option>
+        </select>
+      </label>
+      <button type="submit">この場所に登録</button>
+    </form>
+    <h3>場所一覧</h3>
+    <ul id="placeList"></ul>
+  </aside>
+</div>
+<footer>生活系柱（第19家事・第99断捨離・第100掃除）と連携できる形でタスクに柱タグを付けます。動画・画像は端末内処理のみで、保存されるのは縮小した下絵画像とタスクだけです。 · <a href="/">ホームへ戻る</a></footer>
+</main>
+<script src="app.js"></script>
+</body></html>
