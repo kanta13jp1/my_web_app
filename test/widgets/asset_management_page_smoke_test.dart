@@ -6522,7 +6522,7 @@ void main() {
           find.byKey(const Key('asset_discipline_apply_plan_confirm_dialog')),
           findsOneWidget,
         );
-        expect(find.textContaining('+¥30,000'), findsOneWidget);
+        expect(find.text('上乗せ目安額: +¥30,000'), findsOneWidget);
 
         await tester.tap(
           find.byKey(const Key('asset_discipline_confirm_apply_famipay_card')),
