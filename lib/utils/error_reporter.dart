@@ -348,6 +348,9 @@ class ErrorReporter {
 
     _previousFlutterHandler = FlutterError.onError;
     FlutterError.onError = (FlutterErrorDetails details) {
+      if (isIgnorableWebGlTexStorageError(details.exceptionAsString())) {
+        return;
+      }
       if (_isIgnorableFlutterWebGlContextLostError(
         details.exceptionAsString(),
       )) {
@@ -377,6 +380,9 @@ class ErrorReporter {
 
     _previousPlatformHandler = PlatformDispatcher.instance.onError;
     PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+      if (isIgnorableWebGlTexStorageError(error.toString())) {
+        return true;
+      }
       if (_isIgnorableFlutterWebGlContextLostError(error.toString())) {
         return true;
       }
@@ -399,6 +405,14 @@ class ErrorReporter {
       );
       return false; // 既存のクラッシュハンドラを妨げない
     };
+  }
+
+  // Old Mobile Safari (15.x) lacks WebGL2 texStorage2D used by CanvasKit,
+  // producing a fatal NoSuchMethodError on first frame. It is a browser
+  // capability limit, not an app defect, so do not report it as fatal.
+  @visibleForTesting
+  static bool isIgnorableWebGlTexStorageError(String message) {
+    return message.contains('texStorage2D');
   }
 
   bool _isIgnorableFlutterWebInkHoverError(
