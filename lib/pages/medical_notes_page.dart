@@ -152,6 +152,11 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
     });
   }
 
+  String? _extractRecordDate(String content) {
+    final match = RegExp(r'記録日: (\d{4}-\d{2}-\d{2})').firstMatch(content);
+    return match?.group(1);
+  }
+
   void _appendPointsBlock() {
     const block =
         '点数（保険調剤明細書）: 調剤技術料 点 / 薬学管理料 点 / 薬剤料 点 / 特定保険医療材料料 点 / 合計 点\n'
@@ -161,11 +166,6 @@ class _MedicalNotesPageState extends State<MedicalNotesPage> {
     setState(() {
       _contentController.text = current.isEmpty ? block : '$current\n$block';
     });
-  }
-
-  String? _extractRecordDate(String content) {
-    final match = RegExp(r'記録日: (\d{4}-\d{2}-\d{2})').firstMatch(content);
-    return match?.group(1);
   }
 
   void _showNoteDetail(Map<String, dynamic> note) {
