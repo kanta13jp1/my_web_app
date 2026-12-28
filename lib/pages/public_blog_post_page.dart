@@ -1074,7 +1074,11 @@ class _InlineTrialCta extends StatelessWidget {
                 ),
               ),
               icon: const Icon(Icons.auto_awesome, size: 16),
-              label: const Text('いま試す'),
+              // 押す前に「無料・1件だけ」が分かるよう、ボタン自体に条件を書く。
+              label: const Text(
+                '無料で1件試す',
+                key: Key('blog_inline_trial_button_label'),
+              ),
             ),
           ],
         ),
