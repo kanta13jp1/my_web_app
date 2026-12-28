@@ -571,18 +571,18 @@ class AssetMonthlyCashflowReviewService {
     required double? moneyForwardNet,
   }) {
     final needsNetWorth = month.netWorth == null && recordedPoints.isNotEmpty;
-    final useMoneyForward =
-        needsNetWorth &&
-        moneyForwardNet != null &&
-        differenceAnchors.isNotEmpty;
     final double? estimatedNetWorth;
+    final bool useMoneyForward;
     if (!needsNetWorth) {
       estimatedNetWorth = null;
-    } else if (useMoneyForward) {
+      useMoneyForward = false;
+    } else if (moneyForwardNet != null && differenceAnchors.isNotEmpty) {
       estimatedNetWorth =
           moneyForwardNet + _interpolate(month.month, differenceAnchors);
+      useMoneyForward = true;
     } else {
       estimatedNetWorth = _interpolate(month.month, recordedPoints);
+      useMoneyForward = false;
     }
     return AssetMonthlyReviewMonth(
       monthKey: month.monthKey,
