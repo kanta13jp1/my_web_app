@@ -580,7 +580,7 @@ class AssetMonthlyCashflowReviewService {
       estimatedNetWorth = null;
     } else if (useMoneyForward) {
       estimatedNetWorth =
-          moneyForwardNet! + _interpolate(month.month, differenceAnchors);
+          moneyForwardNet + _interpolate(month.month, differenceAnchors);
     } else {
       estimatedNetWorth = _interpolate(month.month, recordedPoints);
     }
