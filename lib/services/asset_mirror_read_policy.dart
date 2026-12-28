@@ -1,20 +1,20 @@
 /// 集約 pref ミラー (`asset_pref_mirror`) の読み取りポリシー。
 ///
-/// 既定 (フラグ OFF) は従来の「ローカル優先・ミラーはローカルが空のときだけ復元」。
-/// フラグ ON で「Supabase 正本化 Phase B」= サーバ行があれば last-write-wins で採用
+/// 既定 (フラグ ON) は Supabase 正本化 Phase B。比較可能な更新時刻で LWW 判定し、
+/// 更新時刻のない既存ローカル値は移行時の上書きから保護する
 /// (詳細は docs/LOCAL_PERSISTENCE_RETIREMENT_ROADMAP.md)。
 ///
-/// 本番有効化は dart-define で行い、無効化は即時ロールバック可能
-/// (リポジトリの `supabaseWritesEnabled` と同じ feature-flag パターン)。
+/// `--dart-define=ASSET_MIRROR_READS_AUTHORITATIVE=false` で従来の
+/// 「ローカル優先・ミラーはローカルが空のときだけ復元」へ戻せる。
 class AssetMirrorReadPolicy {
   const AssetMirrorReadPolicy._();
 
   static const String flagName = 'ASSET_MIRROR_READS_AUTHORITATIVE';
 
-  /// ビルド時フラグ。既定 false (= 現行挙動を維持。プロダクションは無変更)。
+  /// ビルド時フラグ。既定 true。明示的な false でロールバックする。
   static const bool authoritative = bool.fromEnvironment(
     flagName,
-    defaultValue: false,
+    defaultValue: true,
   );
 
   /// Phase 3: legacy per-key 行の読みフォールバックを撤去するビルド時フラグ。
@@ -54,14 +54,38 @@ class AssetMirrorReadPolicy {
 /// LWW 解決の結果: サーバ行を採用するか、ローカルを維持するか。
 enum AssetMirrorAdoption { adoptMirror, keepLocal }
 
+/// Map ドメインを入力の変更なしで union マージする。
+/// dirty・tombstone キーはミラーから復元せず、既存ローカル値を保持する。
+/// [adoptConflicts] は衝突キーごとに更新時刻を比較して採否を返す。
+({Map<K, V> merged, Set<K> adoptedKeys}) mergeMirrorMap<K, V>({
+  required Map<K, V> local,
+  required Map<K, V> mirror,
+  required Set<K> dirtyKeys,
+  required Set<K> tombstonedKeys,
+  required bool Function(K key) adoptConflicts,
+}) {
+  final merged = Map<K, V>.of(local);
+  final adoptedKeys = <K>{};
+  for (final entry in mirror.entries) {
+    final key = entry.key;
+    if (dirtyKeys.contains(key) || tombstonedKeys.contains(key)) {
+      continue;
+    }
+    if (!local.containsKey(key) || adoptConflicts(key)) {
+      merged[key] = entry.value;
+      adoptedKeys.add(key);
+    }
+  }
+  return (merged: merged, adoptedKeys: adoptedKeys);
+}
+
 /// 集約 pref ミラーの採否を last-write-wins で判定する純関数。
 ///
 /// - ミラー無し → ローカル維持。
 /// - ローカル無し → ミラー採用。
 /// - 両方あり → `updated_at` が新しい方を採用 (同時刻はローカル維持で安定)。
 ///   - ローカルの timestamp が null (= タイムスタンプ導入前の legacy ローカル) の場合は
-///     **ミラー採用**。ミラーはその端末自身の write-through 結果であり、サーバ正本化の
-///     方針上もサーバを優先するのが妥当なため (本番データ分布を確認したうえで有効化する)。
+///     新旧を判定できないため、既存ローカル値を維持する。
 ///   - ミラーの timestamp が null (想定外) の場合は安全側でローカル維持。
 AssetMirrorAdoption resolveMirrorRead({
   required bool hasLocal,
@@ -76,7 +100,7 @@ AssetMirrorAdoption resolveMirrorRead({
     return AssetMirrorAdoption.adoptMirror;
   }
   if (localUpdatedAt == null) {
-    return AssetMirrorAdoption.adoptMirror;
+    return AssetMirrorAdoption.keepLocal;
   }
   if (mirrorUpdatedAt == null) {
     return AssetMirrorAdoption.keepLocal;

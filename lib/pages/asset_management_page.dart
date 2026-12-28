@@ -11619,23 +11619,29 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       final dirtyKeys = await _syncDirtyKeysStore.loadDirty(
         _watchlistMirrorKey,
       );
+      final mirrorByType = <String, AssetWatchlistEntry>{};
       for (final entry in serverEntries) {
         serverTypes.add(entry.assetType);
         if (tombstoned.contains(entry.assetType)) {
           continue;
         }
-        // #3415 保守的 per-key ガード: ローカル編集済み (dirty) キーは、ドメイン
-        // 全体 adopt の巻き添えで上書きしない (同一キー衝突はローカル優先)。
-        // フラグ OFF はここに来ても merged が local 由来 (空) なので
-        // !containsKey が先に成立し no-op (本番無変更)。
-        if (!merged.containsKey(entry.assetType) ||
+        // 同一 assetType が複数ある場合も従来の逐次採用順を維持する。
+        if (!mirrorByType.containsKey(entry.assetType) ||
             (adoptConflicts && !dirtyKeys.contains(entry.assetType))) {
-          merged[entry.assetType] = entry;
-          changed = true;
+          mirrorByType[entry.assetType] = entry;
         }
       }
+      final result = mergeMirrorMap<String, AssetWatchlistEntry>(
+        local: merged,
+        mirror: mirrorByType,
+        // #3415 dirty 保護は衝突時のみ。ローカルに無いキーは追加する。
+        dirtyKeys: dirtyKeys.where(merged.containsKey).toSet(),
+        tombstonedKeys: tombstoned,
+        adoptConflicts: (_) => adoptConflicts,
+      );
+      changed = changed || result.adoptedKeys.isNotEmpty;
       if (changed && mounted) {
-        final mergedList = merged.values.toList();
+        final mergedList = result.merged.values.toList();
         setState(() {
           _setWatchlistEntries(mergedList);
         });
@@ -15261,6 +15267,31 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     final violationCount = alertTotals.violationCount;
     final bannerCount = alertTotals.bannerCount;
     final alertCount = alertTotals.total;
+    final prefetch = _bootPrefMirrorResult;
+    final syncSource = prefetch.status == AssetPrefMirrorPrefetchStatus.loggedOut
+        ? '未ログイン'
+        : prefetch.isVerifiedRemote
+            ? 'サーバ確認済み'
+            : 'ローカル表示中';
+    DateTime? latestUpdatedAt;
+    if (prefetch.isVerifiedRemote) {
+      for (final row in prefetch.rowsByKey.values) {
+        final raw = row['updated_at'];
+        final timestamp = raw is DateTime
+            ? raw
+            : raw is String
+                ? DateTime.tryParse(raw)
+                : null;
+        if (timestamp != null &&
+            (latestUpdatedAt == null || timestamp.isAfter(latestUpdatedAt))) {
+          latestUpdatedAt = timestamp;
+        }
+      }
+    }
+    final updatedAtLabel = latestUpdatedAt == null
+        ? '更新時刻不明'
+        : 'ミラー全体の最新更新 ${latestUpdatedAt.toLocal()}';
+
     return Card(
       key: const Key('asset_summary_strip'),
       elevation: 2,
@@ -15312,6 +15343,19 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                     '余剰残金（支払予定を全て引いた後）',
                     style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                   ),
+                  if (prefetch.isFailed)
+                    const Chip(
+                      key: Key('asset_summary_local_only_badge'),
+                      avatar: Icon(Icons.cloud_off, size: 16),
+                      label: Text(
+                        'ローカル表示中',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      visualDensity: VisualDensity.compact,
+                    ),
                   const SizedBox(height: 2),
                   Text(
                     _formatManagementYen(surplusCash),
@@ -15347,6 +15391,21 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                         style: TextStyle(fontSize: 10.5, height: 1.4),
                       ),
                       children: [
+                        Padding(
+                          key: const Key('asset_summary_unpaid_provenance'),
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              '同期元：$syncSource\n$updatedAtLabel',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Theme.of(context)
+                                    .colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ),
                         for (final entry in workbook.unpaidPaymentBreakdown)
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 2),
@@ -17907,15 +17966,16 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       final dirtyKeys = await _syncDirtyKeysStore.loadDirty(
         _cardUsagePoliciesMirrorKey,
       );
-      final merged = Map<String, AssetCardUsagePolicy>.from(localBefore);
-      var changed = false;
-      serverPolicies.forEach((key, policy) {
-        if (!merged.containsKey(key) ||
-            (adoptConflicts && !dirtyKeys.contains(key))) {
-          merged[key] = policy;
-          changed = true;
-        }
-      });
+      final result = mergeMirrorMap<String, AssetCardUsagePolicy>(
+        local: Map<String, AssetCardUsagePolicy>.from(localBefore),
+        mirror: serverPolicies,
+        // #3415 dirty 保護は衝突時のみ。ローカルに無いキーは追加する。
+        dirtyKeys: dirtyKeys.where(localBefore.containsKey).toSet(),
+        tombstonedKeys: const <String>{},
+        adoptConflicts: (_) => adoptConflicts,
+      );
+      final merged = result.merged;
+      final changed = result.adoptedKeys.isNotEmpty;
       if (changed && mounted) {
         setState(() {
           _cardUsagePolicies = merged;
@@ -20105,12 +20165,12 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       );
       // union マージ: ローカルに無い負債キーはサーバから追加 (additive・安全)。
       // これで「他端末で設定したカードのリボ設定」がこの端末にも反映される。
-      final merged = Map<String, AssetLiabilityRevolvingCreditConfig>.from(
+      final local = Map<String, AssetLiabilityRevolvingCreditConfig>.from(
         localBefore,
       );
       var changed = false;
       // 削除トゥームストーン済みキーはローカルからも除く (clear 伝播 / 復活防止)。
-      merged.removeWhere((key, _) {
+      local.removeWhere((key, _) {
         if (tombstoned.contains(key)) {
           changed = true;
           return true;
@@ -20120,20 +20180,16 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       final dirtyKeys = await _syncDirtyKeysStore.loadDirty(
         _revolvingConfigsMirrorKey,
       );
-      serverConfigs.forEach((key, config) {
-        if (tombstoned.contains(key)) {
-          return;
-        }
-        // #3415 保守的 per-key ガード: ローカル編集済み (dirty) キーは、ドメイン
-        // 全体 adopt の巻き添えで上書きしない (同一キー衝突はローカル優先)。
-        // フラグ OFF はここに来ても merged が local 由来 (空) なので
-        // !containsKey が先に成立し no-op (本番無変更)。
-        if (!merged.containsKey(key) ||
-            (adoptConflicts && !dirtyKeys.contains(key))) {
-          merged[key] = config;
-          changed = true;
-        }
-      });
+      final result = mergeMirrorMap<String, AssetLiabilityRevolvingCreditConfig>(
+        local: local,
+        mirror: serverConfigs,
+        // #3415 dirty 保護は衝突時のみ。ローカルに無いキーは追加する。
+        dirtyKeys: dirtyKeys.where(local.containsKey).toSet(),
+        tombstonedKeys: tombstoned,
+        adoptConflicts: (_) => adoptConflicts,
+      );
+      final merged = result.merged;
+      changed = changed || result.adoptedKeys.isNotEmpty;
       if (changed && mounted) {
         setState(() {
           _revolvingConfigs = merged;
@@ -21452,23 +21508,22 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       );
       // union マージ: ローカルに無い負債キーはサーバから追加 (他の上書きは維持)。
       final localKeys = _debtPaymentDayOverrides.keys.toSet();
-      final merged = Map<String, int>.from(_debtPaymentDayOverrides);
-      var changed = false;
+      final local = Map<String, int>.from(_debtPaymentDayOverrides);
       final dirtyKeys = await _syncDirtyKeysStore.loadDirty(
         'debt_payment_day_overrides',
       );
       if (!mounted || !restoreSessionValid()) return;
-      serverOverrides.forEach((key, day) {
-        // #3415 保守的 per-key ガード: ローカル編集済み (dirty) キーは、ドメイン
-        // 全体 adopt の巻き添えで上書きしない (同一キー衝突はローカル優先)。
-        // フラグ OFF はここに来ても merged が local 由来 (空) なので
-        // !containsKey が先に成立し no-op (本番無変更)。
-        if (!merged.containsKey(key) ||
-            (adoptConflicts && !dirtyKeys.contains(key))) {
-          merged[key] = day;
-          changed = true;
-        }
-      });
+      final result = mergeMirrorMap<String, int>(
+        local: local,
+        mirror: serverOverrides,
+        // #3415 dirty 保護は衝突時のみ。ローカルに無いキーは追加する。
+        dirtyKeys: dirtyKeys.where(local.containsKey).toSet(),
+        // tombstone は serverOverrides の構築時に除外済み。
+        tombstonedKeys: const <String>{},
+        adoptConflicts: (_) => adoptConflicts,
+      );
+      final merged = result.merged;
+      final changed = result.adoptedKeys.isNotEmpty;
       if (changed && mounted) {
         setState(() {
           _debtPaymentDayOverrides = merged;
