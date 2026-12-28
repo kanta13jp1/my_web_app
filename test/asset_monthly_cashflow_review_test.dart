@@ -172,7 +172,7 @@ void main() {
       );
       // 差額の基準月: 2月 -7,321,805 / 5月 -7,152,686 / 10月 -7,098,528
       // (実績 − MF)。11・12月はMF値が無いため基準月にならない。
-      const expected = <int, double>{
+      const expected = <int, int>{
         1: -7360221, // 2月の差額 -7,321,805 を横置き + MF -38,416
         3: -7571954,
         4: -7539394,
@@ -191,8 +191,8 @@ void main() {
           reason: '${entry.key}月',
         );
         expect(
-          month.estimatedNetWorth,
-          closeTo(entry.value, 3),
+          month.estimatedNetWorth!.round(),
+          entry.value,
           reason: '${entry.key}月',
         );
       }
@@ -242,7 +242,7 @@ void main() {
         review.months.any((m) => m.netWorthEstimateFromMoneyForward),
         isFalse,
       );
-      const expected = <int, double>{
+      const expected = <int, int>{
         1: -7637178, // 最初の実績月である2月の純資産を横置き
         3: -7590389,
         4: -7543601,
@@ -256,8 +256,8 @@ void main() {
         expect(month.netWorth, isNull, reason: '${entry.key}月');
         expect(month.hasEstimate, isTrue, reason: '${entry.key}月');
         expect(
-          month.estimatedNetWorth,
-          closeTo(entry.value, 3),
+          month.estimatedNetWorth!.round(),
+          entry.value,
           reason: '${entry.key}月',
         );
       }
@@ -302,6 +302,64 @@ void main() {
         asOf: DateTime(2026, 12, 27),
       );
       expect(none.months.every((m) => m.estimatedNetWorth == null), isTrue);
+    });
+
+    test('MF残高と純資産実績の重なる月がなければ実績から横置きする', () {
+      final review = const AssetMonthlyCashflowReviewService().build(
+        snapshots: [snap('2026-11', netWorth: -7406162)],
+        currentMonthSnapshot: snap('2026-12', netWorth: -7316516),
+        asOf: DateTime(2026, 12, 27),
+      );
+      expect(
+        review.months.any((m) => m.netWorthEstimateFromMoneyForward),
+        isFalse,
+      );
+      // 基準月がないためMF残高単体は使わず、最も近い実績値を横置きする。
+      expect(review.months[8].netWorth, isNull);
+      expect(review.months[8].estimatedNetWorth, -7406162);
+      expect(review.months.first.estimatedNetWorth, -7406162);
+    });
+
+    test('最後の基準月より後はMF差額を横置きし、MFなしなら実績を横置きする', () {
+      final review = const AssetMonthlyCashflowReviewService().build(
+        snapshots: [
+          snap('2026-02', netWorth: -7637178),
+          snap('2026-05', netWorth: -7496812),
+        ],
+        asOf: DateTime(2026, 12, 27),
+      );
+      // 6月以降は5月の差額 -7,152,686 を横置き + 各月MF残高。
+      expect(review.months[5].netWorthEstimateFromMoneyForward, isTrue);
+      expect(review.months[5].estimatedNetWorth!.round(), -7275407);
+      expect(review.months[9].netWorthEstimateFromMoneyForward, isTrue);
+      expect(review.months[9].estimatedNetWorth!.round(), -7610201);
+      final november = review.months[10];
+      expect(november.netWorthEstimateFromMoneyForward, isFalse);
+      expect(november.estimatedNetWorth, -7496812);
+    });
+
+    test('非有限のMF残高と不正キーを除外し、キーの前後の空白を除く', () {
+      final review = const AssetMonthlyCashflowReviewService().build(
+        snapshots: [snap('2026-10', netWorth: -7556043)],
+        asOf: DateTime(2026, 12, 27),
+        moneyForwardNetByMonth: const {
+          '2026-07': double.nan,
+          '2026-08': double.infinity,
+          ' 2026-09 ': -384816,
+          '2026-9': -1,
+          '2026-10': -457515,
+        },
+      );
+      final september = review.months[8];
+      expect(september.netWorthEstimateFromMoneyForward, isTrue);
+      expect(september.estimatedNetWorth!.round(), -7483344);
+      for (final month in review.months.sublist(6, 8)) {
+        expect(month.netWorthEstimateFromMoneyForward, isFalse);
+        expect(month.estimatedNetWorth, -7556043);
+      }
+      for (final month in review.months) {
+        expect(month.estimatedNetWorth?.isFinite ?? true, isTrue);
+      }
     });
 
     test('純資産増減ゼロも黒字に含め、3か月連続で外食解禁、実額欠損で途切れる', () {
@@ -643,6 +701,8 @@ void main() {
     expect(noteText, contains('マネーフォワード（MF）連携口座の月末残高'));
     expect(noteText, contains('差額を加算'));
     expect(noteText, contains('範囲外では最も近い基準月の差額をそのまま使用'));
+    expect(noteText, contains('最も近い実績月の純資産額をそのまま使用'));
+    expect(noteText, isNot(contains('外挿')));
     expect(noteText, contains('負債の大半が未連携'));
     expect(noteText, contains('MF残高単体は総純資産ではありません'));
     // MF値が無い月のフォールバック (線形補間) も説明する。
@@ -692,6 +752,8 @@ void main() {
         )
         .data!;
     expect(noteText, contains('線形補間'));
+    expect(noteText, contains('最も近い実績月の純資産額をそのまま使用'));
+    expect(noteText, isNot(contains('差額')));
     expect(noteText, isNot(contains('マネーフォワード')));
     expect(
       find.byKey(const Key('asset_monthly_review_estimate_legend')),
