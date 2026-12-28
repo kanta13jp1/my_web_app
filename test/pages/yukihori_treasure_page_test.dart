@@ -26,7 +26,8 @@ void main() {
     expect(main, contains('const YukihoriTreasurePage()'));
     expect(catalog, contains("id: 'yukihori-treasure'"));
     expect(File('web${YukihoriTreasurePage.assetPath}').existsSync(), isTrue);
-    final page = File('web${YukihoriTreasurePage.assetPath}').readAsStringSync();
+    final page =
+        File('web${YukihoriTreasurePage.assetPath}').readAsStringSync();
     expect(page, contains('ゆきほりトレジャー'));
     expect(page, contains('muse-games-score.js'));
     expect(page, contains('MuseGames'));

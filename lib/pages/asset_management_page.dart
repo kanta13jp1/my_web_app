@@ -2607,6 +2607,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   Future<void> _ensureFlowHistoryMonthLoaded(
     DateTime month, {
     bool force = false,
+    bool rethrowErrors = false,
   }) async {
     final userId = _supabase.auth.currentUser?.id;
     if (userId == null) return;
@@ -2649,9 +2650,51 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       });
     } catch (e) {
       debugPrint('Error fetching flow history month: $e');
+      if (rethrowErrors) rethrow;
     } finally {
       _historyMonthFlowsLoading.remove(key);
     }
+  }
+
+  /// カレンダーの「記録を更新」。直近フローだけ再取得しても、表示中
+  /// サイクルが直近ウィンドウより古い月を含む場合は旧月キャッシュ
+  /// ([_historyMonthFlowsCache]) が古いまま残り、別画面・別タブで追加
+  /// された旧月の収支が表示されない。表示サイクルの旧月分も強制再取得する（2018-11-07表示漏れ対策）。
+  Future<void> _refreshCalendarRecords(
+    DateTime cycleStart,
+    DateTime cycleEndExclusive,
+  ) async {
+    await Future.wait<void>(<Future<void>>[
+      _fetchRecentFlows(
+        runSalaryReconciliation: false,
+        reportErrors: true,
+      ),
+      _ensureCalendarDebtGuardViolationsLoaded(
+        cycleStart,
+        cycleEndExclusive,
+        force: true,
+      ),
+    ]);
+    final cutoff = _incomeFlowCutoff;
+    final cycleLastDay = DateTime(
+      cycleEndExclusive.year,
+      cycleEndExclusive.month,
+      cycleEndExclusive.day - 1,
+    );
+    final cycleMonths = <DateTime>{
+      _monthStart(cycleStart),
+      _monthStart(cycleLastDay),
+    };
+    await Future.wait<void>(<Future<void>>[
+      for (final month in cycleMonths)
+        if (cutoff == null || month.isBefore(_monthStart(cutoff.toLocal())))
+          _ensureFlowHistoryMonthLoaded(
+            month,
+            force: true,
+            rethrowErrors: true,
+          ),
+    ]);
+    if (mounted) setState(() => _calendarReflectionRevision++);
   }
 
   /// [reference] が属する給料日サイクル `[salaryCycleStart, salaryCycleEndExclusive)`
@@ -24339,8 +24382,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       // スナップショット収入が無い過去月は給与明細実額で収入を表示する
       // (二重計上排除は照合サービスの集計に集約。当月も同じ集計を通る
       // ため、給料サイクル連携と二重にはならない)。
-      actualIncomeByMonth:
-          AssetSalaryReconciliationService.actualIncomeByMonth(
+      actualIncomeByMonth: AssetSalaryReconciliationService.actualIncomeByMonth(
         payslipRows: _payslipRows,
         payslipSalaryIncomes: _payslipSalaryIncomes,
         asOf: DateTime.now(),
@@ -24834,20 +24876,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
               ],
             ),
             AssetCalendarRefreshControl(
-              onRefresh: () async {
-                await Future.wait<void>(<Future<void>>[
-                  _fetchRecentFlows(
-                    runSalaryReconciliation: false,
-                    reportErrors: true,
-                  ),
-                  _ensureCalendarDebtGuardViolationsLoaded(
-                    cycleStart,
-                    cycleEndExclusive,
-                    force: true,
-                  ),
-                ]);
-                if (mounted) setState(() => _calendarReflectionRevision++);
-              },
+              onRefresh: () =>
+                  _refreshCalendarRecords(cycleStart, cycleEndExclusive),
             ),
             if (_supabase.auth.currentUser?.id != null)
               AssetCalendarReflectionPanel(
@@ -25375,20 +25405,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
             ),
             AssetCalendarRefreshControl(
               buttonKey: const Key('asset_calendar_refresh_bottom'),
-              onRefresh: () async {
-                await Future.wait<void>(<Future<void>>[
-                  _fetchRecentFlows(
-                    runSalaryReconciliation: false,
-                    reportErrors: true,
-                  ),
-                  _ensureCalendarDebtGuardViolationsLoaded(
-                    cycleStart,
-                    cycleEndExclusive,
-                    force: true,
-                  ),
-                ]);
-                if (mounted) setState(() => _calendarReflectionRevision++);
-              },
+              onRefresh: () =>
+                  _refreshCalendarRecords(cycleStart, cycleEndExclusive),
             ),
             const SizedBox(height: 8),
             Wrap(
