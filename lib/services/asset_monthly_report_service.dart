@@ -146,7 +146,11 @@ class AssetMonthlyReportService {
         '${report.consecutiveSurplusMonths}',
         report.eatingOutUnlocked ? '3か月達成・解禁' : '3か月連続まで外食禁止',
       ],
-      ['年初来 純資産増加合計(株式投資へ回す原資の目安)', _num(report.surplusToInvestmentYearToDate), ''],
+      [
+        '年初来 純資産増加合計(株式投資へ回す原資の目安)',
+        _num(report.surplusToInvestmentYearToDate),
+        ''
+      ],
       [
         '当月 純資産増加分の株式投資記録',
         _num(report.investmentRecord?.amount),
