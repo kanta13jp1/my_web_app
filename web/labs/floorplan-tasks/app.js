@@ -16,7 +16,6 @@ function seed() {
 }
 let state;
 try { state = JSON.parse(localStorage.getItem(KEY)) || seed(); } catch (e) { state = seed(); }
-let gridEdit=false;
 let selectedId = state.places[0] ? state.places[0].id : null;
 const $ = (id) => document.getElementById(id);
 const plan = $('plan');
@@ -29,7 +28,6 @@ function render() {
   $('bgImg').hidden = !state.bg;
   $('defaultPlan').style.display = state.bg ? 'none' : '';
   if (state.bg) $('bgImg').src = state.bg;
-  renderGrid();
   const box = $('markers'); box.innerHTML = '';
   let total = 0, done = 0;
   for (const p of state.places) {
@@ -72,34 +70,6 @@ function render() {
   }
 }
 
-function gridDims(){ const cols=parseInt($('gridSize').value,10)||0; return {cols, rows: cols? Math.round(cols*3/4):0}; }
-function renderGrid(){
-  const g=$('grid'); g.innerHTML='';
-  const {cols,rows}=gridDims();
-  g.style.display=cols?'grid':'none';
-  if(!cols) return;
-  g.style.gridTemplateColumns=`repeat(${cols},1fr)`;
-  g.style.gridTemplateRows=`repeat(${rows},1fr)`;
-  for(let r=0;r<rows;r++) for(let c=0;c<cols;c++){
-    const cell=document.createElement('button'); cell.type='button'; cell.className='cell';
-    cell.setAttribute('aria-label',`セル ${c+1}-${r+1}`);
-    if(state.places.some(p=>p.cell&&p.cell.c===c&&p.cell.r===r)) cell.classList.add('has-place');
-    cell.addEventListener('click',(ev)=>{
-      ev.stopPropagation();
-      if(!gridEdit) return;
-      let p=state.places.find(q=>q.cell&&q.cell.c===c&&q.cell.r===r);
-      if(!p){ p={id:uid(),name:'新しい場所',x:(c+.5)/cols*100,y:(r+.5)/rows*100,cell:{c,r},tasks:[]}; state.places.push(p); }
-      selectedId=p.id; save(); render(); $('placeName').focus(); $('placeName').select();
-    });
-    g.appendChild(cell);
-  }
-}
-$('gridSize').addEventListener('change',render);
-$('gridMode').addEventListener('click',()=>{
-  gridEdit=!gridEdit;
-  $('gridMode').textContent='セルで場所を定義: '+(gridEdit?'ON':'OFF');
-  $('gridMode').setAttribute('aria-pressed',String(gridEdit));
-});
 function planPos(ev) {
   const r = plan.getBoundingClientRect();
   return { x: Math.min(98, Math.max(2, (ev.clientX - r.left) / r.width * 100)),
@@ -115,7 +85,7 @@ function startDrag(ev, p) {
   render();
 }
 plan.addEventListener('click', (ev) => {
-  if (gridEdit || ev.target.closest('.marker')) return;
+  if (ev.target.closest('.marker')) return;
   const pos = planPos(ev);
   const p = { id: uid(), name: '新しい場所', x: pos.x, y: pos.y, tasks: [] };
   state.places.push(p); selectedId = p.id; save(); render();

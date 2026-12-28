@@ -16,8 +16,6 @@
     <button id="grabFrame" type="button">この場面を下絵にする</button>
   </span>
   <button id="clearBg" type="button">簡易間取りに戻す</button>
-  <label>マトリクス <select id="gridSize"><option value="0">なし</option><option value="4">4×3</option><option value="6" selected>6×4</option><option value="8">8×6</option><option value="12">12×9</option></select></label>
-  <button id="gridMode" type="button" aria-pressed="false">セルで場所を定義: OFF</button>
   <button id="exportBtn" type="button">書き出し（JSON）</button>
   <label class="btn">読み込み<input id="importInput" type="file" accept="application/json" hidden></label>
 </section>
@@ -37,9 +35,9 @@
         <rect x="1" y="53" width="42" height="21" class="room"/><text x="4" y="60">玄関</text>
       </svg>
       <img id="bgImg" alt="間取りの下絵" hidden>
-      <div id="grid"></div><div id="markers"></div>
+      <div id="markers"></div>
     </div>
-    <p class="hint">図の上をタップすると場所を追加できます。マーカーはドラッグで移動できます。「セルで場所を定義」をONにすると、格子セルをタップしてそのセルに場所を定義できます。</p>
+    <p class="hint">図の上をタップすると場所を追加できます。マーカーはドラッグで移動できます。</p>
     <p id="progress" role="status" aria-live="polite"></p>
   </section>
 

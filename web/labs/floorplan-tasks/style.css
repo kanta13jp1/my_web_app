@@ -28,9 +28,3 @@ button:focus-visible,.btn:focus-within,input:focus-visible,select:focus-visible{
 #placeList button{flex:1;justify-content:flex-start}
 footer{font-size:13px;padding-top:20px;border-top:1px solid #40524a;margin-top:26px}
 @media(max-width:760px){.layout{grid-template-columns:1fr}main{padding:24px 16px}}
-
-#grid{position:absolute;inset:0;display:grid}
-#grid .cell{border:1px solid #b1cba955;background:transparent;min-height:0;padding:0;border-radius:0}
-#grid .cell.has-place{background:#d8ba7e33}
-#grid .cell:hover{background:#f2cb7f44}
-.toolbar select{padding:10px;border-radius:8px;border:1px solid #6a8475;background:#10191c;color:#e9f0e9;font:inherit}
