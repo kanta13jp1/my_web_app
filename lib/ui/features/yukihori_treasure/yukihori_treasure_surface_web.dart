@@ -9,7 +9,8 @@ class YukihoriTreasureSurface extends StatefulWidget {
   const YukihoriTreasureSurface({super.key});
 
   @override
-  State<YukihoriTreasureSurface> createState() => _YukihoriTreasureSurfaceState();
+  State<YukihoriTreasureSurface> createState() =>
+      _YukihoriTreasureSurfaceState();
 }
 
 class _YukihoriTreasureSurfaceState extends State<YukihoriTreasureSurface>

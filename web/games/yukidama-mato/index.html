@@ -173,6 +173,7 @@
     spawnTimer = 0.3; seed = 20261228;
     playT0 = performance.now();
     window.__gameEvents = [];
+    if (mgUI) mgUI.hideAll();
     logEvent("start");
     seStart(); startBGM();
   }
@@ -183,6 +184,7 @@
     if (score > best) { best = score; try { localStorage.setItem("yukidamaMatoBest", String(best)); } catch (e) {} }
     stopBGM();
     if (cleared) { seClear(); logEvent("clear"); } else { seOver(); logEvent("over"); }
+    if (mgUI) mgUI.showOver();
   }
   function spawn() {
     var cfg = LEVELS[level - 1];
@@ -211,6 +213,7 @@
       return;
     }
     if (state === STATE_OVER) {
+      if (mgUI && mgUI.isPanelOpen()) return;
       if (performance.now() - overAt >= 800) startGame();
       return;
     }
@@ -252,7 +255,7 @@
     if (e.code === "Space" || e.code === "Enter") {
       e.preventDefault();
       if (state === STATE_TITLE) startGame();
-      else if (state === STATE_OVER && performance.now() - overAt >= 800) startGame();
+      else if (state === STATE_OVER && performance.now() - overAt >= 800 && !(mgUI && mgUI.isPanelOpen())) startGame();
     }
   });
 

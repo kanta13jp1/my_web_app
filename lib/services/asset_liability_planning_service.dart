@@ -584,8 +584,10 @@ class AssetLiabilityPlanningService {
       (sum, row) => sum + row.paymentAmount,
     );
     // paid フラグは口座名単位で前サイクルから引き継がれるため、支払日が
-    // 基準日以降 (本日含む) の行は未払いとして全額集計する。支払日が
-    // 基準日より前で paid の行だけを除外する (余剰残金の過大表示防止)。
+    // 基準日より後 (将来) の行は paid でも未払いとして全額集計する
+    // (余剰残金の過大表示防止)。支払日が基準日当日以前 (本日含む) で
+    // paid の行は反映済みとして未払い集計・未払い内訳の両方から除外する
+    // (本日引落済みで手元残高から既に減っている分の二重計上防止)。
     // 未払い集計では、手入力が無く推定額になっている口座について、率ベース
     // 推定ではなく既定支払額 (実額見込み) を使う。予定額そのもの
     // (scheduledPaymentAmount) は従来どおり推定のまま表示する。
@@ -604,11 +606,12 @@ class AssetLiabilityPlanningService {
       return min(account.liabilityBalance, defaultAmount);
     }
 
+    bool isSettledPaid(AssetLiabilityCashflowRow row) =>
+        row.paid && !_dateOnly(row.paymentDate).isAfter(_dateOnly(baseDate));
+
     final directUnpaidTotal = directPaymentCashflowRows.fold<double>(
       0,
-      (sum, row) => row.paid && row.paymentDate.isBefore(_dateOnly(baseDate))
-          ? sum
-          : sum + unpaidAmountFor(row),
+      (sum, row) => isSettledPaid(row) ? sum : sum + unpaidAmountFor(row),
     );
     // au は通常 auPayカード請求に含めて直接集計から除外するが、支払日を
     // 過ぎても未払いの分は auPayカードの既定支払額に内包されないため、
@@ -626,7 +629,7 @@ class AssetLiabilityPlanningService {
     // 画面で明示できるよう、集計対象行をそのまま保持する。
     final unpaidPaymentBreakdown = <AssetUnpaidPaymentBreakdownEntry>[
       for (final row in directPaymentCashflowRows)
-        if (!(row.paid && row.paymentDate.isBefore(_dateOnly(baseDate))))
+        if (!isSettledPaid(row))
           AssetUnpaidPaymentBreakdownEntry(
             accountName: row.accountName,
             paymentDate: row.paymentDate,
