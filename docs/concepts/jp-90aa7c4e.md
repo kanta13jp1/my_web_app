@@ -6,8 +6,8 @@
 
 ## 統計
 
-- 総出現 source 数: **256**
-- レイヤー別: daily-report: 256
+- 総出現 source 数: **257**
+- レイヤー別: daily-report: 257
 
 ## 出典 (= raw layer 言及あり / 直近 30 日)
 

@@ -6,8 +6,8 @@
 
 ## 統計
 
-- 総出現 source 数: **346**
-- レイヤー別: competitor: 178, daily-report: 168
+- 総出現 source 数: **347**
+- レイヤー別: competitor: 179, daily-report: 168
 
 ## 出典 (= raw layer 言及あり / 直近 30 日)
 

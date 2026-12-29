@@ -8,62 +8,62 @@
 
 | 概念 | 総出現 | レイヤー |
 | --- | ---:| --- |
-| [GitHub](concepts/github.md) | 1201 | competitor=426 cs-notes=514 daily-report=258 memory=3 |
-| [レビュー](concepts/jp-3c5ba2f1.md) | 971 | competitor=17 cs-notes=731 daily-report=222 incident=1 |
+| [GitHub](concepts/github.md) | 1203 | competitor=427 cs-notes=514 daily-report=259 memory=3 |
+| [レビュー](concepts/jp-3c5ba2f1.md) | 972 | competitor=17 cs-notes=731 daily-report=223 incident=1 |
+| [Supabase](concepts/supabase.md) | 928 | competitor=13 cs-notes=645 daily-report=263 incident=6 memory=1 |
 | [チェック](concepts/jp-0e9a2e49.md) | 928 | competitor=180 cs-notes=725 daily-report=20 incident=1 memory=2 |
-| [Supabase](concepts/supabase.md) | 927 | competitor=13 cs-notes=645 daily-report=262 incident=6 memory=1 |
 | [Step](concepts/step.md) | 862 | competitor=6 cs-notes=846 daily-report=7 memory=3 |
-| [コミット](concepts/jp-44fd5a79.md) | 849 | competitor=4 cs-notes=589 daily-report=252 incident=2 memory=2 |
+| [コミット](concepts/jp-44fd5a79.md) | 850 | competitor=4 cs-notes=589 daily-report=253 incident=2 memory=2 |
 | [Schedule](concepts/schedule.md) | 848 | competitor=44 cs-notes=743 daily-report=58 incident=2 memory=1 |
 | [Edge](concepts/edge.md) | 847 | competitor=13 cs-notes=811 daily-report=22 incident=1 |
 | [Function](concepts/function.md) | 836 | competitor=9 cs-notes=808 daily-report=18 incident=1 |
 | [健全性](concepts/jp-52d27e1e.md) | 687 | cs-notes=687 |
-| [Notion](concepts/notion.md) | 673 | competitor=438 cs-notes=108 daily-report=115 memory=12 |
+| [Notion](concepts/notion.md) | 674 | competitor=439 cs-notes=108 daily-report=115 memory=12 |
 | [スキップ](concepts/jp-a91a8a6a.md) | 667 | competitor=5 cs-notes=655 daily-report=5 memory=2 |
-| [Codex](concepts/codex.md) | 615 | competitor=65 cs-notes=300 daily-report=236 memory=14 |
-| [Claude](concepts/claude.md) | 606 | competitor=106 cs-notes=228 daily-report=255 incident=2 memory=15 |
+| [Codex](concepts/codex.md) | 616 | competitor=65 cs-notes=300 daily-report=237 memory=14 |
+| [Claude](concepts/claude.md) | 607 | competitor=106 cs-notes=228 daily-report=256 incident=2 memory=15 |
 | [チケット](concepts/jp-3549da88.md) | 518 | cs-notes=516 incident=2 |
-| [HTTP](concepts/http.md) | 493 | competitor=193 cs-notes=60 daily-report=237 incident=3 |
+| [HTTP](concepts/http.md) | 495 | competitor=194 cs-notes=60 daily-report=238 incident=3 |
 | [Google](concepts/google.md) | 478 | competitor=303 cs-notes=3 daily-report=169 memory=3 |
 | [Microsoft](concepts/microsoft.md) | 460 | competitor=291 daily-report=169 |
 | [API](concepts/api.md) | 442 | competitor=68 cs-notes=327 daily-report=41 incident=3 memory=3 |
 | [cache.json](concepts/cache-json.md) | 434 | cs-notes=432 daily-report=1 incident=1 |
-| [Code](concepts/code.md) | 418 | competitor=83 cs-notes=84 daily-report=242 incident=2 memory=7 |
-| [Devin](concepts/devin.md) | 409 | competitor=407 cs-notes=1 daily-report=1 |
-| [Perplexity](concepts/perplexity.md) | 346 | competitor=178 daily-report=168 |
-| [Copilot](concepts/copilot.md) | 332 | competitor=93 daily-report=238 memory=1 |
-| [ユーザー](concepts/jp-e6073ae3.md) | 320 | competitor=50 cs-notes=8 daily-report=251 incident=2 memory=9 |
+| [Code](concepts/code.md) | 419 | competitor=83 cs-notes=84 daily-report=243 incident=2 memory=7 |
+| [Devin](concepts/devin.md) | 411 | competitor=409 cs-notes=1 daily-report=1 |
+| [Perplexity](concepts/perplexity.md) | 347 | competitor=179 daily-report=168 |
+| [Copilot](concepts/copilot.md) | 333 | competitor=93 daily-report=239 memory=1 |
+| [ユーザー](concepts/jp-e6073ae3.md) | 321 | competitor=50 cs-notes=8 daily-report=252 incident=2 memory=9 |
 | [プロキシ](concepts/jp-98407da0.md) | 318 | cs-notes=309 daily-report=8 incident=1 |
-| [MCP](concepts/mcp.md) | 314 | competitor=67 cs-notes=10 daily-report=231 memory=6 |
+| [MCP](concepts/mcp.md) | 315 | competitor=67 cs-notes=10 daily-report=232 memory=6 |
 | [エスカレーション](concepts/jp-5bd41563.md) | 307 | cs-notes=307 |
-| [Gemini](concepts/gemini.md) | 282 | competitor=40 cs-notes=7 daily-report=228 memory=7 |
-| [JST](concepts/jst.md) | 278 | competitor=3 cs-notes=114 daily-report=151 incident=5 memory=5 |
+| [Gemini](concepts/gemini.md) | 283 | competitor=40 cs-notes=7 daily-report=229 memory=7 |
+| [JST](concepts/jst.md) | 279 | competitor=3 cs-notes=114 daily-report=152 incident=5 memory=5 |
 | [Teams](concepts/teams.md) | 264 | competitor=264 |
-| [リクエスト](concepts/jp-90aa7c4e.md) | 256 | daily-report=256 |
+| [リクエスト](concepts/jp-90aa7c4e.md) | 257 | daily-report=257 |
 | [レポート](concepts/jp-a3406f8e.md) | 254 | competitor=35 cs-notes=175 daily-report=43 incident=1 |
 | [OpenAI](concepts/openai.md) | 251 | competitor=62 daily-report=184 memory=5 |
 | [Ads](concepts/ads.md) | 247 | competitor=247 |
-| [コンテンツ](concepts/jp-17e3fddc.md) | 242 | competitor=12 cs-notes=16 daily-report=214 |
-| [Jules](concepts/jules.md) | 241 | competitor=19 daily-report=222 |
+| [コンテンツ](concepts/jp-17e3fddc.md) | 243 | competitor=12 cs-notes=16 daily-report=215 |
+| [Jules](concepts/jules.md) | 242 | competitor=19 daily-report=223 |
+| [Assistant](concepts/assistant.md) | 239 | competitor=15 daily-report=224 |
 | [Anthropic](concepts/anthropic.md) | 238 | competitor=63 cs-notes=3 daily-report=168 memory=4 |
-| [Assistant](concepts/assistant.md) | 238 | competitor=15 daily-report=223 |
-| [新規機能](concepts/jp-85ff62b2.md) | 237 | daily-report=237 |
+| [新規機能](concepts/jp-85ff62b2.md) | 238 | daily-report=238 |
 | [GHA](concepts/gha.md) | 236 | competitor=34 cs-notes=186 daily-report=11 memory=5 |
-| [E2E](concepts/e2e.md) | 230 | competitor=3 cs-notes=6 daily-report=221 |
-| [MoneyForward](concepts/moneyforward.md) | 230 | competitor=223 daily-report=6 memory=1 |
-| [Patterns](concepts/patterns.md) | 230 | competitor=230 |
-| [Playwright](concepts/playwright.md) | 225 | competitor=3 daily-report=222 |
-| [Qodo](concepts/qodo.md) | 223 | daily-report=223 |
-| [Semgrep](concepts/semgrep.md) | 223 | daily-report=223 |
-| [OpenHands](concepts/openhands.md) | 222 | daily-report=222 |
-| [非同期](concepts/jp-e3022dd5.md) | 222 | competitor=1 daily-report=221 |
-| [Git](concepts/git.md) | 218 | competitor=2 daily-report=216 |
-| [chatgpt.com](concepts/chatgpt-com.md) | 216 | daily-report=216 |
-| [Action](concepts/action.md) | 206 | competitor=206 |
-| [Evernote](concepts/evernote.md) | 206 | competitor=205 memory=1 |
+| [E2E](concepts/e2e.md) | 231 | competitor=3 cs-notes=6 daily-report=222 |
+| [MoneyForward](concepts/moneyforward.md) | 231 | competitor=224 daily-report=6 memory=1 |
+| [Patterns](concepts/patterns.md) | 231 | competitor=231 |
+| [Playwright](concepts/playwright.md) | 226 | competitor=3 daily-report=223 |
+| [Qodo](concepts/qodo.md) | 224 | daily-report=224 |
+| [Semgrep](concepts/semgrep.md) | 224 | daily-report=224 |
+| [OpenHands](concepts/openhands.md) | 223 | daily-report=223 |
+| [非同期](concepts/jp-e3022dd5.md) | 223 | competitor=1 daily-report=222 |
+| [Git](concepts/git.md) | 219 | competitor=2 daily-report=217 |
+| [chatgpt.com](concepts/chatgpt-com.md) | 217 | daily-report=217 |
+| [Action](concepts/action.md) | 207 | competitor=207 |
+| [Evernote](concepts/evernote.md) | 207 | competitor=206 memory=1 |
 | [Issues](concepts/issues.md) | 206 | competitor=2 cs-notes=201 daily-report=3 |
-| [CLI](concepts/cli.md) | 199 | competitor=62 cs-notes=20 daily-report=110 incident=1 memory=6 |
-| [Evidence](concepts/evidence.md) | 198 | competitor=198 |
+| [CLI](concepts/cli.md) | 200 | competitor=62 cs-notes=20 daily-report=111 incident=1 memory=6 |
+| [Evidence](concepts/evidence.md) | 199 | competitor=199 |
 | [オープン](concepts/jp-265f036d.md) | 196 | competitor=1 cs-notes=195 |
 | [クローズ](concepts/jp-b4fea6e2.md) | 196 | competitor=3 cs-notes=192 daily-report=1 |
 | [接続不可](concepts/jp-83bfe1ce.md) | 196 | cs-notes=181 daily-report=15 |
@@ -72,16 +72,16 @@
 | [UPSERT](concepts/upsert.md) | 188 | daily-report=188 |
 | [UTC](concepts/utc.md) | 188 | competitor=11 cs-notes=148 daily-report=26 incident=3 |
 | [github.com](concepts/github-com.md) | 183 | competitor=167 cs-notes=5 daily-report=1 incident=1 memory=9 |
-| [ITANDI](concepts/itandi.md) | 179 | competitor=179 |
+| [ITANDI](concepts/itandi.md) | 180 | competitor=180 |
+| [Udemy](concepts/udemy.md) | 180 | competitor=180 |
 | [Review](concepts/review.md) | 179 | competitor=175 cs-notes=2 daily-report=1 memory=1 |
-| [Udemy](concepts/udemy.md) | 179 | competitor=179 |
+| [Amazon](concepts/amazon.md) | 176 | competitor=175 daily-report=1 |
 | [Salesforce](concepts/salesforce.md) | 176 | competitor=174 memory=2 |
-| [Amazon](concepts/amazon.md) | 175 | competitor=174 daily-report=1 |
 | [DeepSeek](concepts/deepseek.md) | 174 | competitor=2 cs-notes=4 daily-report=168 |
 | [Meta](concepts/meta.md) | 174 | competitor=5 daily-report=168 memory=1 |
 | [メルカリ](concepts/jp-7ef38af3.md) | 174 | competitor=174 |
-| [エージェント](concepts/jp-b8d9e324.md) | 172 | competitor=68 cs-notes=3 daily-report=101 |
-| [Ameba](concepts/ameba.md) | 169 | competitor=169 |
+| [エージェント](concepts/jp-b8d9e324.md) | 173 | competitor=68 cs-notes=3 daily-report=102 |
+| [Ameba](concepts/ameba.md) | 170 | competitor=170 |
 | [Mistral](concepts/mistral.md) | 168 | daily-report=168 |
 | [更新成功](concepts/jp-e2cff773.md) | 168 | daily-report=168 |
 | [可用性](concepts/jp-11b0f730.md) | 167 | competitor=167 |
@@ -145,11 +145,11 @@
 | [schoo.jp](concepts/schoo-jp.md) | 152 | competitor=152 |
 | [人事労務](concepts/jp-70244af2.md) | 152 | competitor=152 |
 | [佐川急便](concepts/jp-6c47cddf.md) | 152 | competitor=152 |
+| [アクセス](concepts/jp-94b21072.md) | 149 | competitor=27 cs-notes=118 daily-report=3 incident=1 |
 | [Groq](concepts/groq.md) | 148 | competitor=148 |
-| [アクセス](concepts/jp-94b21072.md) | 148 | competitor=26 cs-notes=118 daily-report=3 incident=1 |
 | [Stripe](concepts/stripe.md) | 147 | competitor=145 cs-notes=2 |
+| [Linear](concepts/linear.md) | 142 | competitor=142 |
 | [stripe.com](concepts/stripe-com.md) | 142 | competitor=142 |
-| [Linear](concepts/linear.md) | 141 | competitor=141 |
 | [moneyforward.com](concepts/moneyforward-com.md) | 141 | competitor=141 |
 | [salesforce.com](concepts/salesforce-com.md) | 140 | competitor=140 |
 | [Cursor](concepts/cursor.md) | 134 | competitor=120 daily-report=6 memory=8 |
@@ -158,7 +158,7 @@
 | [microsoft.com](concepts/microsoft-com.md) | 125 | competitor=125 |
 | [Systems](concepts/systems.md) | 124 | competitor=124 |
 | [cerebras.net](concepts/cerebras-net.md) | 124 | competitor=124 |
-| [Actions](concepts/actions.md) | 121 | competitor=47 cs-notes=25 daily-report=47 memory=2 |
+| [Actions](concepts/actions.md) | 122 | competitor=48 cs-notes=25 daily-report=47 memory=2 |
 | [google.com](concepts/google-com.md) | 120 | competitor=120 |
 | [版担当](concepts/jp-c26d72c9.md) | 120 | cs-notes=119 memory=1 |
 | [Vanta](concepts/vanta.md) | 118 | competitor=118 |
