@@ -4,7 +4,7 @@ tags: AI,agents,lint,verification
 published: false
 ---
 
-![見出し画像: 散文の注意書きから決定的チェックへ](https://raw.githubusercontent.com/kanta13jp1/my_web_app/main/docs/blog-drafts/assets/2026-12-29-lauren-tan-syntax-1064-heading.svg)
+![見出し画像: 散文の注意書きから決定的チェックへ](https://github.com/user-attachments/assets/b19d174c-c7a3-4e4c-a135-c57ee0bd9bcd)
 
 Syntax #1064「Stop writing markdown for your AI」（2026-12-16公開）で、Lauren Tan（@poteto）は月3,000件規模のPRを出しながら品質を保つ方法を語った。本記事は公式transcriptを一次資料として、自分の言葉で要約し、自環境への適用を考える。なお月3,000PRという数値は本人の主張であり、独立検証されたものではない。出典: https://syntax.fm/show/1064/stop-writing-markdown-for-your-ai/transcript （2026-12-16）
 
