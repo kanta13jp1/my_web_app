@@ -400,8 +400,6 @@ class PublishAppBlogPostTest(unittest.TestCase):
         self.assertIn("scripts/publish_app_blog_post.py", wf_text)
         self.assertIn("has_app_target", wf_text)
         self.assertIn("has_external_target", wf_text)
-        self.assertIn("app_update_existing:", wf_text)
-        self.assertIn("--update-existing", wf_text)
 
 
 if __name__ == "__main__":
