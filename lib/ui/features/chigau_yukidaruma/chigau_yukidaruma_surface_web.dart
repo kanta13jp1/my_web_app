@@ -9,7 +9,8 @@ class ChigauYukidarumaSurface extends StatefulWidget {
   const ChigauYukidarumaSurface({super.key});
 
   @override
-  State<ChigauYukidarumaSurface> createState() => _ChigauYukidarumaSurfaceState();
+  State<ChigauYukidarumaSurface> createState() =>
+      _ChigauYukidarumaSurfaceState();
 }
 
 class _ChigauYukidarumaSurfaceState extends State<ChigauYukidarumaSurface>

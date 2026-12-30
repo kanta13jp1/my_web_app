@@ -26,7 +26,8 @@ void main() {
     expect(main, contains('const ChigauYukidarumaPage()'));
     expect(catalog, contains("id: 'chigau-yukidaruma'"));
     expect(File('web${ChigauYukidarumaPage.assetPath}').existsSync(), isTrue);
-    final page = File('web${ChigauYukidarumaPage.assetPath}').readAsStringSync();
+    final page =
+        File('web${ChigauYukidarumaPage.assetPath}').readAsStringSync();
     expect(page, contains('ちがうゆきだるま'));
     expect(page, contains('muse-games-score.js'));
     expect(page, contains('MuseGames'));
