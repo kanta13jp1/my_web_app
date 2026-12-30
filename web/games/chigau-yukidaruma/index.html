@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ちがうゆきだるま | まいにち1本ゲーム Day 13</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; background: #16283f; font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+  #wrap { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+  canvas { display: block; background: linear-gradient(180deg, #1b3a5f 0%, #2a6aa8 55%, #a8d8f0 100%); border-radius: 8px; box-shadow: 0 0 40px rgba(168, 216, 240, .35); }
+  #muteBtn { position: fixed; bottom: 10px; right: 10px; z-index: 10; background: rgba(22, 40, 63, .9); color: #eaf6ff; border: 1px solid rgba(168, 216, 240, .6); border-radius: 999px; padding: 6px 12px; font-size: 13px; font-family: inherit; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="game"></canvas><button id="muteBtn" type="button">♪ ON</button></div>
+<script>
+(function () {
+  "use strict";
+  var canvas = document.getElementById("game");
+  var ctx = canvas.getContext("2d");
+  var W = 420, H = 640;
+  var DPR = Math.min(window.devicePixelRatio || 1, 2);
+  function resize() {
+    var scale = Math.min(window.innerWidth / W, window.innerHeight / H);
+    canvas.style.width = Math.floor(W * scale) + "px";
+    canvas.style.height = Math.floor(H * scale) + "px";
+    canvas.width = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  var STATE_TITLE = 0, STATE_PLAY = 1, STATE_OVER = 2;
+  var state = STATE_TITLE;
+  var score = 0, best = 0, level = 1, hearts = 3, cleared = false;
+  var combo = 0, maxCombo = 0, found = 0, misses = 0;
+  var timeLeft = 60, elapsed = 0, overAt = 0, playT0 = 0, lastTime = 0;
+  var grid = 3, oddIdx = 0, diffType = 0, roundAt = 0;
+  var floats = [], bursts = [], flakes = [], shake = 0, flashIdx = -1, flashAge = 9;
+  var seed = 20261229;
+  var GOAL = 15, LIMIT = 60;
+  var DIFF_NAMES = ["マフラーの色", "帽子", "鼻の向き", "ボタンの数", "ウインク"];
+  try { best = parseInt(localStorage.getItem("chigauYukidarumaBest") || "0", 10) || 0; } catch (e) { best = 0; }
+  function rnd() { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
+  for (var i = 0; i < 70; i++) flakes.push({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.4, v: 16 + Math.random() * 30, ph: Math.random() * 6.28 });
+
+  // ---- サウンド（Web Audio API 合成・外部音源なし） BGM 126BPM 16ステップ ----
+  var BGM_BPM = 126, STEP_DUR = 60 / BGM_BPM / 2;
+  var LEAD = [69,0,72,76, 79,0,76,72, 74,0,72,69, 67,0,69,0];
+  var BASS = [45,52,41,48,43,50,40,47];
+  var audio = { ctx: null, master: null, muted: false, bgmTimer: null, step: 0, nextTime: 0 };
+  try { audio.muted = localStorage.getItem("chigauYukidarumaMuted") === "1"; } catch (e) { audio.muted = false; }
+  window.__gameAudio = audio;
+  window.__gameEvents = [];
+  function logEvent(type, extra) {
+    var ev = { type: type, t: playT0 ? (performance.now() - playT0) / 1000 : 0 };
+    if (extra) for (var k in extra) ev[k] = extra[k];
+    window.__gameEvents.push(ev);
+  }
+  function cellXY(idx) {
+    var area = 360, x0 = (W - area) / 2, y0 = 150;
+    var cell = area / grid;
+    var col = idx % grid, row = Math.floor(idx / grid);
+    return { x: x0 + cell * (col + 0.5), y: y0 + cell * (row + 0.5), cell: cell };
+  }
+  window.__gameState = function () {
+    var p = cellXY(oddIdx);
+    return { state: state, score: score, best: best, level: level, hearts: hearts,
+             combo: combo, maxCombo: maxCombo, found: found, misses: misses,
+             cleared: cleared, timeLeft: timeLeft, elapsed: elapsed,
+             grid: grid, diffType: diffType, odd: { idx: oddIdx, x: p.x, y: p.y, cell: p.cell } };
+  };
+  function mtof(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+  function ensureAudio() {
+    if (audio.ctx) { if (audio.ctx.state === "suspended") audio.ctx.resume(); return; }
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    var c = new AC();
+    audio.ctx = c;
+    audio.master = c.createGain();
+    audio.master.gain.value = audio.muted ? 0 : 0.9;
+    audio.master.connect(c.destination);
+  }
+  function toneAt(midi, t, dur, type, vol) {
+    if (!audio.ctx) return;
+    var c = audio.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(mtof(midi), t);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(audio.master);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+  function toneNow(midi, dur, type, vol, delay) {
+    if (audio.ctx) toneAt(midi, audio.ctx.currentTime + (delay || 0), dur, type, vol);
+  }
+  function seStart() { [69,72,76,81].forEach(function (m, i) { toneNow(m, 0.11, "triangle", 0.14, i * 0.07); }); }
+  function seFound(c) { toneNow(79 + Math.min(c, 10), 0.13, "triangle", 0.17); toneNow(91 + Math.min(c, 10), 0.16, "sine", 0.10, 0.05); }
+  function seMiss() { toneNow(50, 0.18, "square", 0.10); toneNow(46, 0.22, "square", 0.10, 0.12); }
+  function seLevel() { [76,81,84,88].forEach(function (m, i) { toneNow(m, 0.13, "triangle", 0.15, i * 0.07); }); }
+  function seClear() { [72,76,79,84,88,91].forEach(function (m, i) { toneNow(m, 0.16, "triangle", 0.16, i * 0.09); }); }
+  function seOver() { [69,65,60,53].forEach(function (m, i) { toneNow(m, 0.17, "square", 0.11, i * 0.17); }); toneNow(41, 0.42, "square", 0.11, 0.68); }
+  function scheduleStep(step, t) {
+    var lead = LEAD[step % 16];
+    if (lead) toneAt(lead, t, STEP_DUR * 0.9, "triangle", 0.045);
+    if (step % 2 === 0) { var bb = BASS[(step / 2) % 8]; if (bb) toneAt(bb, t, STEP_DUR * 1.9, "sine", 0.08); }
+    if (step % 4 === 2) toneAt(93, t, 0.06, "sine", 0.03);
+  }
+  function startBGM() {
+    if (!audio.ctx) return;
+    stopBGM(); audio.step = 0; audio.nextTime = audio.ctx.currentTime + 0.08;
+    audio.bgmTimer = setInterval(function () {
+      if (state !== STATE_PLAY || !audio.ctx) return;
+      while (audio.nextTime < audio.ctx.currentTime + 0.18) {
+        scheduleStep(audio.step, audio.nextTime);
+        audio.nextTime += STEP_DUR; audio.step++;
+      }
+    }, 90);
+  }
+  function stopBGM() { if (audio.bgmTimer) { clearInterval(audio.bgmTimer); audio.bgmTimer = null; } }
+  var muteBtn = document.getElementById("muteBtn");
+  function drawMute() { muteBtn.textContent = audio.muted ? "♪ OFF" : "♪ ON"; }
+  muteBtn.addEventListener("click", function (e) {
+    e.preventDefault(); e.stopPropagation();
+    audio.muted = !audio.muted;
+    try { localStorage.setItem("chigauYukidarumaMuted", audio.muted ? "1" : "0"); } catch (err) {}
+    if (audio.master) audio.master.gain.value = audio.muted ? 0 : 0.9;
+    drawMute();
+  });
+  drawMute();
+
+  // ---- オンラインランキング（my_web_app 配置時のみ共通基盤を読み込む） ----
+  var mgUI = null;
+  if (/\/games\//.test(location.pathname)) {
+    var sc = document.createElement("script");
+    sc.src = "/games/common/muse-games-score.js";
+    sc.onload = function () {
+      if (window.MuseGames) mgUI = MuseGames.mountGameUI({
+        canvas: canvas, slug: "chigau-yukidaruma",
+        theme: { accent: "#a8d8f0", accentText: "#16283f", panel: "rgba(22,40,63,.97)",
+                 border: "rgba(168,216,240,.55)", text: "#eaf6ff", sub: "#b9dcf2", input: "rgba(22,40,63,.92)" },
+        getResult: function () {
+          return { score: score, level: level,
+                   playSeconds: playT0 ? Math.round((performance.now() - playT0) / 1000) : null };
+        }
+      });
+    };
+    document.head.appendChild(sc);
+  }
+
+  function newRound() {
+    level = Math.min(5, 1 + Math.floor(found / 3));
+    grid = [3, 4, 4, 5, 6][level - 1];
+    oddIdx = Math.floor(rnd() * grid * grid);
+    diffType = Math.floor(rnd() * DIFF_NAMES.length);
+    roundAt = performance.now();
+  }
+  function startGame() {
+    ensureAudio();
+    state = STATE_PLAY;
+    score = 0; hearts = 3; cleared = false;
+    combo = 0; maxCombo = 0; found = 0; misses = 0;
+    timeLeft = LIMIT; elapsed = 0; floats = []; bursts = [];
+    seed = 20261229;
+    playT0 = performance.now();
+    window.__gameEvents = [];
+    newRound();
+    if (mgUI) mgUI.hideAll();
+    logEvent("start");
+    seStart(); startBGM();
+  }
+  function endGame() {
+    state = STATE_OVER;
+    overAt = performance.now();
+    cleared = found >= GOAL && hearts > 0;
+    if (cleared) score += Math.ceil(timeLeft) * 20;
+    if (score > best) { best = score; try { localStorage.setItem("chigauYukidarumaBest", String(best)); } catch (e) {} }
+    stopBGM();
+    if (cleared) { seClear(); logEvent("clear"); } else { seOver(); logEvent("over"); }
+    if (mgUI) mgUI.showOver();
+  }
+  function addFloat(x, y, text, color) { floats.push({ x: x, y: y, text: text, color: color, age: 0 }); }
+  function addBurst(x, y, color) {
+    for (var i = 0; i < 16; i++) {
+      var a = Math.random() * 6.28, v = 40 + Math.random() * 110;
+      bursts.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, age: 0, color: color });
+    }
+  }
+  function tap(x, y) {
+    if (state === STATE_TITLE) {
+      if (x >= 110 && x <= 310 && y >= 372 && y <= 428) startGame();
+      return;
+    }
+    if (state === STATE_OVER) {
+      if (mgUI && mgUI.isPanelOpen()) return;
+      if (performance.now() - overAt >= 800) startGame();
+      return;
+    }
+    var area = 360, x0 = (W - area) / 2, y0 = 150, cell = area / grid;
+    var col = Math.floor((x - x0) / cell), row = Math.floor((y - y0) / cell);
+    if (col < 0 || col >= grid || row < 0 || row >= grid) return;
+    var idx = row * grid + col;
+    var p = cellXY(idx);
+    if (idx === oddIdx) {
+      var secs = (performance.now() - roundAt) / 1000;
+      combo++; if (combo > maxCombo) maxCombo = combo;
+      found++;
+      var gain = 100 + Math.min(combo, 10) * 10 + Math.max(0, 50 - Math.floor(secs) * 10);
+      score += gain;
+      seFound(combo); logEvent("found", { combo: combo, diff: diffType });
+      addFloat(p.x, p.y - cell * 0.42, "+" + gain, "#ffd94d");
+      addBurst(p.x, p.y, "#ffd94d");
+      flashIdx = idx; flashAge = 0;
+      if (found >= GOAL) { endGame(); return; }
+      var prevLevel = level;
+      newRound();
+      if (level > prevLevel) { seLevel(); logEvent("levelup", { level: level }); addFloat(W / 2, 548, "レベル " + level + "!", "#ffffff"); }
+    } else {
+      hearts--; misses++; combo = 0; shake = 0.25;
+      timeLeft = Math.max(0, timeLeft - 3);
+      seMiss(); logEvent("miss");
+      addFloat(p.x, p.y - cell * 0.42, "ちがう! -3秒", "#ff8a8a");
+      if (hearts <= 0 || timeLeft <= 0) endGame();
+    }
+  }
+  canvas.addEventListener("pointerdown", function (e) {
+    e.preventDefault();
+    var r = canvas.getBoundingClientRect();
+    tap((e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H);
+  });
+  window.addEventListener("keydown", function (e) {
+    if (e.code === "Space" || e.code === "Enter") {
+      e.preventDefault();
+      if (state === STATE_TITLE) startGame();
+      else if (state === STATE_OVER && performance.now() - overAt >= 800 && !(mgUI && mgUI.isPanelOpen())) startGame();
+    }
+  });
+
+  function update(dt) {
+    flakes.forEach(function (f) {
+      f.y += f.v * dt; f.x += Math.sin(f.ph + f.y * 0.02) * 12 * dt;
+      if (f.y > H + 4) { f.y = -4; f.x = Math.random() * W; }
+    });
+    floats = floats.filter(function (f) { f.age += dt; f.y -= 42 * dt; return f.age < 0.9; });
+    bursts = bursts.filter(function (b) {
+      b.age += dt; b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 260 * dt;
+      return b.age < 0.55;
+    });
+    if (shake > 0) shake -= dt;
+    flashAge += dt;
+    if (state !== STATE_PLAY) return;
+    elapsed += dt; timeLeft = Math.max(0, timeLeft - dt);
+    if (timeLeft <= 0) endGame();
+  }
+
+  function text(s, x, y, size, color, align, bold) {
+    ctx.fillStyle = color;
+    ctx.font = (bold ? "bold " : "") + size + "px 'Hiragino Kaku Gothic ProN','Noto Sans JP',sans-serif";
+    ctx.textAlign = align || "center"; ctx.textBaseline = "middle";
+    ctx.fillText(s, x, y);
+  }
+  function circle(x, y, r, color) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.29); ctx.fill(); }
+  function drawSnowman(cx, cy, cell, isOdd) {
+    var s = cell / 120;
+    ctx.save(); ctx.translate(cx, cy); ctx.scale(s, s);
+    circle(0, 24, 34, "#ffffff");
+    circle(0, -26, 24, "#ffffff");
+    // 帽子（ちがいは帽子なし）
+    if (!(isOdd && diffType === 1)) {
+      ctx.fillStyle = "#2b2f36"; ctx.fillRect(-20, -56, 40, 8);
+      ctx.fillRect(-13, -78, 26, 24);
+      ctx.fillStyle = "#d64545"; ctx.fillRect(-13, -60, 26, 6);
+    }
+    // 目（ちがいはウインク）
+    circle(-8, -30, 3, "#17324d");
+    if (isOdd && diffType === 4) {
+      ctx.strokeStyle = "#17324d"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(4, -30); ctx.lineTo(12, -30); ctx.stroke();
+    } else {
+      circle(8, -30, 3, "#17324d");
+    }
+    // 鼻（ちがいは左向き）
+    ctx.fillStyle = "#f28c28"; ctx.beginPath();
+    if (isOdd && diffType === 2) { ctx.moveTo(0, -24); ctx.lineTo(-19, -20); ctx.lineTo(0, -16); }
+    else { ctx.moveTo(0, -24); ctx.lineTo(19, -20); ctx.lineTo(0, -16); }
+    ctx.closePath(); ctx.fill();
+    // マフラー（ちがいは青）
+    ctx.fillStyle = (isOdd && diffType === 0) ? "#2a6aa8" : "#d64545";
+    ctx.fillRect(-19, -8, 38, 10);
+    ctx.fillRect(8, 2, 9, 22);
+    // ボタン（ちがいは3個）
+    var buttons = (isOdd && diffType === 3) ? [16, 30, 44] : [18, 36];
+    buttons.forEach(function (by) { circle(0, by, 3.4, "#17324d"); });
+    ctx.restore();
+  }
+  function draw() {
+    var g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#1b3a5f"); g.addColorStop(0.55, "#2a6aa8"); g.addColorStop(1, "#a8d8f0");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "rgba(255,255,255,.92)";
+    ctx.beginPath(); ctx.ellipse(W / 2, H + 110, 350, 190, 0, 0, 6.29); ctx.fill();
+    ctx.save();
+    if (shake > 0) ctx.translate((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8);
+    if (state !== STATE_TITLE) {
+      for (var idx = 0; idx < grid * grid; idx++) {
+        var p = cellXY(idx);
+        ctx.fillStyle = "rgba(255,255,255,.28)";
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(p.x - p.cell / 2 + 3, p.y - p.cell / 2 + 3, p.cell - 6, p.cell - 6, 10);
+        else ctx.rect(p.x - p.cell / 2 + 3, p.y - p.cell / 2 + 3, p.cell - 6, p.cell - 6);
+        ctx.fill();
+        drawSnowman(p.x, p.y + p.cell * 0.06, p.cell, idx === oddIdx);
+      }
+    }
+    ctx.restore();
+    bursts.forEach(function (b) { circle(b.x, b.y, 3.2, b.color); });
+    flakes.forEach(function (f) { circle(f.x, f.y, f.r, "rgba(255,255,255,.85)"); });
+    floats.forEach(function (f) { text(f.text, f.x, f.y, 20, f.color, "center", true); });
+
+    if (state === STATE_TITLE) {
+      // タイトル用の見本ゆきだるま
+      drawSnowman(120, 300, 120, false);
+      drawSnowman(210, 300, 120, false);
+      var savedDiff = diffType; diffType = 0;
+      drawSnowman(300, 300, 120, true);
+      diffType = savedDiff;
+      ctx.fillStyle = "rgba(22,40,63,.45)"; ctx.fillRect(0, 0, W, 240);
+      text("まいにち1本ゲーム Day 13", W / 2, 64, 17, "#b9dcf2", "center", true);
+      text("ちがうゆきだるま", W / 2, 110, 38, "#ffffff", "center", true);
+      text("1体だけちがうゆきだるまをタップ!", W / 2, 158, 17, "#eaf6ff");
+      text("60秒で15体みつけたらクリア", W / 2, 186, 16, "#eaf6ff");
+      text("まちがえるとハート-1・-3秒", W / 2, 212, 16, "#ffb3b3");
+      text("ベスト " + best + " 点", W / 2, 356, 17, "#ffd94d", "center", true);
+      ctx.fillStyle = "#ffd94d";
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(110, 372, 200, 56, 16); else ctx.rect(110, 372, 200, 56);
+      ctx.fill();
+      text("スタート", W / 2, 401, 24, "#16283f", "center", true);
+      text("BGM・効果音つき / オンラインランキングつき", W / 2, 462, 14, "#eaf6ff");
+    } else {
+      ctx.fillStyle = "rgba(22,40,63,.72)"; ctx.fillRect(0, 0, W, 86);
+      text("スコア " + score, 14, 24, 21, "#ffffff", "left", true);
+      text("ベスト " + Math.max(best, score), 14, 52, 14, "#b9dcf2", "left");
+      text("みつけた " + found + " / " + GOAL, W / 2, 24, 17, "#eaf6ff", "center", true);
+      text(combo >= 2 ? combo + " コンボ!" : "レベル " + level, W / 2, 52, 16, "#ffd94d", "center", true);
+      var heartsStr = "";
+      for (var hi = 0; hi < 3; hi++) heartsStr += hi < hearts ? "♥" : "♡";
+      text(heartsStr, W - 14, 24, 20, "#ff8a8a", "right", true);
+      text("のこり " + Math.ceil(timeLeft) + " 秒", W - 14, 52, 14, "#eaf6ff", "right");
+      ctx.fillStyle = "rgba(255,255,255,.25)"; ctx.fillRect(0, 80, W, 6);
+      ctx.fillStyle = timeLeft < 10 ? "#ff8a8a" : "#ffd94d";
+      ctx.fillRect(0, 80, W * timeLeft / LIMIT, 6);
+      text("ちがい: マフラー・帽子・鼻・ボタン・目", W / 2, 112, 14, "#eaf6ff");
+      if (state === STATE_OVER) {
+        ctx.fillStyle = "rgba(22,40,63,.68)"; ctx.fillRect(0, 0, W, H);
+        text(cleared ? "クリア!" : "ゲームオーバー", W / 2, 180, 38, cleared ? "#ffd94d" : "#ffffff", "center", true);
+        text("スコア " + score + " 点", W / 2, 240, 28, "#ffffff", "center", true);
+        text("ベスト " + best + " 点", W / 2, 282, 18, "#ffd94d", "center", true);
+        text("みつけた " + found + " 体 / 最大 " + maxCombo + " コンボ", W / 2, 318, 17, "#eaf6ff");
+        text("到達レベル " + level, W / 2, 346, 17, "#eaf6ff");
+        if (!cleared) text("60秒で15体みつけたらクリアでした", W / 2, 380, 15, "#b9dcf2");
+        text("タップでもう一度", W / 2, 440, 19, "#ffffff", "center", true);
+      }
+    }
+  }
+  function frame(now) {
+    var dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 0.016;
+    lastTime = now;
+    update(dt); draw();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
