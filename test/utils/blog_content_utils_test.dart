@@ -119,11 +119,17 @@ void main() {
 
     test('isBlogExcerptImageAltLeak detects only the leaked alt form', () {
       expect(
-          isBlogExcerptImageAltLeak(body, '!見出し画像: 散文の注意書きから決定的チェックへ'), isTrue);
+        isBlogExcerptImageAltLeak(body, '!見出し画像: 散文の注意書きから決定的チェックへ'),
+        isTrue,
+      );
       expect(
-          isBlogExcerptImageAltLeak(body, '見出し画像: 散文の注意書きから決定的チェックへ'), isTrue);
-      expect(isBlogExcerptImageAltLeak(body, '散文の注意書きを決定的チェックへ置き換える手順です。'),
-          isFalse);
+        isBlogExcerptImageAltLeak(body, '見出し画像: 散文の注意書きから決定的チェックへ'),
+        isTrue,
+      );
+      expect(
+        isBlogExcerptImageAltLeak(body, '散文の注意書きを決定的チェックへ置き換える手順です。'),
+        isFalse,
+      );
       expect(isBlogExcerptImageAltLeak(body, ''), isFalse);
       expect(isBlogExcerptImageAltLeak('本文のみ', '!見出し画像'), isFalse);
     });
