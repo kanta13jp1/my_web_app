@@ -13,6 +13,8 @@ import '../pages/christmas_beat_page.dart';
 import '../pages/otoshidama_maze_page.dart';
 import '../pages/yukihori_treasure_page.dart';
 import '../pages/yukidama_mato_page.dart';
+import '../pages/chigau_yukidaruma_page.dart';
+import '../pages/osouji_bunbetsu_page.dart';
 import '../pages/hosikuzu_page.dart';
 import '../pages/neon_showcase_page.dart';
 import '../pages/sound_bloom_page.dart';
@@ -2777,6 +2779,38 @@ List<HomeToolEntry> buildHomeToolCatalog({
         'Day 12',
       ],
       onOpen: (context) => _pushPage(context, const YukidamaMatoPage()),
+    ),
+    HomeToolEntry(
+      id: 'chigau-yukidaruma',
+      sectionId: 'growth',
+      title: 'ちがうゆきだるま',
+      subtitle: '1体だけちがうゆきだるまを探す観察ゲーム（まいにち1本ゲーム Day 13）',
+      icon: Icons.sports_esports_outlined,
+      color: const Color(0xFF0284C7),
+      keywords: const <String>[
+        'ちがうゆきだるま',
+        'ゲーム',
+        'ランキング',
+        'まいにち1本ゲーム',
+        'Day 13',
+      ],
+      onOpen: (context) => _pushPage(context, const ChigauYukidarumaPage()),
+    ),
+    HomeToolEntry(
+      id: 'osouji-bunbetsu',
+      sectionId: 'growth',
+      title: 'おおそうじぶんべつ',
+      subtitle: '年末の大掃除で出た品物をもえるごみと資源ごみに仕分ける判断ゲーム（まいにち1本ゲーム Day 14）',
+      icon: Icons.sports_esports_outlined,
+      color: const Color(0xFF0284C7),
+      keywords: const <String>[
+        'おおそうじぶんべつ',
+        'ゲーム',
+        'ランキング',
+        'まいにち1本ゲーム',
+        'Day 14',
+      ],
+      onOpen: (context) => _pushPage(context, const OsoujiBunbetsuPage()),
     ),
     HomeToolEntry(
       id: 'hosikuzu',
