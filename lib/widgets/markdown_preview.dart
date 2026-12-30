@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -342,8 +341,8 @@ class _MarkdownPreviewState extends State<MarkdownPreview> {
           launchUrl(uri, mode: LaunchMode.externalApplication);
         }
       },
-      imageBuilder: (Uri uri, String? title, String? alt) =>
-          buildMarkdownImage(uri, alt),
+      sizedImageBuilder: (MarkdownImageConfig config) =>
+          buildMarkdownImage(config.uri, config.alt),
       builders: {
         'code': CodeElementBuilder(),
       },
