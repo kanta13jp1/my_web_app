@@ -1,7 +1,7 @@
 ---
 title: "庭師としてのエンジニア — Lauren Tan講演「All Code Is Slop」要約"
 tags: AI,agents,grokbot,ai-engineer
-published: false
+published: true
 ---
 
 ![見出し画像: 庭の畝とコンクリートの土台](https://my-web-app-b67f4.web.app/blog-images/2026-12-31-lauren-tan-all-code-is-slop-heading.svg.xml)
