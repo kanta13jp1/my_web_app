@@ -161,6 +161,19 @@ void main() {
     });
   });
 
+  group('isEmbeddedPngSvgPath', () {
+    test('matches .svg and .svg.xml paths', () {
+      expect(isEmbeddedPngSvgPath('/blog-images/a-heading.svg'), isTrue);
+      expect(isEmbeddedPngSvgPath('/blog-images/a-heading.svg.xml'), isTrue);
+      expect(isEmbeddedPngSvgPath('/blog-images/A-HEADING.SVG.XML'), isTrue);
+    });
+
+    test('does not match other image or xml paths', () {
+      expect(isEmbeddedPngSvgPath('/blog-images/a.png'), isFalse);
+      expect(isEmbeddedPngSvgPath('/sitemap.xml'), isFalse);
+    });
+  });
+
   testWidgets(
     'MarkdownPreview renders data URI images with Image.memory',
     (tester) async {

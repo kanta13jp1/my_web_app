@@ -373,6 +373,12 @@ String? extractEmbeddedPngBase64(String svgText) {
   return compact.isEmpty ? null : compact;
 }
 
+/// PNG 埋め込み SVG として取得するパスか（`.svg` / `.svg.xml`、大文字小文字無視）。
+bool isEmbeddedPngSvgPath(String path) {
+  final String lower = path.toLowerCase();
+  return lower.endsWith('.svg') || lower.endsWith('.svg.xml');
+}
+
 /// Markdown 画像の描画。読込失敗時は alt をキャプション風に表示する。
 Widget buildMarkdownImage(Uri uri, String? alt) {
   if (uri.scheme == 'data') {
@@ -400,7 +406,7 @@ Widget buildMarkdownImage(Uri uri, String? alt) {
   }
 
   if (resolved.scheme == 'http' || resolved.scheme == 'https') {
-    if (resolved.path.toLowerCase().endsWith('.svg')) {
+    if (isEmbeddedPngSvgPath(resolved.path)) {
       return _EmbeddedPngSvgImage(uri: resolved, alt: alt);
     }
     return Image.network(
