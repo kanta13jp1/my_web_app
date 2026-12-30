@@ -27,8 +27,13 @@ jobs:
     timeout-minutes: 10
 
     steps:
-      - name: Checkout
+      - name: Checkout schedule resilience watch script only
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            scripts/schedule_resilience_watch.py
 
       - name: Watch production workflows
         env:
@@ -53,4 +58,5 @@ jobs:
         with:
           name: schedule-resilience-report
           path: tmp/schedule-resilience/
+          retention-days: 7
           if-no-files-found: warn
