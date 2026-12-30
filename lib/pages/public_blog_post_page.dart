@@ -342,10 +342,12 @@ class _PostBodyState extends State<_PostBody> {
     ].join('  ·  ');
     final rawExcerpt = (post['excerpt'] ?? post['content_preview'])?.toString();
     // 要約が本文の書き出しと同じ場合は、同じ文を2回見せないよう表示しない。
-    final excerpt =
-        rawExcerpt == null || blogBodyStartsWith(content, rawExcerpt)
-            ? null
-            : rawExcerpt;
+    // 見出し画像の alt が漏れた要約（旧データの `!alt`）も表示しない。
+    final excerpt = rawExcerpt == null ||
+            blogBodyStartsWith(content, rawExcerpt) ||
+            isBlogExcerptImageAltLeak(content, rawExcerpt)
+        ? null
+        : rawExcerpt;
     final externalUrl = post['url']?.toString();
     final postId = post['id']?.toString() ?? '';
     final isPublished = postId.isNotEmpty && post['status'] == 'posted';

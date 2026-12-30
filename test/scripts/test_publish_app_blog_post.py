@@ -116,6 +116,28 @@ class PublishAppBlogPostTest(unittest.TestCase):
         self.assertNotIn("Ignored Duplicate H1", parsed["content"])
         self.assertNotIn("Frontmatter Title Example", parsed["content"])
 
+    def test_auto_preview_skips_heading_image_line(self) -> None:
+        image = "![見出し画像: 散文の注意書きから決定的チェックへ](https://example.com/heading.svg.xml)"
+        markdown = SAMPLE_MARKDOWN.replace(
+            "\n\n気づかないうちに", f"\n\n{image}\n\n気づかないうちに", 1
+        )
+        parsed = app_pub.parse_markdown_article(markdown)
+        preview = parsed["content_preview"]
+        self.assertTrue(parsed["content"].startswith(image))
+        self.assertTrue(preview.startswith("気づかないうちに口座から"))
+        self.assertNotIn("!見出し画像", preview)
+        self.assertNotIn("見出し画像", preview)
+        self.assertNotIn("https://", preview)
+
+    def test_strip_inline_markdown_removes_images(self) -> None:
+        self.assertEqual(
+            app_pub._strip_inline_markdown(
+                "前 ![図: 手順](https://example.com/a.png) 後と[リンク](https://example.com)"
+            ),
+            "前 後とリンク",
+        )
+        self.assertEqual(app_pub._strip_inline_markdown("![alt](https://example.com/a.png)"), "")
+
     def test_decode_content_b64_fail_closed_cases(self) -> None:
         raw_b64 = base64.b64encode(SAMPLE_MARKDOWN.encode("utf-8")).decode("ascii")
         self.assertIn("固定費とサブスク", app_pub.decode_content_b64(raw_b64))
