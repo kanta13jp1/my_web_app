@@ -257,6 +257,116 @@ class PublishAppBlogPostTest(unittest.TestCase):
         self.assertEqual(res["post_id"], "22222222-2222-4222-8222-222222222222")
         self.assertTrue(any(m == "PATCH" for m, _, _ in transport.calls))
 
+    def _posted_row_client(self) -> tuple[FakeTransport, app_pub.SupabaseRestClient]:
+        existing = [
+            {
+                "id": "33333333-3333-4333-8333-333333333333",
+                "title": "以前投稿した別タイトルの記事",
+                "draft_path": "app:blog-20261229-update-target",
+                "status": "posted",
+                "target_platforms": ["app"],
+                "posted_at": "2026-12-29T00:00:00Z",
+                "content": "古い本文",
+                "url": None,
+            }
+        ]
+        transport = FakeTransport(existing)
+        client = app_pub.SupabaseRestClient(
+            supabase_url="https://example.supabase.co",
+            credential="test-cred",
+            transport=transport,
+        )
+        return transport, client
+
+    def test_duplicate_without_update_existing_does_not_write(self) -> None:
+        transport, client = self._posted_row_client()
+        res = app_pub.publish_app_blog(
+            client=client,
+            raw_markdown=SAMPLE_MARKDOWN,
+            slug_override="blog-20261229-update-target",
+            dry_run=False,
+        )
+        self.assertEqual(res["dedup_action"], "duplicate_slug_posted")
+        self.assertTrue(all(m == "GET" for m, _, _ in transport.calls))
+        self.assertEqual(transport.rows[0]["content"], "古い本文")
+
+    def test_update_existing_patches_posted_row(self) -> None:
+        transport, client = self._posted_row_client()
+        res = app_pub.publish_app_blog(
+            client=client,
+            raw_markdown=SAMPLE_MARKDOWN,
+            slug_override="blog-20261229-update-target",
+            tags_override="固定費,サブスク",
+            dry_run=False,
+            update_existing=True,
+        )
+        self.assertEqual(res["dedup_action"], "updated_existing_posted")
+        self.assertEqual(res["post_id"], "33333333-3333-4333-8333-333333333333")
+        self.assertEqual(res["slug_key"], "app:blog-20261229-update-target")
+        patch_calls = [(url, body) for m, url, body in transport.calls if m == "PATCH"]
+        self.assertEqual(len(patch_calls), 1)
+        self.assertIn("id=eq.33333333-3333-4333-8333-333333333333", patch_calls[0][0])
+        self.assertEqual(
+            set(patch_calls[0][1]), {"title", "content_preview", "content", "tags"}
+        )
+        self.assertEqual(patch_calls[0][1]["tags"], ["固定費", "サブスク"])
+        self.assertFalse(any(m == "POST" for m, _, _ in transport.calls))
+        row = transport.rows[0]
+        self.assertTrue(row["content"].startswith("気づかないうちに口座から"))
+        self.assertEqual(row["status"], "posted")
+        self.assertEqual(row["posted_at"], "2026-12-29T00:00:00Z")
+
+    def test_update_existing_matches_by_title_too(self) -> None:
+        existing = [
+            {
+                "id": "44444444-4444-4444-8444-444444444444",
+                "title": "固定費とサブスクの見直しを月1回15分で終わらせる棚卸しチェックリスト",
+                "draft_path": None,
+                "status": "posted",
+                "target_platforms": ["app"],
+                "url": None,
+            }
+        ]
+        transport = FakeTransport(existing)
+        client = app_pub.SupabaseRestClient(
+            supabase_url="https://example.supabase.co",
+            credential="test-cred",
+            transport=transport,
+        )
+        res = app_pub.publish_app_blog(
+            client=client,
+            raw_markdown=SAMPLE_MARKDOWN,
+            slug_override="blog-20261128-fixed-cost-audit",
+            notes="idempotency_key=blog-20261128-fixed-cost-audit",
+            dry_run=False,
+            update_existing=True,
+        )
+        self.assertEqual(res["dedup_action"], "updated_existing_posted")
+        self.assertEqual(res["post_id"], "44444444-4444-4444-8444-444444444444")
+        patch_bodies = [body for m, _, body in transport.calls if m == "PATCH"]
+        self.assertEqual(len(patch_bodies), 1)
+        self.assertEqual(
+            patch_bodies[0]["notes"], "idempotency_key=blog-20261128-fixed-cost-audit"
+        )
+        self.assertNotIn("draft_path", patch_bodies[0])
+
+    def test_update_existing_dry_run_performs_zero_writes(self) -> None:
+        transport, client = self._posted_row_client()
+        res = app_pub.publish_app_blog(
+            client=client,
+            raw_markdown=SAMPLE_MARKDOWN,
+            slug_override="blog-20261229-update-target",
+            dry_run=True,
+            update_existing=True,
+        )
+        self.assertEqual(res["dedup_action"], "dry_run_would_update_existing_posted")
+        self.assertTrue(all(m == "GET" for m, _, _ in transport.calls))
+
+    def test_update_existing_flag_parsed(self) -> None:
+        parser = app_pub._build_parser()
+        self.assertFalse(parser.parse_args([]).update_existing)
+        self.assertTrue(parser.parse_args(["--update-existing"]).update_existing)
+
     def test_dry_run_performs_zero_writes(self) -> None:
         transport = FakeTransport([])
         client = app_pub.SupabaseRestClient(
@@ -290,6 +400,8 @@ class PublishAppBlogPostTest(unittest.TestCase):
         self.assertIn("scripts/publish_app_blog_post.py", wf_text)
         self.assertIn("has_app_target", wf_text)
         self.assertIn("has_external_target", wf_text)
+        self.assertIn("app_update_existing:", wf_text)
+        self.assertIn("--update-existing", wf_text)
 
 
 if __name__ == "__main__":

@@ -143,4 +143,102 @@ void main() {
       expect(find.text('特商法ルート'), findsOneWidget);
     },
   );
+
+  group('extractEmbeddedPngBase64', () {
+    test('returns base64 body when SVG embeds a PNG', () {
+      const String svg = '<svg xmlns="http://www.w3.org/2000/svg" '
+          'xmlns:xlink="http://www.w3.org/1999/xlink" width="10" height="10">'
+          '<image width="10" height="10" '
+          'href="data:image/png;base64,iVBORw0K\nGgoAAAANSUhEUg==" />'
+          '</svg>';
+      expect(extractEmbeddedPngBase64(svg), 'iVBORw0KGgoAAAANSUhEUg==');
+    });
+
+    test('returns null for vector SVG without embedded PNG', () {
+      const String svg = '<svg xmlns="http://www.w3.org/2000/svg">'
+          '<rect width="10" height="10" fill="#000" /></svg>';
+      expect(extractEmbeddedPngBase64(svg), isNull);
+    });
+  });
+
+  testWidgets(
+    'MarkdownPreview renders data URI images with Image.memory',
+    (tester) async {
+      const String pngBase64 =
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: MarkdownPreview(
+                selectable: false,
+                data: '![埋め込み画像](data:image/png;base64,$pngBase64)',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final imageFinder = find.byWidgetPredicate(
+        (widget) => widget is Image && widget.image is MemoryImage,
+      );
+      expect(imageFinder, findsOneWidget);
+      expect(find.text('!埋め込み画像'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'MarkdownPreview shows alt caption without "!" for unsupported image paths',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: MarkdownPreview(
+                selectable: false,
+                data: '![見出し画像: 説明文](images/missing.png)',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('見出し画像: 説明文'), findsOneWidget);
+      expect(find.textContaining('!見出し画像'), findsNothing);
+      expect(find.byType(MarkdownImageFallback), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'MarkdownPreview falls back to alt caption when a network image fails',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: MarkdownPreview(
+                selectable: false,
+                data: '![読込失敗画像](https://example.com/missing.png)',
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final imageFinder = find.byWidgetPredicate(
+        (widget) => widget is Image && widget.image is NetworkImage,
+      );
+      expect(imageFinder, findsOneWidget);
+
+      // flutter_test の HttpClient は常に 400 を返すため読込は失敗する。
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      });
+      await tester.pumpAndSettle();
+
+      expect(find.text('読込失敗画像'), findsOneWidget);
+    },
+  );
 }

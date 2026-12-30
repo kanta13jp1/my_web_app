@@ -419,6 +419,13 @@ class SupabaseRestClient:
         return rows[0]
 
     def promote_draft_to_posted(self, post_id: str, fields: dict[str, Any]) -> dict[str, Any]:
+        return self._patch_by_id(post_id, fields)
+
+    def update_posted_article(self, post_id: str, fields: dict[str, Any]) -> dict[str, Any]:
+        """Overwrite content fields of an already-posted row (status/posted_at untouched)."""
+        return self._patch_by_id(post_id, fields)
+
+    def _patch_by_id(self, post_id: str, fields: dict[str, Any]) -> dict[str, Any]:
         encoded_id = urllib.parse.quote(post_id, safe="")
         rows = self._request_json(
             "PATCH",
@@ -444,6 +451,7 @@ def publish_app_blog(
     dry_run: bool = False,
     min_chars: int = DEFAULT_MIN_CHARS,
     now_iso: str | None = None,
+    update_existing: bool = False,
 ) -> dict[str, Any]:
     """Validate, deduplicate, and publish an article to `public.blog_posts` (`app`)."""
     article = parse_markdown_article(
@@ -463,6 +471,15 @@ def publish_app_blog(
 
     if decision in {"duplicate_slug_posted", "duplicate_title_posted"} and existing is not None:
         existing_id = str(existing["id"])
+        if update_existing:
+            return _update_existing_posted(
+                client=client,
+                existing=existing,
+                article=article,
+                slug_key=slug_key,
+                notes=notes,
+                dry_run=dry_run,
+            )
         return {
             "ok": True,
             "dedup_action": decision,
@@ -521,6 +538,50 @@ def publish_app_blog(
     }
 
 
+def _update_existing_posted(
+    *,
+    client: SupabaseRestClient,
+    existing: dict[str, Any],
+    article: dict[str, Any],
+    slug_key: str,
+    notes: str,
+    dry_run: bool,
+) -> dict[str, Any]:
+    """Overwrite title/body/tags/preview of an already-posted app row (opt-in)."""
+    existing_id = str(existing["id"])
+    if dry_run:
+        return {
+            "ok": True,
+            "dedup_action": "dry_run_would_update_existing_posted",
+            "dry_run": True,
+            "post_id": existing_id,
+            "app_url": build_app_blog_url(existing_id),
+            "title": article["title"],
+            "slug_key": str(existing.get("draft_path") or slug_key),
+        }
+
+    # status / posted_at / target_platforms / draft_path / url は既存値を維持する。
+    fields: dict[str, Any] = {
+        "title": article["title"],
+        "content_preview": article["content_preview"],
+        "content": article["content"],
+        "tags": article["tags"],
+    }
+    if notes.strip():
+        fields["notes"] = notes.strip()
+    saved = client.update_posted_article(existing_id, fields)
+    saved_id = str(saved.get("id") or existing_id)
+    return {
+        "ok": True,
+        "dedup_action": "updated_existing_posted",
+        "dry_run": False,
+        "post_id": saved_id,
+        "app_url": build_app_blog_url(saved_id),
+        "title": str(saved.get("title") or article["title"]),
+        "slug_key": str(saved.get("draft_path") or existing.get("draft_path") or slug_key),
+    }
+
+
 def write_github_outputs(output_path: Path | None, result: dict[str, Any]) -> None:
     """Write sanitized single-line step outputs for GitHub Actions."""
     if output_path is None:
@@ -543,6 +604,11 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--trace-id", default=os.environ.get("TRACE_ID", ""))
     parser.add_argument("--min-chars", type=int, default=DEFAULT_MIN_CHARS)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--update-existing",
+        action="store_true",
+        help="overwrite title/content/tags/preview of an already-posted duplicate row",
+    )
     return parser
 
 
@@ -571,6 +637,7 @@ def main(argv: list[str] | None = None) -> int:
         notes=os.environ.get("APP_NOTES", ""),
         dry_run=dry_run,
         min_chars=args.min_chars,
+        update_existing=bool(args.update_existing),
     )
     result["trace_id"] = args.trace_id
     output_file = args.github_output or (
