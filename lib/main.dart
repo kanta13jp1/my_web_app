@@ -21,6 +21,7 @@ import 'package:my_web_app/pages/yukihori_treasure_page.dart';
 import 'package:my_web_app/pages/yukidama_mato_page.dart';
 import 'package:my_web_app/pages/chigau_yukidaruma_page.dart';
 import 'package:my_web_app/pages/osouji_bunbetsu_page.dart';
+import 'package:my_web_app/pages/osechi_tower_page.dart';
 import 'package:my_web_app/pages/hosikuzu_page.dart';
 import 'package:my_web_app/features/vision_benchmark/vision_benchmark_container.dart';
 import 'package:my_web_app/pages/neon_showcase_page.dart';
@@ -1720,6 +1721,11 @@ Route<dynamic> generateAppRoute(
     case '/osouji-bunbetsu':
       return MaterialPageRoute(
         builder: (_) => const OsoujiBunbetsuPage(),
+        settings: settings,
+      );
+    case '/osechi-tower':
+      return MaterialPageRoute(
+        builder: (_) => const OsechiTowerPage(),
         settings: settings,
       );
     case '/hosikuzu':
