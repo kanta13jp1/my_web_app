@@ -31,7 +31,7 @@
   button{font:inherit;font-size:20px;font-weight:bold;padding:10px 34px;margin:14px 8px 0;border:none;border-radius:30px;cursor:pointer;background:#f3e9d8;color:#3a2a1c;box-shadow:0 4px 0 #9c8466}
   button:hover{background:#fff}
   .hidden{display:none!important}
-  #muteBtn,#pauseBtn,#hubLink{position:fixed;z-index:20;background:rgba(36,26,18,.88);color:#fff;border:1px solid rgba(255,255,255,.55);border-radius:999px;padding:7px 13px;font-size:13px;text-decoration:none;cursor:pointer} #muteBtn{right:12px;bottom:12px} #pauseBtn{left:12px;top:226px} #hubLink{left:12px;top:52px} #touch{position:fixed;inset:auto 0 64px 0;display:none;justify-content:space-between;padding:0 18px;z-index:15;pointer-events:none} #touch button{pointer-events:auto;width:92px;height:92px;border-radius:50%;opacity:.82;font-size:15px} @media(pointer:coarse){#touch{display:flex}#help{display:none}#status{bottom:172px;width:170px}#feed{top:96px}} #minimap{position:fixed;left:12px;top:106px;width:112px;height:112px;border:2px solid rgba(255,255,255,.7);border-radius:8px;z-index:14;pointer-events:none;background:#d8cdbb;opacity:.94}#bigBtn{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:16;margin:0;padding:10px 22px;font-size:16px;white-space:nowrap}#bigBtn:disabled{opacity:.45;cursor:default}@media(pointer:coarse){#minimap{width:84px;height:84px;top:100px}#bigBtn{bottom:168px;font-size:14px;padding:8px 16px}}@media(max-width:820px){#top{left:auto;right:10px;transform:none;width:min(430px,calc(100vw - 168px))}#timer{font-size:30px}#mode{font-size:12px;white-space:nowrap}#feed{top:96px}#minimap{width:84px;height:84px;top:100px}#pauseBtn{top:194px}} #histWrap{margin-top:10px}#hist{width:min(520px,88vw);height:120px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.35);border-radius:10px}#histCap{font-size:12px;opacity:.8;margin-top:3px} #err{position:fixed;left:0;right:0;bottom:0;background:#a00;color:#fff;font:12px monospace;padding:4px;white-space:pre-wrap}
+  #muteBtn,#pauseBtn,#hubLink{position:fixed;z-index:20;background:rgba(36,26,18,.88);color:#fff;border:1px solid rgba(255,255,255,.55);border-radius:999px;padding:7px 13px;font-size:13px;text-decoration:none;cursor:pointer} #muteBtn{right:12px;bottom:12px} #pauseBtn{left:12px;top:226px} #hubLink{left:12px;top:52px} #touch{position:fixed;inset:auto 0 64px 0;display:none;justify-content:space-between;padding:0 18px;z-index:15;pointer-events:none} #touch button{pointer-events:auto;width:92px;height:92px;border-radius:50%;opacity:.82;font-size:15px} @media(pointer:coarse){#touch{display:flex}#help{display:none}#status{bottom:172px;width:170px}#feed{top:96px}} #minimap{position:fixed;left:12px;top:106px;width:112px;height:112px;border:2px solid rgba(255,255,255,.7);border-radius:8px;z-index:14;pointer-events:none;background:#d8cdbb;opacity:.94}#bigBtn{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:16;margin:0;padding:10px 22px;font-size:16px;white-space:nowrap}#bigBtn:disabled{opacity:.45;cursor:default}@media(pointer:coarse){#minimap{width:84px;height:84px;top:100px}#bigBtn{bottom:168px;font-size:14px;padding:8px 16px}}@media(max-width:820px){#top{left:auto;right:10px;transform:none;width:min(430px,calc(100vw - 168px))}#timer{font-size:30px}#mode{font-size:12px;white-space:nowrap}#feed{top:96px}#minimap{width:84px;height:84px;top:100px}#pauseBtn{top:194px}} #histWrap{margin-top:10px}#hist{width:min(640px,92vw);height:auto;aspect-ratio:640/180;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.35);border-radius:10px}#histCap{font-size:13px;opacity:.92;margin-top:4px;line-height:1.6} #momentum{font-size:12px;font-weight:bold;text-shadow:0 1px 3px #000;margin:2px auto 0;min-height:15px;width:fit-content;padding:2px 10px;border-radius:999px;background:rgba(0,0,0,.5)} #momentum:empty{background:none;padding:0} #help{transition:opacity .8s} #help.dim{opacity:.32} #err{position:fixed;left:0;right:0;bottom:0;background:#a00;color:#fff;font:12px monospace;padding:4px;white-space:pre-wrap}
 </style>
 </head>
 <body>
@@ -39,7 +39,7 @@
   <div id="top">
     <div id="timer">1:30</div>
     <div id="bar"><div id="barA"></div><div id="barB"></div><div id="vsMark"></div></div>
-    <div id="pct"><span id="pctA" style="color:var(--a)">青磁 0.0%</span><span id="pctB" style="color:var(--b)">柿釉 0.0%</span></div>
+    <div id="pct"><span id="pctA" style="color:var(--a)">青磁 0.0%</span><span id="pctB" style="color:var(--b)">柿釉 0.0%</span></div><div id="momentum"></div>
   </div>
   <div id="mode"></div>
   <div id="feed"></div>
@@ -58,7 +58,7 @@
   <h2>～ 釉薬（うわぐすり）3対3 塗り合いバトル ～</h2>
   <p>あなたは<b style="color:var(--a)">青磁チーム</b>の急須。注ぎ口から釉薬を注いで床を塗ろう！<br>
      90秒後、<b>塗った面積（％）</b>が多いチームの勝ち。</p>
-  <p style="font-size:14px;opacity:.85">WASD / 矢印：移動　マウス：狙う　左クリック長押し：注ぐ　Space：大注ぎ（タンク50で扇状に9発）　C：カメラ切替　P / Esc：ポーズ<br>結果画面の共有リンクには目標スコアが入ります。開いた人は同じseed条件でそのスコア超えに挑戦できます（非同期対戦）。<br>左上のミニマップで塗り分布と全員の位置が見えます。結果画面に割った数・塗り返したマス数と、塗り%の推移グラフ（1秒ごと）が出ます。<br>スマホ：左ボタンで移動方向、右ボタン長押しで注ぐ<br>2人対戦：1PはWASD＋マウス、2P（柿釉）は矢印キー移動＋「/」長押しで注ぐ（向き＝移動方向）<br>
+  <p style="font-size:14px;opacity:.85">WASD / 矢印：移動　マウス：狙う　左クリック長押し：注ぐ　Space：大注ぎ（タンク50で扇状に9発）　C：カメラ切替　P / Esc：ポーズ<br>結果画面の共有リンクには目標スコアが入ります。開いた人は同じseed条件でそのスコア超えに挑戦できます（非同期対戦）。<br>左上のミニマップで塗り分布と全員の位置が見えます。試合中は上のバー下に直近10秒の勢い（塗りの伸び）が出ます。結果画面に割った数・塗り返したマス数と、拡大した塗り%推移グラフ（1秒ごと、逆転回数・最大リード・最終10秒の伸びつき）が出ます。操作ヘルプは開始12秒後に薄くなり、ポーズで戻ります。<br>スマホ：左ボタンで移動方向、右ボタン長押しで注ぐ<br>2人対戦：1PはWASD＋マウス、2P（柿釉）は矢印キー移動＋「/」長押しで注ぐ（向き＝移動方向）<br>
      自分の色の上は速く動けて釉薬が早く溜まる。相手の色の上は遅くなり、少しずつ傷む。<br>
      相手に釉薬を当てると耐久が減り、0になると割れて3秒後に窯元（陣地）で復活。</p>
   <p style="font-size:12px;opacity:.65">素材・音源はすべてコード生成。3D描画にthree.js（MIT License）を使用。</p>
@@ -67,7 +67,7 @@
 
 <div id="result" class="overlay hidden">
   <h1 id="resTitle">勝利！</h1>
-  <p id="resBody" style="font-size:24px"></p><div id="histWrap"><canvas id="hist" width="520" height="120"></canvas><div id="histCap">塗り%の推移（1秒ごと）　<span style="color:var(--a)">■青磁</span>　<span style="color:var(--b)">■柿釉</span>　黄色線=目標</div></div>
+  <p id="resBody" style="font-size:24px"></p><div id="histWrap"><canvas id="hist" width="640" height="180"></canvas><div id="histCap">塗り%の推移（1秒ごと）　<span style="color:var(--a)">■青磁</span>　<span style="color:var(--b)">■柿釉</span>　黄色線=目標</div></div>
   <div><button id="againBtn">もう一度</button><button id="titleBtn">タイトルへ</button></div>
 </div>
 
@@ -654,15 +654,29 @@ function startMatch(auto, two = false) {
   initAudio(); if(actx&&actx.state==="suspended")actx.resume(); startBGM(); if(window.__mgUI)window.__mgUI.hideAll();
 }
 function pctOf(t) { return paintable ? counts[t] / paintable * 100 : 0; }
+function histStats() {
+  let leadChanges = 0, prevSign = 0, maxLead = 0, maxLeadTeam = -1, maxLeadAt = 0;
+  for (const h of history) {
+    const d = h[1] - h[2], s = Math.abs(d) < 0.05 ? 0 : Math.sign(d);
+    if (s && prevSign && s !== prevSign) leadChanges++;
+    if (s) prevSign = s;
+    if (Math.abs(d) > maxLead) { maxLead = Math.abs(d); maxLeadTeam = d > 0 ? 0 : 1; maxLeadAt = h[0]; }
+  }
+  const base = [...history].reverse().find(h => h[0] <= MATCH_TIME - 10) || history[0] || [0, 0, 0];
+  const last = history[history.length - 1] || [MATCH_TIME, 0, 0];
+  return { leadChanges, maxLead: +maxLead.toFixed(1), maxLeadTeam, maxLeadAt: Math.round(maxLeadAt), last10: [+(last[1] - base[1]).toFixed(1), +(last[2] - base[2]).toFixed(1)] };
+}
 function drawHistory() {
   const cv = document.getElementById('hist'); if (!cv) return;
-  const c = cv.getContext('2d'), W = cv.width, H = cv.height, pad = 8;
+  const c = cv.getContext('2d'), W = cv.width, H = cv.height, padL = 36, padR = 10, padT = 10, padB = 24;
   c.clearRect(0, 0, W, H);
   const maxV = Math.max(10, ...history.map(h => Math.max(h[1], h[2])), vsScore ? vsScore / 100 : 0) * 1.15;
-  const X = t => pad + t / MATCH_TIME * (W - pad * 2), Y = v => H - pad - v / maxV * (H - pad * 2);
-  c.strokeStyle = 'rgba(255,255,255,.25)'; c.lineWidth = 1;
-  for (const f of [0.25, 0.5, 0.75, 1]) { c.beginPath(); c.moveTo(pad, Y(maxV * f)); c.lineTo(W - pad, Y(maxV * f)); c.stroke(); }
-  if (vsScore) { c.strokeStyle = '#ffd45a'; c.setLineDash([5, 4]); c.beginPath(); c.moveTo(pad, Y(vsScore / 100)); c.lineTo(W - pad, Y(vsScore / 100)); c.stroke(); c.setLineDash([]); }
+  const X = t => padL + t / MATCH_TIME * (W - padL - padR), Y = v => H - padB - v / maxV * (H - padT - padB);
+  c.strokeStyle = 'rgba(255,255,255,.25)'; c.lineWidth = 1; c.fillStyle = 'rgba(255,255,255,.75)'; c.font = '11px sans-serif';
+  for (const f of [0, 0.5, 1]) { const v = maxV * f; c.beginPath(); c.moveTo(padL, Y(v)); c.lineTo(W - padR, Y(v)); c.stroke(); c.textAlign = 'right'; c.fillText(v.toFixed(0) + '%', padL - 4, Y(v) + 4); }
+  c.textAlign = 'center';
+  for (const t of [0, 30, 60, 90]) { c.strokeStyle = 'rgba(255,255,255,.14)'; c.beginPath(); c.moveTo(X(t), padT); c.lineTo(X(t), H - padB); c.stroke(); c.fillText(t + '秒', X(t), H - 8); }
+  if (vsScore) { c.strokeStyle = '#ffd45a'; c.setLineDash([5, 4]); c.beginPath(); c.moveTo(padL, Y(vsScore / 100)); c.lineTo(W - padR, Y(vsScore / 100)); c.stroke(); c.setLineDash([]); }
   for (const [idx, col] of [[1, TEAM_COLORS[0]], [2, TEAM_COLORS[1]]]) {
     c.strokeStyle = col; c.lineWidth = 2.5; c.beginPath();
     history.forEach((h, i) => i ? c.lineTo(X(h[0]), Y(h[idx])) : c.moveTo(X(h[0]), Y(h[idx])));
@@ -690,8 +704,10 @@ function endMatch() {
     (autoMode ? `<br><span style="font-size:15px">最多キル ${Math.max(...units.map(u => u.kills))}　最多塗り返し ${Math.max(...units.map(u => u.flips))}マス</span>` : `<br><span style="font-size:15px">あなた: 割った数 ${player.kills}　塗り返し ${player.flips}マス${twoPlayer ? `　／　2P: 割った数 ${player2.kills}　塗り返し ${player2.flips}マス` : ''}</span><br><span style="font-size:17px">スコア ${score}${isRecord ? '　<b style="color:#ffd45a">NEW RECORD!</b>' : `　ベスト ${best}`}</span>`) +
     vsVerdict + `<br><span style="font-size:13px;opacity:.75">同じ条件で対戦（seed=${seed}、目標スコア${score}）: <a href="${shareUrl}" style="color:#9fd8d2">${shareUrl}</a></span>`;
   history.push([MATCH_TIME, +a.toFixed(2), +b.toFixed(2)]); drawHistory();
+  const stats = histStats();
+  document.getElementById('histCap').innerHTML = `塗り%の推移（1秒ごと）　<span style="color:var(--a)">■青磁</span>　<span style="color:var(--b)">■柿釉</span>${vsScore ? '　黄色線=目標' : ''}<br>逆転 ${stats.leadChanges}回　最大リード ${stats.maxLeadTeam >= 0 ? TEAM_NAMES[stats.maxLeadTeam] : 'なし'} ${stats.maxLead}%（${stats.maxLeadAt}秒時点）　最終10秒の伸び 青磁${stats.last10[0] >= 0 ? '+' : ''}${stats.last10[0]}% / 柿釉${stats.last10[1] >= 0 ? '+' : ''}${stats.last10[1]}%`;
   showCenter('そこまで！', 1.2);
-  window.__result = { winner: ra === rb ? 'draw' : (a > b ? 0 : 1), a: +ra, b: +rb, seed, score, vsScore, vsBeat: vsScore ? score > vsScore : null, shareUrl, twoPlayer, kills: units.map(u => u.kills), flips: units.map(u => u.flips), history }; stopBGM(); if(!autoMode&&window.__mgUI)setTimeout(()=>window.__mgUI.showOver(),1400);
+  window.__result = { winner: ra === rb ? 'draw' : (a > b ? 0 : 1), a: +ra, b: +rb, seed, score, vsScore, vsBeat: vsScore ? score > vsScore : null, shareUrl, twoPlayer, kills: units.map(u => u.kills), flips: units.map(u => u.flips), history, stats }; stopBGM(); if(!autoMode&&window.__mgUI)setTimeout(()=>window.__mgUI.showOver(),1400);
   const showResult = () => { if (state !== 'end') return; centerUntil = 0; $('center').textContent = ''; $('result').classList.remove('hidden'); };
   if (silent) showResult(); else setTimeout(showResult, 1300);
   if (!silent) { beep(523, 0.15); setTimeout(() => beep(784, 0.3), 160); }
@@ -700,7 +716,7 @@ function endMatch() {
 // ---------- HUD ----------
 const $ = id => document.getElementById(id);
 const feedItems = [];
-function addFeed(html) { feedItems.push({ html, until: simTime + 3.5 }); if (feedItems.length > 5) feedItems.shift(); }
+function addFeed(html) { feedItems.push({ html, until: simTime + 3.5 }); if (feedItems.length > 3) feedItems.shift(); }
 let centerUntil = 0;
 function showCenter(text, dur) { $('center').textContent = text; centerUntil = simTime + dur; }
 let focusIdx = 0, camMode = 0;
@@ -750,6 +766,12 @@ function updateHUD() {
   else if (state === 'countdown') $('center').textContent = Math.ceil(countdown);
   else if (f.dead && state === 'play') $('center').textContent = `割れた！ 復活まで ${Math.ceil(f.respawn)}`;
   else if (simTime > centerUntil) $('center').textContent = '';
+  const elapsedNow = MATCH_TIME - timeLeft;
+  const momBase = [...history].reverse().find(h => h[0] <= elapsedNow - 10);
+  $('momentum').innerHTML = (state === 'play' && momBase)
+    ? `直近10秒の勢い　<span style="color:var(--a)">青磁 ${a - momBase[1] >= 0 ? '+' : ''}${(a - momBase[1]).toFixed(1)}%</span>　<span style="color:var(--b)">柿釉 ${b - momBase[2] >= 0 ? '+' : ''}${(b - momBase[2]).toFixed(1)}%</span>`
+    : '';
+  $('help').classList.toggle('dim', state === 'play' && !paused && elapsedNow > 12);
   while (feedItems.length && feedItems[0].until < simTime) feedItems.shift();
   $('feed').innerHTML = feedItems.map(i => `<div>${i.html}</div>`).join('');
 }
@@ -893,7 +915,7 @@ if (autoMode) {
   }
 }
 updateCamera(0, true);
-window.__game = { bigPour, get state() { return state; }, get timeLeft() { return timeLeft; }, get twoPlayer() { return twoPlayer; }, get rings() { return rings.length; }, get room() { return roomCode; }, get seed() { return seed; }, get paused() { return paused; }, get vsScore() { return vsScore; }, cam: () => camera.position.toArray(), pct: () => [pctOf(0), pctOf(1)], counts, units };
+window.__game = { bigPour, get state() { return state; }, get timeLeft() { return timeLeft; }, get twoPlayer() { return twoPlayer; }, get rings() { return rings.length; }, get room() { return roomCode; }, get seed() { return seed; }, get paused() { return paused; }, get vsScore() { return vsScore; }, histStats, get historyLen() { return history.length; }, cam: () => camera.position.toArray(), pct: () => [pctOf(0), pctOf(1)], counts, units };
 requestAnimationFrame(frame);
 </script>
 </body>
