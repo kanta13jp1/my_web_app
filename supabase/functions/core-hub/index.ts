@@ -56,6 +56,7 @@ import {
   renderBlogListMarkdown,
   renderBlogMarkdown,
   renderBlogNotFoundHtml,
+  resolveBlogPostId,
 } from "./blog_view.ts";
 import {
   createSupabaseAsyncJobStore,
@@ -1176,10 +1177,23 @@ export async function handleCoreHubRequest(
         const id = String(body.id ?? "").trim();
         const format = resolvePublicMemoViewFormat(body.format, req.method);
         if (!id) return json({ error: "id required" }, 400);
+        // 数値エイリアス（id=1 等）を UUID へ解決。不正な ID は
+        // uuid 型エラー 500 ではなく 404 として返す。
+        const resolvedId = resolveBlogPostId(id)?.toLowerCase() ?? null;
+        if (!resolvedId) {
+          if (format === "html") {
+            return publicText(
+              renderBlogNotFoundHtml(id),
+              "text/html; charset=utf-8",
+              404,
+            );
+          }
+          return json({ error: `Blog ${id} not found` }, 404);
+        }
         const { data, error } = await admin
           .from("blog_posts")
           .select(BLOG_VIEW_COLUMNS)
-          .eq("id", id)
+          .eq("id", resolvedId)
           .eq("status", "posted")
           .maybeSingle();
         if (error) return json({ error: error.message }, 500);
