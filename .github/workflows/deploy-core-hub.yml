@@ -39,10 +39,37 @@ jobs:
       - name: Verify deployment boundary and probe behavior
         run: python scripts/production_core_hub_scope_test.py
 
+  scope:
+    name: Classify deployment scope
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      scope: ${{ steps.classify.outputs.scope }}
+    steps:
+      - name: Checkout immutable event source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Classify complete push diff
+        id: classify
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          [[ "$BEFORE_SHA" =~ ^[0-9a-f]{40}$ ]] && [[ "$BEFORE_SHA" != 0000000000000000000000000000000000000000 ]]
+          git fetch --no-tags --depth=1 origin "$BEFORE_SHA"
+          mkdir -p .deploy-logs
+          git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA" > .deploy-logs/core-hub-changed-files.txt
+          echo "scope=$(python scripts/production_core_hub_scope.py classify --changed-files .deploy-logs/core-hub-changed-files.txt)" >> "$GITHUB_OUTPUT"
+
   deploy:
     name: Deploy only core-hub public blog repair
-    if: vars.PRODUCTION_DEPLOY_HOLD == 'false' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: contract
+    if: vars.PRODUCTION_DEPLOY_HOLD == 'false' && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.scope.outputs.scope == 'core-hub'
+    needs: [contract, scope]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment:

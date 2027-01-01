@@ -14,32 +14,55 @@
   #timer{font-size:36px;font-weight:bold;text-shadow:0 2px 5px #000}
   #bar{position:relative;height:18px;border-radius:9px;overflow:hidden;background:#d8cdbb;border:2px solid #fff;margin-top:2px}
   #barA,#barB{position:absolute;top:0;bottom:0}
-  #barA{left:0;background:var(--a)} #barB{right:0;background:var(--b)}
+  #barA{left:0;background:var(--a)} #barB{right:0;background:var(--b)} #vsMark{position:absolute;top:-3px;bottom:-3px;width:3px;margin-left:-1px;background:#ffd45a;box-shadow:0 0 4px #000;display:none;z-index:2}
   #pct{display:flex;justify-content:space-between;font-weight:bold;text-shadow:0 1px 3px #000;font-size:15px;margin-top:2px}
   #status{position:absolute;left:18px;bottom:18px;width:230px;font-size:13px;text-shadow:0 1px 3px #000}
   .gauge{height:14px;background:rgba(0,0,0,.45);border-radius:7px;overflow:hidden;margin:3px 0 9px;border:1px solid rgba(255,255,255,.7)}
   .gauge>div{height:100%;width:100%}
-  #help{position:absolute;right:16px;bottom:16px;background:rgba(0,0,0,.45);padding:8px 12px;border-radius:8px;font-size:13px;line-height:1.6}
-  #feed{position:absolute;right:16px;top:14px;text-align:right;font-size:14px}
+  #help{position:absolute;right:96px;bottom:16px;background:rgba(0,0,0,.45);padding:8px 12px;border-radius:8px;font-size:13px;line-height:1.6}
+  #feed{position:absolute;right:16px;top:120px;text-align:right;font-size:14px}
   #feed div{background:rgba(0,0,0,.5);padding:3px 10px;border-radius:6px;margin-bottom:4px}
   #mode{position:absolute;left:16px;top:14px;font-size:13px;background:rgba(0,0,0,.45);padding:4px 10px;border-radius:6px}
   #center{position:absolute;top:38%;width:100%;text-align:center;font-size:44px;font-weight:bold;text-shadow:0 3px 8px #000}
-  .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;background:rgba(24,18,13,.78);text-align:center}
+  .overlay{position:fixed;inset:0;z-index:25;display:flex;align-items:center;justify-content:center;flex-direction:column;background:rgba(24,18,13,.78);text-align:center}
   .overlay h1{font-size:44px;margin:0 0 6px;letter-spacing:2px}
   .overlay h2{font-size:20px;margin:0 0 18px;font-weight:normal;opacity:.85}
   .overlay p{line-height:1.8;margin:6px 0}
   button{font:inherit;font-size:20px;font-weight:bold;padding:10px 34px;margin:14px 8px 0;border:none;border-radius:30px;cursor:pointer;background:#f3e9d8;color:#3a2a1c;box-shadow:0 4px 0 #9c8466}
   button:hover{background:#fff}
   .hidden{display:none!important}
-  #muteBtn,#hubLink{position:fixed;z-index:20;background:rgba(36,26,18,.88);color:#fff;border:1px solid rgba(255,255,255,.55);border-radius:999px;padding:7px 13px;font-size:13px;text-decoration:none;cursor:pointer} #muteBtn{right:12px;bottom:12px} #hubLink{left:12px;top:52px} #touch{position:fixed;inset:auto 0 64px 0;display:none;justify-content:space-between;padding:0 18px;z-index:15;pointer-events:none} #touch button{pointer-events:auto;width:92px;height:92px;border-radius:50%;opacity:.82;font-size:15px} @media(pointer:coarse){#touch{display:flex}#help{display:none}#status{bottom:172px;width:170px}#feed{top:96px}} #minimap{position:fixed;left:12px;top:106px;width:112px;height:112px;border:2px solid rgba(255,255,255,.7);border-radius:8px;z-index:14;pointer-events:none;background:#d8cdbb;opacity:.94}#bigBtn{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:16;margin:0;padding:10px 22px;font-size:16px;white-space:nowrap}#bigBtn:disabled{opacity:.45;cursor:default}@media(pointer:coarse){#minimap{width:84px;height:84px;top:100px}#bigBtn{bottom:168px;font-size:14px;padding:8px 16px}}#err{position:fixed;left:0;right:0;bottom:0;background:#a00;color:#fff;font:12px monospace;padding:4px;white-space:pre-wrap}
+  #muteBtn,#pauseBtn,#hubLink{position:fixed;z-index:20;background:rgba(36,26,18,.88);color:#fff;border:1px solid rgba(255,255,255,.55);border-radius:999px;padding:7px 13px;font-size:13px;text-decoration:none;cursor:pointer} #muteBtn{right:12px;bottom:12px} #pauseBtn{left:12px;top:226px} #hubLink{left:12px;top:52px} #touch{position:fixed;inset:auto 0 64px 0;display:none;justify-content:space-between;padding:0 18px;z-index:15;pointer-events:none} #touch button{pointer-events:auto;width:92px;height:92px;border-radius:50%;opacity:.82;font-size:15px} @media(pointer:coarse){#touch{display:flex}#help{display:none}#status{bottom:172px;width:170px}#feed{top:168px}} #minimap{position:fixed;left:12px;top:106px;width:112px;height:112px;border:2px solid rgba(255,255,255,.7);border-radius:8px;z-index:14;pointer-events:none;background:#d8cdbb;opacity:.94}#bigBtn{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:16;margin:0;padding:10px 22px;font-size:16px;white-space:nowrap}#bigBtn:disabled{opacity:.45;cursor:default}@media(pointer:coarse){#minimap{width:84px;height:84px;top:100px}#bigBtn{bottom:168px;font-size:14px;padding:8px 16px}}@media(max-width:820px){#top{left:auto;right:10px;transform:none;width:min(430px,calc(100vw - 168px))}#timer{font-size:30px}#mode{font-size:12px;white-space:nowrap}#feed{top:168px}#minimap{width:84px;height:84px;top:100px}#pauseBtn{top:194px}} #histWrap{margin-top:10px}#hist{width:min(640px,92vw);height:auto;aspect-ratio:640/180;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.35);border-radius:10px}#histCap{font-size:13px;opacity:.92;margin-top:4px;line-height:1.6} #momentum{font-size:12px;font-weight:bold;text-shadow:0 1px 3px #000;margin:2px auto 0;min-height:15px;width:fit-content;padding:2px 10px;border-radius:999px;background:rgba(0,0,0,.5)} #momentum:empty{background:none;padding:0} #help{transition:opacity .8s} #help.dim{opacity:.32} #err{position:fixed;left:0;right:0;bottom:0;background:#a00;color:#fff;font:12px monospace;padding:4px;white-space:pre-wrap}
+  /* 第8回: 終盤10秒の強調（タイマー脈動＋バッジ。ポーズ/結果ではJS側で外す） */
+  #timer.last10{color:#ffd45a;animation:last10Pulse .5s ease-in-out infinite alternate}
+  @keyframes last10Pulse{from{transform:scale(1)}to{transform:scale(1.14)}}
+  #last10{height:24px;line-height:24px;visibility:hidden}
+  #last10.on{visibility:visible}
+  #last10 span{display:inline-block;background:#c0392b;color:#fff;font-size:15px;font-weight:bold;padding:1px 16px;border-radius:999px;box-shadow:0 2px 6px rgba(0,0,0,.55);letter-spacing:1px}
+  #momentum.last10{outline:2px solid #ffd45a}
+  @media(prefers-reduced-motion:reduce){#timer.last10{animation:none}}
+  /* 第8回: 結果画面の重なり解消。統計は独立ブロック、画面に収まらなければスクロール。
+     ランキングUI(muse-games-score.js)は top:70% 固定で統計行と重なっていたため、
+     このゲーム内だけ下部固定へ上書きし、結果側にその分の余白を確保する。 */
+  #result{overflow-y:auto;justify-content:flex-start;bottom:168px;padding:16px 12px;box-sizing:border-box}
+  #resTitle{margin-top:auto} #result>div:last-child{margin-bottom:auto}
+  #resBody{max-width:min(680px,94vw);overflow-wrap:anywhere}
+  #histWrap{max-width:min(640px,94vw)}
+  #histStats{font-size:14px;line-height:1.7;margin:8px auto 0;padding:8px 14px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.35);border-radius:10px;max-width:min(640px,92vw);box-sizing:border-box;overflow-wrap:anywhere}
+  body .mgOverlay{z-index:30}
+  body .mgOverUI{top:auto;bottom:12px}
+  body .mgRegRow{flex-wrap:wrap}
+  body:has(#result:not(.hidden)) #touch{display:none}
+  body .mgNameInput{box-sizing:border-box}
+  @media(max-height:820px){#result h1{font-size:34px}#resBody{font-size:19px!important;line-height:1.55}#hist{width:min(440px,92vw)}#result button{font-size:17px;padding:8px 26px;margin-top:8px}}
+  @media(max-width:480px){.overlay h1{font-size:34px}#resBody{font-size:20px!important}#result{bottom:208px}body .mgNameInput{width:54%}body .mgOverUI{width:94%}}
 </style>
 </head>
 <body>
 <div id="hud">
   <div id="top">
-    <div id="timer">1:30</div>
-    <div id="bar"><div id="barA"></div><div id="barB"></div></div>
-    <div id="pct"><span id="pctA" style="color:var(--a)">青磁 0.0%</span><span id="pctB" style="color:var(--b)">柿釉 0.0%</span></div>
+    <div id="timer">1:30</div><div id="last10" aria-live="polite"><span>ラスト10秒！</span></div>
+    <div id="bar"><div id="barA"></div><div id="barB"></div><div id="vsMark"></div></div>
+    <div id="pct"><span id="pctA" style="color:var(--a)">青磁 0.0%</span><span id="pctB" style="color:var(--b)">柿釉 0.0%</span></div><div id="momentum"></div>
   </div>
   <div id="mode"></div>
   <div id="feed"></div>
@@ -52,22 +75,22 @@
   <div id="help"></div>
 </div>
 
-<a id="hubLink" href="/games/">← ゲーム一覧</a><button id="muteBtn" type="button">♪ ON</button><canvas id="minimap" width="96" height="96"></canvas><button id="bigBtn" type="button" class="hidden">大注ぎ（タンク50）</button><div id="touch"><button id="moveBtn" type="button">移動<br>ドラッグ</button><button id="fireBtn" type="button">注ぐ<br>長押し</button></div>
+<a id="hubLink" href="/games/">← ゲーム一覧</a><button id="muteBtn" type="button">♪ ON</button><button id="pauseBtn" type="button" class="hidden">ポーズ</button><canvas id="minimap" width="96" height="96"></canvas><button id="bigBtn" type="button" class="hidden">大注ぎ（タンク50）</button><div id="touch"><button id="moveBtn" type="button">移動<br>ドラッグ</button><button id="fireBtn" type="button">注ぐ<br>長押し</button></div>
 <div id="title" class="overlay">
   <h1>急須スプラッシュ</h1>
   <h2>～ 釉薬（うわぐすり）3対3 塗り合いバトル ～</h2>
   <p>あなたは<b style="color:var(--a)">青磁チーム</b>の急須。注ぎ口から釉薬を注いで床を塗ろう！<br>
      90秒後、<b>塗った面積（％）</b>が多いチームの勝ち。</p>
-  <p style="font-size:14px;opacity:.85">WASD / 矢印：移動　マウス：狙う　左クリック長押し：注ぐ　Space：大注ぎ（タンク50で扇状に9発）　C：カメラ切替<br>左上のミニマップで塗り分布と全員の位置が見えます。結果画面に割った数・塗り返したマス数が出ます。<br>スマホ：左ボタンで移動方向、右ボタン長押しで注ぐ<br>2人対戦：1PはWASD＋マウス、2P（柿釉）は矢印キー移動＋「/」長押しで注ぐ（向き＝移動方向）<br>
+  <p style="font-size:14px;opacity:.85">WASD / 矢印：移動　マウス：狙う　左クリック長押し：注ぐ　Space：大注ぎ（タンク50で扇状に9発）　C：カメラ切替　P / Esc：ポーズ<br>結果画面の共有リンクには目標スコアが入ります。開いた人は同じseed条件でそのスコア超えに挑戦できます（非同期対戦）。<br>左上のミニマップで塗り分布と全員の位置が見えます。試合中は上のバー下に直近10秒の勢い（塗りの伸び）が出て、残り10秒以下ではタイマーが脈動して「ラスト○秒」バッジが出ます。結果画面に割った数・塗り返したマス数と、拡大した塗り%推移グラフ（1秒ごと、逆転回数・最大リード・最終10秒の伸びつき）が出ます。操作ヘルプは開始12秒後に薄くなり、ポーズで戻ります。<br>スマホ：左ボタンで移動方向、右ボタン長押しで注ぐ<br>2人対戦：1PはWASD＋マウス、2P（柿釉）は矢印キー移動＋「/」長押しで注ぐ（向き＝移動方向）<br>
      自分の色の上は速く動けて釉薬が早く溜まる。相手の色の上は遅くなり、少しずつ傷む。<br>
      相手に釉薬を当てると耐久が減り、0になると割れて3秒後に窯元（陣地）で復活。</p>
   <p style="font-size:12px;opacity:.65">素材・音源はすべてコード生成。3D描画にthree.js（MIT License）を使用。</p>
-  <p id="bestLine" style="font-size:14px;opacity:.9"></p><p id="roomLine" style="font-size:14px;opacity:.95"></p><div><button id="startBtn">はじめる</button><button id="twoBtn">2人対戦</button><button id="watchBtn">AI観戦</button><button id="roomBtn">ルームコード発行</button></div><p style="font-size:12px;opacity:.7">ルームコードの招待リンクを開くと、同じseed（同じAI展開の条件）で対戦できます。状態のオンライン同期はまだ未実装です。</p>
+  <p id="bestLine" style="font-size:14px;opacity:.9"></p><p id="vsLine" style="font-size:15px;color:#ffd45a"></p><p id="roomLine" style="font-size:14px;opacity:.95"></p><div><button id="startBtn">はじめる</button><button id="twoBtn">2人対戦</button><button id="watchBtn">AI観戦</button><button id="roomBtn">ルームコード発行</button></div><p style="font-size:12px;opacity:.7">ルームコードの招待リンクを開くと、同じseed（同じAI展開の条件）で対戦できます。状態のオンライン同期はまだ未実装です。</p>
 </div>
 
 <div id="result" class="overlay hidden">
   <h1 id="resTitle">勝利！</h1>
-  <p id="resBody" style="font-size:24px"></p>
+  <p id="resBody" style="font-size:24px"></p><div id="histWrap"><canvas id="hist" width="640" height="180"></canvas><div id="histCap">塗り%の推移（1秒ごと）　<span style="color:var(--a)">■青磁</span>　<span style="color:var(--b)">■柿釉</span>　黄色線=目標</div><div id="histStats"></div></div>
   <div><button id="againBtn">もう一度</button><button id="titleBtn">タイトルへ</button></div>
 </div>
 
@@ -87,6 +110,8 @@ let roomCode = (params.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, ''
 function seedFromRoom(code) { let h = 2166136261; for (const c of code) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h | 0; }
 if (!Number.isFinite(seed) && roomCode) seed = seedFromRoom(roomCode);
 if (!Number.isFinite(seed)) seed = (Math.random() * 1e9) | 0;
+let vsScore = parseInt(params.get('vs') ?? '', 10); // 非同期対戦の目標スコア（青磁%×100）
+if (!Number.isFinite(vsScore) || vsScore <= 0 || vsScore > 10000) vsScore = 0;
 const seekT = Math.max(0, parseFloat(params.get('t') ?? '0') || 0);
 let autoMode = params.get('auto') === '1' || seekT > 0;
 
@@ -422,6 +447,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Space' && state === 'play' && !autoMode) { e.preventDefault(); if (!e.repeat) bigPour(player, aimPt.x, aimPt.z); }
   if (e.code === 'Enter' && state === 'play' && twoPlayer && !e.repeat) bigPour(player2, player2.pos.x + Math.sin(player2.facing) * 7, player2.pos.z + Math.cos(player2.facing) * 7);
   if (e.code === 'Tab') { e.preventDefault(); if (autoMode) focusIdx = (focusIdx + 1) % units.length; }
+  if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) togglePause();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { mouseDown = false; for (const k in keys) keys[k] = false; });
@@ -592,10 +618,14 @@ function animateUnit(u, dt) {
 
 // ---------- 試合進行（固定ステップで決定論的） ----------
 let state = 'title'; // title | countdown | play | end
+let paused = false;
+function togglePause() { if (state !== 'play' && state !== 'countdown') return; paused = !paused; mouseDown = false; }
 let simTime = 0, timeLeft = MATCH_TIME, countdown = 0;
+let history = [], histLast = -1; // 塗り%推移 [経過秒, 青磁%, 柿釉%]
 let lastBeep = -1;
 
 function simStep(dt) {
+  if (paused) return;
   simTime += dt;
   if (state === 'countdown') {
     countdown -= dt;
@@ -612,15 +642,17 @@ function simStep(dt) {
   separate();
   for (const u of units) updateUnit(u, dt);
   updateDrops(dt);
+  const elapsed = MATCH_TIME - timeLeft;
+  if (elapsed - histLast >= 1) { histLast = elapsed; history.push([+elapsed.toFixed(1), +pctOf(0).toFixed(2), +pctOf(1).toFixed(2)]); }
   const sec = Math.ceil(timeLeft);
   if (sec <= 10 && sec !== lastBeep && sec > 0) { lastBeep = sec; if (!silent) beep(sec === 10 ? 990 : 660, sec === 10 ? 0.2 : 0.08); if (sec === 10) showCenter('残り10秒！', 1.2); }
   if (timeLeft <= 0) { timeLeft = 0; endMatch(); }
 }
 
 function startMatch(auto, two = false) {
-  autoMode = auto; twoPlayer = two && !auto;
+  autoMode = auto; twoPlayer = two && !auto; paused = false;
   rngState = seed | 0;
-  simTime = 0; timeLeft = MATCH_TIME; lastBeep = -1;
+  simTime = 0; timeLeft = MATCH_TIME; lastBeep = -1; history = []; histLast = -1;
   resetPaint();
   for (const u of units) u.reset();
   for (const d of drops) scene.remove(d.mesh);
@@ -634,16 +666,47 @@ function startMatch(auto, two = false) {
   marker.visible = !autoMode;
   marker2.visible = twoPlayer;
   reticle.visible = !autoMode;
-  document.getElementById('mode').textContent = (autoMode ? `AI観戦モード  seed=${seed}` : twoPlayer ? `2人対戦  seed=${seed}` : `seed=${seed}`) + (roomCode ? `  ルーム ${roomCode}` : '');
+  document.getElementById('mode').textContent = (autoMode ? `AI観戦モード  seed=${seed}` : twoPlayer ? `2人対戦  seed=${seed}` : `seed=${seed}`) + (roomCode ? `  ルーム ${roomCode}` : '') + (vsScore ? `  目標 ${vsScore}` : '');
+  if (innerWidth < 820) document.getElementById('mode').textContent = (autoMode ? 'AI観戦' : twoPlayer ? '2人対戦' : '1人プレイ') + (roomCode ? ` ${roomCode}` : '') + (vsScore ? ` 目標${vsScore}` : '');
   document.getElementById('help').innerHTML = autoMode
-    ? 'Tab：注目する急須を切替<br>C：カメラ切替（追従／俯瞰）'
+    ? 'Tab：注目する急須を切替<br>C：カメラ切替（追従／俯瞰）　P：ポーズ'
     : twoPlayer
     ? '1P：WASD移動＋マウス狙い＋左クリック注ぐ＋Space大注ぎ<br>2P：矢印キー移動＋「/」長押しで注ぐ＋Enter大注ぎ<br>C：カメラ切替（追従／俯瞰）'
-    : 'WASD / 矢印：移動<br>マウス：狙う　左クリック長押し：注ぐ<br>Space：大注ぎ　C：カメラ';
+    : 'WASD / 矢印：移動<br>マウス：狙う　左クリック長押し：注ぐ<br>Space：大注ぎ　C：カメラ　P：ポーズ';
   state = 'countdown'; countdown = 3;
   initAudio(); if(actx&&actx.state==="suspended")actx.resume(); startBGM(); if(window.__mgUI)window.__mgUI.hideAll();
 }
 function pctOf(t) { return paintable ? counts[t] / paintable * 100 : 0; }
+function histStats() {
+  let leadChanges = 0, prevSign = 0, maxLead = 0, maxLeadTeam = -1, maxLeadAt = 0;
+  for (const h of history) {
+    const d = h[1] - h[2], s = Math.abs(d) < 0.05 ? 0 : Math.sign(d);
+    if (s && prevSign && s !== prevSign) leadChanges++;
+    if (s) prevSign = s;
+    if (Math.abs(d) > maxLead) { maxLead = Math.abs(d); maxLeadTeam = d > 0 ? 0 : 1; maxLeadAt = h[0]; }
+  }
+  const base = [...history].reverse().find(h => h[0] <= MATCH_TIME - 10) || history[0] || [0, 0, 0];
+  const last = history[history.length - 1] || [MATCH_TIME, 0, 0];
+  return { leadChanges, maxLead: +maxLead.toFixed(1), maxLeadTeam, maxLeadAt: Math.round(maxLeadAt), last10: [+(last[1] - base[1]).toFixed(1), +(last[2] - base[2]).toFixed(1)] };
+}
+function drawHistory() {
+  const cv = document.getElementById('hist'); if (!cv) return;
+  const c = cv.getContext('2d'), W = cv.width, H = cv.height, padL = 36, padR = 10, padT = 10, padB = 24;
+  c.clearRect(0, 0, W, H);
+  const maxV = Math.max(10, ...history.map(h => Math.max(h[1], h[2])), vsScore ? vsScore / 100 : 0) * 1.15;
+  const X = t => padL + t / MATCH_TIME * (W - padL - padR), Y = v => H - padB - v / maxV * (H - padT - padB);
+  c.strokeStyle = 'rgba(255,255,255,.25)'; c.lineWidth = 1; c.fillStyle = 'rgba(255,255,255,.75)'; c.font = '11px sans-serif';
+  for (const f of [0, 0.5, 1]) { const v = maxV * f; c.beginPath(); c.moveTo(padL, Y(v)); c.lineTo(W - padR, Y(v)); c.stroke(); c.textAlign = 'right'; c.fillText(v.toFixed(0) + '%', padL - 4, Y(v) + 4); }
+  c.textAlign = 'center';
+  for (const t of [0, 30, 60, 90]) { c.strokeStyle = 'rgba(255,255,255,.14)'; c.beginPath(); c.moveTo(X(t), padT); c.lineTo(X(t), H - padB); c.stroke(); c.fillText(t + '秒', X(t), H - 8); }
+  if (vsScore) { c.strokeStyle = '#ffd45a'; c.setLineDash([5, 4]); c.beginPath(); c.moveTo(padL, Y(vsScore / 100)); c.lineTo(W - padR, Y(vsScore / 100)); c.stroke(); c.setLineDash([]); }
+  for (const [idx, col] of [[1, TEAM_COLORS[0]], [2, TEAM_COLORS[1]]]) {
+    c.strokeStyle = col; c.lineWidth = 2.5; c.beginPath();
+    history.forEach((h, i) => i ? c.lineTo(X(h[0]), Y(h[idx])) : c.moveTo(X(h[0]), Y(h[idx])));
+    c.stroke();
+    if (history.length) { const h = history[history.length - 1]; c.fillStyle = col; c.beginPath(); c.arc(X(h[0]), Y(h[idx]), 3.5, 0, Math.PI * 2); c.fill(); }
+  }
+}
 function endMatch() {
   state = 'end';
   const a = pctOf(0), b = pctOf(1);
@@ -657,13 +720,18 @@ function endMatch() {
   let best = 0; try { best = parseInt(localStorage.getItem('kyusuSplashBest') || '0', 10) || 0; } catch (e) {}
   const isRecord = !autoMode && !twoPlayer && score > best; // 2人対戦はベスト対象外
   if (isRecord) { best = score; try { localStorage.setItem('kyusuSplashBest', String(best)); } catch (e) {} }
-  const shareUrl = roomCode ? `${location.origin}${location.pathname}?room=${roomCode}` : `${location.origin}${location.pathname}?seed=${seed}`;
+  const shareUrl = (roomCode ? `${location.origin}${location.pathname}?room=${roomCode}` : `${location.origin}${location.pathname}?seed=${seed}`) + `&vs=${score}`;
+  const vsVerdict = !vsScore ? '' : score > vsScore ? `<br><span style="font-size:17px;color:#ffd45a">目標スコア ${vsScore} を超えた！</span>` : score === vsScore ? `<br><span style="font-size:17px">目標スコア ${vsScore} と同点</span>` : `<br><span style="font-size:17px">目標スコア ${vsScore} まであと ${vsScore - score}</span>`;
   document.getElementById('resBody').innerHTML =
     `<span style="color:var(--a)">青磁 ${ra}%</span>　vs　<span style="color:var(--b)">柿釉 ${rb}%</span>` +
     (autoMode ? `<br><span style="font-size:15px">最多キル ${Math.max(...units.map(u => u.kills))}　最多塗り返し ${Math.max(...units.map(u => u.flips))}マス</span>` : `<br><span style="font-size:15px">あなた: 割った数 ${player.kills}　塗り返し ${player.flips}マス${twoPlayer ? `　／　2P: 割った数 ${player2.kills}　塗り返し ${player2.flips}マス` : ''}</span><br><span style="font-size:17px">スコア ${score}${isRecord ? '　<b style="color:#ffd45a">NEW RECORD!</b>' : `　ベスト ${best}`}</span>`) +
-    `<br><span style="font-size:13px;opacity:.75">同じ条件で対戦（seed=${seed}）: <a href="${shareUrl}" style="color:#9fd8d2">${shareUrl}</a></span>`;
+    vsVerdict + `<br><span style="font-size:13px;opacity:.75">同じ条件で対戦（seed=${seed}、目標スコア${score}）: <a href="${shareUrl}" style="color:#9fd8d2">${shareUrl}</a></span>`;
+  history.push([MATCH_TIME, +a.toFixed(2), +b.toFixed(2)]); drawHistory();
+  const stats = histStats();
+  document.getElementById('histCap').innerHTML = `塗り%の推移（1秒ごと）　<span style="color:var(--a)">■青磁</span>　<span style="color:var(--b)">■柿釉</span>${vsScore ? '　黄色線=目標' : ''}`;
+  document.getElementById('histStats').innerHTML = `逆転 ${stats.leadChanges}回　最大リード ${stats.maxLeadTeam >= 0 ? TEAM_NAMES[stats.maxLeadTeam] : 'なし'} ${stats.maxLead}%（${stats.maxLeadAt}秒時点）<br>最終10秒の伸び 青磁${stats.last10[0] >= 0 ? '+' : ''}${stats.last10[0]}% / 柿釉${stats.last10[1] >= 0 ? '+' : ''}${stats.last10[1]}%`;
   showCenter('そこまで！', 1.2);
-  window.__result = { winner: ra === rb ? 'draw' : (a > b ? 0 : 1), a: +ra, b: +rb, seed, score, twoPlayer, kills: units.map(u => u.kills), flips: units.map(u => u.flips) }; stopBGM(); if(!autoMode&&window.__mgUI)setTimeout(()=>window.__mgUI.showOver(),1400);
+  window.__result = { winner: ra === rb ? 'draw' : (a > b ? 0 : 1), a: +ra, b: +rb, seed, score, vsScore, vsBeat: vsScore ? score > vsScore : null, shareUrl, twoPlayer, kills: units.map(u => u.kills), flips: units.map(u => u.flips), history, stats }; stopBGM(); if(!autoMode&&window.__mgUI)setTimeout(()=>window.__mgUI.showOver(),1400);
   const showResult = () => { if (state !== 'end') return; centerUntil = 0; $('center').textContent = ''; $('result').classList.remove('hidden'); };
   if (silent) showResult(); else setTimeout(showResult, 1300);
   if (!silent) { beep(523, 0.15); setTimeout(() => beep(784, 0.3), 160); }
@@ -672,7 +740,7 @@ function endMatch() {
 // ---------- HUD ----------
 const $ = id => document.getElementById(id);
 const feedItems = [];
-function addFeed(html) { feedItems.push({ html, until: simTime + 3.5 }); if (feedItems.length > 5) feedItems.shift(); }
+function addFeed(html) { feedItems.push({ html, until: simTime + 3.5 }); if (feedItems.length > 3) feedItems.shift(); }
 let centerUntil = 0;
 function showCenter(text, dur) { $('center').textContent = text; centerUntil = simTime + dur; }
 let focusIdx = 0, camMode = 0;
@@ -701,9 +769,21 @@ function updateHUD() {
   const showBig = !autoMode && (state === 'play' || state === 'countdown');
   bb.classList.toggle('hidden', !showBig);
   if (showBig) { const ready = player.tank >= 50 && player.bigCd <= 0 && !player.dead; bb.disabled = !ready; bb.textContent = player.bigCd > 0 ? `大注ぎ あと${Math.ceil(player.bigCd)}秒` : ready ? '大注ぎ！（タンク50）' : `大注ぎ（タンク${Math.floor(player.tank)}/50）`; }
+  const vm = $('vsMark');
+  vm.style.display = vsScore ? 'block' : 'none';
+  if (vsScore) vm.style.left = Math.min(99, vsScore / 100) + '%';
+  const pb = $('pauseBtn');
+  pb.classList.toggle('hidden', !(state === 'play' || state === 'countdown'));
+  pb.textContent = paused ? '再開' : 'ポーズ';
   const s = Math.ceil(timeLeft);
   $('timer').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-  $('timer').style.color = s <= 10 && state === 'play' ? '#ffd45a' : '#fff';
+  const last10 = state === 'play' && !paused && s <= 10 && s > 0;
+  $('timer').classList.toggle('last10', last10);
+  $('timer').style.color = last10 ? '#ffd45a' : '#fff';
+  const l10 = $('last10');
+  l10.classList.toggle('on', last10);
+  if (last10) l10.firstElementChild.textContent = `ラスト${s}秒！`;
+  $('momentum').classList.toggle('last10', last10);
   const a = pctOf(0), b = pctOf(1);
   $('barA').style.width = a + '%'; $('barB').style.width = b + '%';
   $('pctA').textContent = `青磁 ${a.toFixed(1)}%`; $('pctB').textContent = `柿釉 ${b.toFixed(1)}%`;
@@ -712,9 +792,16 @@ function updateHUD() {
   $('hpG').style.width = Math.max(0, f.hp) + '%';
   $('tankG').style.width = f.tank + '%';
   $('tankG').style.background = TEAM_COLORS[f.team];
-  if (state === 'countdown') $('center').textContent = Math.ceil(countdown);
+  if (paused && (state === 'play' || state === 'countdown')) $('center').textContent = 'ポーズ中（Pで再開）';
+  else if (state === 'countdown') $('center').textContent = Math.ceil(countdown);
   else if (f.dead && state === 'play') $('center').textContent = `割れた！ 復活まで ${Math.ceil(f.respawn)}`;
   else if (simTime > centerUntil) $('center').textContent = '';
+  const elapsedNow = MATCH_TIME - timeLeft;
+  const momBase = [...history].reverse().find(h => h[0] <= elapsedNow - 10);
+  $('momentum').innerHTML = (state === 'play' && momBase)
+    ? `直近10秒の勢い　<span style="color:var(--a)">青磁 ${a - momBase[1] >= 0 ? '+' : ''}${(a - momBase[1]).toFixed(1)}%</span>　<span style="color:var(--b)">柿釉 ${b - momBase[2] >= 0 ? '+' : ''}${(b - momBase[2]).toFixed(1)}%</span>`
+    : '';
+  $('help').classList.toggle('dim', state === 'play' && !paused && elapsedNow > 12);
   while (feedItems.length && feedItems[0].until < simTime) feedItems.shift();
   $('feed').innerHTML = feedItems.map(i => `<div>${i.html}</div>`).join('');
 }
@@ -815,9 +902,13 @@ $('againBtn').onclick = () => startMatch(autoMode, twoPlayer);
 $('titleBtn').onclick = () => { $('result').classList.add('hidden'); $('title').classList.remove('hidden'); state = 'title'; };
 function drawRoom() { $('roomLine').innerHTML = roomCode ? `ルームコード <b style="color:#ffd45a">${roomCode}</b>（seed=${seed}）招待リンク: ${location.origin}${location.pathname}?room=${roomCode}` : ''; }
 drawRoom();
+function drawVs() { $('vsLine').textContent = vsScore ? `挑戦状: 目標スコア ${vsScore}（青磁 ${(vsScore / 100).toFixed(1)}%）を超えよう！同じseed条件です。` : ''; }
+drawVs();
+$('pauseBtn').onclick = e => { e.stopPropagation(); togglePause(); };
 $('roomBtn').onclick = async () => {
   const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   roomCode = Array.from({ length: 6 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+  vsScore = 0; drawVs();
   seed = seedFromRoom(roomCode);
   history.replaceState(null, '', `${location.pathname}?room=${roomCode}`);
   drawRoom();
@@ -838,7 +929,7 @@ if(/\/games\//.test(location.pathname)){const sc=document.createElement('script'
 // タイトル背景用に初期化
 resetPaint();
 for (const t of [0, 1]) splat(0, t === 0 ? 21 : -21, 4, t);
-$('help').innerHTML = 'WASD / 矢印：移動<br>マウス：狙う　左クリック長押し：注ぐ<br>Space：大注ぎ　C：カメラ';
+$('help').innerHTML = 'WASD / 矢印：移動<br>マウス：狙う　左クリック長押し：注ぐ<br>Space：大注ぎ　C：カメラ　P：ポーズ';
 try { const b = parseInt(localStorage.getItem('kyusuSplashBest') || '0', 10) || 0; if (b > 0) $('bestLine').textContent = `ベストスコア ${b}（青磁の塗り%×100）`; } catch (e) {}
 
 if (autoMode) {
@@ -854,7 +945,7 @@ if (autoMode) {
   }
 }
 updateCamera(0, true);
-window.__game = { bigPour, get state() { return state; }, get timeLeft() { return timeLeft; }, get twoPlayer() { return twoPlayer; }, get rings() { return rings.length; }, get room() { return roomCode; }, get seed() { return seed; }, cam: () => camera.position.toArray(), pct: () => [pctOf(0), pctOf(1)], counts, units };
+window.__game = { bigPour, get state() { return state; }, get timeLeft() { return timeLeft; }, get twoPlayer() { return twoPlayer; }, get rings() { return rings.length; }, get room() { return roomCode; }, get seed() { return seed; }, get paused() { return paused; }, get last10() { return state === 'play' && !paused && Math.ceil(timeLeft) <= 10 && Math.ceil(timeLeft) > 0; }, get vsScore() { return vsScore; }, histStats, get historyLen() { return history.length; }, cam: () => camera.position.toArray(), pct: () => [pctOf(0), pctOf(1)], counts, units };
 requestAnimationFrame(frame);
 </script>
 </body>
