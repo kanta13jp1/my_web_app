@@ -22,7 +22,7 @@ bool isBlogPostUuid(String id) => _uuidPattern.hasMatch(id.trim());
 String? resolveBlogPostId(String id) {
   final trimmed = id.trim();
   if (isBlogPostUuid(trimmed)) {
-    return trimmed;
+    return trimmed.toLowerCase();
   }
   return blogPostIdAliases[trimmed];
 }

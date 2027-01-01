@@ -7,6 +7,7 @@ void main() {
       const uuid = '16d3626c-2e3e-4fa7-83ab-47b4226eab64';
       expect(resolveBlogPostId(uuid), uuid);
       expect(resolveBlogPostId(' $uuid '), uuid);
+      expect(resolveBlogPostId(uuid.toUpperCase()), uuid);
     });
 
     test('数値エイリアス id=1 はギター基礎練習記事へ解決する', () {
