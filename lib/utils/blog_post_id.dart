@@ -5,7 +5,6 @@
 /// UUID でも既知エイリアスでもない ID は null を返し、呼び出し側は
 /// DB へ問い合わせず「記事が見つかりません」として扱う
 /// （Postgres の `invalid input syntax for type uuid` を利用者に見せない）。
-library;
 
 const Map<String, String> blogPostIdAliases = {
   // 2027-01-01 X投稿（短時間ブロックで継続するギター基礎練習の設計メモ）が
