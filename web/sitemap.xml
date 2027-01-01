@@ -121,7 +121,7 @@
   </url>
   <url>
     <loc>https://my-web-app-b67f4.web.app/games</loc>
-    <lastmod>2026-12-27</lastmod>
+    <lastmod>2027-01-01</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
@@ -131,8 +131,20 @@
     <priority>0.6</priority>
   </url>
   <url>
+    <loc>https://my-web-app-b67f4.web.app/games/chigau-yukidaruma</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
     <loc>https://my-web-app-b67f4.web.app/games/christmas-beat</loc>
     <lastmod>2026-12-25</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://my-web-app-b67f4.web.app/games/hatsumode-sugoroku</loc>
+    <lastmod>2027-01-01</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
@@ -149,6 +161,18 @@
   </url>
   <url>
     <loc>https://my-web-app-b67f4.web.app/games/manekko-light</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://my-web-app-b67f4.web.app/games/osechi-tower</loc>
+    <lastmod>2026-12-31</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://my-web-app-b67f4.web.app/games/osouji-bunbetsu</loc>
+    <lastmod>2026-12-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>

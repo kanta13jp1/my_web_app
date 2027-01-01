@@ -40,16 +40,30 @@ class YoutubeAnalysisWorkflowContractTest(unittest.TestCase):
         self.assertIn("extract_with_fallback", fetch_yt)
         self.assertIn("'player_client': [client]", fetch_yt)
 
-    def test_empty_fetch_fails_closed_before_tsv_filter(self) -> None:
-        update_tsv = (
-            Path(__file__).resolve().parents[2] / "update_tsv.py"
-        ).read_text(encoding="utf-8")
+    def test_empty_fetch_warns_and_preserves_tsv(self) -> None:
+        # 取得0件 (bot-block) では TSV を書き換えず warn-exit する。
+        # 毎回失敗通知にせず、連続失敗は workflow 側で Issue 化する
+        # (2027-01-01 run 53116286307)。
+        root = Path(__file__).resolve().parents[2]
+        update_tsv = (root / "update_tsv.py").read_text(encoding="utf-8")
         guard = "if not video_map:"
         self.assertIn(guard, update_tsv)
         self.assertLess(
             update_tsv.index(guard),
             update_tsv.index("filter_rows_to_target_range(rows, video_map)"),
         )
+        guard_block = update_tsv.split(guard, 1)[1].split(
+            "filter_rows_to_target_range", 1
+        )[0]
+        self.assertIn("::warning::", guard_block)
+        self.assertIn("return", guard_block)
+        self.assertNotIn("raise SystemExit", guard_block)
+        workflow = (
+            root / ".github" / "workflows" / "youtube-analysis.yml"
+        ).read_text(encoding="utf-8")
+        self.assertIn("issues: write", workflow)
+        self.assertIn("zero-fetch streak", workflow)
+        self.assertIn("取得0件が3回連続", workflow)
 
 
 if __name__ == "__main__":
