@@ -267,11 +267,16 @@ def main() -> None:
     video_map = build_video_map(payload)
     if not video_map:
         # yt-dlp bot-block 等で取得0件のとき、filter が既存行を全削除して
-        # 空TSVを生成しないよう fail-closed で止める (2026-12-23 run 51281452069)。
-        raise SystemExit(
-            'yt_results.json に動画が0件のため TSV 更新を中止します '
-            f"(errors={len(payload.get('errors') or [])})",
+        # 空TSVを生成しないよう TSV は一切書き換えずに終了する
+        # (2026-12-23 run 51281452069)。bot-block は datacenter IP 側の
+        # 一過性要因で毎回失敗通知になるため、ここでは warn-exit (0) とし、
+        # 連続失敗の検知と Issue 起票は workflow 側で行う
+        # (2027-01-01 run 53116286307: 0件 / errors=144)。
+        print(
+            '::warning::yt_results.json に動画が0件のため TSV 更新を'
+            f"スキップします (errors={len(payload.get('errors') or [])})",
         )
+        return
 
     filter_rows_to_target_range(rows, video_map)
     replacing_existing = update_headers(rows, snapshot_date, subscriber_label)

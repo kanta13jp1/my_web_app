@@ -56,7 +56,7 @@ class ProductionHoldTests(unittest.TestCase):
                     ("deploy-prod.yml", "ci"): "github.event_name == 'workflow_dispatch' && " + GUARD,
                     ("deploy-prod.yml", "deploy"): "${{ !cancelled() && " + GUARD + " && ((github.event_name == 'push' && needs.ci.result == 'skipped') || (github.event_name == 'workflow_dispatch' && needs.ci.result == 'success')) }}",
                     ("deploy-prod.yml", "notify"): "always() && " + GUARD,
-                    ("deploy-core-hub.yml", "deploy"): GUARD + " && github.event_name == 'push' && github.ref == 'refs/heads/main'",
+                    ("deploy-core-hub.yml", "deploy"): GUARD + " && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.scope.outputs.scope == 'core-hub'",
                 }
                 self.assertEqual(condition, expected[(file, job)])
 

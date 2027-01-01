@@ -125,7 +125,10 @@ void main() {
       );
 
       expect(find.text('Anthropic (Claude)'), findsWidgets);
-      expect(find.text('毎月1日 / ¥3,000 / 振替元: 三井住友銀行'), findsOneWidget);
+      // 1日が休業日の月は「今月は休業日のためM/D引落」が挿入されるため、
+      // 完全一致ではなく部分一致で確認する (日付依存で落ちないように)。
+      expect(find.textContaining('毎月1日 / ¥3,000'), findsOneWidget);
+      expect(find.textContaining('振替元: 三井住友銀行'), findsOneWidget);
 
       // 行ごとに 名称+内訳 を 1 つの semantics ラベルへまとめる。
       final rowSemantics = find.byWidgetPredicate(

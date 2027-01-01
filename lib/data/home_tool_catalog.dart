@@ -15,6 +15,7 @@ import '../pages/yukihori_treasure_page.dart';
 import '../pages/yukidama_mato_page.dart';
 import '../pages/chigau_yukidaruma_page.dart';
 import '../pages/osouji_bunbetsu_page.dart';
+import '../pages/hatsumode_sugoroku_page.dart';
 import '../pages/osechi_tower_page.dart';
 import '../pages/hosikuzu_page.dart';
 import '../pages/neon_showcase_page.dart';
@@ -2828,6 +2829,23 @@ List<HomeToolEntry> buildHomeToolCatalog({
         'Day 15',
       ],
       onOpen: (context) => _pushPage(context, const OsechiTowerPage()),
+    ),
+    HomeToolEntry(
+      id: 'hatsumode-sugoroku',
+      sectionId: 'growth',
+      title: 'はつもうで すごろく',
+      subtitle: 'サイコロを振ってCPUより先に神社へゴールするすごろく（まいにち1本ゲーム Day 16）',
+      icon: Icons.sports_esports_outlined,
+      color: const Color(0xFFB83232),
+      keywords: const <String>[
+        'はつもうで すごろく',
+        'すごろく',
+        'ゲーム',
+        'ランキング',
+        'まいにち1本ゲーム',
+        'Day 16',
+      ],
+      onOpen: (context) => _pushPage(context, const HatsumodeSugorokuPage()),
     ),
     HomeToolEntry(
       id: 'hosikuzu',

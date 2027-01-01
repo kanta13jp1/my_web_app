@@ -22,12 +22,16 @@ def scope(paths: list[str]) -> str:
     if not paths or any(not path or path != path.strip() for path in paths):
         raise ValueError("Missing or malformed changed-file evidence")
     names = set(paths)
-    if names & BLOG_PATHS:
-        if not names <= BLOG_PATHS:
-            raise ValueError("Public-blog repair is mixed with unrelated changes")
+    if names & BLOG_PATHS and names <= BLOG_PATHS:
         if BLOG_SOURCE not in names:
             raise ValueError("Public-blog tests without their source are not a release")
         return "core-hub"
+    # Mixed public-blog + other changes deploy through the general lane,
+    # which deploys Edge Functions (including core-hub) and the web app
+    # together. Rejecting them outright left merged fixes undeployed
+    # until an unrelated push happened to follow (2027-01-01 run
+    # 53133664329, commit c2ceba3). The dedicated lane still requires
+    # the exact pure-blog scope via require-core-hub.
     return "general"
 
 
@@ -69,7 +73,7 @@ def probe() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("guard", "require-core-hub", "probe"))
+    parser.add_argument("mode", choices=("guard", "require-core-hub", "classify", "probe"))
     parser.add_argument("--changed-files", type=Path)
     args = parser.parse_args()
     if args.mode == "probe":
@@ -78,6 +82,9 @@ def main() -> None:
     if args.changed_files is None:
         parser.error("--changed-files is required")
     selected = scope(checked_paths(args.changed_files))
+    if args.mode == "classify":
+        print(selected)
+        return
     if args.mode == "require-core-hub" and selected != "core-hub":
         raise ValueError("This workflow only deploys the exact public-blog repair")
     if args.mode == "guard" and selected == "core-hub":
