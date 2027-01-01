@@ -39,6 +39,7 @@ const List<String> kAllAppRoutes = <String>[
   '/yukidama-mato',
   '/chigau-yukidaruma',
   '/osouji-bunbetsu',
+  '/hatsumode-sugoroku',
   '/osechi-tower',
   '/hosikuzu',
   '/neon-showcase',
