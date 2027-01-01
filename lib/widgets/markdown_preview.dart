@@ -1,6 +1,10 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:highlight/highlight.dart' as highlight;
@@ -337,6 +341,8 @@ class _MarkdownPreviewState extends State<MarkdownPreview> {
           launchUrl(uri, mode: LaunchMode.externalApplication);
         }
       },
+      sizedImageBuilder: (MarkdownImageConfig config) =>
+          buildMarkdownImage(config.uri, config.alt),
       builders: {
         'code': CodeElementBuilder(),
       },
@@ -347,6 +353,189 @@ class _MarkdownPreviewState extends State<MarkdownPreview> {
           ...md.ExtensionSet.gitHubFlavored.inlineSyntaxes,
         ],
       ),
+    );
+  }
+}
+
+final RegExp _embeddedPngBase64Pattern = RegExp(
+  r'data:image/png;base64,([A-Za-z0-9+/=\s]+)',
+);
+
+/// PNG 埋め込み形式の SVG テキストから base64 本体を取り出す。
+/// 埋め込みが無い（ベクター SVG 等）場合は null。
+String? extractEmbeddedPngBase64(String svgText) {
+  final RegExpMatch? match = _embeddedPngBase64Pattern.firstMatch(svgText);
+  if (match == null) {
+    return null;
+  }
+  final String compact = match.group(1)!.replaceAll(RegExp(r'\s+'), '');
+  return compact.isEmpty ? null : compact;
+}
+
+/// PNG 埋め込み SVG として取得するパスか（`.svg` / `.svg.xml`、大文字小文字無視）。
+bool isEmbeddedPngSvgPath(String path) {
+  final String lower = path.toLowerCase();
+  return lower.endsWith('.svg') || lower.endsWith('.svg.xml');
+}
+
+/// Markdown 画像の描画。読込失敗時は alt をキャプション風に表示する。
+Widget buildMarkdownImage(Uri uri, String? alt) {
+  if (uri.scheme == 'data') {
+    final UriData? data = uri.data;
+    if (data == null || !data.mimeType.startsWith('image/')) {
+      return MarkdownImageFallback(alt: alt);
+    }
+    final Uint8List bytes;
+    try {
+      bytes = data.contentAsBytes();
+    } catch (_) {
+      return MarkdownImageFallback(alt: alt);
+    }
+    return Image.memory(
+      bytes,
+      errorBuilder: (context, error, stackTrace) =>
+          MarkdownImageFallback(alt: alt),
+    );
+  }
+
+  Uri resolved = uri;
+  // Web では相対パス（/blog-images/... 等）をオリジン基準で解決する。
+  if (kIsWeb && uri.scheme.isEmpty) {
+    resolved = Uri.base.resolveUri(uri);
+  }
+
+  if (resolved.scheme == 'http' || resolved.scheme == 'https') {
+    if (isEmbeddedPngSvgPath(resolved.path)) {
+      return _EmbeddedPngSvgImage(uri: resolved, alt: alt);
+    }
+    return Image.network(
+      resolved.toString(),
+      errorBuilder: (context, error, stackTrace) =>
+          MarkdownImageFallback(alt: alt),
+    );
+  }
+
+  if (resolved.scheme == 'resource') {
+    return Image.asset(
+      resolved.path,
+      errorBuilder: (context, error, stackTrace) =>
+          MarkdownImageFallback(alt: alt),
+    );
+  }
+
+  return MarkdownImageFallback(alt: alt);
+}
+
+/// 画像が表示できないときの alt キャプション（先頭の ! は付けない）。
+class MarkdownImageFallback extends StatelessWidget {
+  final String? alt;
+
+  const MarkdownImageFallback({super.key, this.alt});
+
+  @override
+  Widget build(BuildContext context) {
+    final String text = (alt ?? '').trim();
+    final Color color = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(Icons.image_not_supported_outlined, size: 16, color: color),
+          if (text.isNotEmpty) ...<Widget>[
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                text,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontStyle: FontStyle.italic,
+                  color: color,
+                  height: 1.4,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// PNG 埋め込み形式の SVG を取得し、中の PNG を表示する。
+/// ベクター SVG・取得失敗時は alt フォールバック。
+class _EmbeddedPngSvgImage extends StatefulWidget {
+  final Uri uri;
+  final String? alt;
+
+  const _EmbeddedPngSvgImage({required this.uri, this.alt});
+
+  @override
+  State<_EmbeddedPngSvgImage> createState() => _EmbeddedPngSvgImageState();
+}
+
+class _EmbeddedPngSvgImageState extends State<_EmbeddedPngSvgImage> {
+  late Future<Uint8List?> _pngFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _pngFuture = _loadEmbeddedPng(widget.uri);
+  }
+
+  @override
+  void didUpdateWidget(covariant _EmbeddedPngSvgImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.uri != widget.uri) {
+      _pngFuture = _loadEmbeddedPng(widget.uri);
+    }
+  }
+
+  static Future<Uint8List?> _loadEmbeddedPng(Uri uri) async {
+    try {
+      final http.Response response =
+          await http.get(uri).timeout(const Duration(seconds: 20));
+      if (response.statusCode != 200) {
+        return null;
+      }
+      final String? encoded =
+          extractEmbeddedPngBase64(utf8.decode(response.bodyBytes));
+      if (encoded == null) {
+        return null;
+      }
+      return base64Decode(encoded);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<Uint8List?>(
+      future: _pngFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const SizedBox(
+            height: 48,
+            child: Center(
+              child: SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
+          );
+        }
+        final Uint8List? bytes = snapshot.data;
+        if (bytes == null) {
+          return MarkdownImageFallback(alt: widget.alt);
+        }
+        return Image.memory(
+          bytes,
+          errorBuilder: (context, error, stackTrace) =>
+              MarkdownImageFallback(alt: widget.alt),
+        );
+      },
     );
   }
 }

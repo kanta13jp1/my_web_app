@@ -43,6 +43,10 @@ on:
         description: 'my_web_app 公式ブログの監査メモ (例: idempotency_key=...)'
         required: false
         default: ''
+      app_update_existing:
+        description: '同一 slug の既存記事を更新する (true=--update-existing を付与)'
+        required: false
+        default: 'false'
   schedule:
     # UTC 時刻。JST = UTC+9 なので、12:00 UTC = 21:00 JST (毎日夜9時)
     - cron: '0 12 * * *'  # 毎日 12:00 UTC = 21:00 JST
@@ -236,10 +240,17 @@ jobs:
           APP_TAGS: ${{ github.event.inputs.app_tags }}
           APP_NOTES: ${{ github.event.inputs.app_notes }}
           DRY_RUN: ${{ github.event.inputs.dry_run }}
+          # schedule 実行時は inputs が空なので常に false 扱い
+          APP_UPDATE_EXISTING: ${{ github.event.inputs.app_update_existing }}
         run: |
+          UPDATE_EXISTING_ARGS=()
+          if [ "$APP_UPDATE_EXISTING" = "true" ]; then
+            UPDATE_EXISTING_ARGS+=(--update-existing)
+          fi
           python3 scripts/publish_app_blog_post.py \
             --github-output "$GITHUB_OUTPUT" \
-            --trace-id "$TRACE_ID"
+            --trace-id "$TRACE_ID" \
+            "${UPDATE_EXISTING_ARGS[@]}"
 
       # ── Step 2: ドラフトを読み込んでメタデータ抽出 ──────────────────────
       - name: Step 2 - Extract metadata from draft

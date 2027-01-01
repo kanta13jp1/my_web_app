@@ -32,6 +32,9 @@ jobs:
   capacity-report:
     name: Aggregate and notify monthly capacity report
     runs-on: ubuntu-latest
+    environment:
+      name: analytics-production
+      deployment: false
     timeout-minutes: 10
     permissions:
       contents: read
@@ -39,7 +42,7 @@ jobs:
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL_PROD }}
       SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY_PROD || secrets.SUPABASE_ANON_KEY }}
-      CAPACITY_REPORT_ADMIN_JWT: ${{ secrets.CAPACITY_REPORT_ADMIN_JWT }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       EVENT_NAME: ${{ github.event_name }}
       INPUT_REPORT_MONTH: ${{ inputs.report_month || '' }}
       INPUT_NOTIFY: ${{ inputs.notify || 'true' }}
@@ -67,7 +70,7 @@ jobs:
           default_url = "https://smmkxxavexumewbfaqpy.supabase.co"
           supabase_url = (os.environ.get("SUPABASE_URL") or default_url).strip().rstrip("/")
           anon = (os.environ.get("SUPABASE_ANON_KEY") or "").strip()
-          jwt = (os.environ.get("CAPACITY_REPORT_ADMIN_JWT") or "").strip()
+          jwt = (os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or "").strip()
           raw_month = (os.environ.get("INPUT_REPORT_MONTH") or "").strip()
           notify_enabled = (os.environ.get("INPUT_NOTIFY") or "true").strip().lower() == "true"
           dry_run = (os.environ.get("INPUT_DRY_RUN") or "false").strip().lower() == "true"
@@ -95,7 +98,7 @@ jobs:
 
           missing_secrets = []
           if not jwt:
-              missing_secrets.append("CAPACITY_REPORT_ADMIN_JWT")
+              missing_secrets.append("SUPABASE_SERVICE_ROLE_KEY")
           if not anon:
               missing_secrets.append("SUPABASE_ANON_KEY")
           if missing_secrets:

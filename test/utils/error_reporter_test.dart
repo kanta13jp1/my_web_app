@@ -5,6 +5,19 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
+  test('ignores WebGL texStorage2D errors from old Mobile Safari', () {
+    expect(
+      ErrorReporter.isIgnorableWebGlTexStorageError(
+        "NoSuchMethodError: method not found: 'texStorage2D'",
+      ),
+      isTrue,
+    );
+    expect(
+      ErrorReporter.isIgnorableWebGlTexStorageError('unrelated error'),
+      isFalse,
+    );
+  });
+
   test(
     'ignores Flutter web focus traversal layout errors from current release',
     () {
