@@ -88,7 +88,9 @@ class BlogPublishService {
     // 数値エイリアス（id=1 等）を UUID へ解決し、不正な ID は
     // Postgres の uuid 型エラーにせず「見つからない」として返す。
     final resolvedId = resolveBlogPostId(id);
-    if (resolvedId == null) return null;
+    if (resolvedId == null) {
+      return null;
+    }
     final data = await _supabase
         .from('blog_posts')
         .select(

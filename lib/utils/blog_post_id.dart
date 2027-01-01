@@ -21,6 +21,8 @@ bool isBlogPostUuid(String id) => _uuidPattern.hasMatch(id.trim());
 /// 記事 ID を DB 照会可能な UUID へ解決する。解決できない場合は null。
 String? resolveBlogPostId(String id) {
   final trimmed = id.trim();
-  if (isBlogPostUuid(trimmed)) return trimmed;
+  if (isBlogPostUuid(trimmed)) {
+    return trimmed;
+  }
   return blogPostIdAliases[trimmed];
 }
