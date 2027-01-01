@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 concurrency:
   group: production-hold-contract-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions: {}
 jobs:
   contract:
@@ -18,7 +18,15 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Checkout production hold contract files only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - run: python scripts/production_deploy_hold_test.py
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            .github/workflows/deploy-prod.yml
+            .github/workflows/deploy-core-hub.yml
+            .github/workflows/production-hold-contract.yml
+            scripts/production_deploy_hold_test.py
+      - name: Run production deployment hold contract tests
+        run: python3 scripts/production_deploy_hold_test.py
