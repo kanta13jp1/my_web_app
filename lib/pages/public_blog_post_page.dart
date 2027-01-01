@@ -121,10 +121,25 @@ class _PublicBlogPostPageState extends State<PublicBlogPostPage> {
           }
           final post = snap.data;
           if (post == null) {
-            return const Center(
-              child: Text(
-                '記事が見つかりません',
-                style: TextStyle(color: BlogReadingTheme.sub),
+            return Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    '記事が見つかりません',
+                    style: TextStyle(color: BlogReadingTheme.sub),
+                  ),
+                  const SizedBox(height: 16),
+                  TextButton.icon(
+                    onPressed: () => Navigator.pushNamedAndRemoveUntil(
+                      context,
+                      '/blog',
+                      (route) => false,
+                    ),
+                    icon: const Icon(Icons.arrow_back, size: 16),
+                    label: const Text('記事一覧へ'),
+                  ),
+                ],
               ),
             );
           }
