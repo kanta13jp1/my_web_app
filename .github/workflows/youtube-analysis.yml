@@ -133,7 +133,7 @@ jobs:
             -H "Authorization: Bearer ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}" \
             "https://smmkxxavexumewbfaqpy.supabase.co/rest/v1/schedule_task_runs?task_id=eq.youtube-analysis&order=created_at.desc&limit=3&select=status,summary" \
             || echo '[]')
-          ZERO_STREAK=$(echo "$RECENT" | python3 -c "
+          ZERO_STREAK=$(printf '%s' "$RECENT" | python3 <<'PY'
           import json, sys
           try:
               rows = json.load(sys.stdin)
@@ -146,7 +146,8 @@ jobs:
               else:
                   break
           print(streak)
-          ")
+          PY
+          )
           echo "zero-fetch streak: $ZERO_STREAK"
           if [ "$ZERO_STREAK" -ge 3 ]; then
             TITLE="YouTube Analysis: 取得0件が3回連続 (yt-dlp bot-block)"
