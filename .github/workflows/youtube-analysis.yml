@@ -20,6 +20,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      issues: write
     name: YouTube Channel Analysis
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -104,6 +105,9 @@ jobs:
           ERRORS="${{ steps.fetch.outputs.errors }}"
           STATUS="success"
           [ "${{ job.status }}" != "success" ] && STATUS="error"
+          # 取得0件は warn-exit で job 自体は成功するが、連続失敗検知の
+          # ため記録上は error として残す。
+          [ "$VIDEOS" = "0" ] && STATUS="error"
           SUMMARY="YouTube Analysis: videos_fetched=${VIDEOS}, errors=${ERRORS}"
           curl -s -o /dev/null \
             -X POST \
@@ -114,6 +118,50 @@ jobs:
             -d "{\"task_id\":\"youtube-analysis\",\"status\":\"$STATUS\",\"summary\":\"$SUMMARY\"}" \
             "https://smmkxxavexumewbfaqpy.supabase.co/rest/v1/schedule_task_runs" \
             --max-time 10 || true
+
+      # ── Step 5: 取得0件が3回連続したら Issue 起票 ─────────────────────
+      - name: Step 5 - 連続0件チェック
+        if: always() && steps.fetch.outputs.videos_fetched == '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Step 4 で記録した直近3件 (今日分含む) が全て
+          # videos_fetched=0 の error なら、bot-block が一過性でない
+          # 可能性として Issue を1件だけ起票する (重複起票しない)。
+          RECENT=$(curl -s --max-time 15 \
+            -H "apikey: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}" \
+            -H "Authorization: Bearer ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}" \
+            "https://smmkxxavexumewbfaqpy.supabase.co/rest/v1/schedule_task_runs?task_id=eq.youtube-analysis&order=created_at.desc&limit=3&select=status,summary" \
+            || echo '[]')
+          ZERO_STREAK=$(printf '%s' "$RECENT" | python3 <<'PY'
+          import json, sys
+          try:
+              rows = json.load(sys.stdin)
+          except Exception:
+              rows = []
+          streak = 0
+          for row in rows:
+              if row.get('status') == 'error' and 'videos_fetched=0' in (row.get('summary') or ''):
+                  streak += 1
+              else:
+                  break
+          print(streak)
+          PY
+          )
+          echo "zero-fetch streak: $ZERO_STREAK"
+          if [ "$ZERO_STREAK" -ge 3 ]; then
+            TITLE="YouTube Analysis: 取得0件が3回連続 (yt-dlp bot-block)"
+            EXISTING=$(gh issue list --repo "${{ github.repository }}" \
+              --search "in:title $TITLE" --state open --json number \
+              --jq 'length' || echo 0)
+            if [ "$EXISTING" = "0" ]; then
+              gh issue create --repo "${{ github.repository }}" \
+                --title "$TITLE" \
+                --body "YouTube Analysis の取得動画数が3回連続で0件でした。yt-dlp の bot-block (Sign in to confirm you're not a bot) が継続している可能性があります。直近run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} / TSVは保護され上書きされていません。"
+            else
+              echo "既存のopen Issueがあるため起票しません"
+            fi
+          fi
 
       - name: Job Summary
         if: always()

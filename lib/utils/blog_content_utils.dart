@@ -1,3 +1,5 @@
+final _blogImageRe = RegExp(r'!\[([^\]]*)\]\([^)]*\)');
+
 String stripBlogFrontmatter(String? raw) {
   final source = (raw ?? '').trimLeft();
   return source
@@ -14,6 +16,7 @@ String extractBlogExcerpt(Map<String, dynamic> post, {int maxLength = 140}) {
       .replaceAll(RegExp(r'^#{1,6}\s.*$', multiLine: true), '')
       .replaceAll(RegExp(r'```[\s\S]*?```'), '')
       .replaceAllMapped(RegExp(r'`([^`]*)`'), (m) => m.group(1) ?? '')
+      .replaceAll(_blogImageRe, '')
       .replaceAllMapped(
         RegExp(r'\[([^\]]*)\]\([^)]*\)'),
         (m) => m.group(1) ?? '',
@@ -63,6 +66,7 @@ DateTime? parseBlogDateJst(Object? raw) {
 int estimateBlogReadingMinutes(String? content) {
   final plain = stripBlogFrontmatter(content)
       .replaceAll(RegExp(r'```[\s\S]*?```'), '')
+      .replaceAll(_blogImageRe, '')
       .replaceAllMapped(
         RegExp(r'\[([^\]]*)\]\([^)]*\)'),
         (m) => m.group(1) ?? '',
@@ -118,4 +122,21 @@ bool blogBodyStartsWith(String body, String excerpt) {
   if (head.isEmpty) return false;
   final probe = head.length > 20 ? head.substring(0, 20) : head;
   return plain(body).startsWith(probe);
+}
+
+/// 要約が画像 Markdown の alt を漏らしたもの（`!alt`、または本文先頭画像の alt）かどうか。
+///
+/// 旧実装で保存された `content_preview` が見出し画像の alt になっている記事で、
+/// タイトル直下に alt テキストを出さないための判定。
+bool isBlogExcerptImageAltLeak(String body, String excerpt) {
+  final head = stripBlogFrontmatter(excerpt).trim();
+  if (head.isEmpty) return false;
+  final source = stripBlogFrontmatter(body);
+  for (final m in _blogImageRe.allMatches(source)) {
+    final alt = (m.group(1) ?? '').trim();
+    if (alt.isNotEmpty && head == '!$alt') return true;
+  }
+  final first = _blogImageRe.matchAsPrefix(source);
+  final firstAlt = (first?.group(1) ?? '').trim();
+  return firstAlt.isNotEmpty && head == firstAlt;
 }

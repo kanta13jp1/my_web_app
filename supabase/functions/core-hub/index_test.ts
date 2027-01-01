@@ -18,7 +18,7 @@ function post(action: string): Request {
 // excerpt/published_at fixture. Selecting either missing column reproduces
 // PostgREST 42703 and therefore the public route's sanitized HTTP 500.
 const publicBlogRow: BlogPostRow = {
-  id: "public-post",
+  id: "123e4567-e89b-12d3-a456-426614174000",
   title: "Published post",
   content: "Published body",
   content_preview: "Published preview",
