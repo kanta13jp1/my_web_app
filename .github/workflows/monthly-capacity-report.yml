@@ -32,7 +32,9 @@ jobs:
   capacity-report:
     name: Aggregate and notify monthly capacity report
     runs-on: ubuntu-latest
-    environment: {name: analytics-production, deployment: false}
+    environment:
+      name: analytics-production
+      deployment: false
     timeout-minutes: 10
     permissions:
       contents: read
