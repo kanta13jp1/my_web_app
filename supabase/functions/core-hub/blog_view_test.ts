@@ -15,6 +15,7 @@ import {
   renderBlogListMarkdown,
   renderBlogMarkdown,
   renderBlogNotFoundHtml,
+  resolveBlogPostId,
   stripBlogFrontmatter,
 } from "./blog_view.ts";
 
@@ -36,6 +37,14 @@ Deno.test("buildBlogPostUrl builds crawlable /blog/post URL", () => {
     buildBlogPostUrl("abc-123"),
     "https://my-web-app-b67f4.web.app/blog/post?id=abc-123",
   );
+});
+
+Deno.test("resolveBlogPostId resolves numeric alias and rejects invalid", () => {
+  const uuid = "16d3626c-2e3e-4fa7-83ab-47b4226eab64";
+  assertEquals(resolveBlogPostId(uuid), uuid);
+  assertEquals(resolveBlogPostId("1"), uuid);
+  assertEquals(resolveBlogPostId("2"), null);
+  assertEquals(resolveBlogPostId("abc"), null);
 });
 
 Deno.test("extractBlogTags normalizes array and CSV", () => {
