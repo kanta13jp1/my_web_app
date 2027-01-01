@@ -9,7 +9,8 @@ class HatsumodeSugorokuSurface extends StatefulWidget {
   const HatsumodeSugorokuSurface({super.key});
 
   @override
-  State<HatsumodeSugorokuSurface> createState() => _HatsumodeSugorokuSurfaceState();
+  State<HatsumodeSugorokuSurface> createState() =>
+      _HatsumodeSugorokuSurfaceState();
 }
 
 class _HatsumodeSugorokuSurfaceState extends State<HatsumodeSugorokuSurface>
@@ -55,7 +56,7 @@ class _HatsumodeSugorokuSurfaceState extends State<HatsumodeSugorokuSurface>
             final frame = element as web.HTMLIFrameElement;
             _frame = frame;
             frame
-              ..title = 'はつもうで すごろく はつもうで すごろくゲーム'
+              ..title = 'はつもうで すごろくゲーム'
               ..src = '/games/hatsumode-sugoroku/index.html'
               ..referrerPolicy = 'no-referrer'
               ..allow =

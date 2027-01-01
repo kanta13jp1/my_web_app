@@ -14,7 +14,10 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(const MaterialApp(home: HatsumodeSugorokuPage()));
     expect(find.text('はつもうで すごろく'), findsOneWidget);
-    expect(find.text('はつもうで すごろくはWeb版のmy_web_appで利用できます。'), findsOneWidget);
+    expect(
+      find.text('はつもうで すごろくはWeb版のmy_web_appで利用できます。'),
+      findsOneWidget,
+    );
     expect(find.byTooltip('ゲームを別タブで開く'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -26,7 +29,8 @@ void main() {
     expect(main, contains('const HatsumodeSugorokuPage()'));
     expect(catalog, contains("id: 'hatsumode-sugoroku'"));
     expect(File('web${HatsumodeSugorokuPage.assetPath}').existsSync(), isTrue);
-    final page = File('web${HatsumodeSugorokuPage.assetPath}').readAsStringSync();
+    final page =
+        File('web${HatsumodeSugorokuPage.assetPath}').readAsStringSync();
     expect(page, contains('はつもうで すごろく'));
     expect(page, contains('muse-games-score.js'));
     expect(page, contains('MuseGames'));
