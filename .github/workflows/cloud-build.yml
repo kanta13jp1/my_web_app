@@ -15,6 +15,8 @@ on:
   pull_request:
     paths:
       - '.github/workflows/cloud-build.yml'
+      - '.github/actions/setup-flutter-sdk/**'
+      - 'scripts/classify_cloud_build_scope.py'
       - 'scripts/cloud_build_workflow_test.py'
       - 'docs/CLOUD_FIRST_BUILD.md'
       - 'pubspec.yaml'
@@ -42,8 +44,48 @@ env:
   FLUTTER_VERSION: '3.38.x'
 
 jobs:
+  contract:
+    name: Cloud build contract and scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      run_build: ${{ steps.scope.outputs.run_build }}
+      reason: ${{ steps.scope.outputs.reason }}
+    steps:
+      - name: Checkout cloud-build contract files
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout: |
+            /.github/workflows/cloud-build.yml
+            /scripts/classify_cloud_build_scope.py
+            /scripts/cloud_build_workflow_test.py
+          sparse-checkout-cone-mode: false
+
+      - name: Verify the cloud-build contract
+        run: python -B scripts/cloud_build_workflow_test.py
+
+      - name: Classify cloud build scope
+        id: scope
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python -B scripts/classify_cloud_build_scope.py \
+            --event-name "$EVENT_NAME" \
+            --base-sha "$PR_BASE_SHA" \
+            --head-sha "$PR_HEAD_SHA" \
+            --github-output "$GITHUB_OUTPUT"
+
   cloud-build-web:
     name: Cloud build - Flutter Web artifact
+    needs: contract
+    if: needs.contract.outputs.run_build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -51,14 +93,13 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Setup Flutter
         uses: ./.github/actions/setup-flutter-sdk
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
-
-      - name: Get Flutter version
-        run: flutter --version
 
       - name: Cache Flutter pub
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -70,9 +111,6 @@ jobs:
 
       - name: Install dependencies
         run: flutter pub get
-
-      - name: Verify the cloud-build contract
-        run: python scripts/cloud_build_workflow_test.py
 
       - name: Resolve build version
         shell: bash

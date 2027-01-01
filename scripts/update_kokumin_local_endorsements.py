@@ -14,10 +14,12 @@ import io
 import json
 import re
 import sys
+import time
 from collections import OrderedDict
 from datetime import date
 from pathlib import Path
 from typing import Iterable
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 
@@ -246,13 +248,35 @@ def validate_snapshot(snapshot: dict, previous: dict | None = None) -> None:
             )
 
 
-def download_pdf(source_url: str) -> bytes:
-    request = Request(source_url, headers={"User-Agent": USER_AGENT})
-    with urlopen(request, timeout=45) as response:
-        pdf_bytes = response.read()
-    if not pdf_bytes.startswith(b"%PDF"):
-        raise ValueError("The official source did not return a PDF document.")
-    return pdf_bytes
+def download_pdf(source_url: str, *, attempts: int = 3) -> bytes:
+    """Download the official PDF, retrying transient network failures.
+
+    A single 45s timeout previously failed the whole scheduled run even
+    though the same PDF parsed cleanly (2027-01-01 run 53105043030).
+    Retry only timeouts / connection errors / HTTP 5xx; a non-PDF body or
+    a 4xx response is a real source change and must fail immediately.
+    """
+    last_error: Exception | None = None
+    for attempt in range(1, attempts + 1):
+        request = Request(source_url, headers={"User-Agent": USER_AGENT})
+        try:
+            with urlopen(request, timeout=30) as response:
+                pdf_bytes = response.read()
+        except HTTPError as error:
+            if error.code < 500:
+                raise
+            last_error = error
+        except (URLError, TimeoutError) as error:
+            last_error = error
+        else:
+            if not pdf_bytes.startswith(b"%PDF"):
+                raise ValueError("The official source did not return a PDF document.")
+            return pdf_bytes
+        if attempt < attempts:
+            time.sleep(10 * attempt)
+    raise RuntimeError(
+        f"Official PDF download failed after {attempts} attempts: {last_error}"
+    )
 
 
 def extract_page_texts(pdf_bytes: bytes) -> list[str]:
