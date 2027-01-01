@@ -1,5 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../utils/blog_post_id.dart';
+
 class BlogPublishService {
   static final _supabase = Supabase.instance.client;
 
@@ -83,12 +85,16 @@ class BlogPublishService {
 
   /// 単記事取得 (anon: posted のみ / authenticated: 全 status)
   static Future<Map<String, dynamic>?> getPostById(String id) async {
+    // 数値エイリアス（id=1 等）を UUID へ解決し、不正な ID は
+    // Postgres の uuid 型エラーにせず「見つからない」として返す。
+    final resolvedId = resolveBlogPostId(id);
+    if (resolvedId == null) return null;
     final data = await _supabase
         .from('blog_posts')
         .select(
           'id, title, content, excerpt:content_preview, status, posted_at, published_at:posted_at, url, notes, created_by, created_at, target_platforms, tags',
         )
-        .eq('id', id)
+        .eq('id', resolvedId)
         .maybeSingle();
     if (data == null) return null;
     return Map<String, dynamic>.from(data as Map);
