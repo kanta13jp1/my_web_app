@@ -1179,7 +1179,7 @@ export async function handleCoreHubRequest(
         if (!id) return json({ error: "id required" }, 400);
         // 数値エイリアス（id=1 等）を UUID へ解決。不正な ID は
         // uuid 型エラー 500 ではなく 404 として返す。
-        const resolvedId = resolveBlogPostId(id);
+        const resolvedId = resolveBlogPostId(id)?.toLowerCase() ?? null;
         if (!resolvedId) {
           if (format === "html") {
             return publicText(
