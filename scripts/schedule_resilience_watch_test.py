@@ -3,9 +3,12 @@
 
 from __future__ import annotations
 
+import ast
 import io
 import json
 import os
+import re
+import sys
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -1070,6 +1073,185 @@ class VerificationDiagnosticsTest(unittest.TestCase):
                 client.open_or_update_issue.assert_not_called()
                 client.close_recovered_issues.assert_not_called()
         self.assertEqual(verification_error_code(RuntimeError("secret")), "RuntimeError")
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+WATCH_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "schedule-resilience-watch.yml"
+DIAGNOSTICS_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "schedule-watch-diagnostics-test.yml"
+WATCH_SCRIPT_PATH = REPO_ROOT / "scripts" / "schedule_resilience_watch.py"
+EXPECTED_DIAGNOSTICS_FILES = {
+    "scripts/schedule_resilience_watch.py",
+    "scripts/schedule_resilience_watch_test.py",
+    ".github/workflows/schedule-resilience-watch.yml",
+    ".github/workflows/schedule-watch-diagnostics-test.yml",
+    ".github/workflows/health-monitor.yml",
+}
+_SHA_PIN_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$")
+
+
+def _extract_block(text: str, header_re: str) -> str:
+    match = re.search(header_re, text, re.MULTILINE)
+    if match is None:
+        return ""
+    indent = len(match.group(1))
+    lines = text[match.end():].splitlines()
+    captured: list[str] = []
+    for line in lines:
+        if line.strip() and not line.lstrip().startswith("#"):
+            line_indent = len(line) - len(line.lstrip(" "))
+            if line_indent <= indent:
+                break
+        captured.append(line)
+    return "\n".join(captured)
+
+
+def _extract_sparse_checkout_entries(text: str) -> list[str]:
+    block = _extract_block(text, r"^([ ]*)sparse-checkout:\s*\|\s*$")
+    entries: list[str] = []
+    for line in block.splitlines():
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#"):
+            entries.append(stripped.strip("'\""))
+    return entries
+
+
+def _extract_pr_paths(text: str) -> list[str]:
+    on_block = _extract_block(text, r"^()on:\s*$")
+    pr_block = _extract_block(on_block, r"^([ ]*)pull_request:\s*$")
+    paths_block = _extract_block(pr_block, r"^([ ]*)paths:\s*$")
+    entries: list[str] = []
+    for line in paths_block.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("- "):
+            entries.append(stripped[2:].strip().strip("'\""))
+    return entries
+
+
+def _extract_run_blocks(text: str) -> list[str]:
+    blocks: list[str] = []
+    lines = text.splitlines()
+    idx = 0
+    while idx < len(lines):
+        line = lines[idx]
+        m = re.match(r"^([ ]*(?:-\s+)?)run:\s*(.*)$", line)
+        if not m:
+            idx += 1
+            continue
+        base_indent = len(m.group(1))
+        rest = m.group(2).strip()
+        if rest in ("|", ">", "|-", ">-", "|+", ">+"):
+            idx += 1
+            buf: list[str] = []
+            while idx < len(lines):
+                nxt = lines[idx]
+                if nxt.strip() and (len(nxt) - len(nxt.lstrip(" "))) <= base_indent:
+                    break
+                buf.append(nxt)
+                idx += 1
+            blocks.append("\n".join(buf))
+        else:
+            blocks.append(rest)
+            idx += 1
+    return blocks
+
+
+def _extract_uses_targets(text: str) -> list[str]:
+    targets: list[str] = []
+    for match in re.finditer(r"^\s*(?:-\s+)?uses:\s*([^\s#]+)", text, re.MULTILINE):
+        targets.append(match.group(1).strip().strip("'\""))
+    return targets
+
+
+class ScheduleResilienceWorkflowContractTests(unittest.TestCase):
+    def _read_watch(self) -> str:
+        return WATCH_WORKFLOW_PATH.read_text(encoding="utf-8")
+
+    def _read_diagnostics(self) -> str:
+        return DIAGNOSTICS_WORKFLOW_PATH.read_text(encoding="utf-8")
+
+    def test_watch_workflow_hardens_checkout_and_limits_sparse_paths(self) -> None:
+        text = self._read_watch()
+        self.assertRegex(text, r"(?m)^permissions:\s*\{\s*\}\s*$")
+        checkout_count = len(re.findall(r"uses:\s*actions/checkout@", text))
+        self.assertEqual(checkout_count, 1)
+        self.assertEqual(len(re.findall(r"(?m)^\s+persist-credentials:\s*false\s*$", text)), checkout_count)
+        self.assertRegex(text, r"(?m)^\s+sparse-checkout-cone-mode:\s*false\s*$")
+        self.assertEqual(
+            _extract_sparse_checkout_entries(text),
+            ["scripts/schedule_resilience_watch.py"],
+        )
+
+    def test_watch_workflow_bounds_artifact_retention(self) -> None:
+        text = self._read_watch()
+        self.assertIn("actions/upload-artifact@", text)
+        match = re.search(r"(?m)^\s+retention-days:\s*(\d+)\s*$", text)
+        self.assertIsNotNone(match, "retention-days must be set explicitly on upload-artifact")
+        days = int(match.group(1))
+        self.assertGreaterEqual(days, 1)
+        self.assertLessEqual(days, 7)
+
+    def test_watch_workflow_keeps_privileged_job_off_pull_requests(self) -> None:
+        text = self._read_watch()
+        on_block = _extract_block(text, r"^()on:\s*$")
+        self.assertIn("schedule:", on_block)
+        self.assertIn("workflow_dispatch:", on_block)
+        self.assertIsNone(re.search(r"(?m)^\s+pull_request(?:_target)?:", on_block))
+
+    def test_watch_workflow_avoids_inline_expression_injection(self) -> None:
+        for run_block in _extract_run_blocks(self._read_watch()):
+            self.assertNotIn("${{", run_block)
+
+    def test_diagnostics_workflow_enforces_least_privilege_and_sparse_checkout(self) -> None:
+        text = self._read_diagnostics()
+        self.assertRegex(text, r"(?m)^permissions:\s*\{\s*\}\s*$")
+        self.assertIsNone(re.search(r"(?m)^\s+[a-z-]+:\s*write\b", text))
+        self.assertRegex(text, r"(?m)^\s+contents:\s*read\s*$")
+        checkout_count = len(re.findall(r"uses:\s*actions/checkout@", text))
+        self.assertEqual(checkout_count, 1)
+        self.assertEqual(len(re.findall(r"(?m)^\s+persist-credentials:\s*false\s*$", text)), checkout_count)
+        self.assertRegex(text, r"(?m)^\s+sparse-checkout-cone-mode:\s*false\s*$")
+        self.assertEqual(set(_extract_sparse_checkout_entries(text)), EXPECTED_DIAGNOSTICS_FILES)
+
+    def test_diagnostics_workflow_monitors_all_dependencies_in_pr_paths(self) -> None:
+        text = self._read_diagnostics()
+        on_block = _extract_block(text, r"^()on:\s*$")
+        self.assertIn("workflow_dispatch:", on_block)
+        self.assertEqual(set(_extract_pr_paths(text)), EXPECTED_DIAGNOSTICS_FILES)
+
+    def test_diagnostics_sparse_checkout_covers_all_pr_paths(self) -> None:
+        text = self._read_diagnostics()
+        self.assertEqual(
+            set(_extract_sparse_checkout_entries(text)),
+            set(_extract_pr_paths(text)),
+        )
+
+    def test_both_workflows_pin_third_party_actions_to_full_sha(self) -> None:
+        for label, text in (("watch", self._read_watch()), ("diagnostics", self._read_diagnostics())):
+            targets = _extract_uses_targets(text)
+            self.assertTrue(targets, f"{label} workflow must declare at least one action")
+            for target in targets:
+                if target.startswith("./"):
+                    continue
+                self.assertRegex(target, _SHA_PIN_RE, f"{label} action not pinned to full SHA: {target}")
+
+    def test_both_workflows_define_explicit_concurrency_and_timeouts(self) -> None:
+        for label, text in (("watch", self._read_watch()), ("diagnostics", self._read_diagnostics())):
+            self.assertRegex(text, r"(?m)^concurrency:\s*$", f"{label} missing concurrency")
+            self.assertRegex(text, r"(?m)^\s+timeout-minutes:\s*\d+\s*$", f"{label} missing timeout-minutes")
+
+    def test_watch_script_stays_stdlib_only(self) -> None:
+        tree = ast.parse(WATCH_SCRIPT_PATH.read_text(encoding="utf-8"))
+        stdlib = set(sys.stdlib_module_names)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    top = alias.name.split(".", 1)[0]
+                    self.assertIn(top, stdlib, f"non-stdlib import breaks 1-file sparse checkout: {alias.name}")
+            elif isinstance(node, ast.ImportFrom):
+                self.assertEqual(node.level, 0, "relative import breaks 1-file sparse checkout")
+                if node.module:
+                    top = node.module.split(".", 1)[0]
+                    self.assertIn(top, stdlib, f"non-stdlib import breaks 1-file sparse checkout: {node.module}")
 
 
 if __name__ == "__main__":

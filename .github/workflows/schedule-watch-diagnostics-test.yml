@@ -5,7 +5,9 @@ on:
     paths:
       - scripts/schedule_resilience_watch.py
       - scripts/schedule_resilience_watch_test.py
+      - .github/workflows/schedule-resilience-watch.yml
       - .github/workflows/schedule-watch-diagnostics-test.yml
+      - .github/workflows/health-monitor.yml
 permissions: {}
 concurrency:
   group: schedule-watch-diagnostics-${{ github.ref }}
@@ -17,7 +19,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Checkout schedule resilience watch files only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            scripts/schedule_resilience_watch.py
+            scripts/schedule_resilience_watch_test.py
+            .github/workflows/schedule-resilience-watch.yml
+            .github/workflows/schedule-watch-diagnostics-test.yml
+            .github/workflows/health-monitor.yml
       - run: python3 scripts/schedule_resilience_watch_test.py
