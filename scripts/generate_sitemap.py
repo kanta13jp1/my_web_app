@@ -77,7 +77,7 @@ STATIC_PAGES: list[tuple[str, str, str]] = [
 # kyusu-splash 機能追加 12-27。/games ハブは Day11 追加日の 12-27。
 VERIFIED_LASTMODS: dict[str, str] = {
     "/": "2026-12-24",
-    "/games": "2026-12-30",
+    "/games": "2027-01-01",
     "/games/yuki-usagi-run": "2026-12-24",
     "/games/christmas-beat": "2026-12-25",
     "/games/otoshidama-maze": "2026-12-27",
@@ -85,6 +85,8 @@ VERIFIED_LASTMODS: dict[str, str] = {
     "/games/yukidama-mato": "2026-12-28",
     "/games/chigau-yukidaruma": "2026-12-30",
     "/games/osouji-bunbetsu": "2026-12-30",
+    "/games/osechi-tower": "2026-12-31",
+    "/games/hatsumode-sugoroku": "2027-01-01",
     "/games/kyusu-splash": "2026-12-27",
     "/music/future-funk": "2026-12-24",
 }

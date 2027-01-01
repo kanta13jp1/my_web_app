@@ -39,6 +39,12 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(paths, target.BLOG_PATHS)
         self.assertTrue(paths.isdisjoint(CONFIG_PATHS))
 
+    def test_dedicated_deploy_skips_mixed_scope(self):
+        workflow = (ROOT / ".github/workflows/deploy-core-hub.yml").read_text(encoding="utf-8")
+        self.assertIn("production_core_hub_scope.py classify", workflow)
+        self.assertIn("needs: [contract, scope]", workflow)
+        self.assertIn("needs.scope.outputs.scope == 'core-hub'", workflow)
+
     def test_existing_isolated_db_edge_gate_precedes_deploy(self):
         workflow = (ROOT / ".github/workflows/deploy-core-hub.yml").read_text(encoding="utf-8")
         deployment = workflow.index("Deploy core-hub only")
@@ -48,12 +54,15 @@ class RoutingTests(unittest.TestCase):
             self.assertLess(workflow.index(command), deployment)
         self.assertIn('TESTCONTAINERS_RYUK_DISABLED: "true"', workflow)
 
-    def test_mixed_paths_fail_including_ignored_docs(self):
+    def test_mixed_paths_route_to_general_lane(self):
+        # A merged fix touching blog_view.ts plus app code must deploy
+        # through the general lane instead of failing both lanes
+        # (2027-01-01 run 53133664329, commit c2ceba3).
         for other in ["docs/note.md", "web/index.html", "lib/main.dart", "supabase/functions/ai-hub/index.ts",
                       "supabase/functions/_shared/saas_human_approval.ts", "supabase/functions/deno.lock",
                       "supabase/migrations/anything.sql", "unknown/path", *CONFIG_PATHS]:
-            with self.subTest(other=other), self.assertRaises(ValueError):
-                target.scope([target.BLOG_SOURCE, other])
+            with self.subTest(other=other):
+                self.assertEqual(target.scope([target.BLOG_SOURCE, other]), "general")
 
     def test_missing_evidence_and_tests_only_fail(self):
         for paths in [[], [""], [" "], [" " + target.BLOG_SOURCE], ["supabase/functions/core-hub/index_test.ts"]]:

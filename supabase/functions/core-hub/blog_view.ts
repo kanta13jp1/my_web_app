@@ -46,6 +46,23 @@ export function buildBlogPostUrl(id: string): string {
   return `${BLOG_APP_BASE_URL}?id=${encodeURIComponent(id)}`;
 }
 
+// blog_posts.id は UUID。外部投稿で数値 ID（/blog/post?id=1）が共有されたため、
+// 既知の数値エイリアスを対応記事へ解決する（Flutter 側 blog_post_id.dart と同期）。
+export const BLOG_POST_ID_ALIASES: Record<string, string> = {
+  "1": "16d3626c-2e3e-4fa7-83ab-47b4226eab64",
+};
+
+const BLOG_POST_UUID_RE =
+  /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
+// 記事 ID を DB 照会可能な UUID へ解決する。解決できない場合は null
+// （Postgres の uuid 型エラー 500 ではなく 404 として扱うため）。
+export function resolveBlogPostId(id: string): string | null {
+  const trimmed = id.trim();
+  if (BLOG_POST_UUID_RE.test(trimmed)) return trimmed;
+  return BLOG_POST_ID_ALIASES[trimmed] ?? null;
+}
+
 const BLOG_FRONTMATTER_RE = /^---(?:\r?\n)[\s\S]*?(?:\r?\n)---(?:\r?\n)?/;
 
 export function stripBlogFrontmatter(raw: string | null | undefined): string {

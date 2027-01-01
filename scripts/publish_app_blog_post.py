@@ -37,6 +37,7 @@ _TITLE_PUNCT_RE = re.compile(r"[\s\u3000・、。,:：\-—–「」『』()（�
 _FRONTMATTER_RE = re.compile(r"^---(?:\r?\n)([\s\S]*?)(?:\r?\n)---(?:\r?\n|$)")
 _SLUG_SAFE_RE = re.compile(r"[^a-z0-9._:/-]+")
 _H1_RE = re.compile(r"^#\s+(.+?)\s*$")
+_IMAGE_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 
 
 def build_app_blog_url(post_id: str) -> str:
@@ -196,7 +197,8 @@ def _parse_tags(raw_tags: Any) -> list[str]:
 
 
 def _strip_inline_markdown(text: str) -> str:
-    plain = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
+    plain = _IMAGE_RE.sub("", text)
+    plain = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", plain)
     plain = re.sub(r"`([^`]+)`", r"\1", plain)
     plain = plain.replace("**", "").replace("__", "").replace("~~", "")
     plain = re.sub(r"(?<!\w)[*_]([^*_]+)[*_](?!\w)", r"\1", plain)
@@ -225,6 +227,9 @@ def _extract_auto_preview(clean_body: str, max_chars: int = MAX_PREVIEW_CHARS) -
             continue
         if stripped.startswith(">"):
             stripped = stripped.lstrip(">").strip()
+        # 見出し画像など画像だけの行は要約の段落として扱わない。
+        if not _IMAGE_RE.sub("", stripped).strip():
+            continue
         if stripped:
             para_lines.append(stripped)
 

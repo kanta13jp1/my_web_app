@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#7a1f1f">
+<title>はつもうで すごろく｜まいにち1本ゲーム Day 16</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
+body{display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 30%,#8a3a2e,#3d1414 80%);font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}
+#game{position:relative;width:min(100vw,65.625vh,540px);width:min(100vw,65.625dvh,540px);aspect-ratio:420/640;overflow:hidden;background:#f7e8c8;box-shadow:0 15px 60px #0005}
+canvas{display:block;width:100%;height:100%;touch-action:none;outline:none;-webkit-tap-highlight-color:transparent}
+#muteBtn{position:absolute;right:2.85%;bottom:1.9%;width:19%;height:5.3%;border:1px solid #e4c58a;border-radius:24px;background:#5c1a1aed;color:#fff4d9;cursor:pointer;font:700 clamp(11px,3.1vw,15px) "Yu Gothic",sans-serif;touch-action:manipulation;white-space:nowrap;padding:0;box-shadow:0 2px 4px #10243c33;-webkit-tap-highlight-color:transparent}
+#muteBtn:active{transform:translateY(2px)}
+#muteBtn:focus-visible{outline:3px solid #fff}
+@media(min-width:550px) and (min-height:700px){#game{border-radius:18px}}
+</style>
+</head>
+<body>
+<main id="game">
+<canvas id="gameCanvas" width="420" height="640" tabindex="0" aria-label="はつもうで すごろく。タップ、スペースキー、エンターキーでサイコロを振り、CPUより先にゴールの神社を目指します。"></canvas>
+<button id="muteBtn" type="button" aria-label="音の切り替え">♪ ON</button>
+</main>
+<script>
+"use strict";
+(()=>{
+const canvas=document.getElementById("gameCanvas");
+const ctx=canvas.getContext("2d");
+const muteBtn=document.getElementById("muteBtn");
+const W=420,H=640,PI=Math.PI,TAU=PI*2;
+const font='"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif';
+const serif='"Yu Mincho","Hiragino Mincho ProN","MS PMincho",serif';
+const GOAL=24,COLS=5;
+const EVENTS={3:"bonus",6:"forward",9:"skip",12:"bonus",15:"back",18:"again",21:"forward"};
+const EVENT_LABEL={bonus:"お年玉",forward:"+2マス",back:"-2マス",skip:"1回休み",again:"もう1回"};
+const params=new URLSearchParams(location.search);
+const SPEED=Math.max(1,Math.min(8,Number(params.get("fast"))||1));
+let rngState=(Number(params.get("seed"))>>>0)||((Math.random()*4294967296)>>>0);
+function rand(){rngState=(rngState*1664525+1013904223)>>>0;return rngState/4294967296}
+function resize(){
+ const d=Math.max(1,window.devicePixelRatio||1);
+ canvas.width=Math.round(W*d);canvas.height=Math.round(H*d);
+ ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);
+ ctx.imageSmoothingEnabled=true;
+}
+resize();window.addEventListener("resize",resize);
+function read(key,fallback){try{return localStorage.getItem(key)??fallback}catch(e){return fallback}}
+function save(key,value){try{localStorage.setItem(key,String(value))}catch(e){}}
+let best=Math.max(0,Math.floor(Number(read("hatsumodeSugorokuBest","0"))||0));
+let muted=read("hatsumodeSugorokuMuted","0")==="1";
+function record(){if(score>best){best=score;save("hatsumodeSugorokuBest",best)}}
+/* ---- audio ---- */
+let ac=null,master=null,bgm=null,timer=null,stepIdx=0,nextBeat=0;
+const beat=60/126/4;
+const melody=[69,72,74,76,79,76,74,72,69,74,76,81,79,76,74,71];
+const bass=[45,0,52,0,50,0,45,0,43,0,50,0,41,0,48,0];
+function unlock(){
+ try{
+  if(!ac){
+   const Audio=window.AudioContext||window.webkitAudioContext;
+   if(!Audio)return;
+   ac=new Audio();master=ac.createGain();
+   master.gain.value=muted?0:.52;master.connect(ac.destination);
+  }
+  if(ac.state==="suspended")ac.resume().catch(()=>{});
+ }catch(e){}
+}
+function tone(note,duration,volume,type="sine",when=0,output=master,endNote=null){
+ if(!ac||!output)return;
+ try{
+  const osc=ac.createOscillator(),g=ac.createGain();
+  const t=when||ac.currentTime;
+  const freq=n=>440*Math.pow(2,(n-69)/12);
+  osc.type=type;osc.frequency.setValueAtTime(freq(note),t);
+  if(endNote!==null)osc.frequency.exponentialRampToValueAtTime(freq(endNote),t+duration);
+  g.gain.setValueAtTime(.0001,t);
+  g.gain.exponentialRampToValueAtTime(volume,t+.009);
+  g.gain.exponentialRampToValueAtTime(.0001,t+duration);
+  osc.connect(g);g.connect(output);osc.start(t);osc.stop(t+duration+.02);
+  osc.onended=()=>{osc.disconnect();g.disconnect()};
+ }catch(e){}
+}
+function schedule(){
+ if(!ac||!bgm||state!=="play")return;
+ if(nextBeat<ac.currentTime-.1)nextBeat=ac.currentTime+.025;
+ while(nextBeat<ac.currentTime+.12){
+  const n=melody[stepIdx];
+  tone(n,stepIdx%4===0?.23:.15,stepIdx%4===0?.1:.065,"triangle",nextBeat,bgm);
+  if(stepIdx%4===0)tone(n+12,.12,.02,"sine",nextBeat,bgm);
+  if(bass[stepIdx])tone(bass[stepIdx],.27,.12,"sine",nextBeat,bgm);
+  stepIdx=(stepIdx+1)%16;nextBeat+=beat;
+ }
+}
+function music(on){
+ if(timer!==null){clearInterval(timer);timer=null}
+ if(bgm){try{bgm.disconnect()}catch(e){}bgm=null}
+ if(!on||!ac||!master||muted)return;
+ bgm=ac.createGain();bgm.gain.value=.75;bgm.connect(master);
+ stepIdx=0;nextBeat=ac.currentTime+.08;schedule();timer=setInterval(schedule,30);
+}
+function sound(type){
+ if(!ac||muted)return;
+ const t=ac.currentTime;
+ const run=(notes,gap=.085,len=.22,vol=.17,wave="sine")=>notes.forEach((n,i)=>tone(n,len,vol,wave,t+i*gap));
+ switch(type){
+  case "start":run([57,64,69,72,76],.065,.26,.16,"triangle");break;
+  case "dice":run([88,84,88,81],.055,.07,.1,"square");break;
+  case "step":tone(76,.09,.12,"triangle",t,master,72);break;
+  case "bonus":run([81,86,90],.06,.28,.16);break;
+  case "forward":run([74,79,84],.06,.22,.15,"triangle");break;
+  case "back":tone(64,.3,.16,"triangle",t,master,45);break;
+  case "skip":tone(57,.35,.15,"sine",t,master,52);break;
+  case "again":run([79,84,79,88],.06,.2,.15,"triangle");break;
+  case "clear":run([57,61,64,69,72,76,81,85],.105,.52,.2,"triangle");tone(45,.9,.18,"sine",t);break;
+  case "over":run([69,65,62,57,50],.16,.42,.19,"triangle");break;
+ }
+}
+function muteLabel(){muteBtn.textContent=muted?"♪ OFF":"♪ ON";muteBtn.setAttribute("aria-pressed",String(muted))}
+muteLabel();
+muteBtn.addEventListener("click",e=>{
+ e.stopPropagation();muted=!muted;
+ save("hatsumodeSugorokuMuted",muted?"1":"0");muteLabel();
+ if(ac){
+  if(!muted)unlock();
+  master.gain.setTargetAtTime(muted?0:.52,ac.currentTime,.015);
+  music(!muted&&state==="play");
+  if(!muted)tone(81,.15,.13);
+ }
+ muteBtn.blur();
+});
+/* ---- ranking ---- */
+let mgUI=null;
+function ranking(method){try{if(mgUI&&typeof mgUI[method]==="function")return mgUI[method]()}catch(e){}return false}
+function mountRanking(){
+ if(!location.pathname.includes("/games/"))return;
+ const script=document.createElement("script");
+ script.src="/games/common/muse-games-score.js";script.async=true;
+ script.onload=()=>{
+  try{
+   if(!window.MuseGames||typeof window.MuseGames.mountGameUI!=="function")return;
+   mgUI=window.MuseGames.mountGameUI({
+    canvas,slug:"hatsumode-sugoroku",
+    theme:{primary:"#b83232",accent:"#e6b95d",background:"#fff6dc",text:"#4a2020"},
+    getResult:()=>({score,level,playSeconds:Math.floor(elapsed)})
+   });
+   if(state==="over")ranking("showOver");else if(state==="play")ranking("hideAll");
+  }catch(e){}
+ };
+ script.onerror=()=>{};document.head.appendChild(script);
+}
+/* ---- game state ---- */
+const events=window.__gameEvents=[];
+let state="title",score=0,level=1,elapsed=0,endTime=0,cleared=false;
+let playerPos=0,cpuPos=0,turns=0,bonusPts=0;
+let phase="wait",turn="player",dice=1,diceFace=1,stepsLeft=0,phaseT=0;
+let skipPlayer=false,skipCpu=false,msg="",msgT=0,particles=[];
+let hopP=0,hopC=0;
+function calcScore(){score=playerPos*40+bonusPts+(cleared?800+Math.max(0,30-turns)*20:0);level=1+Math.floor(playerPos/8)}
+function log(type){events.push({type,t:elapsed});sound(type)}
+window.__gameState=()=>({state,score,best,level,elapsed,phase,turn,playerPos,cpuPos,turns,cleared,dice});
+function start(){
+ if(state==="over"&&(performance.now()-endTime<800||ranking("isPanelOpen")))return;
+ unlock();ranking("hideAll");
+ state="play";elapsed=0;cleared=false;
+ playerPos=cpuPos=turns=bonusPts=score=0;level=1;
+ phase="wait";turn="player";dice=diceFace=1;stepsLeft=0;phaseT=0;
+ skipPlayer=skipCpu=false;particles=[];events.length=0;
+ msg="あなたの番！サイコロを振ろう";msgT=3;
+ log("start");music(true);canvas.style.cursor="pointer";
+}
+function finish(win){
+ cleared=win;calcScore();state="over";endTime=performance.now();
+ record();music(false);log(win?"clear":"over");
+ if(win)burst(210,240,90);
+ ranking("showOver");
+}
+function burst(x,y,n){
+ for(let i=0;i<n;i++){
+  const a=rand()*TAU,sp=60+rand()*220;
+  particles.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-140,life:.9+rand()*.7,t:0,
+   c:["#c73c31","#e6b95d","#3f7d4e","#f3e2b3","#7a4a9e"][i%5],r:2.5+rand()*3.5});
+ }
+}
+function roll(){
+ if(state!=="play"||phase!=="wait"||turn!=="player")return;
+ turns++;dice=1+Math.floor(rand()*6);phase="rolling";phaseT=0;log("dice");
+}
+function cpuRoll(){
+ dice=1+Math.floor(rand()*6);phase="rolling";phaseT=0;log("dice");
+}
+function afterMove(){
+ const pos=turn==="player"?playerPos:cpuPos;
+ if(pos>=GOAL){finish(turn==="player");return}
+ const ev=EVENTS[pos];
+ if(ev){
+  phase="event";phaseT=0;
+  const who=turn==="player"?"あなた":"CPU";
+  if(ev==="bonus"){
+   if(turn==="player"){bonusPts+=300;msg="お年玉！ +300点"}
+   else msg="CPUがお年玉をゲット";
+   log("bonus");
+  }else if(ev==="forward"){
+   msg=who+"は福の風で+2マス！";log("forward");
+   stepsLeft=2;phase="moving";phaseT=0;calcScore();return;
+  }else if(ev==="back"){
+   msg=who+"は雪道で-2マス…";log("back");
+   if(turn==="player")playerPos=Math.max(0,playerPos-2);else cpuPos=Math.max(0,cpuPos-2);
+  }else if(ev==="skip"){
+   msg=who+"は甘酒で1回休み";log("skip");
+   if(turn==="player")skipPlayer=true;else skipCpu=true;
+  }else if(ev==="again"){
+   msg=who+"はもう1回振れる！";log("again");
+   calcScore();
+   if(turn==="player"){phase="wait";msgT=2.5}
+   else{phase="cpuWait";phaseT=0}
+   return;
+  }
+  msgT=2.5;calcScore();return;
+ }
+ nextTurn();
+}
+function nextTurn(){
+ calcScore();
+ if(turn==="player"){
+  turn="cpu";
+  if(skipCpu){skipCpu=false;msg="CPUは1回休み。あなたの番！";msgT=2.5;turn="player";phase="wait";return}
+  msg="CPUの番…";msgT=2;phase="cpuWait";phaseT=0;
+ }else{
+  turn="player";
+  if(skipPlayer){skipPlayer=false;msg="あなたは1回休み。CPUの番…";msgT=2.5;turn="cpu";phase="cpuWait";phaseT=0;return}
+  msg="あなたの番！サイコロを振ろう";msgT=2.5;phase="wait";
+ }
+}
+function update(dt){
+ dt*=SPEED;
+ if(msgT>0)msgT-=dt;
+ for(const p of particles){p.t+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=420*dt}
+ particles=particles.filter(p=>p.t<p.life);
+ if(state!=="play")return;
+ elapsed+=dt;
+ phaseT+=dt;
+ if(phase==="rolling"){
+  diceFace=1+Math.floor(phaseT*18)%6;
+  if(phaseT>=.45){diceFace=dice;stepsLeft=dice;phase="moving";phaseT=0;
+   msg=(turn==="player"?"あなた":"CPU")+"は "+dice+" が出た！";msgT=2}
+ }else if(phase==="moving"){
+  if(phaseT>=.20){
+   phaseT=0;
+   if(stepsLeft>0){
+    stepsLeft--;
+    if(turn==="player"){playerPos=Math.min(GOAL,playerPos+1);hopP=1}
+    else{cpuPos=Math.min(GOAL,cpuPos+1);hopC=1}
+    log("step");calcScore();
+    if((turn==="player"?playerPos:cpuPos)>=GOAL){afterMove();return}
+   }
+   if(stepsLeft<=0)afterMove();
+  }
+ }else if(phase==="event"){
+  if(phaseT>=.65)nextTurn();
+ }else if(phase==="cpuWait"){
+  if(phaseT>=.4)cpuRoll();
+ }
+ if(hopP>0)hopP=Math.max(0,hopP-dt*3.2);
+ if(hopC>0)hopC=Math.max(0,hopC-dt*3.2);
+}
+/* ---- drawing ---- */
+function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+function label(text,x,y,size,color,weight=700,align="center"){
+ ctx.font=weight+" "+size+"px "+font;ctx.textAlign=align;ctx.textBaseline="middle";
+ ctx.fillStyle=color;ctx.fillText(text,x,y);
+}
+function cellXY(pos){
+ const row=Math.floor(pos/COLS),colInRow=pos%COLS;
+ const col=row%2===0?colInRow:COLS-1-colInRow;
+ return{x:52+col*79,y:452-row*72};
+}
+function drawDaruma(x,y,color,hop,face){
+ const yy=y-Math.sin(hop*PI)*14;
+ ctx.save();ctx.translate(x,yy);
+ ctx.fillStyle="#0003";ctx.beginPath();ctx.ellipse(0,17,15,4.5,0,0,TAU);ctx.fill();
+ ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(0,0,16,18,0,0,TAU);ctx.fill();
+ ctx.fillStyle="#f7e3c2";ctx.beginPath();ctx.ellipse(0,-3,10.5,10,0,0,TAU);ctx.fill();
+ ctx.fillStyle="#222";
+ ctx.beginPath();ctx.arc(-4,-6,1.9,0,TAU);ctx.arc(4,-6,1.9,0,TAU);ctx.fill();
+ ctx.strokeStyle="#222";ctx.lineWidth=1.6;ctx.beginPath();
+ if(face==="happy")ctx.arc(0,0,4.5,.15*PI,.85*PI);else{ctx.moveTo(-3.5,3);ctx.lineTo(3.5,3)}
+ ctx.stroke();
+ ctx.fillStyle="#e6b95d";ctx.font="800 10px "+font;ctx.textAlign="center";ctx.textBaseline="middle";
+ ctx.fillText("福",0,11);
+ ctx.restore();
+}
+function drawDice(x,y,size,face){
+ ctx.save();ctx.translate(x,y);
+ ctx.fillStyle="#fffdf5";rr(-size/2,-size/2,size,size,10);ctx.fill();
+ ctx.strokeStyle="#b83232";ctx.lineWidth=2.5;ctx.stroke();
+ const p=size*.26;
+ const dots={1:[[0,0]],2:[[-p,-p],[p,p]],3:[[-p,-p],[0,0],[p,p]],
+  4:[[-p,-p],[p,-p],[-p,p],[p,p]],5:[[-p,-p],[p,-p],[0,0],[-p,p],[p,p]],
+  6:[[-p,-p],[p,-p],[-p,0],[p,0],[-p,p],[p,p]]}[face]||[];
+ for(const[dx,dy]of dots){
+  ctx.fillStyle=face===1?"#c73c31":"#333";
+  ctx.beginPath();ctx.arc(dx,dy,face===1?size*.17:size*.095,0,TAU);ctx.fill();
+ }
+ ctx.restore();
+}
+function draw(){
+ const g=ctx.createLinearGradient(0,0,0,H);
+ g.addColorStop(0,"#f9ecd2");g.addColorStop(1,"#f2d9ae");
+ ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ /* header */
+ ctx.fillStyle="#8c2323";ctx.fillRect(0,0,W,64);
+ label("はつもうで すごろく",210,24,24,"#fff3d6",800);
+ label("Day 16 ・ CPUより先に神社へゴールしよう",210,48,12.5,"#f3cf9a",700);
+ /* score bar */
+ label("スコア "+score.toLocaleString("ja-JP"),16,82,16,"#7a2a1a",800,"left");
+ label("ベスト "+best.toLocaleString("ja-JP"),404,82,14,"#9a6a3a",700,"right");
+ label("あなた "+playerPos+"マス",110,104,14,"#c73c31",800);
+ label("CPU "+cpuPos+"マス",310,104,14,"#2e5a8c",800);
+ /* board */
+ for(let pos=0;pos<=GOAL;pos++){
+  const{x,y}=cellXY(pos);
+  const ev=EVENTS[pos];
+  ctx.fillStyle=pos===GOAL?"#c73c31":pos===0?"#3f7d4e":ev?"#f6cf7d":(pos%2?"#fff6dc":"#fbe9c4");
+  rr(x-34,y-30,68,60,12);ctx.fill();
+  ctx.strokeStyle="#c9a35f";ctx.lineWidth=1.5;ctx.stroke();
+  if(pos===GOAL){
+   ctx.fillStyle="#fff";
+   ctx.fillRect(x-17,y-20,34,5);ctx.fillRect(x-13,y-11,26,4);
+   ctx.fillRect(x-13,y-15,5,22);ctx.fillRect(x+8,y-15,5,22);
+   label("ゴール",x,y+17,12,"#fff",800);
+  }else if(pos===0){
+   label("スタート",x,y,12,"#fff",800);
+  }else{
+   label(String(pos),x,y-14,15,"#8a5a2a",800);
+   if(ev)label(EVENT_LABEL[ev],x,y+11,12.5,"#a33d12",800);
+  }
+ }
+ /* path arrows hint */
+ const pp=cellXY(playerPos),cp=cellXY(cpuPos);
+ const same=playerPos===cpuPos;
+ drawDaruma(cp.x+(same?15:0),cp.y+2,"#2e5a8c",hopC,"normal");
+ drawDaruma(pp.x-(same?15:0),pp.y+2,"#c73c31",hopP,state==="over"&&cleared?"happy":"normal");
+ /* message */
+ if(state==="play"&&msgT>0)label(msg,210,512,16.5,"#6b2d16",800);
+ /* dice + button */
+ drawDice(64,572,62,phase==="rolling"?diceFace:dice);
+ const canRoll=state==="play"&&phase==="wait"&&turn==="player";
+ ctx.fillStyle=canRoll?"#b83232":"#cbb490";
+ rr(112,544,196,56,28);ctx.fill();
+ label(state==="title"?"スタート":canRoll?"サイコロを振る！":"…",210,573,19,"#fff8e8",800);
+ for(const p of particles){
+  ctx.globalAlpha=1-p.t/p.life;ctx.fillStyle=p.c;
+  ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,TAU);ctx.fill();
+ }
+ ctx.globalAlpha=1;
+ if(state==="title"){
+  ctx.fillStyle="#3d1414b8";ctx.fillRect(0,64,W,H-64);
+  ctx.fillStyle="#fff6dc";rr(36,150,348,300,20);ctx.fill();
+  ctx.strokeStyle="#c9a35f";ctx.lineWidth=2;ctx.stroke();
+  ctx.font="800 30px "+serif;ctx.textAlign="center";ctx.textBaseline="middle";
+  ctx.fillStyle="#8c2323";ctx.fillText("はつもうで すごろく",210,196);
+  label("サイコロを振って進み、",210,242,16,"#5a3a22");
+  label("CPUのだるまより先に",210,270,16,"#5a3a22");
+  label("神社（24マス）へゴール！",210,298,16,"#5a3a22",800);
+  label("お年玉マスで+300点、福の風で+2マス",210,334,13.5,"#8a5a2a");
+  label("雪道-2マス／甘酒で1回休み／もう1回も",210,358,13.5,"#8a5a2a");
+  label("ベスト "+best.toLocaleString("ja-JP")+" 点",210,392,15,"#b83232",800);
+  ctx.fillStyle="#b83232";rr(110,468,200,56,28);ctx.fill();
+  label("スタート",210,497,20,"#fff8e8",800);
+ }
+ if(state==="over"){
+  ctx.fillStyle="#3d1414a8";ctx.fillRect(0,64,W,H-64);
+  ctx.fillStyle="#fff6dc";rr(46,190,328,240,20);ctx.fill();
+  ctx.strokeStyle="#c9a35f";ctx.lineWidth=2;ctx.stroke();
+  ctx.font="800 30px "+serif;ctx.textAlign="center";ctx.textBaseline="middle";
+  ctx.fillStyle="#8c2323";
+  ctx.fillText(cleared?"🎉 初詣クリア！":"CPUが先にゴール…",210,238);
+  label("スコア "+score.toLocaleString("ja-JP")+" 点",210,288,22,"#5a3a22",800);
+  label("あなた "+playerPos+"マス ／ CPU "+cpuPos+"マス",210,324,15,"#8a5a2a");
+  label("サイコロ "+turns+"回 ・ ベスト "+best.toLocaleString("ja-JP")+" 点",210,352,14,"#8a5a2a");
+  ctx.fillStyle="#b83232";rr(110,468,200,56,28);ctx.fill();
+  label("もう一度",210,497,20,"#fff8e8",800);
+ }
+}
+let last=performance.now();
+function frame(now){
+ const dt=Math.min(.1,(now-last)/1000);last=now;
+ update(dt);draw();
+ requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+function press(){
+ if(state==="title"||state==="over"){start();return}
+ roll();
+}
+canvas.addEventListener("pointerdown",e=>{e.preventDefault();canvas.focus();press()});
+window.addEventListener("keydown",e=>{
+ if(e.code==="Space"||e.code==="Enter"){e.preventDefault();if(!e.repeat)press()}
+});
+mountRanking();
+})();
+</script>
+</body>
+</html>
