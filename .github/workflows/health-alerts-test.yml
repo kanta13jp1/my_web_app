@@ -10,7 +10,7 @@ on:
 permissions: {}
 concurrency:
   group: health-alerts-test-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   test:
     permissions:
@@ -18,7 +18,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Checkout health alerts test files only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - run: python3 scripts/health_alerts_simulation_test.py
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            scripts/health_alerts.py
+            scripts/health_alerts_simulation_test.py
+            .github/workflows/health-alerts.yml
+            .github/workflows/health-alerts-test.yml
+      - name: Run health alerts simulation and workflow contract tests
+        run: python3 scripts/health_alerts_simulation_test.py
