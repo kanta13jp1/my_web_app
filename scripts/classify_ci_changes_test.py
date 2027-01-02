@@ -241,6 +241,7 @@ class ClassifyCiChangesTest(unittest.TestCase):
             "scripts/ogp_cards.json",
             "test/scripts/test_optimize_web_fonts.py",
             "test/scripts/test_prerender_seo_routes.py",
+            "test/scripts/test_robots_sitemap_contract.py",
             "test/web/seo_shell_handoff.test.cjs",
             "test/web/generate_ogp_cards.test.mjs",
             "tools/web_clipper/popup.js",
