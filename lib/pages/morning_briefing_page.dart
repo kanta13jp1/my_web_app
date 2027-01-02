@@ -58,7 +58,7 @@ class _MorningBriefingPageState extends State<MorningBriefingPage>
 
   Map<String, dynamic>? _weatherData;
   late ConfettiController _confettiController;
-  bool _isHeaderExpanded = true;
+  bool _isHeaderExpanded = false;
   final AudioPlayer _audioPlayer = AudioPlayer();
   String _selectedRecurrence = 'none'; // 新規タスク用の繰り返し設定
   String _selectedCategory = 'work'; // 新規タスク用のカテゴリ
@@ -2554,7 +2554,7 @@ class _MorningBriefingPageState extends State<MorningBriefingPage>
             Tab(icon: Icon(Icons.list_alt), text: 'タスク'),
             Tab(icon: Icon(Icons.calendar_today), text: 'カレンダー'),
             Tab(icon: Icon(Icons.history), text: '履歴'),
-            Tab(icon: Icon(Icons.inventory_2), text: 'ストック'),
+            Tab(icon: Icon(Icons.inventory_2), text: 'いつかやる'),
           ],
           labelColor: const Color(0xFFE5E7EB),
           unselectedLabelColor: const Color(0xB3E5E7EB),
@@ -2582,7 +2582,9 @@ class _MorningBriefingPageState extends State<MorningBriefingPage>
                     ),
                   ),
                   subtitle: Text(
-                    _isHeaderExpanded ? 'タップして閉じる' : 'タップして開く',
+                    _isHeaderExpanded
+                        ? '今日やることを決めて、終わったらチェックする場所です。タップして閉じる'
+                        : '今日やることを決めて、終わったらチェックする場所です。タップして開く',
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                       height: 1.5,
@@ -2601,7 +2603,7 @@ class _MorningBriefingPageState extends State<MorningBriefingPage>
                         children: [
                           const SizedBox(height: 8),
                           Text(
-                            'CEO、本日の最優先事項を定義し、実行に移しましょう。',
+                            '今日やるタスクを決めて、上から順に進めましょう。',
                             style: TextStyle(
                               color: Theme.of(context)
                                   .colorScheme
@@ -2633,114 +2635,6 @@ class _MorningBriefingPageState extends State<MorningBriefingPage>
                               ],
                             ),
                           ],
-                          const SizedBox(height: 16),
-                          // ★ START: AI Assistant Settings Display
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .surfaceContainerLow,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .surfaceContainerHighest,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: const Color(0xFF9CA3AF)
-                                      .withValues(alpha: 0.1),
-                                  spreadRadius: 1,
-                                  blurRadius: 3,
-                                  offset: const Offset(0, 1),
-                                ),
-                              ],
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    const Text(
-                                      'AIアシスタント設定',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 14,
-                                        height: 1.5,
-                                      ),
-                                    ),
-                                    IconButton(
-                                      icon: const Icon(
-                                        Icons.edit,
-                                        size: 20,
-                                        color: Color(0xFF9CA3AF),
-                                      ),
-                                      onPressed: showPromptSettingsDialog,
-                                      tooltip: '設定を開く',
-                                      visualDensity: VisualDensity.compact,
-                                    ),
-                                  ],
-                                ),
-                                const Divider(height: 12),
-                                const Row(
-                                  children: [
-                                    Icon(
-                                      Icons.cloud_done,
-                                      color: Color(0xFF0D9488),
-                                      size: 16,
-                                    ),
-                                    SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        'AI認証情報はサーバーで管理',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                          color: Color(0xFF0D9488),
-                                          height: 1.5,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  '使用モデル: $_selectedModel',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    height: 1.5,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                SingleChildScrollView(
-                                  scrollDirection: Axis.horizontal,
-                                  child: Text(
-                                    '利用可能: ${_selectableModels.map((m) {
-                                      final name = m['name'] as String;
-                                      final methods =
-                                          (m['methods'] as List? ?? [])
-                                              .join(',');
-                                      return '$name($methods)';
-                                    }).join('; ')}',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurfaceVariant,
-                                      height: 1.5,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          // ★ END: AI Assistant Settings Display
                           const SizedBox(height: 12),
                           SingleChildScrollView(
                             scrollDirection: Axis.horizontal,
@@ -2821,7 +2715,7 @@ class _MorningBriefingPageState extends State<MorningBriefingPage>
                                       MainAxisAlignment.spaceBetween,
                                   children: [
                                     const Text(
-                                      '今日の進捗 (Pt)',
+                                      '今日のタスク完了率（難易度ポイント）',
                                       style: TextStyle(
                                         fontWeight: FontWeight.bold,
                                         height: 1.5,
