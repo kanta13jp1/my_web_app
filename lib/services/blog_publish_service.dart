@@ -8,8 +8,7 @@ class BlogPostNotUpdatedException implements Exception {
   const BlogPostNotUpdatedException();
 
   @override
-  String toString() =>
-      '記事を保存できませんでした。記事が削除されたか、編集できない状態 (公開済みなど) に'
+  String toString() => '記事を保存できませんでした。記事が削除されたか、編集できない状態 (公開済みなど) に'
       'なっています。変更はまだ保存されていません';
 }
 
@@ -61,8 +60,11 @@ class BlogPublishService {
     if (updates.isEmpty) return;
     // RLS (本人の下書きのみ更新可) で対象外になった場合も PostgREST は
     // エラーを返さず 0 行更新になるため、更新した行を返させて件数で確かめる。
-    final rows =
-        await _supabase.from('blog_posts').update(updates).eq('id', id).select('id');
+    final rows = await _supabase
+        .from('blog_posts')
+        .update(updates)
+        .eq('id', id)
+        .select('id');
     ensureSingleRowUpdated(rows);
   }
 

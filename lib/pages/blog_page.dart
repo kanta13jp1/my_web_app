@@ -561,104 +561,107 @@ class BlogListItem extends StatelessWidget {
                   bottom: BorderSide(color: BlogReadingTheme.line),
                 ),
               ),
-        child: _withCover(Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (featured) ...[
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: BlogReadingTheme.accent,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: const Text(
-                  '最新の記事',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    height: 1.4,
+        child: _withCover(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (featured) ...[
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: BlogReadingTheme.accent,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: const Text(
+                    '最新の記事',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      height: 1.4,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 10),
-            ],
-            Text.rich(
-              TextSpan(
-                children: [
-                  if (platformLabel.isNotEmpty)
-                    TextSpan(
-                      text: '$platformLabel  ·  ',
-                      style: const TextStyle(
-                        color: BlogReadingTheme.accent,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  TextSpan(text: metaParts.join('  ·  ')),
-                ],
-              ),
-              style: _metaStyle.copyWith(letterSpacing: 0.2),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              title,
-              style: TextStyle(
-                color: BlogReadingTheme.ink,
-                fontSize: titleFontSize,
-                fontWeight: FontWeight.w800,
-                height: 1.5,
-              ),
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-            ),
-            if (excerpt.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                excerpt,
-                style: const TextStyle(
-                  color: BlogReadingTheme.sub,
-                  fontSize: 15,
-                  height: 1.85,
-                ),
-                maxLines: featured ? 3 : 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-            if (tags.isNotEmpty || metrics.isNotEmpty || url.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 12,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  ...tags
-                      .take(compact ? 2 : 4)
-                      .map((t) => Text('#$t', style: _metaStyle)),
-                  ...metrics.map((m) => Text(m, style: _metaStyle)),
-                  if (url.isNotEmpty)
-                    InkWell(
-                      onTap: () async {
-                        final uri = Uri.tryParse(url);
-                        if (uri != null) {
-                          await launchUrl(
-                            uri,
-                            mode: LaunchMode.externalApplication,
-                          );
-                        }
-                      },
-                      child: Text(
-                        '外部で読む ↗',
-                        style: _metaStyle.copyWith(
-                          color: BlogReadingTheme.sub,
-                          decoration: TextDecoration.underline,
+                const SizedBox(height: 10),
+              ],
+              Text.rich(
+                TextSpan(
+                  children: [
+                    if (platformLabel.isNotEmpty)
+                      TextSpan(
+                        text: '$platformLabel  ·  ',
+                        style: const TextStyle(
+                          color: BlogReadingTheme.accent,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                    ),
-                ],
+                    TextSpan(text: metaParts.join('  ·  ')),
+                  ],
+                ),
+                style: _metaStyle.copyWith(letterSpacing: 0.2),
               ),
+              const SizedBox(height: 8),
+              Text(
+                title,
+                style: TextStyle(
+                  color: BlogReadingTheme.ink,
+                  fontSize: titleFontSize,
+                  fontWeight: FontWeight.w800,
+                  height: 1.5,
+                ),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ),
+              if (excerpt.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  excerpt,
+                  style: const TextStyle(
+                    color: BlogReadingTheme.sub,
+                    fontSize: 15,
+                    height: 1.85,
+                  ),
+                  maxLines: featured ? 3 : 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+              if (tags.isNotEmpty || metrics.isNotEmpty || url.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    ...tags
+                        .take(compact ? 2 : 4)
+                        .map((t) => Text('#$t', style: _metaStyle)),
+                    ...metrics.map((m) => Text(m, style: _metaStyle)),
+                    if (url.isNotEmpty)
+                      InkWell(
+                        onTap: () async {
+                          final uri = Uri.tryParse(url);
+                          if (uri != null) {
+                            await launchUrl(
+                              uri,
+                              mode: LaunchMode.externalApplication,
+                            );
+                          }
+                        },
+                        child: Text(
+                          '外部で読む ↗',
+                          style: _metaStyle.copyWith(
+                            color: BlogReadingTheme.sub,
+                            decoration: TextDecoration.underline,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
             ],
-          ],
-        ),),
+          ),
+        ),
       ),
     );
   }

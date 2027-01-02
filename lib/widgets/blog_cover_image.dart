@@ -206,43 +206,44 @@ class BlogHeadingImageField extends StatelessWidget {
                 child: uploading
                     ? Center(child: CircularProgressIndicator(color: accent))
                     : hasImage
-                    ? Image.network(
-                        url!,
-                        key: const Key('blog_heading_image_preview'),
-                        fit: BoxFit.cover,
-                        semanticLabel: altController.text.trim().isEmpty
-                            ? '見出し画像'
-                            : altController.text.trim(),
-                        errorBuilder: (context, error, stackTrace) => Center(
-                          child: Icon(
-                            Icons.broken_image_outlined,
-                            color: subColor,
-                            size: 36,
-                          ),
-                        ),
-                      )
-                    : Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.image_outlined,
-                              color: subColor,
-                              size: 36,
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '画像なし (PNG / JPEG / WebP / GIF・10MBまで)',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
+                        ? Image.network(
+                            url!,
+                            key: const Key('blog_heading_image_preview'),
+                            fit: BoxFit.cover,
+                            semanticLabel: altController.text.trim().isEmpty
+                                ? '見出し画像'
+                                : altController.text.trim(),
+                            errorBuilder: (context, error, stackTrace) =>
+                                Center(
+                              child: Icon(
+                                Icons.broken_image_outlined,
                                 color: subColor,
-                                fontSize: 12,
-                                height: 1.5,
+                                size: 36,
                               ),
                             ),
-                          ],
-                        ),
-                      ),
+                          )
+                        : Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.image_outlined,
+                                  color: subColor,
+                                  size: 36,
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '画像なし (PNG / JPEG / WebP / GIF・10MBまで)',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: subColor,
+                                    fontSize: 12,
+                                    height: 1.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
               ),
             ),
           ),
@@ -270,9 +271,8 @@ class BlogHeadingImageField extends StatelessWidget {
                 key: const Key('blog_heading_image_remove'),
                 onPressed: canEdit ? onRemove : null,
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: dark
-                      ? const Color(0xFFE57373)
-                      : const Color(0xFFB91C1C),
+                  foregroundColor:
+                      dark ? const Color(0xFFE57373) : const Color(0xFFB91C1C),
                   minimumSize: const Size(48, 44),
                 ),
                 icon: const Icon(Icons.delete_outline, size: 18),

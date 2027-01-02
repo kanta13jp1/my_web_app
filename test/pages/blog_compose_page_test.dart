@@ -134,7 +134,8 @@ void main() {
 
     expect(find.byKey(const Key('blog_compose_loading')), findsNothing);
     expect(find.text('既存の記事'), findsOneWidget);
-    expect(onPressedOf(tester, const Key('blog_heading_image_pick')), isNotNull);
+    expect(
+        onPressedOf(tester, const Key('blog_heading_image_pick')), isNotNull);
     expect(onPressedOf(tester, const Key('blog_compose_save')), isNotNull);
   });
 

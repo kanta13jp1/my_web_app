@@ -459,10 +459,9 @@ class _BlogDraftEditorPageState extends State<BlogDraftEditorPage> {
                   ),
                 )
               : TextButton.icon(
-                  onPressed:
-                      _isPublishing || _isUploadingCover || _isLoadLocked
-                          ? null
-                          : _saveDraft,
+                  onPressed: _isPublishing || _isUploadingCover || _isLoadLocked
+                      ? null
+                      : _saveDraft,
                   icon: const Icon(Icons.save, color: Colors.white70, size: 18),
                   label: const Text(
                     '保存',
@@ -475,10 +474,10 @@ class _BlogDraftEditorPageState extends State<BlogDraftEditorPage> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(color: _orange))
           : _loadError != null
-          ? _buildLoadError()
-          : _showPreview
-              ? _buildPreview()
-              : _buildEditor(),
+              ? _buildLoadError()
+              : _showPreview
+                  ? _buildPreview()
+                  : _buildEditor(),
     );
   }
 

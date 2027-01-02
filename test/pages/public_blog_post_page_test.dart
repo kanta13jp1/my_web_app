@@ -655,6 +655,7 @@ class _PendingImage extends ImageProvider<_PendingImage> {
       SynchronousFuture(this);
 
   @override
-  ImageStreamCompleter loadImage(_PendingImage key, ImageDecoderCallback decode) =>
+  ImageStreamCompleter loadImage(
+          _PendingImage key, ImageDecoderCallback decode) =>
       OneFrameImageStreamCompleter(Completer<ImageInfo>().future);
 }

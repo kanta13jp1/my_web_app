@@ -252,7 +252,8 @@ void main() {
       expect(blogCoverAltLength(' 海 '), 1);
       expect('😀'.length, 2);
       expect(blogCoverAltLength('😀' * 300), 300);
-      expect(blogCoverAltLength('😀' * 301), greaterThan(blogCoverAltMaxLength));
+      expect(
+          blogCoverAltLength('😀' * 301), greaterThan(blogCoverAltMaxLength));
       expect(blogCoverAltLength('👨‍👩‍👧'), 5);
     });
   });
