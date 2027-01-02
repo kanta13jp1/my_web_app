@@ -287,3 +287,12 @@ enabled = true
 # (HMAC-SHA256 timestamped signature verified with constant-time compare).
 verify_jwt = false
 entrypoint = "./functions/workos-scim-webhook/index.ts"
+
+[functions.pillar-records-read]
+enabled = true
+# Muse automation only (no browser/CORS). Gateway JWT is disabled because the
+# caller has no user JWT; the handler verifies a dedicated Bearer read token
+# against its SHA-256 hash (PILLAR_READ_TOKEN_CLAUDE_SHA256) in constant time
+# and fixes user_id from PILLAR_RECORDS_USER_ID. Read-only: GET only.
+verify_jwt = false
+entrypoint = "./functions/pillar-records-read/index.ts"
