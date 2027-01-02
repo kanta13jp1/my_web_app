@@ -29,8 +29,7 @@ void main() {
     expect(main, contains('const HatsukarutaPage()'));
     expect(catalog, contains("id: 'hatsukaruta'"));
     expect(File('web${HatsukarutaPage.assetPath}').existsSync(), isTrue);
-    final page =
-        File('web${HatsukarutaPage.assetPath}').readAsStringSync();
+    final page = File('web${HatsukarutaPage.assetPath}').readAsStringSync();
     expect(page, contains('はつかるた'));
     expect(page, contains('muse-games-score.js'));
     expect(page, contains('MuseGames'));

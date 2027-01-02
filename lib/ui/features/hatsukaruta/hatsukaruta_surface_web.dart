@@ -9,8 +9,7 @@ class HatsukarutaSurface extends StatefulWidget {
   const HatsukarutaSurface({super.key});
 
   @override
-  State<HatsukarutaSurface> createState() =>
-      _HatsukarutaSurfaceState();
+  State<HatsukarutaSurface> createState() => _HatsukarutaSurfaceState();
 }
 
 class _HatsukarutaSurfaceState extends State<HatsukarutaSurface>
