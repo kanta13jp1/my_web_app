@@ -4466,7 +4466,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pump(const Duration(milliseconds: 300));
       expect(
-          repo.savedDebtOverrides, {'shared': 10, 'local': 11, 'remote': 21});
+        repo.savedDebtOverrides,
+        {'shared': 10, 'local': 11, 'remote': 21},
+      );
       // _mirrorDebtPaymentDayOverrides marks the timestamp even when logged out.
       expect(
         await const AssetSyncTimestampStore().loadTimestamp(
