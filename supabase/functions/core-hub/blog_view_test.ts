@@ -219,6 +219,100 @@ Deno.test("blog dates are shown in JST even when posted_at is UTC", () => {
   assertStringIncludes(renderBlogListHtml([row]), "<small>2026-11-29</small>");
 });
 
+Deno.test("heading image is exposed as og:image / twitter:image / JSON-LD image", () => {
+  const row = sampleRow({
+    cover_image_url: "https://cdn.example.com/cover.png?a=1&b=2",
+    cover_image_alt: '夕焼けと"海"',
+  });
+  const html = renderBlogHtml(row);
+  assertStringIncludes(
+    html,
+    '<meta property="og:image" content="https://cdn.example.com/cover.png?a=1&amp;b=2">',
+  );
+  assertStringIncludes(
+    html,
+    '<meta name="twitter:image" content="https://cdn.example.com/cover.png?a=1&amp;b=2">',
+  );
+  assertStringIncludes(
+    html,
+    '<meta property="og:image:alt" content="夕焼けと&quot;海&quot;">',
+  );
+  assertStringIncludes(
+    html,
+    '<meta name="twitter:card" content="summary_large_image">',
+  );
+  assertStringIncludes(html, '<img class="cover" src="https://cdn.example.com');
+  // 読み込み失敗時は要素ごと外れて 16:9 の空白が残らない。
+  assertStringIncludes(
+    html,
+    '<img class="cover" src="https://cdn.example.com/cover.png?a=1&amp;b=2" alt="夕焼けと&quot;海&quot;" onerror="this.remove()">',
+  );
+  const json = renderBlogArticleJsonLd(row)
+    .replace('<script type="application/ld+json">', "")
+    .replace("</script>", "")
+    .replaceAll("\\u003c", "<");
+  assertEquals(JSON.parse(json).image, [
+    "https://cdn.example.com/cover.png?a=1&b=2",
+  ]);
+  const payload = blogPostToPayload(row);
+  assertEquals(
+    payload.coverImageUrl,
+    "https://cdn.example.com/cover.png?a=1&b=2",
+  );
+  assertEquals(payload.coverImageAlt, '夕焼けと"海"');
+});
+
+Deno.test("heading image alt falls back to title; posts without image stay unchanged", () => {
+  const withImage = renderBlogHtml(
+    sampleRow({ cover_image_url: "https://cdn.example.com/c.webp" }),
+  );
+  assertStringIncludes(
+    withImage,
+    'alt="Flutter × Supabase 実装ログ"',
+  );
+
+  for (
+    const overrides of [
+      {},
+      { cover_image_url: null, cover_image_alt: "残った alt" },
+      { cover_image_url: "  " },
+      { cover_image_url: "http://insecure.example.com/c.png" },
+      // ホストが空・ポートが数字でない URL は壊れたカードにせず画像なし扱い。
+      { cover_image_url: "https://:443/image.png" },
+      { cover_image_url: "https://@/image.png" },
+      { cover_image_url: "https://example.com:invalid/image.png" },
+      { cover_image_url: "https://" },
+      { cover_image_url: "https:///image.png" },
+      { cover_image_url: "https://example.com/a b.png" },
+    ]
+  ) {
+    const row = sampleRow(overrides);
+    const html = renderBlogHtml(row);
+    assert(!html.includes("og:image"), JSON.stringify(overrides));
+    assert(!html.includes("twitter:image"), JSON.stringify(overrides));
+    assert(!html.includes('class="cover"'), JSON.stringify(overrides));
+    assertStringIncludes(html, '<meta name="twitter:card" content="summary">');
+    assert(!renderBlogArticleJsonLd(row).includes('"image"'));
+    const payload = blogPostToPayload(row);
+    assertEquals(payload.coverImageUrl, null);
+    assertEquals(payload.coverImageAlt, null);
+  }
+});
+
+Deno.test("heading image attributes stay escaped next to the onerror handler", () => {
+  const html = renderBlogHtml(
+    sampleRow({
+      cover_image_url: 'https://cdn.example.com/x.png"onload="alert(1)',
+      cover_image_alt: '" onerror="alert(2)',
+    }),
+  );
+  assertStringIncludes(html, "x.png&quot;onload=&quot;alert(1)");
+  assert(!html.includes('onload="alert(1)"'));
+  assert(!html.includes('onerror="alert(2)"'));
+  assertStringIncludes(html, 'alt="&quot; onerror=&quot;alert(2)"');
+  assertEquals(html.match(/onerror="/g)?.length, 1);
+});
+
 Deno.test("blog HTML uses reading layout without inline style attributes", () => {
   const html = renderBlogHtml(sampleRow());
   assertStringIncludes(html, "<style>");

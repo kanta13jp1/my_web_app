@@ -1,7 +1,11 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:my_web_app/pages/public_blog_post_page.dart';
+import 'package:my_web_app/widgets/blog_cover_image.dart';
 import 'package:my_web_app/widgets/blog_reading_theme.dart';
 
 void main() {
@@ -544,4 +548,116 @@ void main() {
     expect(title.style!.fontSize, lessThan(36));
     expect(tester.takeException(), isNull);
   });
+
+  group('heading image', () {
+    final originalProvider = BlogCoverImage.imageProviderFor;
+    setUp(() {
+      // ネットワークを使わず、読み込みが終わらない (失敗もしない) 画像にする。
+      BlogCoverImage.imageProviderFor = (_) => const _PendingImage();
+    });
+    tearDown(() => BlogCoverImage.imageProviderFor = originalProvider);
+
+    Map<String, dynamic> post({String? cover, String? alt}) => {
+          'id': 'post-1',
+          'title': '見出し画像つきの記事',
+          'posted_at': '2026-11-27T00:00:00Z',
+          'status': 'posted',
+          'content': '## 手順\n\n本文です。',
+          if (cover != null) 'cover_image_url': cover,
+          if (alt != null) 'cover_image_alt': alt,
+        };
+
+    testWidgets('shows the cover below the title with alt semantics at 390px',
+        (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final handle = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(
+          buildApp(
+            loader: (_) async => post(
+              cover: 'https://example.com/cover.png',
+              alt: '作業机の写真',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final cover = find.byKey(const Key('blog_article_cover_image'));
+        expect(cover, findsOneWidget);
+        expect(find.bySemanticsLabel('作業机の写真'), findsOneWidget);
+        final title = find.byKey(const Key('blog_article_title'));
+        expect(
+          tester.getTopLeft(cover).dy,
+          greaterThan(tester.getBottomLeft(title).dy),
+        );
+        final image = tester.getSize(find.byType(AspectRatio).first);
+        expect(image.width, lessThanOrEqualTo(390));
+        expect(image.width / image.height, closeTo(16 / 9, 0.01));
+        expect(tester.takeException(), isNull);
+      } finally {
+        handle.dispose();
+      }
+    });
+
+    testWidgets('uses the title as alt when alt text is empty', (tester) async {
+      final handle = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(
+          buildApp(
+            loader: (_) async =>
+                post(cover: 'https://example.com/cover.png', alt: ''),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final cover = find.byKey(const Key('blog_article_cover_image'));
+        expect(cover, findsOneWidget);
+        // 記事タイトル自体の Semantics で成立しないよう、画像の部分木に限定する。
+        final imageSemantics = find.descendant(
+          of: cover,
+          matching: find.byWidgetPredicate(
+            (w) => w is Semantics && w.properties.image == true,
+          ),
+        );
+        expect(imageSemantics, findsOneWidget);
+        expect(
+          tester.widget<Semantics>(imageSemantics).properties.label,
+          '見出し画像つきの記事',
+        );
+        expect(
+          tester.getSemantics(imageSemantics),
+          containsSemantics(label: '見出し画像つきの記事', isImage: true),
+        );
+      } finally {
+        handle.dispose();
+      }
+    });
+
+    testWidgets('renders nothing extra when the post has no cover',
+        (tester) async {
+      await tester.pumpWidget(buildApp(loader: (_) async => post()));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('blog_article_cover_image')), findsNothing);
+      expect(find.byType(BlogCoverImage), findsNothing);
+      expect(find.text('見出し画像つきの記事'), findsOneWidget);
+    });
+  });
+}
+
+/// 読み込みが終わらない (失敗もしない) 画像。ネットワークを使わずに
+/// 見出し画像の配置と代替テキストだけを検証する。
+class _PendingImage extends ImageProvider<_PendingImage> {
+  const _PendingImage();
+
+  @override
+  Future<_PendingImage> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(
+    _PendingImage key,
+    ImageDecoderCallback decode,
+  ) =>
+      OneFrameImageStreamCompleter(Completer<ImageInfo>().future);
 }
