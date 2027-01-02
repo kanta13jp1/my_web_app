@@ -170,31 +170,55 @@ class BlogTopBar extends StatelessWidget implements PreferredSizeWidget {
                     else if (!compact)
                       const SizedBox(width: 4),
                     Expanded(
-                      child: Semantics(
-                        header: true,
-                        child: Text.rich(
-                          TextSpan(
-                            children: [
-                              const TextSpan(
-                                text: '自分株式会社',
-                                style: TextStyle(fontWeight: FontWeight.w800),
-                              ),
-                              if (!compact)
-                                TextSpan(
-                                  text: '  ブログ',
+                      // サイト名はトップページ（/）へ戻るリンクを兼ねる。
+                      // タップ範囲は文字幅に留め、高さだけ 44px を確保する。
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Semantics(
+                          header: true,
+                          button: true,
+                          label: 'トップページへ戻る',
+                          child: InkWell(
+                            key: const Key('blog_top_home_link'),
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () => Navigator.pushNamedAndRemoveUntil(
+                              context,
+                              '/',
+                              (route) => false,
+                            ),
+                            child: SizedBox(
+                              height: 44,
+                              child: Center(
+                                widthFactor: 1,
+                                child: Text.rich(
+                                  TextSpan(
+                                    children: [
+                                      const TextSpan(
+                                        text: '自分株式会社',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                      if (!compact)
+                                        TextSpan(
+                                          text: '  ブログ',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w500,
+                                            color: BlogReadingTheme.mute,
+                                            fontSize: compact ? 13 : 14,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontWeight: FontWeight.w500,
-                                    color: BlogReadingTheme.mute,
-                                    fontSize: compact ? 13 : 14,
+                                    fontSize: compact ? 15 : 16,
+                                    color: BlogReadingTheme.ink,
                                   ),
                                 ),
-                            ],
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: compact ? 15 : 16,
-                            color: BlogReadingTheme.ink,
+                              ),
+                            ),
                           ),
                         ),
                       ),
