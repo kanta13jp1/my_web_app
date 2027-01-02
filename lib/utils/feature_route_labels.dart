@@ -25,6 +25,8 @@ const Map<String, String> kCanonicalFeatureRouteAliases = <String, String>{
   '/pdf-document-analyzer': '/ai-writing-assistant',
   '/autonomous-ops': '/autonomous-ops-console',
   '/billing': '/subscription-billing',
+  // 記事詳細は id 必須のため、履歴から id 無しで開くと「記事が見つかりません」になる。
+  '/blog/post': '/blog/compose',
   '/comparison': '/competitors',
   '/contact': '/user-manual',
   '/expense-tracker': '/asset-management',
@@ -90,6 +92,8 @@ const Map<String, String> _consolidatedFeatureLabels = <String, String>{
   '/art-museums': '全国の美術館',
   '/asset-management': '資産・家計管理',
   '/autonomous-ops-console': '自律オペレーションコンソール',
+  '/blog': 'ブログ',
+  '/blog/compose': 'ブログ記事を書く',
   '/cfo-office': '財務・資産管理 (CFO)',
   '/custom-task-list': 'AI カスタムタスクリスト',
   '/focus-timer': '集中タイマー',

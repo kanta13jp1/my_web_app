@@ -174,6 +174,15 @@ void main() {
       expect(resolveRecentFeatureLabel('/games', 'Games'), 'まいにち1本ゲーム');
     });
 
+    test('既存の /blog/post 履歴行は Post でなく記事作成チップになる', () {
+      // 記事詳細は id 必須。id 無しの履歴遷移で「記事が見つかりません」にしない。
+      expect(canonicalFeatureRoutePath('/blog/post'), '/blog/compose');
+      expect(resolveRecentFeatureLabel('/blog/post', 'Post'), 'ブログ記事を書く');
+      expect(featureLabelForRoute('/blog/post'), 'ブログ記事を書く');
+      expect(featureLabelForRoute('/blog/compose'), 'ブログ記事を書く');
+      expect(featureLabelForRoute('/blog'), 'ブログ');
+    });
+
     test('未知ルートは保存済みラベルを活かす', () {
       expect(
         resolveRecentFeatureLabel('/custom-tool', 'カスタムツール'),
