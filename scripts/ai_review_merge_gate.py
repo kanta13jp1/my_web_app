@@ -136,6 +136,15 @@ def observe(expected, get=api, download=api_bytes):
     return ids[0]
 
 
+def wait_seconds():
+    raw = os.environ.get('AI_REVIEW_GATE_WAIT_SECONDS', '180')
+    message = 'AI_REVIEW_GATE_WAIT_SECONDS must be an integer from 1 to 3600'
+    require(re.fullmatch(r'[0-9]+', raw), message)
+    seconds = int(raw)
+    require(1 <= seconds <= 3600, message)
+    return seconds
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--pr', type=int, required=True)
@@ -145,16 +154,18 @@ def main():
     require(args.pr > 0 and all(re.fullmatch(r'[0-9a-f]{40}', v) for v in (args.head, args.base)),
             'Invalid PR/commit binding')
     expected = dict(repository=os.environ['GITHUB_REPOSITORY'], pr=args.pr, head=args.head, base=args.base)
-    deadline = time.monotonic()+900
-    while True:
+    deadline = time.monotonic() + wait_seconds()
+    while time.monotonic() < deadline:
         try:
             run_id = observe(expected)
             print(f"Verified trusted AI approval for PR #{args.pr} at {args.head}; review run {run_id}")
             return
         except PendingReview as error:
-            require(time.monotonic() < deadline, 'Timed out without verified AI review approval')
             print(str(error), flush=True)
-            time.sleep(10)
+            remaining = deadline - time.monotonic()
+            if remaining > 0:
+                time.sleep(min(10, remaining))
+    raise ValueError('Timed out without verified AI review approval')
 
 
 if __name__ == '__main__':
