@@ -1,7 +1,9 @@
 // lib/pages/admin/blog_draft_editor_page.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../services/blog_service.dart';
+import '../../widgets/blog_cover_image.dart';
 
 class BlogDraftEditorPage extends StatefulWidget {
   final String? postId;
@@ -17,8 +19,19 @@ class _BlogDraftEditorPageState extends State<BlogDraftEditorPage> {
   final _contentCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
   final _tagsCtrl = TextEditingController();
+  final _coverAltCtrl = TextEditingController();
+
+  /// 見出し画像。読み込み時・保存時の値から変わったときだけ保存内容に含める。
+  final _cover = BlogCoverDraft();
+
+  /// 画像を選んでからアップロードが終わるまで true。この間は保存・公開しない。
+  bool _isUploadingCover = false;
 
   bool _isLoading = false;
+
+  /// 既存記事の読み込みに失敗した (または見つからない)。空の欄で上書き保存
+  /// しないよう、再読み込みに成功するまで保存・公開・画像操作を止める。
+  String? _loadError;
   bool _isSaving = false;
   bool _isPublishing = false;
   bool _showPreview = false;
@@ -46,7 +59,86 @@ class _BlogDraftEditorPageState extends State<BlogDraftEditorPage> {
     _contentCtrl.dispose();
     _notesCtrl.dispose();
     _tagsCtrl.dispose();
+    _coverAltCtrl.dispose();
     super.dispose();
+  }
+
+  /// 既存記事の読み込み中、または読み込みに失敗している。
+  bool get _isLoadLocked => _isLoading || _loadError != null;
+
+  /// 保存・公開中、画像のアップロード中、または記事の読み込みが済んでいない。
+  bool get _isBusy =>
+      _isSaving || _isPublishing || _isUploadingCover || _isLoadLocked;
+
+  /// 保存・公開を始めてよいか。アップロード中や代替テキストの超過時は止める。
+  bool _canSubmit() {
+    if (_isBusy) {
+      if (_loadError != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('記事を読み込めていないため保存できません')),
+        );
+      } else if (_isUploadingCover) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('見出し画像のアップロードが終わるまでお待ちください')),
+        );
+      }
+      return false;
+    }
+    if (_cover.url != null &&
+        blogCoverAltLength(_coverAltCtrl.text) > blogCoverAltMaxLength) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('代替テキストは$blogCoverAltMaxLength文字以内にしてください'),
+        ),
+      );
+      return false;
+    }
+    return true;
+  }
+
+  Future<void> _pickCoverImage() async {
+    if (_isBusy) return;
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 2400,
+        imageQuality: 85,
+      );
+      if (picked == null || !mounted) return;
+      // 選択画面の表示中に保存・公開が始まっていたら何もしない。
+      if (_isBusy) return;
+      // 選んだ時点から (readAsBytes を含めて) 保存・公開を止める。
+      setState(() => _isUploadingCover = true);
+      final ext =
+          BlogService.headingImageExtension(picked.name, picked.mimeType);
+      final bytes = await picked.readAsBytes();
+      final url = await _service.uploadHeadingImage(bytes, extension: ext);
+      if (!mounted) return;
+      setState(() {
+        _cover.url = url;
+        // 別の画像の説明が残らないよう、差し替えに成功したら代替テキストを空にする。
+        _coverAltCtrl.clear();
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('❌ 画像のアップロード失敗: $e'),
+            backgroundColor: _red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isUploadingCover = false);
+    }
+  }
+
+  void _removeCoverImage() {
+    if (_isBusy) return;
+    setState(() {
+      _cover.url = null;
+      _coverAltCtrl.clear();
+    });
   }
 
   List<String> _parseTags(String raw) => raw
@@ -57,10 +149,16 @@ class _BlogDraftEditorPageState extends State<BlogDraftEditorPage> {
       .toList();
 
   Future<void> _fetchPost() async {
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
     try {
       final post = await _service.fetchPost(widget.postId!);
-      if (post != null && mounted) {
+      if (!mounted) return;
+      if (post == null) {
+        setState(() => _loadError = '記事が見つかりません (削除された可能性があります)');
+      } else {
         setState(() {
           _titleCtrl.text = post['title'] as String? ?? '';
           _contentCtrl.text = post['content'] as String? ?? '';
@@ -73,10 +171,14 @@ class _BlogDraftEditorPageState extends State<BlogDraftEditorPage> {
           if (rawTags is List && rawTags.isNotEmpty) {
             _tagsCtrl.text = rawTags.join(', ');
           }
+          final coverAlt = post['cover_image_alt'] as String? ?? '';
+          _cover.load(blogCoverImageUrl(post), coverAlt);
+          _coverAltCtrl.text = coverAlt;
         });
       }
     } catch (e) {
       if (mounted) {
+        setState(() => _loadError = '記事の読み込みに失敗しました: $e');
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('❌ 読み込み失敗: $e'), backgroundColor: _red),
         );
@@ -87,7 +189,22 @@ class _BlogDraftEditorPageState extends State<BlogDraftEditorPage> {
   }
 
   Future<String?> _ensureSaved() async {
-    if (_activePostId != null) return _activePostId;
+    if (_activePostId != null) {
+      // 既存記事は本文を自動保存しない (従来どおり) が、見出し画像は公開先
+      // (dev.to main_image / OGP) に載るため、公開前に画像欄だけ反映する。
+      // 画像欄を変更していなければ何も送らない。
+      final change = _cover.pendingChange(_coverAltCtrl.text);
+      if (change != null) {
+        await _service.updatePost(
+          id: _activePostId!,
+          coverImageUrl: change.url,
+          coverImageAlt: change.url == null ? null : change.alt,
+          clearCoverImage: change.url == null,
+        );
+        _cover.markSaved(change);
+      }
+      return _activePostId;
+    }
     final title = _titleCtrl.text.trim();
     if (title.isEmpty) {
       if (mounted) {
@@ -97,24 +214,34 @@ class _BlogDraftEditorPageState extends State<BlogDraftEditorPage> {
       }
       return null;
     }
+    final cover = BlogCoverChange(
+      _cover.url,
+      _cover.url == null ? '' : _coverAltCtrl.text.trim(),
+    );
     final saved = await _service.insertPost(
       title: title,
       content: _contentCtrl.text,
       targetPlatforms: _targetPlatforms,
       tags: _parseTags(_tagsCtrl.text),
       notes: _notesCtrl.text.trim(),
+      coverImageUrl: cover.url,
+      coverImageAlt: cover.alt,
     );
     final post = saved['post'];
     final id = saved['id']?.toString() ??
         (post is Map ? post['id']?.toString() : null) ??
         '';
     if (id.isNotEmpty) {
-      setState(() => _savedPostId = id);
+      setState(() {
+        _savedPostId = id;
+        _cover.markSaved(cover);
+      });
     }
     return id.isEmpty ? null : id;
   }
 
   Future<void> _saveDraft() async {
+    if (!_canSubmit()) return;
     final title = _titleCtrl.text.trim();
     if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -125,6 +252,8 @@ class _BlogDraftEditorPageState extends State<BlogDraftEditorPage> {
     setState(() => _isSaving = true);
     try {
       if (_activePostId != null) {
+        // 画像欄を変更していなければ cover 項目は送らない (他で消した画像を戻さない)。
+        final change = _cover.pendingChange(_coverAltCtrl.text);
         await _service.updatePost(
           id: _activePostId!,
           title: title,
@@ -132,20 +261,35 @@ class _BlogDraftEditorPageState extends State<BlogDraftEditorPage> {
           targetPlatforms: _targetPlatforms,
           tags: _parseTags(_tagsCtrl.text),
           notes: _notesCtrl.text.trim(),
+          coverImageUrl: change?.url,
+          coverImageAlt: change?.url == null ? null : change!.alt,
+          clearCoverImage: change != null && change.url == null,
         );
+        if (change != null) _cover.markSaved(change);
       } else {
+        final cover = BlogCoverChange(
+          _cover.url,
+          _cover.url == null ? '' : _coverAltCtrl.text.trim(),
+        );
         final saved = await _service.insertPost(
           title: title,
           content: _contentCtrl.text,
           targetPlatforms: _targetPlatforms,
           tags: _parseTags(_tagsCtrl.text),
           notes: _notesCtrl.text.trim(),
+          coverImageUrl: cover.url,
+          coverImageAlt: cover.alt,
         );
         final post = saved['post'];
         final id = saved['id']?.toString() ??
             (post is Map ? post['id']?.toString() : null) ??
             '';
-        if (id.isNotEmpty) setState(() => _savedPostId = id);
+        if (id.isNotEmpty) {
+          setState(() {
+            _savedPostId = id;
+            _cover.markSaved(cover);
+          });
+        }
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -167,6 +311,7 @@ class _BlogDraftEditorPageState extends State<BlogDraftEditorPage> {
   }
 
   Future<void> _publishNow() async {
+    if (!_canSubmit()) return;
     final title = _titleCtrl.text.trim();
     if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -199,7 +344,7 @@ class _BlogDraftEditorPageState extends State<BlogDraftEditorPage> {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || !_canSubmit()) return;
     setState(() => _isPublishing = true);
     try {
       final postId = await _ensureSaved();
@@ -218,6 +363,20 @@ class _BlogDraftEditorPageState extends State<BlogDraftEditorPage> {
         if (qiitaOk) 'Qiita',
         if (devtoOk) 'dev.to',
       ].join(' + ');
+      if (platforms.isNotEmpty && res['status_updated'] != true) {
+        // 外部へは投稿できたが、記事の行が posted にならなかった
+        // (公開処理中に削除されたなど)。成功と表示して画面を閉じない。
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '⚠️ $platforms へ投稿しましたが、記事の状態を「公開済み」に更新できませんでした。'
+              '記事が削除されていないか確認してください',
+            ),
+            backgroundColor: _red,
+          ),
+        );
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content:
@@ -278,7 +437,9 @@ class _BlogDraftEditorPageState extends State<BlogDraftEditorPage> {
                   ),
                 )
               : TextButton.icon(
-                  onPressed: _publishNow,
+                  onPressed: _isSaving || _isUploadingCover || _isLoadLocked
+                      ? null
+                      : _publishNow,
                   icon: const Icon(Icons.send, color: _orange, size: 18),
                   label: const Text(
                     '公開',
@@ -298,7 +459,9 @@ class _BlogDraftEditorPageState extends State<BlogDraftEditorPage> {
                   ),
                 )
               : TextButton.icon(
-                  onPressed: _saveDraft,
+                  onPressed: _isPublishing || _isUploadingCover || _isLoadLocked
+                      ? null
+                      : _saveDraft,
                   icon: const Icon(Icons.save, color: Colors.white70, size: 18),
                   label: const Text(
                     '保存',
@@ -310,9 +473,35 @@ class _BlogDraftEditorPageState extends State<BlogDraftEditorPage> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(color: _orange))
-          : _showPreview
-              ? _buildPreview()
-              : _buildEditor(),
+          : _loadError != null
+              ? _buildLoadError()
+              : _showPreview
+                  ? _buildPreview()
+                  : _buildEditor(),
+    );
+  }
+
+  Widget _buildLoadError() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              _loadError!,
+              key: const Key('blog_editor_load_error'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white70, height: 1.5),
+            ),
+            const SizedBox(height: 16),
+            OutlinedButton(
+              onPressed: _fetchPost,
+              child: const Text('再読み込み'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -331,6 +520,16 @@ class _BlogDraftEditorPageState extends State<BlogDraftEditorPage> {
               height: 1.5,
             ),
             decoration: _inputDeco('タイトル *'),
+          ),
+          const SizedBox(height: 12),
+          BlogHeadingImageField(
+            url: _cover.url,
+            altController: _coverAltCtrl,
+            uploading: _isUploadingCover,
+            enabled: !_isSaving && !_isPublishing,
+            onPick: _pickCoverImage,
+            onRemove: _removeCoverImage,
+            dark: true,
           ),
           const SizedBox(height: 12),
           _buildPlatformSelector(),
