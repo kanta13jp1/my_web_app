@@ -9,6 +9,7 @@ import 'package:my_web_app/pages/asset_management_page.dart';
 import 'package:my_web_app/services/asset_liability_repository.dart';
 import 'package:my_web_app/services/mirror_tombstone_store.dart';
 import 'package:my_web_app/services/asset_sync_dirty_keys_store.dart';
+import 'package:my_web_app/services/asset_sync_timestamp_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -481,6 +482,8 @@ void main() {
   });
 
   testWidgets('same owner applies deleted ID and retains other data', (tester) async {
+    // This case exercises upload of a previously timestamped domain.
+    await const AssetSyncTimestampStore().markChanged('debt_payment_day_overrides');
     final auth = _Auth();
     final mirror = _Transport();
     final deleted = _DeletedTransport();

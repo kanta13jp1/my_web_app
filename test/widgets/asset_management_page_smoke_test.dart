@@ -4232,7 +4232,7 @@ void main() {
     testWidgets('Phase B flag on: same-key conflict adopts server (LWW)', (
       tester,
     ) async {
-      // ローカルに gold(group=old / タイムスタンプ未記録) があり、サーバに同じ
+      // ローカルに gold(group=old / ミラーより古い更新時刻) があり、サーバに同じ
       // gold(group=new) がある衝突状態。union マージでは衝突キーの採否のみフラグで変わる。
       SharedPreferences.setMockInitialValues(<String, Object>{
         'asset_watchlist_entries_v1': jsonEncode(<Map<String, dynamic>>[
@@ -4243,6 +4243,9 @@ void main() {
             'addedAt': DateTime.utc(2026, 1, 1).toIso8601String(),
           },
         ]),
+        AssetSyncTimestampStore.prefsKey: _olderLocalTimestamps(
+          'watchlist_entries',
+        ),
       });
       await tester.binding.setSurfaceSize(const Size(1200, 2400));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -4299,6 +4302,9 @@ void main() {
           'asset_sync_dirty_keys_v1': jsonEncode(<String, dynamic>{
             'watchlist_entries': <String>['gold'],
           }),
+          AssetSyncTimestampStore.prefsKey: _olderLocalTimestamps(
+            'watchlist_entries',
+          ),
         });
         await tester.binding.setSurfaceSize(const Size(1200, 2400));
         addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -4361,6 +4367,9 @@ void main() {
           'asset_sync_dirty_keys_v1': jsonEncode(<String, dynamic>{
             'revolving_credit_configs': <String>['dirty_card'],
           }),
+          AssetSyncTimestampStore.prefsKey: _olderLocalTimestamps(
+            'revolving_credit_configs',
+          ),
         });
         await tester.binding.setSurfaceSize(const Size(1200, 2400));
         addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -4404,6 +4413,9 @@ void main() {
           'asset_sync_dirty_keys_v1': jsonEncode(<String, dynamic>{
             'debt_payment_day_overrides': <String>['dirty_debt'],
           }),
+          AssetSyncTimestampStore.prefsKey: _olderLocalTimestamps(
+            'debt_payment_day_overrides',
+          ),
         });
         final repo = _FakeDebtOverrideRepository(<String, int>{
           'dirty_debt': 10,
@@ -4435,7 +4447,103 @@ void main() {
       },
     );
 
-    testWidgets('Phase B flag off (default): same-key conflict keeps local', (
+    testWidgets('Phase B legacy debt union saves locally without uploading', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final repo = _FakeDebtOverrideRepository({'shared': 10, 'local': 11});
+      await tester.binding.setSurfaceSize(const Size(1200, 2400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AssetManagementPage(
+            assetLiabilityRepository: repo,
+            debugMirrorReadsAuthoritative: true,
+            debugDebtOverridesMirror: const {'shared': 20, 'remote': 21},
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+          repo.savedDebtOverrides, {'shared': 10, 'local': 11, 'remote': 21});
+      // _mirrorDebtPaymentDayOverrides marks the timestamp even when logged out.
+      expect(
+        await const AssetSyncTimestampStore().loadTimestamp(
+          'debt_payment_day_overrides',
+        ),
+        isNull,
+      );
+      await _unmount(tester);
+    });
+
+    testWidgets(
+      'Phase B flag on: untimestamped legacy local keeps local and stays '
+      'untimestamped',
+      (tester) async {
+        // 更新時刻の無い旧ローカル値は LWW 判定できないため保護する。ミラーにだけ
+        // ある silver は追加されるが、旧値に時刻を付与して「比較済み」にはしない
+        // (付与すると次回以降の書き戻しで旧値がサーバへ送られ得る)。
+        SharedPreferences.setMockInitialValues(<String, Object>{
+          'asset_watchlist_entries_v1': jsonEncode(<Map<String, dynamic>>[
+            <String, dynamic>{
+              'assetType': 'gold',
+              'group': 'legacy_gold',
+              'memo': '',
+              'addedAt': DateTime.utc(2026, 1, 1).toIso8601String(),
+            },
+          ]),
+        });
+        await tester.binding.setSurfaceSize(const Size(1200, 2400));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: AssetManagementPage(
+              debugMirrorReadsAuthoritative: true,
+              debugWatchlistMirror: AssetWatchlistService.encodeMirrorValue(
+                <AssetWatchlistEntry>[
+                  AssetWatchlistEntry(
+                    assetType: 'gold',
+                    group: 'server_gold',
+                    memo: '',
+                    addedAt: DateTime.utc(2026, 6, 14),
+                  ),
+                  AssetWatchlistEntry(
+                    assetType: 'silver',
+                    group: 'server_silver',
+                    memo: '',
+                    addedAt: DateTime.utc(2026, 6, 14),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pump(const Duration(milliseconds: 300));
+
+        final synced = await const AssetWatchlistService().loadEntries();
+        expect(
+          synced.firstWhere((e) => e.assetType == 'gold').group,
+          'legacy_gold',
+        );
+        expect(
+          synced.firstWhere((e) => e.assetType == 'silver').group,
+          'server_silver',
+        );
+        expect(
+          await const AssetSyncTimestampStore().loadTimestamp(
+            'watchlist_entries',
+          ),
+          isNull,
+        );
+
+        await _unmount(tester);
+      },
+    );
+
+    testWidgets('Phase B flag off (rollback): same-key conflict keeps local', (
       tester,
     ) async {
       SharedPreferences.setMockInitialValues(<String, Object>{
@@ -4454,7 +4562,8 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: AssetManagementPage(
-            // debugMirrorReadsAuthoritative 未指定 = 既定 OFF。
+            // dart-define=false 相当 (ロールバック時の挙動)。
+            debugMirrorReadsAuthoritative: false,
             debugWatchlistMirror: AssetWatchlistService.encodeMirrorValue(
               <AssetWatchlistEntry>[
                 AssetWatchlistEntry(
@@ -5376,6 +5485,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             home: AssetManagementPage(
+              debugMirrorReadsAuthoritative: false,
               debugWatchlistMirror: AssetWatchlistService.encodeMirrorValue(
                 <AssetWatchlistEntry>[
                   AssetWatchlistEntry(
@@ -6906,4 +7016,12 @@ void main() {
     },
     timeout: const Timeout(Duration(minutes: 2)),
   );
+}
+
+/// LWW テスト用: [prefKey] のローカル更新時刻をミラー (テスト注入時は現在時刻)
+/// より古い時刻で記録した `AssetSyncTimestampStore` の保存値。
+String _olderLocalTimestamps(String prefKey) {
+  return jsonEncode(<String, String>{
+    prefKey: DateTime.utc(2026, 1, 1).toIso8601String(),
+  });
 }

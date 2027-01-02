@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_web_app/services/asset_mirror_read_policy.dart';
+import 'package:my_web_app/services/asset_pref_mirror_prefetch.dart';
 
 void main() {
   group('resolveMirrorRead (last-write-wins)', () {
@@ -94,6 +95,32 @@ void main() {
       expect(AssetMirrorReadPolicy.authoritative, isTrue);
     });
 
+    test(
+        'legacy local adopts mirror when the domain opts in '
+        '(recurring fixed costs)', () {
+      expect(
+        resolveMirrorRead(
+          hasLocal: true,
+          hasMirror: true,
+          localUpdatedAt: null,
+          mirrorUpdatedAt: t1,
+          adoptMirrorWhenLocalUntimestamped: true,
+        ),
+        AssetMirrorAdoption.adoptMirror,
+      );
+      // 比較可能な時刻がある場合は opt-in に関係なく通常の LWW。
+      expect(
+        resolveMirrorRead(
+          hasLocal: true,
+          hasMirror: true,
+          localUpdatedAt: t2,
+          mirrorUpdatedAt: t1,
+          adoptMirrorWhenLocalUntimestamped: true,
+        ),
+        AssetMirrorAdoption.keepLocal,
+      );
+    });
+
     test('both timestamps null → keep existing local', () {
       expect(
         resolveMirrorRead(
@@ -107,7 +134,7 @@ void main() {
     });
   });
 
-  group('mergeMirrorMap (per-key LWW)', () {
+  group('mergeMirrorMap (union + per-key dirty guard)', () {
     final t1 = DateTime.utc(2026, 6, 14, 10);
     final t2 = DateTime.utc(2026, 6, 14, 11);
 
@@ -123,7 +150,7 @@ void main() {
       expect(result.adoptedKeys, {'remote'});
     });
 
-    test('dirty keys prevent overwrite and resurrection', () {
+    test('keys passed as dirty are neither overwritten nor added', () {
       final result = mergeMirrorMap<String, int>(
         local: const {'edited': 1},
         mirror: const {'edited': 2, 'removed': 3, 'clean': 4},
@@ -133,6 +160,24 @@ void main() {
       );
       expect(result.merged, {'edited': 1, 'clean': 4});
       expect(result.adoptedKeys, {'clean'});
+      expect(result.keptLocalKeys, {'edited'});
+    });
+
+    test(
+        'page callers pass only local dirty keys, so a dirty key missing '
+        'locally is resurrected from the mirror (existing behavior)', () {
+      const local = {'edited': 1};
+      const dirty = {'edited', 'removed'};
+      final result = mergeMirrorMap<String, int>(
+        local: local,
+        mirror: const {'edited': 2, 'removed': 3},
+        // 資産ページの呼び出しと同じ絞り込み。
+        dirtyKeys: dirty.where(local.containsKey).toSet(),
+        tombstonedKeys: const {},
+        adoptConflicts: (_) => fail('Dirty keys must bypass LWW'),
+      );
+      expect(result.merged, {'edited': 1, 'removed': 3});
+      expect(result.adoptedKeys, {'removed'});
     });
 
     test('tombstones block mirror values without deleting local values', () {
@@ -147,7 +192,9 @@ void main() {
       expect(result.adoptedKeys, isEmpty);
     });
 
-    test('each collision uses its own timestamps', () {
+    test(
+        'adoptConflicts is evaluated per key (helper capability; the page '
+        'currently passes one domain-level decision)', () {
       final localTimes = <String, DateTime?>{
         'a': t1,
         'b': t2,
@@ -176,6 +223,36 @@ void main() {
       );
       expect(result.merged, {'a': 10, 'b': 2, 'tie': 3, 'legacy': 4});
       expect(result.adoptedKeys, {'a'});
+      expect(result.keptLocalKeys, {'b', 'tie', 'legacy'});
+    });
+
+    test('equal local and mirror values are not reported as kept local', () {
+      final result = mergeMirrorMap<String, int>(
+        local: const {'same': 1, 'diff': 2},
+        mirror: const {'same': 1, 'diff': 3},
+        dirtyKeys: const {},
+        tombstonedKeys: const {},
+        adoptConflicts: (_) => false,
+      );
+      expect(result.keptLocalKeys, {'diff'});
+    });
+
+    test('valueEquals compares values of types without operator ==', () {
+      final result = mergeMirrorMap<String, List<int>>(
+        local: {
+          'same': [1],
+          'diff': [2],
+        },
+        mirror: {
+          'same': [1],
+          'diff': [3],
+        },
+        dirtyKeys: const {},
+        tombstonedKeys: const {},
+        adoptConflicts: (_) => false,
+        valueEquals: (a, b) => a.join(',') == b.join(','),
+      );
+      expect(result.keptLocalKeys, {'diff'});
     });
 
     test('rejected collisions preserve nullable values and inputs', () {
@@ -192,6 +269,127 @@ void main() {
       expect(result.adoptedKeys, {2});
       expect(local, {1: null});
       expect(mirror, {1: 'remote', 2: 'new'});
+    });
+  });
+
+  group('isUntimestampedLocalProtected (legacy write-back guard)', () {
+    final t1 = DateTime.utc(2026, 6, 14, 10);
+
+    test('flag on + local without timestamp + mirror → protected', () {
+      expect(
+        isUntimestampedLocalProtected(
+          authoritative: true,
+          hasLocal: true,
+          hasMirror: true,
+          localUpdatedAt: null,
+        ),
+        isTrue,
+      );
+    });
+
+    test('timestamped local, no local, no mirror or flag off → not protected',
+        () {
+      expect(
+        isUntimestampedLocalProtected(
+          authoritative: true,
+          hasLocal: true,
+          hasMirror: true,
+          localUpdatedAt: t1,
+        ),
+        isFalse,
+      );
+      expect(
+        isUntimestampedLocalProtected(
+          authoritative: true,
+          hasLocal: false,
+          hasMirror: true,
+          localUpdatedAt: null,
+        ),
+        isFalse,
+      );
+      expect(
+        isUntimestampedLocalProtected(
+          authoritative: true,
+          hasLocal: true,
+          hasMirror: false,
+          localUpdatedAt: null,
+        ),
+        isFalse,
+      );
+      expect(
+        isUntimestampedLocalProtected(
+          authoritative: false,
+          hasLocal: true,
+          hasMirror: true,
+          localUpdatedAt: null,
+        ),
+        isFalse,
+      );
+    });
+  });
+
+  group('describeUnpaidSyncSource', () {
+    test('status without a verified read never claims server confirmation', () {
+      const outcomes = <String, AssetMirrorRestoreOutcome>{};
+      expect(
+        describeUnpaidSyncSource(
+          status: AssetPrefMirrorPrefetchStatus.loading,
+          outcomes: outcomes,
+        ),
+        '確認中',
+      );
+      expect(
+        describeUnpaidSyncSource(
+          status: AssetPrefMirrorPrefetchStatus.failed,
+          outcomes: outcomes,
+        ),
+        'ローカル表示中（サーバ未確認）',
+      );
+      expect(
+        describeUnpaidSyncSource(
+          status: AssetPrefMirrorPrefetchStatus.loggedOut,
+          outcomes: outcomes,
+        ),
+        '未ログイン（この端末のローカル値）',
+      );
+    });
+
+    test('verified read describes only the settings fetch', () {
+      expect(
+        describeUnpaidSyncSource(
+          status: AssetPrefMirrorPrefetchStatus.loaded,
+          outcomes: const {
+            '固定費': AssetMirrorRestoreOutcome(retainsLocal: false),
+          },
+        ),
+        '設定ミラー取得済み',
+      );
+    });
+
+    test('verified read with retained local values names the domains', () {
+      final label = describeUnpaidSyncSource(
+        status: AssetPrefMirrorPrefetchStatus.loaded,
+        outcomes: const {
+          '固定費': AssetMirrorRestoreOutcome(retainsLocal: false),
+          'リボ設定': AssetMirrorRestoreOutcome(retainsLocal: true),
+          '支払日': AssetMirrorRestoreOutcome(retainsLocal: true),
+        },
+      );
+      expect(label, '一部ローカル値（リボ設定・支払日）');
+    });
+
+    test('legacy protected local values are called out', () {
+      final label = describeUnpaidSyncSource(
+        status: AssetPrefMirrorPrefetchStatus.loadedEmpty,
+        outcomes: const {
+          'リボ設定': AssetMirrorRestoreOutcome(
+            retainsLocal: true,
+            untimestampedLocal: true,
+          ),
+        },
+      );
+      expect(label, startsWith('一部ローカル値（リボ設定）'));
+      expect(label, contains('更新時刻のない旧ローカル値'));
     });
   });
 
