@@ -64,7 +64,6 @@ import '../pages/digest_queue_page.dart';
 import '../pages/edge_function_status_page.dart';
 import '../pages/edge_llm_playground_page.dart';
 import '../pages/election_strategy_page.dart';
-import '../pages/election_management_dashboard.dart';
 import '../pages/election_victory_page.dart';
 import '../pages/email_cleanup_page.dart';
 import '../pages/gemini_university_v2_page.dart';
@@ -506,27 +505,20 @@ List<HomeToolEntry> buildHomeToolCatalog({
       onOpen: (context) => _pushPage(context, const ElectionStrategyPage()),
     ),
     HomeToolEntry(
-      id: 'election-dashboard',
-      sectionId: 'special',
-      title: '選挙管理ダッシュボード',
-      subtitle: 'AI分析・議員KPI・スケジュール時系列を統合管理',
-      icon: Icons.dashboard,
-      color: const Color(0xFF3D5AFE),
-      keywords: const <String>['選挙', 'ダッシュボード', 'KPI', '議員', '統一地方選'],
-      onOpen: (context) =>
-          _pushPage(context, const ElectionManagementDashboard()),
-    ),
-    HomeToolEntry(
       id: 'local-election-700',
       sectionId: 'special',
       title: '2027 統一地方選 700必達管理室',
-      subtitle: '県連KPI・AI取得日程・候補者アラートを一つの管理室で確認する',
+      subtitle: '県連KPI・候補者アラートと出典付きの目標・選挙日程を確認する',
       icon: Icons.how_to_vote,
       color: Colors.green,
       keywords: const <String>[
         '統一地方選',
         '700',
         '地方議員',
+        '選挙',
+        'ダッシュボード',
+        'KPI',
+        '議員',
         'local election',
         'schedule',
         'candidate',

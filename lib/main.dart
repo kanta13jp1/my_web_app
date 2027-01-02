@@ -929,7 +929,7 @@ Route<dynamic> generateAppRoute(
     case '/election-dashboard':
       return MaterialPageRoute(
         builder: (_) => const ElectionManagementDashboard(),
-        settings: const RouteSettings(name: '/election-dashboard'),
+        settings: settings,
       );
     case '/local-election-700':
     case '/local-election-schedule':
