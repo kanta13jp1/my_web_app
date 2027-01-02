@@ -20,7 +20,7 @@
   .gauge{height:14px;background:rgba(0,0,0,.45);border-radius:7px;overflow:hidden;margin:3px 0 9px;border:1px solid rgba(255,255,255,.7)}
   .gauge>div{height:100%;width:100%}
   #help{position:absolute;right:96px;bottom:16px;background:rgba(0,0,0,.45);padding:8px 12px;border-radius:8px;font-size:13px;line-height:1.6}
-  #feed{position:absolute;right:16px;top:120px;text-align:right;font-size:14px}
+  #feed{position:absolute;right:16px;top:172px;text-align:right;font-size:14px}
   #feed div{background:rgba(0,0,0,.5);padding:3px 10px;border-radius:6px;margin-bottom:4px}
   #mode{position:absolute;left:16px;top:14px;font-size:13px;background:rgba(0,0,0,.45);padding:4px 10px;border-radius:6px}
   #center{position:absolute;top:38%;width:100%;text-align:center;font-size:44px;font-weight:bold;text-shadow:0 3px 8px #000}
@@ -31,7 +31,7 @@
   button{font:inherit;font-size:20px;font-weight:bold;padding:10px 34px;margin:14px 8px 0;border:none;border-radius:30px;cursor:pointer;background:#f3e9d8;color:#3a2a1c;box-shadow:0 4px 0 #9c8466}
   button:hover{background:#fff}
   .hidden{display:none!important}
-  #muteBtn,#pauseBtn,#hubLink{position:fixed;z-index:20;background:rgba(36,26,18,.88);color:#fff;border:1px solid rgba(255,255,255,.55);border-radius:999px;padding:7px 13px;font-size:13px;text-decoration:none;cursor:pointer} #muteBtn{right:12px;bottom:12px} #pauseBtn{left:12px;top:226px} #hubLink{left:12px;top:52px} #touch{position:fixed;inset:auto 0 64px 0;display:none;justify-content:space-between;padding:0 18px;z-index:15;pointer-events:none} #touch button{pointer-events:auto;width:92px;height:92px;border-radius:50%;opacity:.82;font-size:15px} @media(pointer:coarse){#touch{display:flex}#help{display:none}#status{bottom:172px;width:170px}#feed{top:168px}} #minimap{position:fixed;left:12px;top:106px;width:112px;height:112px;border:2px solid rgba(255,255,255,.7);border-radius:8px;z-index:14;pointer-events:none;background:#d8cdbb;opacity:.94}#bigBtn{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:16;margin:0;padding:10px 22px;font-size:16px;white-space:nowrap}#bigBtn:disabled{opacity:.45;cursor:default}@media(pointer:coarse){#minimap{width:84px;height:84px;top:100px}#bigBtn{bottom:168px;font-size:14px;padding:8px 16px}}@media(max-width:820px){#top{left:auto;right:10px;transform:none;width:min(430px,calc(100vw - 168px))}#timer{font-size:30px}#mode{font-size:12px;white-space:nowrap}#feed{top:168px}#minimap{width:84px;height:84px;top:100px}#pauseBtn{top:194px}} #histWrap{margin-top:10px}#hist{width:min(640px,92vw);height:auto;aspect-ratio:640/180;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.35);border-radius:10px}#histCap{font-size:13px;opacity:.92;margin-top:4px;line-height:1.6} #momentum{font-size:12px;font-weight:bold;text-shadow:0 1px 3px #000;margin:2px auto 0;min-height:15px;width:fit-content;padding:2px 10px;border-radius:999px;background:rgba(0,0,0,.5)} #momentum:empty{background:none;padding:0} #help{transition:opacity .8s} #help.dim{opacity:.32} #err{position:fixed;left:0;right:0;bottom:0;background:#a00;color:#fff;font:12px monospace;padding:4px;white-space:pre-wrap}
+  #muteBtn,#pauseBtn,#hubLink{position:fixed;z-index:20;background:rgba(36,26,18,.88);color:#fff;border:1px solid rgba(255,255,255,.55);border-radius:999px;padding:7px 13px;font-size:13px;text-decoration:none;cursor:pointer} #muteBtn{right:12px;bottom:12px} #pauseBtn{left:12px;top:226px} #hubLink{left:12px;top:52px} #touch{position:fixed;inset:auto 0 64px 0;display:none;justify-content:space-between;padding:0 18px;z-index:15;pointer-events:none} #touch button{pointer-events:auto;width:92px;height:92px;border-radius:50%;opacity:.82;font-size:15px} @media(pointer:coarse){#touch{display:flex}#help{display:none}#status{bottom:172px;width:170px}#feed{top:204px}} #minimap{position:fixed;left:12px;top:106px;width:112px;height:112px;border:2px solid rgba(255,255,255,.7);border-radius:8px;z-index:14;pointer-events:none;background:#d8cdbb;opacity:.94}#bigBtn{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:16;margin:0;padding:10px 22px;font-size:16px;white-space:nowrap}#bigBtn:disabled{opacity:.45;cursor:default}@media(pointer:coarse){#minimap{width:84px;height:84px;top:100px}#bigBtn{bottom:168px;font-size:14px;padding:8px 16px}}@media(max-width:820px){#top{left:auto;right:10px;transform:none;width:min(430px,calc(100vw - 168px))}#timer{font-size:30px}#mode{font-size:12px;white-space:nowrap}#feed{top:204px}#minimap{width:84px;height:84px;top:100px}#pauseBtn{top:194px}} #histWrap{margin-top:10px}#hist{width:min(640px,92vw);height:auto;aspect-ratio:640/180;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.35);border-radius:10px}#histCap{font-size:13px;opacity:.92;margin-top:4px;line-height:1.6} #momentum{font-size:12px;font-weight:bold;text-shadow:0 1px 3px #000;margin:2px auto 0;min-height:15px;width:fit-content;padding:2px 10px;border-radius:999px;background:rgba(0,0,0,.5)} #momentum:empty{background:none;padding:0} #help{transition:opacity .8s} #help.dim{opacity:.32} #err{position:fixed;left:0;right:0;bottom:0;background:#a00;color:#fff;font:12px monospace;padding:4px;white-space:pre-wrap}
   /* 第8回: 終盤10秒の強調（タイマー脈動＋バッジ。ポーズ/結果ではJS側で外す） */
   #timer.last10{color:#ffd45a;animation:last10Pulse .5s ease-in-out infinite alternate}
   @keyframes last10Pulse{from{transform:scale(1)}to{transform:scale(1.14)}}
@@ -39,6 +39,7 @@
   #last10.on{visibility:visible}
   #last10 span{display:inline-block;background:#c0392b;color:#fff;font-size:15px;font-weight:bold;padding:1px 16px;border-radius:999px;box-shadow:0 2px 6px rgba(0,0,0,.55);letter-spacing:1px}
   #momentum.last10{outline:2px solid #ffd45a}
+  #pace{font-size:12px;font-weight:bold;text-shadow:0 1px 3px #000;margin:3px auto 0;min-height:15px;width:fit-content;max-width:92vw;padding:2px 10px;border-radius:999px;background:rgba(0,0,0,.5);line-height:1.5} #pace:empty{background:none;padding:0} @media(max-width:480px){#pace{font-size:11px}}
   @media(prefers-reduced-motion:reduce){#timer.last10{animation:none}}
   /* 第8回: 結果画面の重なり解消。統計は独立ブロック、画面に収まらなければスクロール。
      ランキングUI(muse-games-score.js)は top:70% 固定で統計行と重なっていたため、
@@ -62,7 +63,7 @@
   <div id="top">
     <div id="timer">1:30</div><div id="last10" aria-live="polite"><span>ラスト10秒！</span></div>
     <div id="bar"><div id="barA"></div><div id="barB"></div><div id="vsMark"></div></div>
-    <div id="pct"><span id="pctA" style="color:var(--a)">青磁 0.0%</span><span id="pctB" style="color:var(--b)">柿釉 0.0%</span></div><div id="momentum"></div>
+    <div id="pct"><span id="pctA" style="color:var(--a)">青磁 0.0%</span><span id="pctB" style="color:var(--b)">柿釉 0.0%</span></div><div id="momentum"></div><div id="pace" aria-live="off"></div>
   </div>
   <div id="mode"></div>
   <div id="feed"></div>
@@ -81,7 +82,7 @@
   <h2>～ 釉薬（うわぐすり）3対3 塗り合いバトル ～</h2>
   <p>あなたは<b style="color:var(--a)">青磁チーム</b>の急須。注ぎ口から釉薬を注いで床を塗ろう！<br>
      90秒後、<b>塗った面積（％）</b>が多いチームの勝ち。</p>
-  <p style="font-size:14px;opacity:.85">WASD / 矢印：移動　マウス：狙う　左クリック長押し：注ぐ　Space：大注ぎ（タンク50で扇状に9発）　C：カメラ切替　P / Esc：ポーズ<br>結果画面の共有リンクには目標スコアが入ります。開いた人は同じseed条件でそのスコア超えに挑戦できます（非同期対戦）。<br>左上のミニマップで塗り分布と全員の位置が見えます。試合中は上のバー下に直近10秒の勢い（塗りの伸び）が出て、残り10秒以下ではタイマーが脈動して「ラスト○秒」バッジが出ます。結果画面に割った数・塗り返したマス数と、拡大した塗り%推移グラフ（1秒ごと、逆転回数・最大リード・最終10秒の伸びつき）が出ます。操作ヘルプは開始12秒後に薄くなり、ポーズで戻ります。<br>スマホ：左ボタンで移動方向、右ボタン長押しで注ぐ<br>2人対戦：1PはWASD＋マウス、2P（柿釉）は矢印キー移動＋「/」長押しで注ぐ（向き＝移動方向）<br>
+  <p style="font-size:14px;opacity:.85">WASD / 矢印：移動　マウス：狙う　左クリック長押し：注ぐ　Space：大注ぎ（タンク50で扇状に9発）　C：カメラ切替　P / Esc：ポーズ<br>結果画面の共有リンクには目標スコアが入ります。開いた人は同じseed条件でそのスコア超えに挑戦できます（非同期対戦）。<br>左上のミニマップで塗り分布と全員の位置が見えます。試合中は上のバー下に直近10秒の勢い（塗りの伸び）と、そのペースが続いた場合の終了時の差の投影（単純な線形投影）が出て、残り10秒以下ではタイマーが脈動して「ラスト○秒」バッジが出ます。結果画面の「挑戦リンクをコピー」で同じseed・目標スコア入りのリンクを渡せます。結果画面に割った数・塗り返したマス数と、拡大した塗り%推移グラフ（1秒ごと、逆転回数・最大リード・最終10秒の伸びつき）が出ます。操作ヘルプは開始12秒後に薄くなり、ポーズで戻ります。<br>スマホ：左ボタンで移動方向、右ボタン長押しで注ぐ<br>2人対戦：1PはWASD＋マウス、2P（柿釉）は矢印キー移動＋「/」長押しで注ぐ（向き＝移動方向）<br>
      自分の色の上は速く動けて釉薬が早く溜まる。相手の色の上は遅くなり、少しずつ傷む。<br>
      相手に釉薬を当てると耐久が減り、0になると割れて3秒後に窯元（陣地）で復活。</p>
   <p style="font-size:12px;opacity:.65">素材・音源はすべてコード生成。3D描画にthree.js（MIT License）を使用。</p>
@@ -91,7 +92,7 @@
 <div id="result" class="overlay hidden">
   <h1 id="resTitle">勝利！</h1>
   <p id="resBody" style="font-size:24px"></p><div id="histWrap"><canvas id="hist" width="640" height="180"></canvas><div id="histCap">塗り%の推移（1秒ごと）　<span style="color:var(--a)">■青磁</span>　<span style="color:var(--b)">■柿釉</span>　黄色線=目標</div><div id="histStats"></div></div>
-  <div><button id="againBtn">もう一度</button><button id="titleBtn">タイトルへ</button></div>
+  <div><button id="againBtn">もう一度</button><button id="copyBtn" type="button">挑戦リンクをコピー</button><button id="titleBtn">タイトルへ</button></div>
 </div>
 
 <script type="importmap">
@@ -716,11 +717,12 @@ function endMatch() {
   else if (autoMode) title = `${a > b ? TEAM_NAMES[0] : TEAM_NAMES[1]}チームの勝ち！`;
   else title = a > b ? '勝利！' : '敗北…';
   document.getElementById('resTitle').textContent = title;
+  document.getElementById('copyBtn').textContent = '挑戦リンクをコピー';
   const score = Math.round(a * 100);
   let best = 0; try { best = parseInt(localStorage.getItem('kyusuSplashBest') || '0', 10) || 0; } catch (e) {}
   const isRecord = !autoMode && !twoPlayer && score > best; // 2人対戦はベスト対象外
   if (isRecord) { best = score; try { localStorage.setItem('kyusuSplashBest', String(best)); } catch (e) {} }
-  const shareUrl = (roomCode ? `${location.origin}${location.pathname}?room=${roomCode}` : `${location.origin}${location.pathname}?seed=${seed}`) + `&vs=${score}`;
+  const shareUrl = window.__shareUrl = (roomCode ? `${location.origin}${location.pathname}?room=${roomCode}` : `${location.origin}${location.pathname}?seed=${seed}`) + `&vs=${score}`;
   const vsVerdict = !vsScore ? '' : score > vsScore ? `<br><span style="font-size:17px;color:#ffd45a">目標スコア ${vsScore} を超えた！</span>` : score === vsScore ? `<br><span style="font-size:17px">目標スコア ${vsScore} と同点</span>` : `<br><span style="font-size:17px">目標スコア ${vsScore} まであと ${vsScore - score}</span>`;
   document.getElementById('resBody').innerHTML =
     `<span style="color:var(--a)">青磁 ${ra}%</span>　vs　<span style="color:var(--b)">柿釉 ${rb}%</span>` +
@@ -763,6 +765,17 @@ function drawMinimap() {
     mmCtx.lineWidth = 1.4; mmCtx.strokeStyle = u === player ? '#ffffff' : (twoPlayer && u === player2) ? '#ffd45a' : 'rgba(0,0,0,.55)'; mmCtx.stroke();
   }
 }
+function paceProjection(a, b, momBase) {
+  if (!momBase || timeLeft <= 0) return null;
+  // 絶対%の線形投影は中盤で過大になるため、差だけを投影する
+  const diff = (a - b) + ((a - momBase[1]) - (b - momBase[2])) / 10 * timeLeft;
+  const cur = a - b;
+  let label;
+  if (Math.abs(diff) < 0.5) label = '接戦';
+  else if (Math.abs(cur) < 0.05 || Math.sign(diff) === Math.sign(cur)) label = '逃げ切り';
+  else label = '逆転';
+  return { diff, leader: diff >= 0 ? 0 : 1, label };
+}
 function updateHUD() {
   drawMinimap();
   const bb = $('bigBtn');
@@ -800,6 +813,10 @@ function updateHUD() {
   const momBase = [...history].reverse().find(h => h[0] <= elapsedNow - 10);
   $('momentum').innerHTML = (state === 'play' && momBase)
     ? `直近10秒の勢い　<span style="color:var(--a)">青磁 ${a - momBase[1] >= 0 ? '+' : ''}${(a - momBase[1]).toFixed(1)}%</span>　<span style="color:var(--b)">柿釉 ${b - momBase[2] >= 0 ? '+' : ''}${(b - momBase[2]).toFixed(1)}%</span>`
+    : '';
+  const pace = paceProjection(a, b, momBase);
+  $('pace').innerHTML = (state === 'play' && pace)
+    ? `ペース投影 <span style="color:${pace.leader ? 'var(--b)' : 'var(--a)'}">${TEAM_NAMES[pace.leader]}+${Math.abs(pace.diff).toFixed(1)}%差</span>（${pace.label}）`
     : '';
   $('help').classList.toggle('dim', state === 'play' && !paused && elapsedNow > 12);
   while (feedItems.length && feedItems[0].until < simTime) feedItems.shift();
@@ -905,6 +922,12 @@ drawRoom();
 function drawVs() { $('vsLine').textContent = vsScore ? `挑戦状: 目標スコア ${vsScore}（青磁 ${(vsScore / 100).toFixed(1)}%）を超えよう！同じseed条件です。` : ''; }
 drawVs();
 $('pauseBtn').onclick = e => { e.stopPropagation(); togglePause(); };
+$('copyBtn').onclick = async () => {
+  const url = window.__shareUrl || '';
+  if (!url) return;
+  try { await navigator.clipboard.writeText(url); $('copyBtn').textContent = 'コピーしました'; }
+  catch (e) { $('copyBtn').textContent = 'コピーできませんでした'; }
+};
 $('roomBtn').onclick = async () => {
   const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   roomCode = Array.from({ length: 6 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
@@ -945,7 +968,7 @@ if (autoMode) {
   }
 }
 updateCamera(0, true);
-window.__game = { bigPour, get state() { return state; }, get timeLeft() { return timeLeft; }, get twoPlayer() { return twoPlayer; }, get rings() { return rings.length; }, get room() { return roomCode; }, get seed() { return seed; }, get paused() { return paused; }, get last10() { return state === 'play' && !paused && Math.ceil(timeLeft) <= 10 && Math.ceil(timeLeft) > 0; }, get vsScore() { return vsScore; }, histStats, get historyLen() { return history.length; }, cam: () => camera.position.toArray(), pct: () => [pctOf(0), pctOf(1)], counts, units };
+window.__game = { bigPour, get state() { return state; }, get timeLeft() { return timeLeft; }, get twoPlayer() { return twoPlayer; }, get rings() { return rings.length; }, get room() { return roomCode; }, get seed() { return seed; }, get paused() { return paused; }, get last10() { return state === 'play' && !paused && Math.ceil(timeLeft) <= 10 && Math.ceil(timeLeft) > 0; }, get vsScore() { return vsScore; }, histStats, pace: () => { const e = MATCH_TIME - timeLeft; const mb = [...history].reverse().find(h => h[0] <= e - 10); return paceProjection(pctOf(0), pctOf(1), mb); }, get historyLen() { return history.length; }, cam: () => camera.position.toArray(), pct: () => [pctOf(0), pctOf(1)], counts, units };
 requestAnimationFrame(frame);
 </script>
 </body>
