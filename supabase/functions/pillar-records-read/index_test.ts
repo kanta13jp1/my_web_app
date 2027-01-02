@@ -12,9 +12,9 @@ async function makeHandler() {
     tokenSha256: await sha256Hex("test-token"),
     userId: "00000000-0000-4000-8000-000000000000",
   };
-  return createHandler(env, async (from, _to, itemKey) => {
-    if (itemKey === "no_smoking") return [];
-    return [{
+  return createHandler(env, (from, _to, itemKey) => {
+    if (itemKey === "no_smoking") return Promise.resolve([]);
+    return Promise.resolve([{
       record_date: from,
       item_key: "floor_zero",
       status: "done",
@@ -23,7 +23,7 @@ async function makeHandler() {
       source: "app",
       reported_at: "2026-12-27T12:00:00+09:00",
       updated_at: "2026-12-27T12:00:00+09:00",
-    }];
+    }]);
   });
 }
 
