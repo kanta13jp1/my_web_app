@@ -1,7 +1,15 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'none'; img-src 'self' data:; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Jev Mario Lab</title><link rel="stylesheet" href="style.css?v=student-1"></head>
+<title>Jev Mario Lab</title>
+  <meta name="description" content="Jev Mario Lab。操作を選ぶ速さを自分の回線で測る判断実験ページ。手動プレイとLightGBM＋探索の比較ができ、再現ゲームはROM不要です。">
+  <link rel="canonical" href="https://my-web-app-b67f4.web.app/labs/jev-mario">
+  <meta name="theme-color" content="#101828">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Jev Mario Lab">
+  <meta property="og:description" content="Jev Mario Lab。操作を選ぶ速さを自分の回線で測る判断実験ページ。手動プレイとLightGBM＋探索の比較ができ、再現ゲームはROM不要です。">
+  <meta property="og:url" content="https://my-web-app-b67f4.web.app/labs/jev-mario">
+<link rel="stylesheet" href="style.css?v=student-1"></head>
 <body><main>
 <header><p class="eyebrow">REAL-TIME DECISION LAB</p><h1>Jev × Mario</h1><p><a href="#shared-ranking">共有ランキングを見る</a> — 到達ステージ・累計スコア・所要時間</p><p>操作を選ぶ速さを、あなたの回線で測る。</p></header>
 <section id="reference-view" aria-label="ゲームと判断の比較画面"><label for="game-view">ゲームの表示</label><select id="game-view"><option value="game">ゲーム画面</option><option value="dashboard">ゲーム＋判断パネル（16:9）</option></select><canvas id="presentation" hidden tabindex="0" width="1280" height="720" aria-label="ゲームと実測の判断状況" role="img"></canvas><canvas tabindex="0" aria-label="ゲーム画面。矢印で移動、スペースでジャンプ、下矢印でしゃがむ" id="screen" width="256" height="240"></canvas><div id="touch-controls" class="buttons" aria-label="ゲーム操作"><button data-key="left" aria-label="左へ">←</button><button data-key="right" aria-label="右へ">→</button><button data-key="down" aria-label="しゃがむ・土管に入る">↓</button><button data-key="up" aria-label="つるを登る">↑</button><button data-key="carry">甲羅を持つ・離して投げる</button><button data-key="run">ダッシュ</button><button data-key="jump">ジャンプ</button></div><p id="decision-summary" role="status">手動またはLightGBM＋探索で開始できます。</p><div class="buttons"><button id="watch-student">LightGBM＋探索を開始</button><button id="watch-manual">手動で開始</button><button id="watch-stop">プレイを停止</button><button id="watch-record">判断パネル付きで録画</button></div><p>ゲーム画面と判断パネル付きの16:9表示を切り替えられます。現在はJev教師のLightGBM＋探索を使用します。DeepSeek蒸留モデルの再現ではありません。音声は初期ONで、開始操作後に再生します（参考動画は無音）。</p></section>
