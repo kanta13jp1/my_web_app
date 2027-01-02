@@ -25,6 +25,9 @@ const publicBlogRow: BlogPostRow = {
   posted_at: "2026-10-03T00:00:00Z",
   url: null,
   tags: ["regression"],
+  // Added by migration 20270102120000_add_blog_heading_image.sql.
+  cover_image_url: null,
+  cover_image_alt: null,
 };
 
 function schemaCheckedBlogClient() {

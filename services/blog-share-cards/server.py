@@ -40,6 +40,7 @@ class Post:
     title: str
     excerpt: str
     image: str | None = None
+    image_alt: str | None = None
 
     @property
     def url(self):
@@ -73,6 +74,23 @@ def article_image(markdown):
     return None
 
 
+def cover_image(post):
+    """The heading image chosen in the editor; core-hub only returns https URLs."""
+    url = str(post.get("coverImageUrl") or "").strip()
+    if not url.startswith("https://") or any(char.isspace() or ord(char) < 32 for char in url):
+        return None, None
+    # An empty host or a non-numeric port would break the card; fall back instead.
+    try:
+        target = urlsplit(url)
+        target.port
+    except ValueError:
+        return None, None
+    if not target.hostname:
+        return None, None
+    alt = " ".join(str(post.get("coverImageAlt") or "").split())
+    return url, alt or None
+
+
 def fetch_post(post_id):
     query = urlencode({"action": "blog.public.view", "format": "json", "id": post_id})
     try:
@@ -87,6 +105,10 @@ def fetch_post(post_id):
         raise ValueError("unexpected public article response")
     title = str(post.get("title") or "").strip() or "公式ブログの記事"
     excerpt = " ".join(str(post.get("excerpt") or "").split())[:200]
+    # Heading image first, then an image in the article, then the generated card.
+    cover, cover_alt = cover_image(post)
+    if cover:
+        return Post(post_id, title, excerpt, cover, cover_alt)
     return Post(post_id, title, excerpt, article_image(str(post.get("content") or "")))
 
 
@@ -107,7 +129,8 @@ def fetch_shell_window(_window):
 def render_shell(shell, post):
     """Replace only canonical/title/card metadata, preserving the app shell."""
     return render_page_metadata(
-        shell, post.title, post.excerpt, post.url, post.image_url, "article", generated_image=not post.image
+        shell, post.title, post.excerpt, post.url, post.image_url, "article", generated_image=not post.image,
+        image_alt=post.image_alt,
     )
 
 
@@ -126,7 +149,8 @@ def render_election_shell(shell, *, legacy_path=False):
     )
 
 
-def render_page_metadata(shell, title, description, url, image_url, og_type, *, generated_image):
+def render_page_metadata(shell, title, description, url, image_url, og_type, *, generated_image, image_alt=None):
+    image_alt = image_alt or title
     metadata = {
         "description": description,
         "og:type": og_type,
@@ -134,13 +158,13 @@ def render_page_metadata(shell, title, description, url, image_url, og_type, *, 
         "og:title": title,
         "og:description": description,
         "og:image": image_url,
-        "og:image:alt": title,
+        "og:image:alt": image_alt,
         "twitter:card": "summary_large_image",
         "twitter:url": url,
         "twitter:title": title,
         "twitter:description": description,
         "twitter:image": image_url,
-        "twitter:image:alt": title,
+        "twitter:image:alt": image_alt,
     }
     if generated_image:
         metadata.update({"og:image:type": "image/png", "og:image:width": "1200", "og:image:height": "630"})
