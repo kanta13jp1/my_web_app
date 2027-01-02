@@ -364,7 +364,7 @@ class _AiStatusPageState extends State<AiStatusPage> {
     const Color navy = Color(0xFF0F172A);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('MAGIモデルステータス'),
+        title: const Text('AIモデル設定（MAGI）'),
         backgroundColor: navy,
         foregroundColor: Colors.white,
         actions: [
@@ -404,6 +404,7 @@ class _AiStatusPageState extends State<AiStatusPage> {
               : ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
+                    _buildIntroCard(navy),
                     if (_preferredModel != null) _buildDefaultModelBanner(navy),
                     _buildMagiSystemCard(navy),
                     ..._models
@@ -411,6 +412,64 @@ class _AiStatusPageState extends State<AiStatusPage> {
                     _buildVisionDashboardCard(navy),
                   ],
                 ),
+    );
+  }
+
+  Widget _buildIntroCard(Color navy) {
+    const TextStyle bodyStyle = TextStyle(fontSize: 12, height: 1.6);
+    return Container(
+      key: const Key('ai_status_intro_card'),
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: navy.withValues(alpha: 0.12)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.info_outline, color: navy),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'このページでできること',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    height: 1.5,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'AIの回答（改善・要約・翻訳・カスタムプロンプト・役員会議）に使うモデルを設定します。'
+            '下のモデル一覧では、各モデルの動作テストとスコア確認、既定モデルの選択ができます。',
+            style: bodyStyle,
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            '「4つの役割で回答させる」をオンにすると、次の4役がそれぞれ考えた結果をまとめて回答します。\n'
+            '・MELCHIOR＝論理・分析\n'
+            '・BALTHASAR＝共感・人間理解\n'
+            '・CASPER＝批判・リスク検討\n'
+            '・SYNTHESIS＝最終的なまとめ',
+            style: bodyStyle,
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            '課金について: Anthropic（Claude）とOpenAI（GPT）は課金しない方針のため、'
+            '既定ではすべての役割にGeminiを使います。'
+            '課金が必要なモデルを選ぶと、残高がなくなったときに回答が失敗することがあります。',
+            key: Key('ai_status_intro_billing_text'),
+            style: bodyStyle,
+          ),
+        ],
+      ),
     );
   }
 
@@ -518,7 +577,8 @@ class _AiStatusPageState extends State<AiStatusPage> {
                           ),
                         ),
                         Text(
-                          'MAGIノード: $nodeCode (${provider.toUpperCase()})',
+                          '役割: ${_magiNodeDisplayLabel(nodeCode)}'
+                          ' / 提供元: ${provider.toUpperCase()}',
                           style: TextStyle(
                             fontSize: 12,
                             color:
@@ -637,7 +697,7 @@ class _AiStatusPageState extends State<AiStatusPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'MAGI システム全体設定',
+                      '4つの役割で回答させる設定（MAGI）',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
@@ -663,7 +723,7 @@ class _AiStatusPageState extends State<AiStatusPage> {
             key: const Key('ai_status_magi_enabled_switch'),
             contentPadding: EdgeInsets.zero,
             value: _magiSettings.enabled,
-            title: const Text('MAGI を全体で使う'),
+            title: const Text('4つの役割で回答させる'),
             subtitle: Text(
               _magiSettings.enabled ? '各ノードの意見を合成して回答します。' : '単一モデルで回答します。',
             ),
@@ -756,14 +816,23 @@ class _AiStatusPageState extends State<AiStatusPage> {
   String _magiRoleHelperText(MagiNodeRole role) {
     switch (role) {
       case MagiNodeRole.melchior:
-        return '論理・分析担当。OpenAI / DeepSeek 系が向いています。';
+        return '論理・分析担当。既定はGemini。課金系モデルは残高枯渇時に失敗し得ます。';
       case MagiNodeRole.balthasar:
-        return '共感・人間理解担当。Claude 系が向いています。';
+        return '共感・人間理解担当。既定はGemini。課金系モデルは残高枯渇時に失敗し得ます。';
       case MagiNodeRole.casper:
-        return '批判・リスク検討担当。Gemini / Gemma 系が向いています。';
+        return '批判・リスク検討担当。既定はGemini。課金系モデルは残高枯渇時に失敗し得ます。';
       case MagiNodeRole.synthesis:
-        return '最終回答を統合するモデルです。';
+        return '最終回答をまとめる担当。既定はGemini。課金系モデルは残高枯渇時に失敗し得ます。';
     }
+  }
+
+  String _magiNodeDisplayLabel(String nodeCode) {
+    for (final role in MagiNodeRole.values) {
+      if (role.label == nodeCode) {
+        return '${role.description}（${role.label}）';
+      }
+    }
+    return '補助（$nodeCode）';
   }
 
   /// 既定モデルバナーの Widget

@@ -37,10 +37,10 @@ extension MagiNodeRoleX on MagiNodeRole {
 
 class MagiSystemSettings {
   static const bool defaultEnabled = true;
-  static const String defaultMelchiorModel = 'gpt-4o-mini';
-  static const String defaultBalthasarModel = 'claude-sonnet-4-6';
+  static const String defaultMelchiorModel = 'gemini-4-hydrogen';
+  static const String defaultBalthasarModel = 'gemini-4-hydrogen';
   static const String defaultCasperModel = 'gemini-4-hydrogen';
-  static const String defaultSynthesisModel = 'claude-sonnet-4-6';
+  static const String defaultSynthesisModel = 'gemini-4-hydrogen';
 
   final bool enabled;
   final String melchiorModel;

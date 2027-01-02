@@ -132,18 +132,21 @@ void main() {
       find.byKey(const ValueKey<String>('gemma-3n-e2b-it')),
       findsOneWidget,
     );
-    expect(find.textContaining('CASPER (GEMINI)'), findsOneWidget);
+    expect(find.textContaining('役割: 批判・リスク検討（CASPER） / 提供元: GEMINI'),
+        findsOneWidget);
     expect(find.text('80'), findsOneWidget);
 
     final openAiCard = find.byKey(const ValueKey<String>('o4-mini'));
     await revealInScrollView(tester, openAiCard);
     expect(openAiCard, findsOneWidget);
-    expect(find.textContaining('MELCHIOR (GPT)'), findsOneWidget);
+    expect(
+        find.textContaining('役割: 論理・分析（MELCHIOR） / 提供元: GPT'), findsOneWidget);
 
     final deepSeekCard = find.byKey(const ValueKey<String>('deepseek-chat'));
     await revealInScrollView(tester, deepSeekCard);
     expect(deepSeekCard, findsOneWidget);
-    expect(find.textContaining('MELCHIOR (DEEPSEEK)'), findsOneWidget);
+    expect(find.textContaining('役割: 論理・分析（MELCHIOR） / 提供元: DEEPSEEK'),
+        findsOneWidget);
 
     expect(find.byKey(const ValueKey<String>('grok-2')), findsNothing);
   });
@@ -357,7 +360,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('ai_status_magi_system_card')), findsOneWidget);
+    expect(find.text('4つの役割で回答させる設定（MAGI）'), findsOneWidget);
+    expect(find.text('4つの役割で回答させる'), findsOneWidget);
 
+    await tester.ensureVisible(
+      find.byKey(const Key('ai_status_magi_enabled_switch')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ai_status_magi_enabled_switch')));
     await tester.pumpAndSettle();
 
@@ -370,6 +379,10 @@ void main() {
     prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool('magi_system_enabled_v1'), isTrue);
 
+    await tester.ensureVisible(
+      find.byKey(const Key('ai_status_melchior_dropdown')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ai_status_melchior_dropdown')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('gpt-5.4').last);
@@ -377,6 +390,60 @@ void main() {
 
     prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('magi_system_melchior_model_v1'), 'gpt-5.4');
+  });
+
+  testWidgets('shows the intro card and gemini defaults for every role', (
+    WidgetTester tester,
+  ) async {
+    final modelsResponse = {
+      'success': true,
+      'models': [
+        {'model': 'gpt-4o-mini', 'provider': 'openai'},
+        {'model': 'claude-sonnet-4-6', 'provider': 'anthropic'},
+        {'model': 'gemini-4-hydrogen', 'provider': 'google'},
+      ],
+    };
+    final mockResponse = MockFunctionResponse();
+    when(mockResponse.data).thenReturn(modelsResponse);
+    when(mockResponse.status).thenReturn(200);
+
+    when(
+      mockFunctionsClient.invoke(
+        'ai-assistant',
+        body: {'action': 'get_models'},
+      ),
+    ).thenAnswer((_) async => mockResponse);
+
+    await tester.pumpWidget(createTestWidget());
+    await tester.pumpAndSettle();
+
+    expect(find.text('AIモデル設定（MAGI）'), findsOneWidget);
+    expect(find.byKey(const Key('ai_status_intro_card')), findsOneWidget);
+    expect(find.text('このページでできること'), findsOneWidget);
+    expect(
+      find.textContaining('既定ではすべての役割にGeminiを使います'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('残高がなくなったときに回答が失敗することがあります'),
+      findsOneWidget,
+    );
+
+    for (final role in ['melchior', 'balthasar', 'casper', 'synthesis']) {
+      final dropdown = find.byKey(Key('ai_status_${role}_dropdown'));
+      await tester.ensureVisible(dropdown);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: dropdown,
+          matching: find.text('gemini-4-hydrogen'),
+        ),
+        findsOneWidget,
+      );
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('magi_system_melchior_model_v1'), isNull);
   });
 
   testWidgets('records Vision benchmark runs and opens AI dashboard', (
