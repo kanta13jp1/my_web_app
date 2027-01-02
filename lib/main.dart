@@ -7,6 +7,7 @@ import 'package:my_web_app/pages/vibe_sim_lab_page.dart';
 import 'dart:async';
 
 import 'package:my_web_app/pages/aero_lab_page.dart';
+import 'package:my_web_app/pages/games_hub_page.dart';
 import 'package:my_web_app/pages/manekko_light_page.dart';
 import 'package:my_web_app/pages/pittari_stop_page.dart';
 import 'package:my_web_app/pages/speed_keisan_page.dart';
@@ -22,6 +23,7 @@ import 'package:my_web_app/pages/yukidama_mato_page.dart';
 import 'package:my_web_app/pages/chigau_yukidaruma_page.dart';
 import 'package:my_web_app/pages/osouji_bunbetsu_page.dart';
 import 'package:my_web_app/pages/hatsumode_sugoroku_page.dart';
+import 'package:my_web_app/pages/hatsukaruta_page.dart';
 import 'package:my_web_app/pages/osechi_tower_page.dart';
 import 'package:my_web_app/pages/hosikuzu_page.dart';
 import 'package:my_web_app/features/vision_benchmark/vision_benchmark_container.dart';
@@ -1654,6 +1656,11 @@ Route<dynamic> generateAppRoute(
         builder: (_) => const AeroLabPage(),
         settings: settings,
       );
+    case '/games':
+      return MaterialPageRoute(
+        builder: (_) => const GamesHubPage(),
+        settings: settings,
+      );
     case '/manekko-light':
       return MaterialPageRoute(
         builder: (_) => const ManekkoLightPage(),
@@ -1727,6 +1734,11 @@ Route<dynamic> generateAppRoute(
     case '/hatsumode-sugoroku':
       return MaterialPageRoute(
         builder: (_) => const HatsumodeSugorokuPage(),
+        settings: settings,
+      );
+    case '/hatsukaruta':
+      return MaterialPageRoute(
+        builder: (_) => const HatsukarutaPage(),
         settings: settings,
       );
     case '/osechi-tower':

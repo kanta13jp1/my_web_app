@@ -6,21 +6,21 @@ import '../models/election_intelligence.dart';
 
 const String dpjOfficialEndorsementSourceUrl =
     'https://new-kokumin.jp/local-election-list';
-const String dpjOfficialEndorsementSourceAsOf = '2026-11-27';
+const String dpjOfficialEndorsementSourceAsOf = '2026-12-25';
 const String dpjOfficialEndorsementSourceDocumentSha256 =
-    '5529a6395a8a00622486b89ba2ee3e5d2dee761d6bc19d8341141e6cc0f33156';
-const int dpjOfficialRecommendationEntryCount = 25;
+    '98d0c5cf59eac3ec5e901bf480df13c01e284fd1ff2bc4aa3b34dbd271230095';
+const int dpjOfficialRecommendationEntryCount = 35;
 
 const List<OfficialEndorsementPrefecture> dpjOfficialEndorsements =
     <OfficialEndorsementPrefecture>[
   OfficialEndorsementPrefecture(
     prefecture: '北海道',
-    totalCount: 11,
-    incumbentCount: 2,
-    newcomerCount: 8,
+    totalCount: 12,
+    incumbentCount: 4,
+    newcomerCount: 7,
     formerCount: 1,
     prefecturalCount: 1,
-    municipalCount: 10,
+    municipalCount: 11,
   ),
   OfficialEndorsementPrefecture(
     prefecture: '青森',
@@ -32,22 +32,31 @@ const List<OfficialEndorsementPrefecture> dpjOfficialEndorsements =
     municipalCount: 2,
   ),
   OfficialEndorsementPrefecture(
-    prefecture: '秋田',
-    totalCount: 4,
+    prefecture: '宮城',
+    totalCount: 1,
     incumbentCount: 1,
-    newcomerCount: 2,
+    newcomerCount: 0,
+    formerCount: 0,
+    prefecturalCount: 0,
+    municipalCount: 1,
+  ),
+  OfficialEndorsementPrefecture(
+    prefecture: '秋田',
+    totalCount: 3,
+    incumbentCount: 1,
+    newcomerCount: 1,
     formerCount: 1,
-    prefecturalCount: 4,
+    prefecturalCount: 3,
     municipalCount: 0,
   ),
   OfficialEndorsementPrefecture(
     prefecture: '山形',
-    totalCount: 5,
-    incumbentCount: 5,
-    newcomerCount: 0,
+    totalCount: 7,
+    incumbentCount: 6,
+    newcomerCount: 1,
     formerCount: 0,
     prefecturalCount: 2,
-    municipalCount: 3,
+    municipalCount: 5,
   ),
   OfficialEndorsementPrefecture(
     prefecture: '福島',
@@ -60,12 +69,12 @@ const List<OfficialEndorsementPrefecture> dpjOfficialEndorsements =
   ),
   OfficialEndorsementPrefecture(
     prefecture: '茨城',
-    totalCount: 8,
-    incumbentCount: 5,
-    newcomerCount: 3,
+    totalCount: 1,
+    incumbentCount: 1,
+    newcomerCount: 0,
     formerCount: 0,
-    prefecturalCount: 5,
-    municipalCount: 3,
+    prefecturalCount: 0,
+    municipalCount: 1,
   ),
   OfficialEndorsementPrefecture(
     prefecture: '栃木',
@@ -87,48 +96,48 @@ const List<OfficialEndorsementPrefecture> dpjOfficialEndorsements =
   ),
   OfficialEndorsementPrefecture(
     prefecture: '埼玉',
-    totalCount: 17,
-    incumbentCount: 6,
-    newcomerCount: 10,
-    formerCount: 1,
-    prefecturalCount: 5,
-    municipalCount: 12,
-  ),
-  OfficialEndorsementPrefecture(
-    prefecture: '千葉',
     totalCount: 25,
-    incumbentCount: 2,
-    newcomerCount: 23,
-    formerCount: 0,
+    incumbentCount: 8,
+    newcomerCount: 16,
+    formerCount: 1,
     prefecturalCount: 7,
     municipalCount: 18,
   ),
   OfficialEndorsementPrefecture(
+    prefecture: '千葉',
+    totalCount: 29,
+    incumbentCount: 1,
+    newcomerCount: 28,
+    formerCount: 0,
+    prefecturalCount: 7,
+    municipalCount: 22,
+  ),
+  OfficialEndorsementPrefecture(
     prefecture: '東京',
-    totalCount: 53,
+    totalCount: 63,
     incumbentCount: 31,
-    newcomerCount: 20,
+    newcomerCount: 30,
     formerCount: 2,
     prefecturalCount: 0,
-    municipalCount: 53,
+    municipalCount: 63,
   ),
   OfficialEndorsementPrefecture(
     prefecture: '神奈川',
-    totalCount: 43,
+    totalCount: 47,
     incumbentCount: 11,
-    newcomerCount: 32,
+    newcomerCount: 36,
     formerCount: 0,
-    prefecturalCount: 13,
-    municipalCount: 30,
+    prefecturalCount: 14,
+    municipalCount: 33,
   ),
   OfficialEndorsementPrefecture(
     prefecture: '新潟',
-    totalCount: 6,
+    totalCount: 7,
     incumbentCount: 3,
-    newcomerCount: 3,
+    newcomerCount: 4,
     formerCount: 0,
     prefecturalCount: 1,
-    municipalCount: 5,
+    municipalCount: 6,
   ),
   OfficialEndorsementPrefecture(
     prefecture: '富山',
@@ -141,12 +150,12 @@ const List<OfficialEndorsementPrefecture> dpjOfficialEndorsements =
   ),
   OfficialEndorsementPrefecture(
     prefecture: '石川',
-    totalCount: 5,
-    incumbentCount: 1,
+    totalCount: 4,
+    incumbentCount: 0,
     newcomerCount: 4,
     formerCount: 0,
     prefecturalCount: 2,
-    municipalCount: 3,
+    municipalCount: 2,
   ),
   OfficialEndorsementPrefecture(
     prefecture: '福井',
@@ -159,48 +168,48 @@ const List<OfficialEndorsementPrefecture> dpjOfficialEndorsements =
   ),
   OfficialEndorsementPrefecture(
     prefecture: '山梨',
-    totalCount: 1,
+    totalCount: 2,
     incumbentCount: 0,
-    newcomerCount: 1,
+    newcomerCount: 2,
     formerCount: 0,
-    prefecturalCount: 0,
+    prefecturalCount: 1,
     municipalCount: 1,
   ),
   OfficialEndorsementPrefecture(
     prefecture: '長野',
-    totalCount: 5,
+    totalCount: 6,
     incumbentCount: 0,
-    newcomerCount: 5,
+    newcomerCount: 6,
     formerCount: 0,
-    prefecturalCount: 3,
+    prefecturalCount: 4,
     municipalCount: 2,
   ),
   OfficialEndorsementPrefecture(
     prefecture: '岐阜',
-    totalCount: 15,
+    totalCount: 18,
     incumbentCount: 3,
-    newcomerCount: 11,
+    newcomerCount: 14,
     formerCount: 1,
     prefecturalCount: 6,
-    municipalCount: 9,
+    municipalCount: 12,
   ),
   OfficialEndorsementPrefecture(
     prefecture: '静岡',
-    totalCount: 10,
-    incumbentCount: 5,
-    newcomerCount: 5,
+    totalCount: 13,
+    incumbentCount: 6,
+    newcomerCount: 7,
     formerCount: 0,
     prefecturalCount: 3,
-    municipalCount: 7,
+    municipalCount: 10,
   ),
   OfficialEndorsementPrefecture(
     prefecture: '愛知',
     totalCount: 65,
-    incumbentCount: 37,
-    newcomerCount: 28,
+    incumbentCount: 38,
+    newcomerCount: 27,
     formerCount: 0,
-    prefecturalCount: 18,
-    municipalCount: 47,
+    prefecturalCount: 16,
+    municipalCount: 49,
   ),
   OfficialEndorsementPrefecture(
     prefecture: '三重',
@@ -213,12 +222,12 @@ const List<OfficialEndorsementPrefecture> dpjOfficialEndorsements =
   ),
   OfficialEndorsementPrefecture(
     prefecture: '滋賀',
-    totalCount: 5,
+    totalCount: 7,
     incumbentCount: 2,
-    newcomerCount: 3,
+    newcomerCount: 5,
     formerCount: 0,
     prefecturalCount: 2,
-    municipalCount: 3,
+    municipalCount: 5,
   ),
   OfficialEndorsementPrefecture(
     prefecture: '京都',
@@ -231,12 +240,12 @@ const List<OfficialEndorsementPrefecture> dpjOfficialEndorsements =
   ),
   OfficialEndorsementPrefecture(
     prefecture: '大阪',
-    totalCount: 20,
-    incumbentCount: 9,
-    newcomerCount: 11,
+    totalCount: 25,
+    incumbentCount: 12,
+    newcomerCount: 13,
     formerCount: 0,
     prefecturalCount: 0,
-    municipalCount: 20,
+    municipalCount: 25,
   ),
   OfficialEndorsementPrefecture(
     prefecture: '兵庫',
@@ -258,12 +267,12 @@ const List<OfficialEndorsementPrefecture> dpjOfficialEndorsements =
   ),
   OfficialEndorsementPrefecture(
     prefecture: '和歌山',
-    totalCount: 2,
-    incumbentCount: 2,
-    newcomerCount: 0,
+    totalCount: 4,
+    incumbentCount: 3,
+    newcomerCount: 1,
     formerCount: 0,
-    prefecturalCount: 1,
-    municipalCount: 1,
+    prefecturalCount: 2,
+    municipalCount: 2,
   ),
   OfficialEndorsementPrefecture(
     prefecture: '島根',
@@ -285,12 +294,12 @@ const List<OfficialEndorsementPrefecture> dpjOfficialEndorsements =
   ),
   OfficialEndorsementPrefecture(
     prefecture: '広島',
-    totalCount: 4,
+    totalCount: 6,
     incumbentCount: 1,
-    newcomerCount: 3,
+    newcomerCount: 5,
     formerCount: 0,
     prefecturalCount: 0,
-    municipalCount: 4,
+    municipalCount: 6,
   ),
   OfficialEndorsementPrefecture(
     prefecture: '山口',
@@ -339,12 +348,12 @@ const List<OfficialEndorsementPrefecture> dpjOfficialEndorsements =
   ),
   OfficialEndorsementPrefecture(
     prefecture: '福岡',
-    totalCount: 21,
+    totalCount: 22,
     incumbentCount: 2,
-    newcomerCount: 19,
+    newcomerCount: 20,
     formerCount: 0,
     prefecturalCount: 8,
-    municipalCount: 13,
+    municipalCount: 14,
   ),
   OfficialEndorsementPrefecture(
     prefecture: '佐賀',
@@ -402,13 +411,13 @@ const List<OfficialEndorsementPrefecture> dpjOfficialEndorsements =
   ),
 ];
 
-const int dpjOfficialEndorsementTotal = 463;
-const int dpjOfficialEndorsementIncumbentTotal = 183;
-const int dpjOfficialEndorsementNewcomerTotal = 267;
+const int dpjOfficialEndorsementTotal = 505;
+const int dpjOfficialEndorsementIncumbentTotal = 189;
+const int dpjOfficialEndorsementNewcomerTotal = 303;
 const int dpjOfficialEndorsementFormerTotal = 13;
-const int dpjOfficialEndorsementPrefectureCount = 43;
-const int dpjOfficialEndorsementPrefecturalTotal = 132;
-const int dpjOfficialEndorsementMunicipalTotal = 331;
+const int dpjOfficialEndorsementPrefectureCount = 44;
+const int dpjOfficialEndorsementPrefecturalTotal = 130;
+const int dpjOfficialEndorsementMunicipalTotal = 375;
 
 OfficialEndorsementPrefecture? dpjOfficialEndorsementFor(
   String prefecture,
