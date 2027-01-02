@@ -164,6 +164,7 @@ $question
   List<SiteGuideToolSuggestion> _rankSuggestions(String question) {
     final normalizedQuestion = _normalizeForSearch(question);
     final tokens = _questionTokens(normalizedQuestion);
+    final genericGamesQuestion = _looksLikeGenericGamesQuestion(question);
 
     final scored = _catalog.map((entry) {
       final title = _normalizeForSearch(entry.title);
@@ -176,6 +177,9 @@ $question
         if (title.contains(normalizedQuestion)) score += 12;
         if (subtitle.contains(normalizedQuestion)) score += 8;
         if (section.contains(normalizedQuestion)) score += 5;
+        if (title.isNotEmpty && normalizedQuestion.contains(title)) {
+          score += 12;
+        }
         if (keywords.any(
           (keyword) =>
               keyword.contains(normalizedQuestion) ||
@@ -202,6 +206,8 @@ $question
         if (entry.id == 'personal-dashboard') score += 8;
         if (entry.id == 'site-guide-ai') score += 4;
       }
+
+      if (genericGamesQuestion && entry.id == 'games') score += 30;
 
       return SiteGuideToolSuggestion(
         id: entry.id,
@@ -270,6 +276,16 @@ $question
         normalized.contains('初心者') ||
         normalized.contains('はじめかた') ||
         normalized.contains('始め方');
+  }
+
+  bool _looksLikeGenericGamesQuestion(String question) {
+    final normalized = _normalizeForSearch(question);
+    return normalized == 'ゲーム' ||
+        normalized == 'ゲーム一覧' ||
+        normalized.contains('まいにち1本ゲーム') ||
+        normalized.contains('一日一ゲーム') ||
+        normalized.contains('まいにち1本') ||
+        normalized.contains('ゲームのページ');
   }
 
   String _normalizeForSearch(String text) {

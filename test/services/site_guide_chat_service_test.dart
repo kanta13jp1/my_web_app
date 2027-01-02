@@ -65,4 +65,67 @@ void main() {
     expect(answer.isFallback, isTrue);
     expect(answer.suggestions, isNotEmpty);
   });
+
+  group('games hub ranking', () {
+    const gamesCatalog = <SiteGuideCatalogItem>[
+      SiteGuideCatalogItem(
+        id: 'focus-capture',
+        sectionId: 'personal',
+        sectionTitle: 'Personal',
+        title: 'フォーカス捕獲ゲーム',
+        subtitle: '低いハードルの習慣化を遊びに変えるオリジナル捕獲ミニゲーム',
+        keywords: <String>['ゲーム', '捕獲', '習慣', '集中', 'focus', 'ミニゲーム'],
+      ),
+      SiteGuideCatalogItem(
+        id: 'games',
+        sectionId: 'growth',
+        sectionTitle: 'Growth',
+        title: 'まいにち1本ゲーム',
+        subtitle: '毎日1本ずつ増えるミニゲームの一覧と、各ゲームのランキングをまとめて見られる入口',
+        keywords: <String>[
+          'ゲーム',
+          'まいにち1本ゲーム',
+          '一日一ゲーム',
+          'ゲーム一覧',
+          'ランキング',
+          'games',
+        ],
+      ),
+    ];
+
+    SiteGuideChatService buildService({bool failAi = false}) {
+      return SiteGuideChatService(
+        catalog: gamesCatalog,
+        invoker: (_) async {
+          if (failAi) throw Exception('temporary failure');
+          return <String, dynamic>{
+            'success': true,
+            'text': 'ゲームの入口をご案内します。',
+          };
+        },
+      );
+    }
+
+    test('generic ゲーム question suggests the games hub first', () async {
+      final answer = await buildService(failAi: true).answerQuestion('ゲーム');
+
+      expect(answer.isFallback, isTrue);
+      expect(answer.suggestions.first.id, 'games');
+      expect(answer.text, contains('まいにち1本ゲーム'));
+    });
+
+    test('specific game name is not hijacked by the games hub', () async {
+      final answer = await buildService().answerQuestion('フォーカス捕獲ゲームはどこ');
+
+      expect(answer.isFallback, isFalse);
+      expect(answer.suggestions.first.id, 'focus-capture');
+    });
+
+    test('まいにち1本ゲーム question suggests the games hub first', () async {
+      final answer = await buildService().answerQuestion('まいにち1本ゲーム');
+
+      expect(answer.isFallback, isFalse);
+      expect(answer.suggestions.first.id, 'games');
+    });
+  });
 }
