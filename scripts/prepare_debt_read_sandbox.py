@@ -1,6 +1,6 @@
 """Generate test-only hooks in an isolated GitHub runner scratch copy.
 
-Fixtures are bound to synthetic run 41567800770. The product page is always
+Builder from synthetic run 41567800770, fixture updated for legacy restores. The product page is always
 the page in the event commit, not a permanently pinned copy of a large file.
 Every instrumentation anchor is checked before modifying the scratch copy.
 """
@@ -10,8 +10,8 @@ from pathlib import Path
 import subprocess
 import sys
 
-BUILDER_SHA256 = '25c7a27a1f1807b7f2868b110ef07a065451c734e3bf1c7ba7e0b56e180f0e1a'
-FIXTURE_SHA256 = '717813a96020ae81866d8bf686d5ebd612a6a3bf69c6f8424f99d2c58113993c'
+BUILDER_SHA256 = '895ff5004bff0c7098baa644af306b72c99fafaf9e830af9634f160e7250af61'
+FIXTURE_SHA256 = '072138478f6a8e36ade2e8e7a2b3f5faef1710e74f8d4f944d7999622784f6d1'
 
 
 def require_file(path: Path, digest: str | None, root: Path) -> bytes:

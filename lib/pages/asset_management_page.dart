@@ -530,7 +530,7 @@ class AssetManagementPage extends StatefulWidget {
   final Map<String, dynamic>? debugWatchlistMirror;
 
   /// テスト専用: ミラー読み取りを Supabase 正本化 (LWW) する Phase B フラグを上書きする。
-  /// null なら [AssetMirrorReadPolicy.authoritative] (ビルド時フラグ / 既定 false)。
+  /// null なら [AssetMirrorReadPolicy.authoritative] (ビルド時フラグ / 既定 true)。
   @visibleForTesting
   final bool? debugMirrorReadsAuthoritative;
 
@@ -945,30 +945,61 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
 
   /// 集約 pref ミラー行を採用すべきか判定する。フラグ ON 時は last-write-wins
   /// (ローカル最終変更 vs ミラー `updated_at`)、OFF 時は従来「ローカル空のときだけ」。
+  /// `untimestampedLocal` はローカル更新時刻が無いため LWW 判定せずローカル維持に
+  /// したことを示し、呼び出し側はその値をサーバへ書き戻さない。
   ///
-  /// ⚠️ 既知の制限 (#3415 / authoritative reads を有効化する前に per-key LWW 必須):
-  /// 戻り値はドメイン全体の単一タイムスタンプ比較に基づく bool。複数キーの Map
-  /// ドメイン (revolving_credit_configs / watchlist_entries /
-  /// debt_payment_day_overrides) では、別キーの編集でミラーの updated_at が新しく
-  /// なると、ローカルで新しく編集した別キーまで巻き添えでサーバ値に上書きされ、
-  /// 無音のデータ喪失が起こり得る。フラグ OFF (本番既定) では発火しない。有効化前に
-  /// 各衝突キーを resolveMirrorRead で個別解決する per-key LWW へ要改修。
-  Future<bool> _shouldAdoptMirror({
+  /// ⚠️ 既知の制限 (#3415 / 未解決): 判定はドメイン (pref_key) 全体の単一
+  /// タイムスタンプ比較であり、per-key LWW ではない (キー別の更新時刻を保持して
+  /// いない)。複数キーの Map ドメイン (revolving_credit_configs /
+  /// watchlist_entries / debt_payment_day_overrides / card_usage_policies) では、
+  /// 別キーの編集でミラーの updated_at が新しくなると、dirty でない (同期済みの)
+  /// ローカル値は全キーともサーバ値に置き換わる。未同期の編集は dirty キー保護で
+  /// 残るが、dirty 記録の無い編集は巻き添えで上書きされ得る。フラグは既定 ON。
+  Future<({bool adopt, bool untimestampedLocal})> _shouldAdoptMirror({
     required String prefKey,
     required bool hasLocal,
     required DateTime? mirrorUpdatedAt,
   }) async {
     if (!_mirrorReadsAuthoritative) {
-      return !hasLocal;
+      return (adopt: !hasLocal, untimestampedLocal: false);
     }
     final localUpdatedAt = await _syncTimestampStore.loadTimestamp(prefKey);
-    return resolveMirrorRead(
-          hasLocal: hasLocal,
-          hasMirror: true,
-          localUpdatedAt: localUpdatedAt,
-          mirrorUpdatedAt: mirrorUpdatedAt,
-        ) ==
-        AssetMirrorAdoption.adoptMirror;
+    return (
+      adopt: resolveMirrorRead(
+            hasLocal: hasLocal,
+            hasMirror: true,
+            localUpdatedAt: localUpdatedAt,
+            mirrorUpdatedAt: mirrorUpdatedAt,
+          ) ==
+          AssetMirrorAdoption.adoptMirror,
+      untimestampedLocal: isUntimestampedLocalProtected(
+        authoritative: true,
+        hasLocal: hasLocal,
+        hasMirror: true,
+        localUpdatedAt: localUpdatedAt,
+      ),
+    );
+  }
+
+  /// 未払い計算に関わるミラー復元ドメインの結果 (表示名 → 結果)。同期元表示用。
+  final Map<String, AssetMirrorRestoreOutcome> _unpaidMirrorRestoreOutcomes =
+      <String, AssetMirrorRestoreOutcome>{};
+
+  static const String _recurringFixedCostOutcomeLabel = '固定費';
+  static const String _revolvingOutcomeLabel = 'リボ設定';
+  static const String _debtOverrideOutcomeLabel = '支払日';
+  static const String _cardUsageOutcomeLabel = 'カード利用方針';
+
+  void _recordUnpaidMirrorOutcome(
+    String domainLabel,
+    AssetMirrorRestoreOutcome outcome,
+  ) {
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _unpaidMirrorRestoreOutcomes[domainLabel] = outcome;
+    });
   }
 
   /// This domain must not treat a failed boot prefetch as an absent row.
@@ -11598,11 +11629,12 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       if (serverEntries.isEmpty || !mounted) {
         return;
       }
-      final adoptConflicts = await _shouldAdoptMirror(
+      final decision = await _shouldAdoptMirror(
         prefKey: _watchlistMirrorKey,
         hasLocal: hasLocal,
         mirrorUpdatedAt: mirrorUpdatedAt,
       );
+      final adoptConflicts = decision.adopt;
       // union マージ: ローカルに無い assetType はサーバから追加 (他の項目は維持)。
       final localTypes = _watchlistByType.keys.toSet();
       final merged = Map<String, AssetWatchlistEntry>.from(_watchlistByType);
@@ -11619,23 +11651,30 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       final dirtyKeys = await _syncDirtyKeysStore.loadDirty(
         _watchlistMirrorKey,
       );
+      final mirrorByType = <String, AssetWatchlistEntry>{};
       for (final entry in serverEntries) {
         serverTypes.add(entry.assetType);
         if (tombstoned.contains(entry.assetType)) {
           continue;
         }
-        // #3415 保守的 per-key ガード: ローカル編集済み (dirty) キーは、ドメイン
-        // 全体 adopt の巻き添えで上書きしない (同一キー衝突はローカル優先)。
-        // フラグ OFF はここに来ても merged が local 由来 (空) なので
-        // !containsKey が先に成立し no-op (本番無変更)。
-        if (!merged.containsKey(entry.assetType) ||
+        // 同一 assetType が複数ある場合も従来の逐次採用順を維持する。
+        if (!mirrorByType.containsKey(entry.assetType) ||
             (adoptConflicts && !dirtyKeys.contains(entry.assetType))) {
-          merged[entry.assetType] = entry;
-          changed = true;
+          mirrorByType[entry.assetType] = entry;
         }
       }
+      final result = mergeMirrorMap<String, AssetWatchlistEntry>(
+        local: merged,
+        mirror: mirrorByType,
+        // #3415 dirty 保護は衝突時のみ。ローカルに無い dirty キーは渡さないため、
+        // 削除後未同期のキーも tombstone が無ければミラーから復活する (従来挙動)。
+        dirtyKeys: dirtyKeys.where(merged.containsKey).toSet(),
+        tombstonedKeys: tombstoned,
+        adoptConflicts: (_) => adoptConflicts,
+      );
+      changed = changed || result.adoptedKeys.isNotEmpty;
       if (changed && mounted) {
-        final mergedList = merged.values.toList();
+        final mergedList = result.merged.values.toList();
         setState(() {
           _setWatchlistEntries(mergedList);
         });
@@ -11645,16 +11684,23 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
           'watchlist restore save',
         );
         // additive 追加 / tombstone 除去でもデータが変化したので時刻を整合させる
-        // (review #2 / ローカルが新しければ退行しない)。
-        unawaited(
-          _realignMirrorTimestamp(_watchlistMirrorKey, mirrorUpdatedAt),
-        );
+        // (review #2 / ローカルが新しければ退行しない)。更新時刻のない旧ローカル値を
+        // 保護した場合は時刻を付与せず、旧値を「比較済み」扱いにしない。
+        if (!decision.untimestampedLocal) {
+          unawaited(
+            _realignMirrorTimestamp(_watchlistMirrorKey, mirrorUpdatedAt),
+          );
+        }
       }
       // ローカルにあってサーバに無い項目は、マージ結果をサーバへバックフィル。
+      // 更新時刻のない旧ローカル値を保護した場合は、旧値で他端末の新しい値を
+      // 上書きしないよう書き戻さない。
       final localHasExtra = localTypes.any(
         (type) => !tombstoned.contains(type) && !serverTypes.contains(type),
       );
-      if (localHasExtra && debugMirror == null) {
+      if (localHasExtra &&
+          debugMirror == null &&
+          !decision.untimestampedLocal) {
         unawaited(_mirrorWatchlist());
       }
     } catch (e) {
@@ -15261,6 +15307,36 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     final violationCount = alertTotals.violationCount;
     final bannerCount = alertTotals.bannerCount;
     final alertCount = alertTotals.total;
+    final prefetch = _bootPrefMirrorResult;
+    final syncSource = describeUnpaidSyncSource(
+      status: prefetch.status,
+      outcomes: _unpaidMirrorRestoreOutcomes,
+    );
+    final partialLocal = prefetch.isVerifiedRemote &&
+        _unpaidMirrorRestoreOutcomes.values.any(
+          (outcome) => outcome.retainsLocal,
+        );
+    DateTime? latestUpdatedAt;
+    if (prefetch.isVerifiedRemote) {
+      for (final row in prefetch.rowsByKey.values) {
+        final raw = row['updated_at'];
+        final timestamp = raw is DateTime
+            ? raw
+            : raw is String
+                ? DateTime.tryParse(raw)
+                : null;
+        if (timestamp != null &&
+            (latestUpdatedAt == null || timestamp.isAfter(latestUpdatedAt))) {
+          latestUpdatedAt = timestamp;
+        }
+      }
+    }
+    final updatedAtLabel = latestUpdatedAt == null
+        ? 'サーバ保存データの更新時刻不明'
+        : '参考：サーバ保存データ（資産設定全体）の最終更新 '
+            '${DateFormat('yyyy/MM/dd HH:mm').format(latestUpdatedAt.toLocal())}'
+            '（この内訳だけの更新時刻ではありません）';
+
     return Card(
       key: const Key('asset_summary_strip'),
       elevation: 2,
@@ -15312,6 +15388,19 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                     '余剰残金（支払予定を全て引いた後）',
                     style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                   ),
+                  if (prefetch.isFailed || partialLocal)
+                    Chip(
+                      key: const Key('asset_summary_local_only_badge'),
+                      avatar: const Icon(Icons.cloud_off, size: 16),
+                      label: Text(
+                        prefetch.isFailed ? 'ローカル表示中' : '一部ローカル値',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      visualDensity: VisualDensity.compact,
+                    ),
                   const SizedBox(height: 2),
                   Text(
                     _formatManagementYen(surplusCash),
@@ -15347,6 +15436,22 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                         style: TextStyle(fontSize: 10.5, height: 1.4),
                       ),
                       children: [
+                        Padding(
+                          key: const Key('asset_summary_unpaid_provenance'),
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              '起動時の同期元（資産設定）：$syncSource\n$updatedAtLabel',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ),
                         for (final entry in workbook.unpaidPaymentBreakdown)
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 2),
@@ -17121,12 +17226,12 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       if (restored == null || !mounted) {
         return;
       }
-      final adopt = await _shouldAdoptMirror(
+      final decision = await _shouldAdoptMirror(
         prefKey: _mainAccountMirrorKey,
         hasLocal: hasLocal,
         mirrorUpdatedAt: mirrorUpdatedAt,
       );
-      if (!adopt || !mounted) {
+      if (!decision.adopt || !mounted) {
         return;
       }
       setState(() {
@@ -17885,6 +17990,11 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       _cardUsagePolicies,
     );
     final hasLocal = localBefore.isNotEmpty;
+    // 行なし・復元中・早期終了時も端末値をサーバ由来と表示しない。
+    _recordUnpaidMirrorOutcome(
+      _cardUsageOutcomeLabel,
+      AssetMirrorRestoreOutcome(retainsLocal: hasLocal),
+    );
     try {
       final rows = await _bootSelectPrefMirror(_cardUsagePoliciesMirrorKey);
       if (rows.isEmpty) {
@@ -17899,7 +18009,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       final mirrorUpdatedAt = DateTime.tryParse(
         rows.first['updated_at']?.toString() ?? '',
       );
-      final adoptConflicts = await _shouldAdoptMirror(
+      final decision = await _shouldAdoptMirror(
         prefKey: _cardUsagePoliciesMirrorKey,
         hasLocal: hasLocal,
         mirrorUpdatedAt: mirrorUpdatedAt,
@@ -17907,15 +18017,29 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       final dirtyKeys = await _syncDirtyKeysStore.loadDirty(
         _cardUsagePoliciesMirrorKey,
       );
-      final merged = Map<String, AssetCardUsagePolicy>.from(localBefore);
-      var changed = false;
-      serverPolicies.forEach((key, policy) {
-        if (!merged.containsKey(key) ||
-            (adoptConflicts && !dirtyKeys.contains(key))) {
-          merged[key] = policy;
-          changed = true;
-        }
-      });
+      final result = mergeMirrorMap<String, AssetCardUsagePolicy>(
+        local: Map<String, AssetCardUsagePolicy>.from(localBefore),
+        mirror: serverPolicies,
+        // #3415 dirty 保護は衝突時のみ。ローカルに無い dirty キーは渡さないため、
+        // 削除後未同期のキーはミラーから復活する (tombstone 無し / 従来挙動)。
+        dirtyKeys: dirtyKeys.where(localBefore.containsKey).toSet(),
+        tombstonedKeys: const <String>{},
+        adoptConflicts: (_) => decision.adopt,
+        valueEquals: (a, b) => jsonEncode(a.toJson()) == jsonEncode(b.toJson()),
+      );
+      final merged = result.merged;
+      final changed = result.adoptedKeys.isNotEmpty;
+      _recordUnpaidMirrorOutcome(
+        _cardUsageOutcomeLabel,
+        AssetMirrorRestoreOutcome(
+          retainsLocal: result.keptLocalKeys.isNotEmpty ||
+              merged.keys.any(
+                (key) =>
+                    dirtyKeys.contains(key) || !serverPolicies.containsKey(key),
+              ),
+          untimestampedLocal: decision.untimestampedLocal,
+        ),
+      );
       if (changed && mounted) {
         setState(() {
           _cardUsagePolicies = merged;
@@ -17924,17 +18048,27 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
           _cardUsagePolicyStore.save(merged),
           'card usage policy restore save',
         );
-        unawaited(
-          _realignMirrorTimestamp(_cardUsagePoliciesMirrorKey, mirrorUpdatedAt),
-        );
+        if (!decision.untimestampedLocal) {
+          unawaited(
+            _realignMirrorTimestamp(
+              _cardUsagePoliciesMirrorKey,
+              mirrorUpdatedAt,
+            ),
+          );
+        }
       }
       final localHasExtra = localBefore.keys.any(
         (key) => !serverPolicies.containsKey(key),
       );
-      if (localHasExtra) {
+      // 更新時刻のない旧ローカル値は書き戻さない (他端末の新しい値を守る)。
+      if (localHasExtra && !decision.untimestampedLocal) {
         unawaited(_mirrorCardUsagePolicies());
       }
     } catch (e) {
+      _recordUnpaidMirrorOutcome(
+        _cardUsageOutcomeLabel,
+        AssetMirrorRestoreOutcome(retainsLocal: hasLocal),
+      );
       debugPrint('card usage policy mirror restore failed: $e');
     }
   }
@@ -18199,8 +18333,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
 
   /// サーバ集約ミラー (pref_key: recurring_fixed_costs) から復元する。リボ設定と
   /// 同じ tombstone-aware union マージ: ローカルに無い id はサーバから追加 (additive)、
-  /// 削除トゥームストーン済み id は復活させず、衝突 id はフラグ既定 OFF ならローカル
-  /// 優先 (LWW フラグ ON 時のみサーバ採用・dirty キーは保護)。
+  /// 削除トゥームストーン済み id は復活させず、衝突 id はフラグに依存せず
+  /// ドメイン単位の LWW で判定する (dirty キーは保護)。
   Future<void> _restoreRecurringFixedCostsFromMirror() async {
     final debugMirror = widget.debugRecurringFixedCostsMirror;
     if (debugMirror == null && _supabase.auth.currentUser == null) {
@@ -18210,6 +18344,11 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       for (final cost in _recurringFixedCosts) cost.id: cost,
     };
     final hasLocal = localBefore.isNotEmpty;
+    // 行なし・復元中・早期終了時も端末値をサーバ由来と表示しない。
+    _recordUnpaidMirrorOutcome(
+      _recurringFixedCostOutcomeLabel,
+      AssetMirrorRestoreOutcome(retainsLocal: hasLocal),
+    );
     // 削除トゥームストーン: 復活させない / バックフィルしない。
     final tombstoned = _recurringFixedCostTombstones.activeIds(
       await SharedPreferences.getInstance(),
@@ -18244,6 +18383,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       final serverConfigs = <String, AssetRecurringFixedCost>{
         for (final cost in serverList) cost.id: cost,
       };
+      // 定期固定費はフラグに関係なく常に LWW で読む。更新時刻のない旧ローカル値は
+      // 従来どおりミラー採用 (dirty キーは下のガードで保護)。
       final adoptConflicts = resolveMirrorRead(
             hasLocal: hasLocal,
             hasMirror: true,
@@ -18251,6 +18392,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
               _recurringFixedCostsMirrorKey,
             ),
             mirrorUpdatedAt: mirrorUpdatedAt,
+            adoptMirrorWhenLocalUntimestamped: true,
           ) ==
           AssetMirrorAdoption.adoptMirror;
       final dirtyKeys = await _syncDirtyKeysStore.loadDirty(
@@ -18272,19 +18414,28 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         }
         return false;
       });
+      var keptLocal = merged.keys.any(
+        (key) => dirtyKeys.contains(key) || !serverConfigs.containsKey(key),
+      );
       serverConfigs.forEach((key, cost) {
         if (tombstoned.contains(key)) {
           return;
         }
         // #3415 保守的 per-key ガード: ローカル編集済み (dirty) id は、ドメイン全体
-        // adopt の巻き添えで上書きしない (同一 id 衝突はローカル優先)。フラグ OFF は
-        // merged が local 由来なので !containsKey が先に成立し no-op (本番無変更)。
+        // adopt の巻き添えで上書きしない (同一 id 衝突はローカル優先)。
         if (!merged.containsKey(key) ||
             (adoptConflicts && !dirtyKeys.contains(key))) {
           merged[key] = cost;
           changed = true;
+        } else if (jsonEncode(merged[key]!.toJson()) !=
+            jsonEncode(cost.toJson())) {
+          keptLocal = true;
         }
       });
+      _recordUnpaidMirrorOutcome(
+        _recurringFixedCostOutcomeLabel,
+        AssetMirrorRestoreOutcome(retainsLocal: keptLocal),
+      );
       if (changed && mounted) {
         final nextList = merged.values.toList()
           ..sort(_compareRecurringFixedCostsByPaymentDay);
@@ -18322,6 +18473,10 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         unawaited(_mirrorRecurringFixedCosts());
       }
     } catch (e) {
+      _recordUnpaidMirrorOutcome(
+        _recurringFixedCostOutcomeLabel,
+        AssetMirrorRestoreOutcome(retainsLocal: hasLocal),
+      );
       debugPrint('recurring fixed cost mirror restore failed: $e');
     }
   }
@@ -20064,6 +20219,11 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       _revolvingConfigs,
     );
     final hasLocal = localBefore.isNotEmpty;
+    // 行なし・復元中・早期終了時も端末値をサーバ由来と表示しない。
+    _recordUnpaidMirrorOutcome(
+      _revolvingOutcomeLabel,
+      AssetMirrorRestoreOutcome(retainsLocal: hasLocal),
+    );
     // 削除トゥームストーン: 復活させない / バックフィルしない。
     final tombstoned = _revolvingConfigTombstones.activeIds(
       await SharedPreferences.getInstance(),
@@ -20098,19 +20258,19 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       }
       // 衝突キー (ローカルとサーバ両方にある負債) をサーバ採用するかは LWW
       // (フラグ ON のみ。OFF はローカル維持)。
-      final adoptConflicts = await _shouldAdoptMirror(
+      final decision = await _shouldAdoptMirror(
         prefKey: _revolvingConfigsMirrorKey,
         hasLocal: hasLocal,
         mirrorUpdatedAt: mirrorUpdatedAt,
       );
       // union マージ: ローカルに無い負債キーはサーバから追加 (additive・安全)。
       // これで「他端末で設定したカードのリボ設定」がこの端末にも反映される。
-      final merged = Map<String, AssetLiabilityRevolvingCreditConfig>.from(
+      final local = Map<String, AssetLiabilityRevolvingCreditConfig>.from(
         localBefore,
       );
       var changed = false;
       // 削除トゥームストーン済みキーはローカルからも除く (clear 伝播 / 復活防止)。
-      merged.removeWhere((key, _) {
+      local.removeWhere((key, _) {
         if (tombstoned.contains(key)) {
           changed = true;
           return true;
@@ -20120,20 +20280,30 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       final dirtyKeys = await _syncDirtyKeysStore.loadDirty(
         _revolvingConfigsMirrorKey,
       );
-      serverConfigs.forEach((key, config) {
-        if (tombstoned.contains(key)) {
-          return;
-        }
-        // #3415 保守的 per-key ガード: ローカル編集済み (dirty) キーは、ドメイン
-        // 全体 adopt の巻き添えで上書きしない (同一キー衝突はローカル優先)。
-        // フラグ OFF はここに来ても merged が local 由来 (空) なので
-        // !containsKey が先に成立し no-op (本番無変更)。
-        if (!merged.containsKey(key) ||
-            (adoptConflicts && !dirtyKeys.contains(key))) {
-          merged[key] = config;
-          changed = true;
-        }
-      });
+      final result =
+          mergeMirrorMap<String, AssetLiabilityRevolvingCreditConfig>(
+        local: local,
+        mirror: serverConfigs,
+        // #3415 dirty 保護は衝突時のみ。ローカルに無い dirty キーは渡さないため、
+        // 削除後未同期のキーも tombstone が無ければミラーから復活する (従来挙動)。
+        dirtyKeys: dirtyKeys.where(local.containsKey).toSet(),
+        tombstonedKeys: tombstoned,
+        adoptConflicts: (_) => decision.adopt,
+        valueEquals: (a, b) => jsonEncode(a.toJson()) == jsonEncode(b.toJson()),
+      );
+      final merged = result.merged;
+      changed = changed || result.adoptedKeys.isNotEmpty;
+      _recordUnpaidMirrorOutcome(
+        _revolvingOutcomeLabel,
+        AssetMirrorRestoreOutcome(
+          retainsLocal: result.keptLocalKeys.isNotEmpty ||
+              merged.keys.any(
+                (key) =>
+                    dirtyKeys.contains(key) || !serverConfigs.containsKey(key),
+              ),
+          untimestampedLocal: decision.untimestampedLocal,
+        ),
+      );
       if (changed && mounted) {
         setState(() {
           _revolvingConfigs = merged;
@@ -20144,19 +20314,31 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         );
         // additive 追加 / tombstone 除去でもデータが変化したので時刻を整合させる
         // (review #2 / ローカルが新しければ退行しない)。
-        unawaited(
-          _realignMirrorTimestamp(_revolvingConfigsMirrorKey, mirrorUpdatedAt),
-        );
+        if (!decision.untimestampedLocal) {
+          unawaited(
+            _realignMirrorTimestamp(
+              _revolvingConfigsMirrorKey,
+              mirrorUpdatedAt,
+            ),
+          );
+        }
       }
       // ローカルにあってサーバに無い負債キーは、マージ結果をサーバへ
-      // バックフィルし、サーバを全端末の和集合に保つ。
+      // バックフィルし、サーバを全端末の和集合に保つ。更新時刻のない旧ローカル値は
+      // 他端末の新しい値を上書きしないよう書き戻さない。
       final localHasExtra = localBefore.keys.any(
         (key) => !tombstoned.contains(key) && !serverConfigs.containsKey(key),
       );
-      if (localHasExtra && debugMirror == null) {
+      if (localHasExtra &&
+          debugMirror == null &&
+          !decision.untimestampedLocal) {
         unawaited(_mirrorRevolvingConfigs());
       }
     } catch (e) {
+      _recordUnpaidMirrorOutcome(
+        _revolvingOutcomeLabel,
+        AssetMirrorRestoreOutcome(retainsLocal: hasLocal),
+      );
       debugPrint('revolving config mirror restore failed: $e');
     }
   }
@@ -21391,6 +21573,11 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       return;
     }
     final hasLocal = _debtPaymentDayOverrides.isNotEmpty;
+    // 行なし・復元中・早期終了時も端末値をサーバ由来と表示しない。
+    _recordUnpaidMirrorOutcome(
+      _debtOverrideOutcomeLabel,
+      AssetMirrorRestoreOutcome(retainsLocal: hasLocal),
+    );
     // フラグ OFF + ローカル値あり: サーバに無ければ初回バックフィルして終了。
     if (!_mirrorReadsAuthoritative && hasLocal && debugMirror == null) {
       unawaited(
@@ -21445,36 +21632,49 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       if (serverOverrides.isEmpty || !mounted) {
         return;
       }
-      final adoptConflicts = await _shouldAdoptMirror(
+      final decision = await _shouldAdoptMirror(
         prefKey: 'debt_payment_day_overrides',
         hasLocal: hasLocal,
         mirrorUpdatedAt: mirrorUpdatedAt,
       );
       // union マージ: ローカルに無い負債キーはサーバから追加 (他の上書きは維持)。
       final localKeys = _debtPaymentDayOverrides.keys.toSet();
-      final merged = Map<String, int>.from(_debtPaymentDayOverrides);
-      var changed = false;
+      final local = Map<String, int>.from(_debtPaymentDayOverrides);
       final dirtyKeys = await _syncDirtyKeysStore.loadDirty(
         'debt_payment_day_overrides',
       );
       if (!mounted || !restoreSessionValid()) return;
-      serverOverrides.forEach((key, day) {
-        // #3415 保守的 per-key ガード: ローカル編集済み (dirty) キーは、ドメイン
-        // 全体 adopt の巻き添えで上書きしない (同一キー衝突はローカル優先)。
-        // フラグ OFF はここに来ても merged が local 由来 (空) なので
-        // !containsKey が先に成立し no-op (本番無変更)。
-        if (!merged.containsKey(key) ||
-            (adoptConflicts && !dirtyKeys.contains(key))) {
-          merged[key] = day;
-          changed = true;
-        }
-      });
+      final result = mergeMirrorMap<String, int>(
+        local: local,
+        mirror: serverOverrides,
+        // #3415 dirty 保護は衝突時のみ。ローカルに無い dirty キーは渡さないため、
+        // 削除後未同期のキーも tombstone が無ければミラーから復活する (従来挙動)。
+        dirtyKeys: dirtyKeys.where(local.containsKey).toSet(),
+        // tombstone は serverOverrides の構築時に除外済み。
+        tombstonedKeys: const <String>{},
+        adoptConflicts: (_) => decision.adopt,
+      );
+      final merged = result.merged;
+      final changed = result.adoptedKeys.isNotEmpty;
+      _recordUnpaidMirrorOutcome(
+        _debtOverrideOutcomeLabel,
+        AssetMirrorRestoreOutcome(
+          retainsLocal: result.keptLocalKeys.isNotEmpty ||
+              merged.keys.any(
+                (key) =>
+                    dirtyKeys.contains(key) ||
+                    !serverOverrides.containsKey(key),
+              ),
+          untimestampedLocal: decision.untimestampedLocal,
+        ),
+      );
       if (changed && mounted) {
         setState(() {
           _debtPaymentDayOverrides = merged;
         });
         _persistInBackground(
           _saveDebtPaymentDayOverrides(
+            allowMirror: !decision.untimestampedLocal,
             expectedOwner: debugMirror == null ? restoreOwner : null,
             expectedToken: debugMirror == null ? restoreToken : null,
           ),
@@ -21482,12 +21682,14 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         );
         // additive 追加 / tombstone 除去でもデータが変化したので時刻を整合させる
         // (review #2 / ローカルが新しければ退行しない)。
-        unawaited(
-          _realignMirrorTimestamp(
-            'debt_payment_day_overrides',
-            mirrorUpdatedAt,
-          ),
-        );
+        if (!decision.untimestampedLocal) {
+          unawaited(
+            _realignMirrorTimestamp(
+              'debt_payment_day_overrides',
+              mirrorUpdatedAt,
+            ),
+          );
+        }
         // 初回復元 (ローカル空) のときだけ通知。
         if (!hasLocal) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -21496,13 +21698,20 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         }
       }
       // ローカルにあってサーバに無い負債キーは、マージ結果をサーバへバックフィル。
+      // 更新時刻のない旧ローカル値は他端末の新しい値を上書きしないよう書き戻さない。
       final localHasExtra = localKeys.any(
         (key) => !serverOverrides.containsKey(key),
       );
-      if (localHasExtra && debugMirror == null) {
+      if (localHasExtra &&
+          debugMirror == null &&
+          !decision.untimestampedLocal) {
         unawaited(_mirrorDebtPaymentDayOverrides(_debtPaymentDayOverrides));
       }
     } catch (e) {
+      _recordUnpaidMirrorOutcome(
+        _debtOverrideOutcomeLabel,
+        AssetMirrorRestoreOutcome(retainsLocal: hasLocal),
+      );
       debugPrint('pref mirror restore failed: $e');
     }
   }
@@ -41768,7 +41977,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         _syncDirtyKeysStore.markDirty('debt_payment_day_overrides', row.id),
       );
     }
-    unawaited(_saveDebtPaymentDayOverrides());
+    unawaited(_saveDebtPaymentDayOverrides(allowMirror: true));
   }
 
   Future<void> _recordDebtOverrideTombstone(
@@ -41869,6 +42078,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   }
 
   Future<void> _saveDebtPaymentDayOverrides({
+    bool? allowMirror,
     String? expectedOwner,
     String? expectedToken,
   }) async {
@@ -41885,6 +42095,18 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
       );
     } catch (e) {
       debugPrint('Error saving debt payment day overrides: $e');
+    }
+    // 復元・削除通知の保存からも全量 upsert が走る。未比較の旧値を含む
+    // 場合は端末内にのみ保存する。明示的な編集は従来どおり同期する。
+    // 復元時の判定を固定し、削除通知だけは保存対象の時刻を確認する。
+    final canUpload = allowMirror ??
+        (!_mirrorReadsAuthoritative ||
+            await _syncTimestampStore.loadTimestamp(
+                  'debt_payment_day_overrides',
+                ) !=
+                null);
+    if (!canUpload) {
+      return;
     }
     if (expectedOwner != null &&
         (!mounted ||
