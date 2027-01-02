@@ -73,4 +73,48 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text(BlogTrialButton.compactLabel), findsOneWidget);
   });
+
+  testWidgets('tapping the site name navigates to the top page',
+      (tester) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        initialRoute: '/blog',
+        routes: {
+          '/': (_) => const Scaffold(body: Text('top page stub')),
+          '/blog': (_) => const Scaffold(appBar: BlogTopBar()),
+        },
+      ),
+    );
+    expect(find.byType(BlogTopBar), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('blog_top_home_link')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('top page stub'), findsOneWidget);
+    expect(find.byType(BlogTopBar), findsNothing);
+  });
+
+  testWidgets('390px phone: home link is present, tappable, and no overflow',
+      (tester) async {
+    await pumpTopBar(tester, width: 390);
+    expect(tester.takeException(), isNull);
+
+    final link = find.byKey(const Key('blog_top_home_link'));
+    expect(link, findsOneWidget);
+    expect(tester.getSize(link).height, greaterThanOrEqualTo(44));
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is Semantics &&
+            w.properties.button == true &&
+            w.properties.label == 'トップページへ戻る',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text(BlogTrialButton.compactLabel), findsOneWidget);
+  });
 }
