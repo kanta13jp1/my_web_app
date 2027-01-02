@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#7a1f1f">
+<title>はつかるた｜まいにち1本ゲーム Day 17</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
+body{display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 30%,#8a3a2e,#3d1414 80%);font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}
+#game{position:relative;width:min(100vw,65.625vh,540px);width:min(100vw,65.625dvh,540px);aspect-ratio:420/640;overflow:hidden;background:#f7e8c8;box-shadow:0 15px 60px #0005}
+canvas{display:block;width:100%;height:100%;touch-action:none;outline:none;-webkit-tap-highlight-color:transparent}
+#muteBtn{position:absolute;right:2.85%;bottom:1.9%;width:19%;height:5.3%;border:1px solid #e4c58a;border-radius:24px;background:#5c1a1aed;color:#fff4d9;cursor:pointer;font:700 clamp(11px,3.1vw,15px) "Yu Gothic",sans-serif;touch-action:manipulation;white-space:nowrap;padding:0;box-shadow:0 2px 4px #10243c33;-webkit-tap-highlight-color:transparent}
+#muteBtn:active{transform:translateY(2px)}
+#muteBtn:focus-visible{outline:3px solid #fff}
+@media(min-width:550px) and (min-height:700px){#game{border-radius:18px}}
+</style>
+</head>
+<body>
+<main id="game">
+<canvas id="gameCanvas" width="420" height="640" tabindex="0" aria-label="はつかるた。読み札の言葉に合う絵札を12枚の中からタップします。60秒で15枚正解したらクリア、ミス3回で終了です。"></canvas>
+<button id="muteBtn" type="button" aria-label="音の切り替え">♪ ON</button>
+</main>
+<script>
+"use strict";
+(()=>{
+const canvas=document.getElementById("gameCanvas");
+const ctx=canvas.getContext("2d");
+const muteBtn=document.getElementById("muteBtn");
+const W=420,H=640,PI=Math.PI,TAU=PI*2;
+const font='"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif';
+const serif='"Yu Mincho","Hiragino Mincho ProN","MS PMincho",serif';
+/* word, emoji, reading hint */
+const POOL=[
+["だるま","🎎","あかい まるい えんぎもの"],["かがみもち","🍚","みかんを のせた おもち"],
+["はねつき","🏸","はねを ついて あそぶ"],["たこあげ","🪁","そらに あげる あそび"],
+["こま","🌀","くるくる まわる おもちゃ"],["ふくぶくろ","🛍️","なかみは おたのしみの ふくろ"],
+["しめかざり","🎍","げんかんに かざる えんぎもの"],["かどまつ","🎋","たけと まつの かざり"],
+["みかん","🍊","こたつで たべる くだもの"],["えと","🐴","ことしの どうぶつ"],
+["はつひので","🌅","あさひを おがむ"],["ゆき","❄️","そらから ふる しろいもの"],
+["こたつ","🔥","あしを いれて あたたまる"],["もち","🍡","のびる たべもの"],
+["かるた","🃏","よみふだで あそぶ"],["すごろく","🎲","さいころで すすむ"],
+["はごいた","🏓","はねつきの いた"],["ふで","🖌️","じを かく どうぐ"],
+["かきぞめ","✍️","ねんしょに かく しゅうじ"],["おとしだま","🧧","ぽちぶくろに いれる おかね"],
+["はつもうで","🙏","じんじゃへ おまいり"],["とりい","⛩️","じんじゃの いりぐち"],
+["うめ","🌸","はるに さく はな"],["まつ","🌲","みどりの き"],
+["おせち","🍱","じゅうばこの ごちそう"],["としこしそば","🍜","おおみそかに たべる めん"]
+];
+const GOAL_CORRECT=15,TIME_LIMIT=60,MAX_MISS=3;
+const params=new URLSearchParams(location.search);
+const SPEED=Math.max(1,Math.min(8,Number(params.get("fast"))||1));
+let rngState=(Number(params.get("seed"))>>>0)||((Math.random()*4294967296)>>>0);
+function rand(){rngState=(rngState*1664525+1013904223)>>>0;return rngState/4294967296}
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function resize(){
+ const d=Math.max(1,window.devicePixelRatio||1);
+ canvas.width=Math.round(W*d);canvas.height=Math.round(H*d);
+ ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);
+ ctx.imageSmoothingEnabled=true;
+}
+resize();window.addEventListener("resize",resize);
+function read(key,fallback){try{return localStorage.getItem(key)??fallback}catch(e){return fallback}}
+function save(key,value){try{localStorage.setItem(key,String(value))}catch(e){}}
+let best=Math.max(0,Math.floor(Number(read("hatsukarutaBest","0"))||0));
+let muted=read("hatsukarutaMuted","0")==="1";
+function record(){if(score>best){best=score;save("hatsukarutaBest",best)}}
+/* ---- audio ---- */
+let ac=null,master=null,bgm=null,timer=null,stepIdx=0,nextBeat=0;
+const beat=60/132/4;
+const melody=[74,76,79,81,79,76,74,72,74,76,79,84,81,79,76,74];
+const bass={0:50,4:45,8:43,12:50};
+function unlock(){
+ try{
+  if(!ac){
+   const Audio=window.AudioContext||window.webkitAudioContext;
+   if(!Audio)return;
+   ac=new Audio();master=ac.createGain();
+   master.gain.value=muted?0:.52;master.connect(ac.destination);
+  }
+  if(ac.state==="suspended")ac.resume().catch(()=>{});
+ }catch(e){}
+}
+function tone(note,duration,volume,type="sine",when=0,output=master,endNote=null){
+ if(!ac||!output)return;
+ try{
+  const osc=ac.createOscillator(),g=ac.createGain();
+  const t=when||ac.currentTime;
+  const freq=n=>440*Math.pow(2,(n-69)/12);
+  osc.type=type;osc.frequency.setValueAtTime(freq(note),t);
+  if(endNote!==null)osc.frequency.exponentialRampToValueAtTime(freq(endNote),t+duration);
+  g.gain.setValueAtTime(.0001,t);
+  g.gain.exponentialRampToValueAtTime(volume,t+.009);
+  g.gain.exponentialRampToValueAtTime(.0001,t+duration);
+  osc.connect(g);g.connect(output);osc.start(t);osc.stop(t+duration+.02);
+  osc.onended=()=>{osc.disconnect();g.disconnect()};
+ }catch(e){}
+}
+function schedule(){
+ if(!ac||!bgm||state!=="play")return;
+ if(nextBeat<ac.currentTime-.1)nextBeat=ac.currentTime+.025;
+ while(nextBeat<ac.currentTime+.12){
+  const n=melody[stepIdx];
+  tone(n,stepIdx%4===0?.22:.15,stepIdx%4===0?.095:.06,"triangle",nextBeat,bgm);
+  if(stepIdx%4===0)tone(n+12,.12,.018,"sine",nextBeat,bgm);
+  if(bass[stepIdx])tone(bass[stepIdx],.27,.12,"sine",nextBeat,bgm);
+  stepIdx=(stepIdx+1)%16;nextBeat+=beat;
+ }
+}
+function music(on){
+ if(timer!==null){clearInterval(timer);timer=null}
+ if(bgm){try{bgm.disconnect()}catch(e){}bgm=null}
+ if(!on||!ac||!master||muted)return;
+ bgm=ac.createGain();bgm.gain.value=.75;bgm.connect(master);
+ stepIdx=0;nextBeat=ac.currentTime+.08;schedule();timer=setInterval(schedule,30);
+}
+function sound(type){
+ if(!ac||muted)return;
+ const t=ac.currentTime;
+ const run=(notes,gap=.085,len=.22,vol=.17,wave="sine")=>notes.forEach((n,i)=>tone(n,len,vol,wave,t+i*gap));
+ switch(type){
+  case "start":run([62,69,74,78,81],.065,.26,.16,"triangle");break;
+  case "correct":{const up=Math.min(12,combo);run([81+up,86+up],.06,.24,.16,"triangle");break}
+  case "miss":tone(58,.3,.17,"triangle",t,master,46);break;
+  case "levelup":run([74,79,84,88],.07,.26,.16,"triangle");break;
+  case "clear":run([62,66,69,74,78,81,86,90],.105,.52,.2,"triangle");tone(50,.9,.18,"sine",t);break;
+  case "over":run([74,70,67,62,55],.16,.42,.19,"triangle");break;
+ }
+}
+function muteLabel(){muteBtn.textContent=muted?"♪ OFF":"♪ ON";muteBtn.setAttribute("aria-pressed",String(muted))}
+muteLabel();
+muteBtn.addEventListener("click",e=>{
+ e.stopPropagation();muted=!muted;
+ save("hatsukarutaMuted",muted?"1":"0");muteLabel();
+ if(ac){
+  if(!muted)unlock();
+  master.gain.setTargetAtTime(muted?0:.52,ac.currentTime,.015);
+  music(!muted&&state==="play");
+  if(!muted)tone(86,.15,.13);
+ }
+ muteBtn.blur();
+});
+/* ---- ranking ---- */
+let mgUI=null;
+function ranking(method){try{if(mgUI&&typeof mgUI[method]==="function")return mgUI[method]()}catch(e){}return false}
+function mountRanking(){
+ if(!location.pathname.includes("/games/"))return;
+ const script=document.createElement("script");
+ script.src="/games/common/muse-games-score.js";script.async=true;
+ script.onload=()=>{
+  try{
+   if(!window.MuseGames||typeof window.MuseGames.mountGameUI!=="function")return;
+   mgUI=window.MuseGames.mountGameUI({
+    canvas,slug:"hatsukaruta",
+    theme:{primary:"#b83232",accent:"#e6b95d",background:"#fff6dc",text:"#4a2020"},
+    getResult:()=>({score,level,playSeconds:Math.floor(elapsed)})
+   });
+   if(state==="over")ranking("showOver");else if(state==="play")ranking("hideAll");
+  }catch(e){}
+ };
+ script.onerror=()=>{};document.head.appendChild(script);
+}
+/* ---- game state ---- */
+const events=window.__gameEvents=[];
+let state="title",score=0,level=1,elapsed=0,endTime=0,cleared=false;
+let correct=0,misses=0,combo=0,maxCombo=0,timeLeft=TIME_LIMIT;
+let target=null,cards=[],targetIndex=-1,usedWords=[];
+let flashIdx=-1,flashT=0,missIdx=-1,missT=0,particles=[],floaters=[];
+/* grid geometry: 3 cols x 4 rows */
+const GX=18,GY=196,CW=124,CH=82,GAP=6;
+function cardCenter(i){const c=i%3,r=Math.floor(i/3);return{x:GX+c*(CW+GAP)+CW/2,y:GY+r*(CH+GAP)+CH/2}}
+window.__gameState=()=>({state,score,best,level,elapsed,cleared,correct,misses,combo,maxCombo,
+ timeLeft,targetWord:target?target[0]:"",targetIndex,
+ cards:cards.map((c,i)=>{const p=cardCenter(i);return{x:p.x,y:p.y,word:c[0]}})});
+function log(type){events.push({type,t:elapsed});sound(type)}
+function newRound(){
+ const rest=POOL.filter(p=>!usedWords.includes(p[0]));
+ const pool=rest.length>=12?rest:POOL.slice();
+ target=pool[Math.floor(rand()*pool.length)];
+ usedWords.push(target[0]);
+ const others=shuffle(POOL.filter(p=>p[0]!==target[0]).slice()).slice(0,11);
+ cards=shuffle([target,...others]);
+ targetIndex=cards.findIndex(c=>c[0]===target[0]);
+ flashIdx=-1;missIdx=-1;
+}
+function start(){
+ if(state==="over"&&(performance.now()-endTime<800||ranking("isPanelOpen")))return;
+ unlock();ranking("hideAll");
+ state="play";elapsed=0;cleared=false;
+ score=0;level=1;correct=0;misses=0;combo=0;maxCombo=0;timeLeft=TIME_LIMIT;
+ usedWords=[];particles=[];floaters=[];events.length=0;
+ newRound();log("start");music(true);canvas.style.cursor="pointer";
+}
+function finish(win){
+ cleared=win;
+ if(win)score+=Math.ceil(timeLeft)*20;
+ state="over";endTime=performance.now();
+ record();music(false);log(win?"clear":"over");
+ if(win)burst(210,300,90);
+ ranking("showOver");
+}
+function burst(x,y,n){
+ for(let i=0;i<n;i++){
+  const a=rand()*TAU,sp=60+rand()*220;
+  particles.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-140,life:.9+rand()*.7,t:0,
+   c:["#c73c31","#e6b95d","#3f7d4e","#f3e2b3","#7a4a9e"][i%5],r:2.5+rand()*3.5});
+ }
+}
+function tapCard(i){
+ if(state!=="play"||i<0||i>=cards.length)return;
+ const p=cardCenter(i);
+ if(i===targetIndex){
+  combo++;maxCombo=Math.max(maxCombo,combo);
+  const gain=100+combo*10; /* score: 100 + combo x10 (combo counted first) */
+  score+=gain;correct++;flashIdx=i;flashT=.35;
+  floaters.push({x:p.x,y:p.y-30,text:"+"+gain,t:0});
+  burst(p.x,p.y,26);log("correct");
+  const newLevel=Math.min(3,1+Math.floor(correct/5));
+  if(newLevel>level){level=newLevel;log("levelup");floaters.push({x:210,y:566,text:"レベル "+level+"！",t:0})}
+  if(correct>=GOAL_CORRECT){finish(true);return}
+  newRound();
+ }else{
+  misses++;combo=0;missIdx=i;missT=.5;log("miss");
+  if(misses>=MAX_MISS)finish(false);
+ }
+}
+function update(dt){
+ dt*=SPEED;
+ for(const p of particles){p.t+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=420*dt}
+ particles=particles.filter(p=>p.t<p.life);
+ for(const f of floaters)f.t+=dt;
+ floaters=floaters.filter(f=>f.t<.9);
+ if(flashT>0)flashT-=dt;
+ if(missT>0)missT-=dt;
+ if(state!=="play")return;
+ elapsed+=dt;timeLeft-=dt;
+ if(timeLeft<=0){timeLeft=0;finish(false)}
+}
+/* ---- drawing ---- */
+function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+function label(text,x,y,size,color,weight=700,align="center"){
+ ctx.font=weight+" "+size+"px "+font;ctx.textAlign=align;ctx.textBaseline="middle";
+ ctx.fillStyle=color;ctx.fillText(text,x,y);
+}
+function fitLabel(text,x,y,maxW,size,color,weight=800){
+ let s=size;ctx.font=weight+" "+s+"px "+font;
+ while(ctx.measureText(text).width>maxW&&s>9){s-=1;ctx.font=weight+" "+s+"px "+font}
+ label(text,x,y,s,color,weight);
+}
+function draw(){
+ const g=ctx.createLinearGradient(0,0,0,H);
+ g.addColorStop(0,"#f9ecd2");g.addColorStop(1,"#f2d9ae");
+ ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ ctx.fillStyle="#8c2323";ctx.fillRect(0,0,W,64);
+ label("はつかるた",210,24,26,"#fff3d6",800);
+ label("Day 17 ・ 読み札の絵札をタップしよう",210,48,12.5,"#f3cf9a",700);
+ /* score bar */
+ label("スコア "+score.toLocaleString("ja-JP"),16,80,16,"#7a2a1a",800,"left");
+ label("ベスト "+best.toLocaleString("ja-JP"),404,80,14,"#9a6a3a",700,"right");
+ label("正解 "+correct+" / "+GOAL_CORRECT,86,102,14,"#7a2a1a",800);
+ label(combo>1?combo+" コンボ！":"コンボ "+combo,210,102,14,combo>1?"#c73c31":"#9a6a3a",800);
+ let hearts="";for(let i=0;i<MAX_MISS;i++)hearts+=i<MAX_MISS-misses?"❤":"♡";
+ label(hearts,352,102,16,"#c73c31",800);
+ /* time bar */
+ ctx.fillStyle="#e8d5ae";rr(16,114,388,10,5);ctx.fill();
+ ctx.fillStyle=timeLeft<=10?"#c73c31":"#3f7d4e";
+ rr(16,114,388*Math.max(0,timeLeft/TIME_LIMIT),10,5);ctx.fill();
+ label("のこり "+Math.ceil(timeLeft)+" 秒",210,133,12.5,timeLeft<=10?"#c73c31":"#8a5a2a",800);
+ /* reading card */
+ if(target&&(state==="play"||state==="over")){
+  ctx.fillStyle="#fffdf5";rr(60,142,300,50,12);ctx.fill();
+  ctx.strokeStyle="#b83232";ctx.lineWidth=2.5;ctx.stroke();
+  label("よみふだ",92,156,11,"#b83232",800);
+  fitLabel(target[0],210,161,270,28,"#4a2020",800);
+  label(target[2],210,183,12,"#8a5a2a",700);
+ }
+ /* cards */
+ for(let i=0;i<cards.length;i++){
+  const c=i%3,r=Math.floor(i/3);
+  const x=GX+c*(CW+GAP),y=GY+r*(CH+GAP);
+  const isFlash=i===flashIdx&&flashT>0;
+  const isMiss=i===missIdx&&missT>0;
+  ctx.fillStyle=isFlash?"#f6cf7d":isMiss?"#f3c1bb":"#fffdf5";
+  rr(x,y,CW,CH,12);ctx.fill();
+  ctx.strokeStyle=isFlash?"#e6a93d":"#c9a35f";ctx.lineWidth=isFlash?3:1.5;ctx.stroke();
+  label(cards[i][1],x+CW/2,y+30,34,"#333",400);
+  fitLabel(cards[i][0],x+CW/2,y+64,CW-10,17,"#5a3a22",800);
+  if(isMiss){
+   ctx.strokeStyle="#c73c31";ctx.lineWidth=5;ctx.lineCap="round";
+   ctx.beginPath();ctx.moveTo(x+18,y+12);ctx.lineTo(x+CW-18,y+CH-12);
+   ctx.moveTo(x+CW-18,y+12);ctx.lineTo(x+18,y+CH-12);ctx.stroke();
+  }
+ }
+ label("レベル "+level,16,562,13,"#8a5a2a",800,"left");
+ for(const f of floaters){
+  ctx.globalAlpha=1-f.t/.9;
+  label(f.text,f.x,f.y-f.t*44,20,"#b83232",800);
+ }
+ ctx.globalAlpha=1;
+ for(const p of particles){
+  ctx.globalAlpha=1-p.t/p.life;ctx.fillStyle=p.c;
+  ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,TAU);ctx.fill();
+ }
+ ctx.globalAlpha=1;
+ if(state==="title"){
+  ctx.fillStyle="#3d1414b8";ctx.fillRect(0,64,W,H-64);
+  ctx.fillStyle="#fff6dc";rr(36,150,348,300,20);ctx.fill();
+  ctx.strokeStyle="#c9a35f";ctx.lineWidth=2;ctx.stroke();
+  ctx.font="800 34px "+serif;ctx.textAlign="center";ctx.textBaseline="middle";
+  ctx.fillStyle="#8c2323";ctx.fillText("はつかるた",210,196);
+  label("読み札の言葉に合う絵札を",210,242,16,"#5a3a22");
+  label("12枚の中からタップしよう！",210,270,16,"#5a3a22",800);
+  label("60秒で15枚正解したらクリア",210,306,15,"#5a3a22",800);
+  label("ミス3回・時間切れで終了",210,334,14,"#8a5a2a");
+  label("コンボで得点アップ",210,360,14,"#8a5a2a");
+  label("ベスト "+best.toLocaleString("ja-JP")+" 点",210,396,15,"#b83232",800);
+  ctx.fillStyle="#b83232";rr(110,468,200,56,28);ctx.fill();
+  label("スタート",210,497,20,"#fff8e8",800);
+ }
+ if(state==="over"){
+  ctx.fillStyle="#3d1414a8";ctx.fillRect(0,64,W,H-64);
+  ctx.fillStyle="#fff6dc";rr(46,190,328,240,20);ctx.fill();
+  ctx.strokeStyle="#c9a35f";ctx.lineWidth=2;ctx.stroke();
+  ctx.font="800 30px "+serif;ctx.textAlign="center";ctx.textBaseline="middle";
+  ctx.fillStyle="#8c2323";
+  ctx.fillText(cleared?"🎉 かるたクリア！":(misses>=MAX_MISS?"ミス3回で終了…":"時間切れ…"),210,238);
+  label("スコア "+score.toLocaleString("ja-JP")+" 点",210,288,22,"#5a3a22",800);
+  label("正解 "+correct+" 枚 ・ 最大 "+maxCombo+" コンボ",210,324,15,"#8a5a2a");
+  label("ベスト "+best.toLocaleString("ja-JP")+" 点",210,352,14,"#8a5a2a");
+  ctx.fillStyle="#b83232";rr(110,468,200,56,28);ctx.fill();
+  label("もう一度",210,497,20,"#fff8e8",800);
+ }
+}
+let last=performance.now();
+function frame(now){
+ const dt=Math.min(.1,(now-last)/1000);last=now;
+ update(dt);draw();
+ requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+function press(x,y){
+ if(state==="title"||state==="over"){start();return}
+ const c=Math.floor((x-GX)/(CW+GAP)),r=Math.floor((y-GY)/(CH+GAP));
+ if(c<0||c>2||r<0||r>3)return;
+ const lx=x-(GX+c*(CW+GAP)),ly=y-(GY+r*(CH+GAP));
+ if(lx>CW||ly>CH)return;
+ tapCard(r*3+c);
+}
+canvas.addEventListener("pointerdown",e=>{
+ e.preventDefault();canvas.focus();
+ const rect=canvas.getBoundingClientRect();
+ press((e.clientX-rect.left)/rect.width*W,(e.clientY-rect.top)/rect.height*H);
+});
+window.addEventListener("keydown",e=>{
+ if(e.code==="Space"||e.code==="Enter"){e.preventDefault();if(!e.repeat&&(state!=="play"))start()}
+});
+mountRanking();
+})();
+</script>
+</body>
+</html>

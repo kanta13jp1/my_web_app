@@ -79,6 +79,7 @@ const Map<String, String> _consolidatedFeatureLabels = <String, String>{
   '/chigau-yukidaruma': 'ちがうゆきだるま',
   '/osouji-bunbetsu': 'おおそうじぶんべつ',
   '/hatsumode-sugoroku': 'はつもうで すごろく',
+  '/hatsukaruta': 'はつかるた',
   '/osechi-tower': 'おせちタワー',
   '/hosikuzu': 'ほしくずキャッチ',
   '/neon-showcase': 'Gemini 4 作品館 · NEON SHOWCASE',
