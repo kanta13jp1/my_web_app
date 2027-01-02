@@ -1,5 +1,13 @@
 <!doctype html>
-<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI使用量の比較ノート</title><link rel="stylesheet" href="style.css">
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI使用量の比較ノート</title>
+<meta name="description" content="文章を増やしたとき、どこで使用量が増えたか。記録した数値を、条件ごとに分けて見てみましょう。">
+<link rel="canonical" href="https://my-web-app-b67f4.web.app/labs/ai-usage-compare/">
+<meta name="theme-color" content="#f4f7f2">
+<meta property="og:type" content="website">
+<meta property="og:title" content="AI使用量の比較ノート">
+<meta property="og:description" content="文章を増やしたとき、どこで使用量が増えたか。記録した数値を、条件ごとに分けて見てみましょう。">
+<meta property="og:url" content="https://my-web-app-b67f4.web.app/labs/ai-usage-compare/">
+<link rel="stylesheet" href="style.css">
 <body><main><header><a href="/">my_web_app</a><p class="eyebrow">MEASURE • COMPARE • UNDERSTAND</p><h1>AI使用量の比較ノート</h1><p>文章を増やしたとき、どこで使用量が増えたか。<br>記録した数値を、条件ごとに分けて見てみましょう。</p></header>
 <section><h2>1. 測定した記録を用意する</h2><p>AI（人工知能）へ渡す文章は「トークン」という細かい単位で数えます。同じ入力を再利用する「キャッシュ」は、作成と読み込みを分けます。</p><p>入力はこの画面の中だけで計算します。外部送信・自動保存・AI呼び出しはありません。再読み込みすると消えます。</p><button id="sample">記事の18試行を読み込む</button><p id="origin" role="status">自分の記録を貼り付けるか、公開済みの測定例を選んでください。</p>
 <details><summary>入力する形式を見る</summary><p>JSON（項目名と値の組でデータを表す形式）の配列です。1行が1回の作業。最大200試行・12条件、同一モデルで比較します。異なる課題や設定を混ぜると、単純比較できません。</p><pre>[{"id":"試行1","condition":"短い指示","model":"測定したモデル名","input":100,"cacheWrite":20,"cacheRead":80,"output":50,"turns":2,"modelUSD":0.001,"runUSD":0.001}]</pre><dl><dt>id / condition / model</dt><dd>試行を区別する名前 / 比較条件 / 使用したAIモデル（応答を生成する仕組み）の名前。</dd><dt>input / cacheWrite / cacheRead / output</dt><dd>通常入力 / キャッシュ作成 / キャッシュ読み込み / 出力のトークン数。二重計上しない内訳を入力します。</dd><dt>turns</dt><dd>その作業でモデルへ要求した回数。1以上。</dd><dt>modelUSD / runUSD</dt><dd>対象モデル分 / 小型モデルなども含めた作業全体の報告換算額（米ドル）。実際の請求額とは異なります。分からない数値を0で埋めないでください。</dd></dl></details>
