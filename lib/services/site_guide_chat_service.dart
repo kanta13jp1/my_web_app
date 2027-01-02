@@ -97,16 +97,17 @@ class SiteGuideChatService {
     required String reason,
   }) {
     final top = suggestions.take(3).toList();
-    final gettingStarted = _looksLikeGettingStartedQuestion(question);
+    final gettingStarted = _looksLikeGettingStartedQuestion(question) &&
+        !(top.isNotEmpty && _hasSpecificTopic(question));
 
     final summary = gettingStarted
-        ? '最初は Home の「AI FEATURE STRATEGY MONITOR」で今日の1手を見て、その次に「モーニングブリーフィング」を開くのがおすすめです。'
+        ? '最初は Home の「今日の1件」で今日やることを1つ確認し、その次に「最近使った機能」か「基本機能」から開くのがおすすめです。'
         : top.isNotEmpty
             ? 'いちばん近い候補は「${top.first.title}」です。'
-            : '近い機能をすぐ絞れなかったので、Home の「AI FEATURE STRATEGY MONITOR」か「ユーザーマニュアル」から入るのがおすすめです。';
+            : '近い機能をすぐ絞れなかったので、Home の「今日の1件」か「基本機能」から入るのがおすすめです。';
 
     final steps = top.isEmpty
-        ? '詳しい全体像は「ユーザーマニュアル」、日々の着手順は「AI FEATURE STRATEGY MONITOR」で確認できます。'
+        ? '機能の全体像は Home の「基本機能」、直近に開いた機能は「最近使った機能」で確認できます。'
         : top
             .map(
               (tool) =>
@@ -146,12 +147,20 @@ class SiteGuideChatService {
 - 無い機能は無いと明言し、近い機能を案内する
 - 不確かなことは断定しない
 - 4〜6文で簡潔に答える
+- 回答に出す画面名・機能名は、候補一覧のタイトルと下記の実在入口だけにする
+- 候補一覧と下記の実在入口に無い画面名・セクション名・機能名を invent しない
+- QUICK ACCESS, AI FEATURE STRATEGY MONITOR, OFFICE KPI SNAPSHOT という名称は現在のホーム画面に表示されていないため使わない
+- Gemini大学 や ユーザーマニュアル は、候補一覧にそのタイトルが無い限り入口として案内しない
+- 質問に機能名（例: AI大学）が含まれるときは、候補一覧でその名前を含むタイトルをおすすめの入口にし、候補一覧のタイトルと下記の実在入口だけで答える
+- 候補一覧のタイトルが「財務・資産管理 (CFO)」のときは、ホームのチップに表示されている名前「資産・家計管理」と呼び、CFO や CHRO などの役員室・オフィスという説明は付け加えない
 
-このサイトの主要入口:
-- Home の「QUICK ACCESS」: 毎日よく使う固定導線
-- Home の「AI FEATURE STRATEGY MONITOR」: 全機能の KGI / CSF / KPI と今日の低ハードル1手
-- Home の「OFFICE KPI SNAPSHOT」: CFO / CHRO など主要オフィスの現状確認
-- 「ユーザーマニュアル」: まとまった説明を読む入口
+このサイトの主要入口（現在のホーム画面に実在するもののみ）:
+- Home (経営コックピット) の「今日の1件」: 今日やることを1つ示すカード
+- Home の「最近使った機能」: 直近に開いた機能へのチップ
+- Home の「人気の機能」: よく使われている機能へのチップ
+- Home の「基本機能」: 機能一覧
+- Home の「使い方に迷ったら」にある「サイト案内AIチャット」: 迷ったときの相談入口
+- 「資産・家計管理」「まいにち1本ゲーム」「ブログ」「AI大学」など候補一覧にある実在機能名
 
 質問に近い機能候補:
 $suggestionLines
@@ -165,13 +174,29 @@ $question
     final normalizedQuestion = _normalizeForSearch(question);
     final tokens = _questionTokens(normalizedQuestion);
 
+    // A question naming a specific catalog topic (e.g. AI大学, 資産管理,
+    // 統一地方選/700, ノート) must rank that topic first, even when it also
+    // contains generic wording such as 始め方.
+    final hasSpecificTopic = _hasSpecificTopic(question);
+
     final scored = _catalog.map((entry) {
       final title = _normalizeForSearch(entry.title);
       final subtitle = _normalizeForSearch(entry.subtitle);
       final section = _normalizeForSearch(entry.sectionTitle);
-      final keywords = entry.keywords.map(_normalizeForSearch).toList();
+      // Generic keywords (始め方, 最初, ai, ...) would otherwise pull
+      // getting-started or loosely related entries above the topic the user
+      // actually asked about.
+      final keywords = entry.keywords
+          .map(_normalizeForSearch)
+          .where((keyword) =>
+              keyword.isNotEmpty && (!hasSpecificTopic || _isTopicTerm(keyword)))
+          .toList();
 
       var score = 0.0;
+      if (hasSpecificTopic) {
+        if (_hitsTitleTopic(entry, normalizedQuestion)) score += 20;
+        if (_hitsKeywordTopic(entry, normalizedQuestion)) score += 12;
+      }
       if (normalizedQuestion.isNotEmpty) {
         if (title.contains(normalizedQuestion)) score += 12;
         if (subtitle.contains(normalizedQuestion)) score += 8;
@@ -197,7 +222,7 @@ $question
         }
       }
 
-      if (_looksLikeGettingStartedQuestion(question)) {
+      if (!hasSpecificTopic && _looksLikeGettingStartedQuestion(question)) {
         if (entry.id == 'morning-briefing') score += 8;
         if (entry.id == 'personal-dashboard') score += 8;
         if (entry.id == 'site-guide-ai') score += 4;
@@ -260,6 +285,64 @@ $question
         yield token;
       }
     }
+  }
+
+  static const _genericTerms = <String>{
+    'まず',
+    '最初',
+    '何から',
+    '初心者',
+    'はじめ',
+    'はじめかた',
+    '始め方',
+    '使い方',
+    '使いかた',
+    '案内',
+    '入口',
+    '機能',
+    '画面',
+    'サイト',
+    'おすすめ',
+  };
+
+  bool _isTopicTerm(String term) {
+    if (term.length < 2 || _genericTerms.contains(term)) return false;
+    // Short ASCII terms like "ai" would match nearly every AI question.
+    if (RegExp(r'^[a-z0-9]+$').hasMatch(term) && term.length < 3) return false;
+    return true;
+  }
+
+  bool _hasSpecificTopic(String question) {
+    final normalizedQuestion = _normalizeForSearch(question);
+    if (normalizedQuestion.isEmpty) return false;
+    return _catalog.any(
+      (entry) =>
+          _hitsTitleTopic(entry, normalizedQuestion) ||
+          _hitsKeywordTopic(entry, normalizedQuestion),
+    );
+  }
+
+  bool _hitsTitleTopic(SiteGuideCatalogItem entry, String normalizedQuestion) {
+    return _titleTopicTerms(entry.title).any(normalizedQuestion.contains);
+  }
+
+  bool _hitsKeywordTopic(
+    SiteGuideCatalogItem entry,
+    String normalizedQuestion,
+  ) {
+    return entry.keywords
+        .map(_normalizeForSearch)
+        .where(_isTopicTerm)
+        .any(normalizedQuestion.contains);
+  }
+
+  Iterable<String> _titleTopicTerms(String title) {
+    final normalized = _normalizeForSearch(title);
+    final segments = title
+        .toLowerCase()
+        .split(RegExp(r'[\s　・/／|｜:：、,，()（）\[\]「」]+'))
+        .map(_normalizeForSearch);
+    return <String>{normalized, ...segments}.where(_isTopicTerm);
   }
 
   bool _looksLikeGettingStartedQuestion(String question) {
