@@ -74,6 +74,25 @@ void main() {
     );
   });
 
+  test('サイト案内AIでは下部入力フォームの送信ボタンの上に退避する', () {
+    for (final routePath in <String>['/site-guide-ai', '/site-guide-ai/']) {
+      for (final width in <double>[390.0, 1280.0]) {
+        expect(
+          resolveAiShareFabBottomOffset(
+            routePath: routePath,
+            screenWidth: width,
+          ),
+          kAiShareFabBottomComposerOffset,
+          reason: '$routePath ($width px) must clear the bottom composer',
+        );
+      }
+    }
+    expect(
+      kAiShareFabBottomComposerOffset,
+      greaterThan(kAiShareFabDefaultBottomOffset),
+    );
+  });
+
   test('anonymous landing hides only the universal share FAB', () {
     expect(
       shouldShowUniversalAiShareFab(routePath: '/', isLoggedIn: false),

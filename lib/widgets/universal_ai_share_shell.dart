@@ -109,6 +109,16 @@ const double kAiShareFabMusubiBottomOffset = 88;
 /// オーバーレイが下部タブ (例: XP・バッジ / 従来の目標 / AI要約・履歴) を
 /// 覆わないように上方向へ退避する。
 const double kAiShareFabBottomNavigationBarOffset = 96;
+
+/// 下部固定の入力フォーム (コンポーザー) 高さ + 余白。
+/// サイト案内AIなど下部に入力欄と送信ボタンを持つ画面で「AIシェア」
+/// オーバーレイが送信ボタンに被らないよう上方向へ退避する
+/// (2027-01-02 本人報告)。
+const double kAiShareFabBottomComposerOffset = 96;
+
+const Set<String> _kBottomComposerRoutePaths = <String>{
+  '/site-guide-ai',
+};
 const double kAiShareFabMinScreenWidth = 600;
 
 const Set<String> _kBottomNavigationBarRoutePaths = <String>{
@@ -167,6 +177,10 @@ double resolveAiShareFabBottomOffset({
   final normalizedPath = _normalizeFabRoutePath(routePath);
   if (_kBottomNavigationBarRoutePaths.contains(normalizedPath)) {
     return kAiShareFabBottomNavigationBarOffset;
+  }
+
+  if (_kBottomComposerRoutePaths.contains(normalizedPath)) {
+    return kAiShareFabBottomComposerOffset;
   }
 
   final isMusubi =
