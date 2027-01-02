@@ -64,6 +64,7 @@ const Map<String, String> _consolidatedFeatureLabels = <String, String>{
   '/lumen-path': '光の道 · LUMEN PATH',
   '/sound-bloom': '音と光の庭 · SOUND BLOOM',
   '/aero-lab': '3D実験室 · AERO LAB',
+  '/games': 'まいにち1本ゲーム',
   '/manekko-light': 'まねっこライト',
   '/pittari-stop': 'ぴったりストップ',
   '/speed-keisan': 'スピードけいさん',
