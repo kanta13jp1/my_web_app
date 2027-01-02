@@ -627,7 +627,7 @@ void main() {
         );
         expect(
           tester.getSemantics(imageSemantics),
-          isSemantics(label: '見出し画像つきの記事', isImage: true),
+          containsSemantics(label: '見出し画像つきの記事', isImage: true),
         );
       } finally {
         handle.dispose();

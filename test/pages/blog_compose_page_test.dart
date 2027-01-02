@@ -18,7 +18,7 @@ const coverA = 'https://x.test/a.png';
 class BlogPostsHttp extends http.BaseClient {
   Completer<void>? loadGate;
   var failLoad = false;
-  Map<String, dynamic> post = {};
+  Map<String, dynamic> postRow = {};
 
   /// PATCH の応答で返す行 (空 = RLS などで 0 行更新)。
   List<Map<String, dynamic>> updatedRows = [];
@@ -33,7 +33,7 @@ class BlogPostsHttp extends http.BaseClient {
       if (request.method == 'GET') {
         if (loadGate != null) await loadGate!.future;
         status = failLoad ? 503 : 200;
-        body = failLoad ? {'message': 'synthetic read failed'} : post;
+        body = failLoad ? {'message': 'synthetic read failed'} : postRow;
       } else if (request.method == 'PATCH') {
         final bytes = await request.finalize().toBytes();
         patchBodies.add(
@@ -91,7 +91,7 @@ void main() {
       ..failLoad = false
       ..updatedRows = []
       ..patchBodies.clear()
-      ..post = {
+      ..postRow = {
         'id': postId,
         'title': '既存の記事',
         'content': '本文',
@@ -152,8 +152,8 @@ void main() {
 
   testWidgets('0 updated rows is an error and the cover change stays pending',
       (tester) async {
-    client.post = {
-      ...client.post,
+    client.postRow = {
+      ...client.postRow,
       'cover_image_url': coverA,
       'cover_image_alt': '海',
     };
