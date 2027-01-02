@@ -1,6 +1,13 @@
 name: Daily Report Freshness Monitor
 
 on:
+  pull_request:
+    paths:
+      - ".github/workflows/daily-report-freshness-monitor.yml"
+      - "scripts/check_daily_report_freshness.py"
+      - "scripts/report_daily_report_staleness.py"
+      - "test/scripts/test_daily_report_freshness.py"
+      - "test/scripts/test_daily_report_staleness_issue.py"
   schedule:
     - cron: "30 23 * * *" # 08:30 JST, one hour after daily-report.yml
   workflow_dispatch:
@@ -13,42 +20,100 @@ on:
 permissions: {}
 
 concurrency:
-  group: daily-report-freshness-monitor-${{ github.ref }}
-  cancel-in-progress: true
+  group: daily-report-freshness-monitor-${{ github.event_name == 'pull_request' && github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  monitor:
+  contract:
+    name: Verify daily-report freshness contract
+    if: github.event_name == 'pull_request'
     permissions:
       contents: read
-      issues: write
-    name: Check daily-report freshness
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
-      - name: Checkout
+      - name: Checkout daily-report freshness test files only
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: 50
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            .github/workflows/daily-report-freshness-monitor.yml
+            scripts/check_daily_report_freshness.py
+            scripts/report_daily_report_staleness.py
+            test/scripts/test_daily_report_freshness.py
+            test/scripts/test_daily_report_staleness_issue.py
+
+      - name: Run daily-report freshness and staleness unit/contract tests
+        run: python3 -m unittest discover -s test/scripts -p 'test_daily_report_*.py' -v
+
+      - name: Smoke-test sparse checkout freshness probe against origin/main
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 --no-tags origin main --quiet
+          set +e
+          python3 scripts/check_daily_report_freshness.py \
+            --ref origin/main \
+            --json \
+            > /tmp/daily-report-freshness-smoke.json
+          CHECK_EXIT=$?
+          set -e
+          if [ "$CHECK_EXIT" -ne 0 ] && [ "$CHECK_EXIT" -ne 1 ]; then
+            echo "::error::unexpected check_daily_report_freshness exit code: $CHECK_EXIT"
+            exit "$CHECK_EXIT"
+          fi
+          jq -e 'has("date") and has("fresh") and has("signals") and has("paths")' /tmp/daily-report-freshness-smoke.json > /dev/null
+          jq -r '"smoke ok: date=" + .date + " fresh=" + (.fresh | tostring)' /tmp/daily-report-freshness-smoke.json
+
+  monitor:
+    name: Check daily-report freshness
+    if: github.event_name != 'pull_request'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      date: ${{ steps.target.outputs.date }}
+      fresh: ${{ steps.freshness.outputs.fresh }}
+      check_exit: ${{ steps.freshness.outputs.check_exit }}
+    steps:
+      - name: Checkout daily-report freshness script only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            scripts/check_daily_report_freshness.py
 
       - name: Resolve target date
         id: target
         env:
           DATE_INPUT: ${{ inputs.date || '' }}
         run: |
+          set -euo pipefail
           DATE="$DATE_INPUT"
           if [ -z "$DATE" ]; then
             DATE=$(TZ=Asia/Tokyo date +%Y-%m-%d)
+          fi
+          if ! [[ "$DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+            echo "::error::date must match YYYY-MM-DD"
+            exit 1
           fi
           echo "date=$DATE" >> "$GITHUB_OUTPUT"
           echo "Checking daily-report freshness for $DATE"
 
       - name: Check durable daily-report artifacts
         id: freshness
+        env:
+          TARGET_DATE: ${{ steps.target.outputs.date }}
         run: |
-          git fetch origin main --quiet
+          set -euo pipefail
+          git fetch --depth=1 --no-tags origin main --quiet
           set +e
-          python scripts/check_daily_report_freshness.py \
-            --date "${{ steps.target.outputs.date }}" \
+          python3 scripts/check_daily_report_freshness.py \
+            --date "$TARGET_DATE" \
             --ref origin/main \
             --json \
             --github-output "$GITHUB_OUTPUT" \
@@ -59,36 +124,89 @@ jobs:
           echo "check_exit=$CHECK_EXIT" >> "$GITHUB_OUTPUT"
           exit 0
 
-      - name: Open or update canonical Issue on stale output
-        id: stale_issue
+      - name: Upload stale freshness payload
         if: steps.freshness.outputs.fresh != 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python scripts/report_daily_report_staleness.py \
-            --freshness-json daily-report-freshness.json \
-            --repo "$GITHUB_REPOSITORY" \
-            --workflow-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-            --github-output "$GITHUB_OUTPUT"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: daily-report-freshness-${{ github.run_id }}
+          path: daily-report-freshness.json
+          retention-days: 7
+          if-no-files-found: error
 
       - name: Job Summary
         if: always()
+        env:
+          TARGET_DATE: ${{ steps.target.outputs.date }}
+          FRESH: ${{ steps.freshness.outputs.fresh }}
         run: |
-          FRESH="${{ steps.freshness.outputs.fresh }}"
-          ACTION="${{ steps.stale_issue.outputs.action }}"
-          ISSUE_URL="${{ steps.stale_issue.outputs.issue_url }}"
+          set -euo pipefail
           {
             echo "## Daily Report Freshness Monitor"
             echo ""
             echo "| Item | Value |"
             echo "|---|---|"
-            echo "| Date | ${{ steps.target.outputs.date }} |"
+            echo "| Date | ${TARGET_DATE:-unknown} |"
             echo "| Fresh | ${FRESH:-unknown} |"
+            echo ""
+            if [ -f daily-report-freshness.json ]; then
+              echo "Freshness JSON:"
+              echo '```json'
+              cat daily-report-freshness.json
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  report-staleness:
+    name: Open or update canonical Issue on stale output
+    needs: monitor
+    if: github.event_name != 'pull_request' && needs.monitor.outputs.fresh != 'true'
+    permissions:
+      contents: read
+      issues: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout staleness reporter script only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            scripts/report_daily_report_staleness.py
+
+      - name: Download freshness payload
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: daily-report-freshness-${{ github.run_id }}
+          path: .
+
+      - name: Open or update canonical Issue on stale output
+        id: stale_issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 scripts/report_daily_report_staleness.py \
+            --freshness-json daily-report-freshness.json \
+            --repo "$GITHUB_REPOSITORY" \
+            --workflow-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Staleness Report Summary
+        if: always()
+        env:
+          TARGET_DATE: ${{ needs.monitor.outputs.date }}
+          ACTION: ${{ steps.stale_issue.outputs.action }}
+          ISSUE_URL: ${{ steps.stale_issue.outputs.issue_url }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Daily Report Staleness Escalation"
+            echo ""
+            echo "| Item | Value |"
+            echo "|---|---|"
+            echo "| Date | ${TARGET_DATE:-unknown} |"
             echo "| Stale action | ${ACTION:-none} |"
             echo "| Issue | ${ISSUE_URL:-none} |"
-            echo ""
-            echo "Freshness JSON:"
-            echo '```json'
-            cat daily-report-freshness.json
-            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

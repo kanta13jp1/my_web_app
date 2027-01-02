@@ -7,6 +7,8 @@
     "background_color": "#EEF2FF",
     "theme_color": "#3949AB",
     "description": "AIが今日の最優先タスクを1件に絞り、提案を保存して明日も続きから再開できるライフマネジメントアプリ。",
+    "lang": "ja",
+    "dir": "ltr",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
@@ -39,6 +41,32 @@
             "short_name": "Track",
             "description": "Record self contact now",
             "url": "/self-touch-tracker?action=quick_log",
+            "icons": [
+                {
+                    "src": "icons/Icon-192.png",
+                    "sizes": "192x192",
+                    "type": "image/png"
+                }
+            ]
+        },
+        {
+            "name": "公式ブログ",
+            "short_name": "ブログ",
+            "description": "家計・習慣・AI活用の実践記録と開発ログを読む",
+            "url": "/blog",
+            "icons": [
+                {
+                    "src": "icons/Icon-192.png",
+                    "sizes": "192x192",
+                    "type": "image/png"
+                }
+            ]
+        },
+        {
+            "name": "デイリーゲーム",
+            "short_name": "ゲーム",
+            "description": "今日のゲームを遊んでランキングを確認する",
+            "url": "/games",
             "icons": [
                 {
                     "src": "icons/Icon-192.png",
