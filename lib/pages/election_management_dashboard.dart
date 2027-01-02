@@ -1,8 +1,15 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:fl_chart/fl_chart.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:my_web_app/data/kokumin_local_election_verified_facts.dart';
+import 'package:my_web_app/data/repositories/official_endorsement_repository.dart';
 import 'package:my_web_app/utils/tab_route_url_sync.dart';
 
+/// `/election-dashboard`: 統一地方選 700人目標の出典付きデータ。
+///
+/// 以前は ai-hub `election.analyze` の AI 生成 JSON（都道府県配分・議員の年齢や
+/// 紹介文・スケジュール）をそのまま表示していた。いまは出典 URL と基準日を
+/// 確認した固定値と、党公式 PDF 由来の公認データ（正本）だけを表示する。
+/// 計画・県連別の運用は `/local-election-700`（700必達管理室）に集約している。
 class ElectionManagementDashboard extends StatefulWidget {
   const ElectionManagementDashboard({super.key});
 
@@ -14,7 +21,8 @@ class ElectionManagementDashboard extends StatefulWidget {
 class _ElectionManagementDashboardState
     extends State<ElectionManagementDashboard>
     with SingleTickerProviderStateMixin, TabRouteUrlSync {
-  // タブ: 月次工程管理 (KPI) / 最新実データ (AI取得) / 選挙スケジュール
+  // タブ: 目標と候補者数 (KPI) / 公認データ (党公式) / 選挙スケジュール
+  // 既存の共有リンク (?tab=live-data 等) を壊さないためスラッグは据え置く。
   @override
   List<String> get tabUrlSlugs => const <String>[
         'kpi',
@@ -26,53 +34,11 @@ class _ElectionManagementDashboardState
   TabController get tabUrlController => _tabController;
 
   late TabController _tabController;
-  bool _isLoading = true;
-  List<Map<String, dynamic>> _politicians = [];
-  Map<String, dynamic>? _monthlyKpi;
-  List<Map<String, dynamic>> _schedules = [];
-  List<Map<String, dynamic>> _timeSeriesData = [];
-  DateTime _selectedDate = DateTime.now();
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
-    _fetchElectionData();
-  }
-
-  Future<void> _fetchElectionData() async {
-    if (Supabase.instance.client.auth.currentUser == null) return;
-    try {
-      // Edge Function経由でAI検索・整形された最新の実データを取得
-      final response = await Supabase.instance.client.functions.invoke(
-        'ai-hub',
-        body: {'action': 'election.analyze'},
-      );
-      final data = response.data;
-      if (mounted && data != null) {
-        final raw = data as Map<String, dynamic>;
-        setState(() {
-          _politicians = (raw['politicians'] as List<dynamic>? ?? [])
-              .whereType<Map<String, dynamic>>()
-              .toList();
-          _monthlyKpi = raw['monthlyKpi'] as Map<String, dynamic>?;
-          _schedules = (raw['electionSchedules'] as List<dynamic>? ?? [])
-              .whereType<Map<String, dynamic>>()
-              .toList();
-          _timeSeriesData = (raw['timeSeriesData'] as List<dynamic>? ?? [])
-              .whereType<Map<String, dynamic>>()
-              .toList();
-          _isLoading = false;
-        });
-      }
-    } catch (e) {
-      debugPrint('Error fetching election data: $e');
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
-    }
   }
 
   @override
@@ -81,610 +47,289 @@ class _ElectionManagementDashboardState
     super.dispose();
   }
 
+  Future<void> _openUrl(String rawUrl) async {
+    final uri = Uri.tryParse(rawUrl);
+    if (uri == null) return;
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  void _openVictoryRoom() {
+    Navigator.of(context).pushNamed('/local-election-700');
+  }
+
+  static String _slashDate(String isoDate) => isoDate.replaceAll('-', '/');
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('統一地方選 700人倍増 KPI管理'),
+        title: const Text('統一地方選 700人目標 出典付きデータ'),
+        actions: [
+          IconButton(
+            onPressed: _openVictoryRoom,
+            tooltip: '700必達管理室を開く',
+            icon: const Icon(Icons.how_to_vote),
+          ),
+        ],
         bottom: TabBar(
           controller: _tabController,
+          isScrollable: true,
           tabs: const [
-            Tab(icon: Icon(Icons.analytics), text: '月次工程管理 (KPI)'),
-            Tab(icon: Icon(Icons.people), text: '最新実データ (AI取得)'),
+            Tab(icon: Icon(Icons.analytics), text: '目標と候補者数 (KPI)'),
+            Tab(icon: Icon(Icons.people), text: '公認データ (党公式)'),
             Tab(icon: Icon(Icons.calendar_month), text: '選挙スケジュール'),
           ],
         ),
       ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : TabBarView(
-              controller: _tabController,
-              children: [
-                _buildKpiTab(),
-                _buildPoliticiansTab(),
-                _buildSchedulesTab(),
-              ],
-            ),
-    );
-  }
-
-  Widget _buildKpiTab() {
-    if (_monthlyKpi == null) return const Center(child: Text('データがありません'));
-
-    final regions = (_monthlyKpi!['regions'] as List<dynamic>)
-        .whereType<Map<String, dynamic>>()
-        .toList();
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      body: TabBarView(
+        controller: _tabController,
         children: [
-          Card(
-            color: Theme.of(context).brightness == Brightness.dark
-                ? const Color(0xFF3A1010)
-                : const Color(0xFFFFEBEE),
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              side: const BorderSide(color: Color(0xFFEF9A9A)),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    '党全体必達目標',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFFE53935),
-                      height: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    '現在の現職数: ${_monthlyKpi!['currentTotal']}人',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      height: 1.5,
-                    ),
-                  ),
-                  Text(
-                    '必達目標数: ${_monthlyKpi!['targetTotal']}人',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      height: 1.5,
-                    ),
-                  ),
-                  const Divider(height: 24),
-                  Text(
-                    '必要な純増数: ${_monthlyKpi!['requiredAddition']}人',
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFFE53935),
-                      height: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _monthlyKpi!['message'],
-                    style: const TextStyle(
-                      color: Color(0xFFE53935),
-                      fontWeight: FontWeight.w600,
-                      height: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    '※万が一達成できなければ解党の覚悟で臨む“工程管理”の勝負です。',
-                    style: TextStyle(
-                      color: Color(0xFFE53935),
-                      height: 1.5,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
-          const Text(
-            '地方議員数の推移と目標',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              height: 1.5,
-            ),
-          ),
-          const SizedBox(height: 16),
-          _buildTrendChart(),
-          const SizedBox(height: 24),
-          const Text(
-            '都道府県連ごとの月次KPI配分',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              height: 1.5,
-            ),
-          ),
-          const SizedBox(height: 16),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: DataTable(
-              headingRowColor: WidgetStateProperty.resolveWith<Color>(
-                (Set<WidgetState> states) =>
-                    Theme.of(context).colorScheme.surfaceContainerHigh,
-              ),
-              columns: const [
-                DataColumn(
-                  label: Text(
-                    '都道府県',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      height: 1.5,
-                    ),
-                  ),
-                ),
-                DataColumn(
-                  label: Text(
-                    '現職維持目標',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      height: 1.5,
-                    ),
-                  ),
-                ),
-                DataColumn(
-                  label: Text(
-                    '必達目標',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      height: 1.5,
-                    ),
-                  ),
-                ),
-                DataColumn(
-                  label: Text(
-                    '新人擁立数',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      height: 1.5,
-                    ),
-                  ),
-                ),
-                DataColumn(
-                  label: Text(
-                    '接戦区支援回数',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      height: 1.5,
-                    ),
-                  ),
-                ),
-                DataColumn(
-                  label: Text(
-                    '公認内定時期',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      height: 1.5,
-                    ),
-                  ),
-                ),
-              ],
-              rows: regions.map((region) {
-                return DataRow(
-                  cells: [
-                    DataCell(Text(region['name']?.toString() ?? '')),
-                    DataCell(Text(region['current']?.toString() ?? '')),
-                    DataCell(Text(region['target']?.toString() ?? '')),
-                    DataCell(Text(region['newCandidates']?.toString() ?? '')),
-                    DataCell(Text(region['supportCount']?.toString() ?? '')),
-                    DataCell(
-                      Text(region['expectedEndorsement']?.toString() ?? ''),
-                    ),
-                  ],
-                );
-              }).toList(),
-            ),
-          ),
+          _buildKpiTab(),
+          _buildOfficialDataTab(),
+          _buildSchedulesTab(),
         ],
       ),
     );
   }
 
-  Widget _buildTrendChart() {
-    if (_timeSeriesData.isEmpty) return const SizedBox.shrink();
+  Widget _buildKpiTab() {
+    const goal = kokuminLocalMemberGoal20260405;
+    const count = kokuminCandidatePageCount20261225;
+    final textTheme = Theme.of(context).textTheme;
 
-    return SizedBox(
-      height: 250,
-      child: BarChart(
-        BarChartData(
-          alignment: BarChartAlignment.spaceAround,
-          maxY: 800,
-          barTouchData: const BarTouchData(enabled: false),
-          titlesData: FlTitlesData(
-            show: true,
-            bottomTitles: AxisTitles(
-              sideTitles: SideTitles(
-                showTitles: true,
-                getTitlesWidget: (value, meta) {
-                  final index = value.toInt();
-                  if (index >= 0 && index < _timeSeriesData.length) {
-                    return Padding(
-                      padding: const EdgeInsets.only(top: 8.0),
-                      child: Text(
-                        _timeSeriesData[index]['label']?.toString() ?? '',
-                        style: const TextStyle(
-                          fontSize: 10,
-                          height: 1.5,
-                        ),
-                      ),
-                    );
-                  }
-                  return const Text('');
-                },
-                reservedSize: 30,
-              ),
-            ),
-            leftTitles: const AxisTitles(
-              sideTitles: SideTitles(showTitles: true, reservedSize: 40),
-            ),
-            topTitles:
-                const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-            rightTitles:
-                const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          ),
-          gridData: const FlGridData(show: true, drawVerticalLine: false),
-          borderData: FlBorderData(show: false),
-          barGroups: _timeSeriesData.asMap().entries.map((entry) {
-            final count = (entry.value['count'] as num?)?.toDouble() ?? 0;
-            return BarChartGroupData(
-              x: entry.key,
-              barRods: [
-                BarChartRodData(
-                  toY: count,
-                  color: count >= 700
-                      ? const Color(0xFFE53935)
-                      : const Color(0xFF3D5AFE),
-                  width: 24,
-                  borderRadius:
-                      const BorderRadius.vertical(top: Radius.circular(4)),
-                ),
-              ],
-              showingTooltipIndicators: [0],
-            );
-          }).toList(),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPoliticiansTab() {
-    if (_politicians.isEmpty) return const Center(child: Text('議員データがありません'));
-
-    return ListView.builder(
+    return ListView(
       padding: const EdgeInsets.all(16.0),
-      itemCount: _politicians.length,
-      itemBuilder: (context, index) {
-        final p = _politicians[index];
-        return Card(
-          margin: const EdgeInsets.only(bottom: 12.0),
-          child: ListTile(
-            leading: CircleAvatar(
-              backgroundColor: p['gender'] == '女性'
-                  ? const Color(0xFFF8BBD0)
-                  : const Color(0xFFBBDEFB),
-              child: Text(
-                p['gender'] == '女性' ? '👩' : '👨',
-                style: const TextStyle(
-                  fontSize: 20,
-                  height: 1.5,
-                ),
+      children: [
+        _SourcedCard(
+          title: '党全体の目標（${_slashDate(goal.statedOn)} ${goal.sourceTitle}）',
+          sourceLabel: '出典: 国民民主党公式 ${goal.sourceTitle}',
+          sourceUrl: goal.sourceUrl,
+          onOpenSource: _openUrl,
+          children: [
+            Text(
+              '約${goal.baselineApproxCount}名 → ${goal.targetCount}名',
+              style: textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.bold,
               ),
             ),
-            title: Text('${p['name']} (${p['age']}歳) - ${p['gender']}'),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            const SizedBox(height: 8),
+            Text(
+              '地方議員を2027年の統一地方選挙終了までに約${goal.baselineApproxCount}名から'
+              '${goal.targetCount}名へ倍増させることが必達目標と示されました。',
+              style: const TextStyle(height: 1.5),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '※約${goal.baselineApproxCount}名は${_slashDate(goal.statedOn)}時点の'
+              '基準値で、現在の現職数ではありません。',
+              style: textTheme.bodySmall,
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        _SourcedCard(
+          title: '候補者・予定候補者（党公式ページ）',
+          sourceLabel: '出典: 国民民主党公式 地方自治体選挙情報',
+          sourceUrl: count.sourceUrl,
+          onOpenSource: _openUrl,
+          children: [
+            Text(
+              '${count.totalCount}名',
+              style: textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: [
-                const SizedBox(height: 6),
-                Text(
-                  '${p['region']} ${p['municipality']} / ${p['type']}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF1565C0),
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  p['profile']?.toString() ?? '',
-                  style: const TextStyle(height: 1.3),
-                ),
+                Chip(label: Text('新人 ${count.newcomerCount}名')),
+                Chip(label: Text('現職 ${count.incumbentCount}名')),
+                Chip(label: Text('元職 ${count.formerCount}名')),
               ],
             ),
-            isThreeLine: true,
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildSchedulesTab() {
-    if (_schedules.isEmpty) return const Center(child: Text('スケジュールデータがありません'));
-
-    final filteredSchedules = _schedules.where((s) {
-      final dateStr = s['date']?.toString() ?? '';
-      final parsedDate = DateTime.tryParse(dateStr);
-      if (parsedDate == null) return false;
-      return parsedDate.year == _selectedDate.year &&
-          parsedDate.month == _selectedDate.month;
-    }).toList();
-
-    // 日付順にソート
-    filteredSchedules.sort((a, b) {
-      final aDateStr = a['date']?.toString() ?? '';
-      final bDateStr = b['date']?.toString() ?? '';
-      return aDateStr.compareTo(bDateStr);
-    });
-
-    return Column(
-      children: [
-        _buildCustomCalendar(),
-        const Divider(),
-        Expanded(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 300),
-            child: filteredSchedules.isEmpty
-                ? Center(
-                    key: ValueKey<String>(
-                      'empty_${_selectedDate.year}_${_selectedDate.month}',
-                    ),
-                    child: const Text('選択した月の選挙スケジュールはありません'),
-                  )
-                : ListView.builder(
-                    key: ValueKey<String>(
-                      'list_${_selectedDate.year}_${_selectedDate.month}',
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                    itemCount: filteredSchedules.length,
-                    itemBuilder: (context, index) {
-                      final s = filteredSchedules[index];
-                      final candidateCount =
-                          s['dppCandidateCount'] as int? ?? 0;
-
-                      Color? tileColor;
-                      if (candidateCount == 0) {
-                        tileColor = const Color(0xFFFFCDD2);
-                      } else if (candidateCount == 1) {
-                        tileColor = const Color(0xFFFFECB3);
-                      } else if (candidateCount >= 2) {
-                        tileColor = const Color(0xFFC8E6C9);
-                      }
-
-                      final sDateStr = s['date']?.toString() ?? '';
-                      final sParsedDate = DateTime.tryParse(sDateStr);
-                      final isSelectedDate = sParsedDate != null &&
-                          sParsedDate.year == _selectedDate.year &&
-                          sParsedDate.month == _selectedDate.month &&
-                          sParsedDate.day == _selectedDate.day;
-
-                      return Card(
-                        color: tileColor,
-                        margin: const EdgeInsets.only(bottom: 12.0),
-                        shape: isSelectedDate
-                            ? RoundedRectangleBorder(
-                                side: const BorderSide(
-                                  color: Color(0xFF3D5AFE),
-                                  width: 2,
-                                ),
-                                borderRadius: BorderRadius.circular(12),
-                              )
-                            : null,
-                        child: ListTile(
-                          leading: const Icon(Icons.event),
-                          title: Text(
-                            '${s['electionName']} (${s['date']})',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              height: 1.5,
-                            ),
-                          ),
-                          subtitle: Text(
-                            '${s['location']} - 国民民主党 候補者擁立数: $candidateCount人',
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-          ),
+            const SizedBox(height: 8),
+            Text(
+              '最新決定 ${_slashDate(count.latestDecisionOn)}・'
+              '候補者検索 ${_slashDate(count.searchAsOf)}現在'
+              '（${_slashDate(count.retrievedOn)}取得）',
+              style: textTheme.bodySmall,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '候補者・予定候補者の人数です。当選者数や所属議員数とは異なります。',
+              style: textTheme.bodySmall,
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        _SourcedCard(
+          title: '都道府県連ごとの配分',
+          children: [
+            const Text(
+              '代表挨拶に都道府県別の配分数値はありません',
+              style: TextStyle(fontWeight: FontWeight.bold, height: 1.5),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '党大会では各都道府県連ごとに擁立目標を定める方針が示されましたが、'
+              'ここでは推定による配分を表示しません。',
+              style: textTheme.bodySmall,
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed: _openVictoryRoom,
+                icon: const Icon(Icons.how_to_vote, size: 16),
+                label: const Text('700必達管理室を開く'),
+              ),
+            ),
+          ],
         ),
       ],
     );
   }
 
-  Widget _buildCustomCalendar() {
-    final year = _selectedDate.year;
-    final month = _selectedDate.month;
-    final firstDay = DateTime(year, month, 1);
-    final lastDay = DateTime(year, month + 1, 0);
-    final startWeekday = firstDay.weekday % 7; // Sunday = 0
-    final totalDays = lastDay.day;
-    final weeks = ((totalDays + startWeekday) / 7).ceil();
+  Widget _buildOfficialDataTab() {
+    final snapshot = const OfficialEndorsementRepository().fallbackSnapshot;
+    final textTheme = Theme.of(context).textTheme;
 
-    final scheduleDates = <DateTime, int>{};
-    for (var s in _schedules) {
-      final dateStr = s['date']?.toString() ?? '';
-      final parsedDate = DateTime.tryParse(dateStr);
-      if (parsedDate != null) {
-        final date =
-            DateTime(parsedDate.year, parsedDate.month, parsedDate.day);
-        final candidateCount = s['dppCandidateCount'] as int? ?? 0;
-        if (candidateCount > (scheduleDates[date] ?? -1)) {
-          scheduleDates[date] = candidateCount;
-        }
-      }
-    }
-
-    const weekdays = ['日', '月', '火', '水', '木', '金', '土'];
-    final now = DateTime.now();
-
-    return GestureDetector(
-      onHorizontalDragEnd: (details) {
-        if (details.primaryVelocity == 0) return;
-        if (details.primaryVelocity! > 0) {
-          // 右へスワイプ -> 前の月へ
-          setState(() {
-            _selectedDate = DateTime(year, month - 1, 1);
-          });
-        } else {
-          // 左へスワイプ -> 次の月へ
-          setState(() {
-            _selectedDate = DateTime(year, month + 1, 1);
-          });
-        }
-      },
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-        child: Column(
+    return ListView(
+      padding: const EdgeInsets.all(16.0),
+      children: [
+        Text(
+          '党公式の公認予定候補一覧（PDF）から取り込んだ集計です。',
+          style: textTheme.bodyMedium,
+        ),
+        const SizedBox(height: 12),
+        _SourcedCard(
+          title: '公認予定候補一覧（${_slashDate(snapshot.sourceAsOf)}版）',
+          sourceLabel: '出典: 国民民主党公式 公認予定候補一覧',
+          sourceUrl: snapshot.sourceUrl,
+          onOpenSource: _openUrl,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.chevron_left),
-                  onPressed: () {
-                    setState(() {
-                      _selectedDate = DateTime(year, month - 1, 1);
-                    });
-                  },
-                ),
-                Text(
-                  '$year年 $month月',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                    height: 1.5,
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.chevron_right),
-                  onPressed: () {
-                    setState(() {
-                      _selectedDate = DateTime(year, month + 1, 1);
-                    });
-                  },
-                ),
-              ],
+            Text(
+              '公認 ${snapshot.totalCount}件（${snapshot.prefectureCount}都道府県）',
+              style: textTheme.titleLarge,
             ),
+            Text('推薦 ${snapshot.recommendationCount}件'),
             const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: weekdays
-                  .map(
-                    (w) => Expanded(
-                      child: Center(
-                        child: Text(
-                          w,
-                          style: const TextStyle(
-                            color: Color(0xFFB0B0B0),
-                            fontSize: 12,
-                            height: 1.5,
-                          ),
-                        ),
-                      ),
-                    ),
-                  )
-                  .toList(),
+            const Text('PDFの掲載件数です。候補者検索の人数とは別の集計です。'),
+          ],
+        ),
+        const SizedBox(height: 16),
+        _SourcedCard(
+          title: '候補者個人の情報',
+          sourceLabel: '国民民主党公式 地方自治体選挙情報',
+          sourceUrl: kokuminCandidatePageCount20261225.sourceUrl,
+          onOpenSource: _openUrl,
+          children: [
+            Text(
+              '年齢・経歴など候補者個人の情報はこの画面では表示しません。'
+              '各候補者のプロフィールは党公式ページで確認してください。',
+              style: textTheme.bodySmall,
             ),
-            const SizedBox(height: 8),
-            AnimatedSize(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeInOutCubic,
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 300),
-                switchInCurve: Curves.easeIn,
-                switchOutCurve: Curves.easeOut,
-                child: GridView.builder(
-                  key: ValueKey<String>('calendar_grid_${year}_$month'),
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 7,
-                    childAspectRatio: 1.0,
-                  ),
-                  itemCount: weeks * 7,
-                  itemBuilder: (context, index) {
-                    final day = index - startWeekday + 1;
-                    if (day < 1 || day > totalDays) {
-                      return const SizedBox.shrink();
-                    }
-                    final currentDate = DateTime(year, month, day);
-                    final isSelected = _selectedDate.year == year &&
-                        _selectedDate.month == month &&
-                        _selectedDate.day == day;
-                    final isToday = now.year == year &&
-                        now.month == month &&
-                        now.day == day;
-                    final candidateCount = scheduleDates[currentDate];
-                    final hasSchedule = candidateCount != null;
+          ],
+        ),
+      ],
+    );
+  }
 
-                    return GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          _selectedDate = currentDate;
-                        });
-                      },
-                      child: Container(
-                        margin: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? const Color(0xFFBBDEFB)
-                              : Colors.transparent,
-                          shape: BoxShape.circle,
-                          border: isToday
-                              ? Border.all(color: const Color(0xFF3D5AFE))
-                              : null,
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              '$day',
-                              style: TextStyle(
-                                fontWeight: isSelected || isToday
-                                    ? FontWeight.bold
-                                    : FontWeight.normal,
-                                height: 1.5,
-                              ),
-                            ),
-                            if (hasSchedule) ...[
-                              const SizedBox(height: 2),
-                              Container(
-                                width: 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: candidateCount == 0
-                                      ? const Color(0xFFE53935)
-                                      : (candidateCount == 1
-                                          ? const Color(0xFFFFC107)
-                                          : const Color(0xFF4CAF50)),
-                                ),
-                              ),
-                            ] else ...[
-                              const SizedBox(height: 8),
-                            ],
-                          ],
-                        ),
-                      ),
-                    );
-                  },
+  Widget _buildSchedulesTab() {
+    final textTheme = Theme.of(context).textTheme;
+    final elections = [...kokuminMonthlyElections202701]
+      ..sort((a, b) => a.electionDate.compareTo(b.electionDate));
+
+    return ListView(
+      padding: const EdgeInsets.all(16.0),
+      children: [
+        Text(
+          '党公式ページ「今月の選挙」'
+          '（${_slashDate(kokuminMonthlyElectionsRetrievedOn)}取得）',
+          style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 8),
+        for (final election in elections)
+          Card(
+            margin: const EdgeInsets.only(bottom: 12.0),
+            child: ListTile(
+              leading: const Icon(Icons.event),
+              title: Text(
+                '${_slashDate(election.electionDate)} ${election.name}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  height: 1.5,
                 ),
               ),
+              subtitle: Text(election.prefecture),
             ),
+          ),
+        Text(
+          '候補者数は出典で確認していないため表示していません。'
+          '最新の日程と候補者は党公式ページで確認してください。',
+          style: textTheme.bodySmall,
+        ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: () => _openUrl(kokuminMonthlyElectionsSourceUrl),
+            icon: const Icon(Icons.open_in_new, size: 16),
+            label: const Text('出典: 国民民主党公式 地方自治体選挙情報'),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SourcedCard extends StatelessWidget {
+  const _SourcedCard({
+    required this.title,
+    required this.children,
+    this.sourceLabel,
+    this.sourceUrl,
+    this.onOpenSource,
+  });
+
+  final String title;
+  final List<Widget> children;
+  final String? sourceLabel;
+  final String? sourceUrl;
+  final ValueChanged<String>? onOpenSource;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = sourceUrl;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 12),
+            ...children,
+            if (url != null) ...[
+              const SizedBox(height: 8),
+              SelectableText(url, style: Theme.of(context).textTheme.bodySmall),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: () => onOpenSource?.call(url),
+                  icon: const Icon(Icons.open_in_new, size: 16),
+                  label: Text(sourceLabel ?? '出典を開く'),
+                ),
+              ),
+            ],
           ],
         ),
       ),

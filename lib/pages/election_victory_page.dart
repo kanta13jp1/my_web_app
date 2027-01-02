@@ -125,9 +125,7 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
   bool _isOpeningElectionXComposer = false;
   bool _canPostToXApi = false;
   bool _isPublishingKpiMemo = false;
-  bool _isGeminiLoading = false;
   String? _realityError;
-  String? _geminiAnalysisResult;
   bool _appliedInitialPrefectureFilter = false;
   Map<String, int> _cdpLocalMemberBenchmark = const <String, int>{};
   LocalElectionLdpBenchmark _ldpBenchmark = LocalElectionLdpBenchmark.empty;
@@ -138,10 +136,8 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
   int _visibleMemberCount = _memberPageSize;
   List<LocalElectionRealityHistoryPoint> _realityHistory =
       const <LocalElectionRealityHistoryPoint>[];
-  List<Map<String, dynamic>> _pastElectionResults =
-      const <Map<String, dynamic>>[];
   // カレンダー操作などの setState ごとに全日程の再ソート・イベントマップ
-  // 再構築・過去結果 JSON の再パースが複数回走るため、snapshot の同一性を
+  // 再構築・過去結果の集計が複数回走るため、snapshot の同一性を
   // キーに派生データをメモ化する。
   LocalElectionRealitySnapshot? _derivedCacheSnapshot;
   List<LocalElectionScheduleEntry>? _sortedSchedulesAscCache;
@@ -181,7 +177,6 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
       _officialEndorsementViewModel.forPrefecture(prefecture);
   List<LocalElectionScheduleEntry>? _sortedSchedulesDescCache;
   Map<DateTime, List<LocalElectionScheduleEntry>>? _scheduleEventMapCache;
-  List<Map<String, dynamic>>? _pastResultsCacheGeminiRef;
   List<PastElectionResult>? _displayPastResultsCache;
   CalendarFormat _scheduleCalendarFormat = CalendarFormat.month;
   DateTime _scheduleFocusedDay = DateTime.now();
@@ -723,60 +718,6 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
     return _service.savePlan(syncedPlan);
   }
 
-  Future<void> _runGeminiAnalysis() async {
-    if (Supabase.instance.client.auth.currentUser == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Gemini AI 分析にはログインが必要です')));
-      return;
-    }
-    if (_isGeminiLoading) return;
-    setState(() {
-      _isGeminiLoading = true;
-      _geminiAnalysisResult = null;
-    });
-    try {
-      final resp = await Supabase.instance.client.functions.invoke(
-        'ai-hub',
-        body: {'action': 'election.analyze'},
-      );
-      final data = resp.data;
-      String result;
-      if (data is Map) {
-        final politicians =
-            (data['politicians'] as List<dynamic>?)?.length ?? 0;
-        final raw = data as Map<String, dynamic>;
-        if (mounted) {
-          setState(() {
-            _pastElectionResults =
-                (raw['pastElectionResults'] as List<dynamic>? ?? [])
-                    .whereType<Map<String, dynamic>>()
-                    .toList();
-          });
-        }
-        final total = ((raw['monthlyKpi']
-                as Map<String, dynamic>?)?['currentTotal'] as num?)
-            ?.toInt();
-        final targetMembers = _plan?.targetLocalMembers ?? 700;
-        result = 'Gemini AI 分析完了\n'
-            '取得議員数: $politicians 人'
-            '${total != null ? ' / 目標$targetMembers 残り${targetMembers - total}人' : ''}';
-      } else {
-        result = data?.toString() ?? '分析結果なし';
-      }
-      if (!mounted) return;
-      setState(() => _geminiAnalysisResult = result);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Gemini AI 分析が完了しました')));
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _geminiAnalysisResult = 'エラー: $e');
-    } finally {
-      if (mounted) setState(() => _isGeminiLoading = false);
-    }
-  }
-
   Future<void> _copySummary() async {
     final plan = _plan;
     if (plan == null) {
@@ -1216,15 +1157,10 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
         actions: [
           if (!_isPublicView)
             IconButton(
-              onPressed: _isGeminiLoading ? null : _runGeminiAnalysis,
-              tooltip: 'Gemini AI 分析',
-              icon: _isGeminiLoading
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.auto_awesome),
+              onPressed: () =>
+                  Navigator.of(context).pushNamed('/election-dashboard'),
+              tooltip: '出典付きデータ（目標・候補者数・選挙日程）',
+              icon: const Icon(Icons.fact_check_outlined),
             ),
           if (!_isPublicView)
             IconButton(
@@ -2403,39 +2339,6 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (_geminiAnalysisResult != null) ...[
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(14),
-            margin: const EdgeInsets.only(bottom: 14),
-            decoration: BoxDecoration(
-              color: const Color(0xFF1565C0).withValues(alpha: 0.07),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: const Color(0xFF1565C0).withValues(alpha: 0.2),
-              ),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(
-                  Icons.auto_awesome,
-                  size: 16,
-                  color: Color(0xFF1565C0),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    _geminiAnalysisResult!,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: const Color(0xFF1565C0),
-                        ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
         Text(
           'AI整理メモ',
           style: Theme.of(
@@ -3967,19 +3870,11 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
     LocalElectionRealitySnapshot snapshot,
   ) {
     _invalidateDerivedCachesIfNeeded(snapshot);
-    if (!identical(_pastResultsCacheGeminiRef, _pastElectionResults)) {
-      _pastResultsCacheGeminiRef = _pastElectionResults;
-      _displayPastResultsCache = null;
-    }
     final cachedResults = _displayPastResultsCache;
     if (cachedResults != null) {
       return cachedResults;
     }
     final merged = <String, PastElectionResult>{};
-
-    for (final result in _rawPastElectionResults()) {
-      merged[_pastElectionResultKey(result)] = result;
-    }
 
     for (final result in snapshot.resolvedPastElectionResults) {
       merged.putIfAbsent(_pastElectionResultKey(result), () => result);
@@ -4003,21 +3898,6 @@ class _ElectionVictoryPageState extends State<ElectionVictoryPage> {
             return right.electionName.compareTo(left.electionName);
           });
     _displayPastResultsCache = results;
-    return results;
-  }
-
-  List<PastElectionResult> _rawPastElectionResults() {
-    final results = <PastElectionResult>[];
-    for (final item in _pastElectionResults) {
-      try {
-        final result = PastElectionResult.fromJson(item);
-        if (result.hasResolvedCandidates) {
-          results.add(result);
-        }
-      } catch (_) {
-        continue;
-      }
-    }
     return results;
   }
 

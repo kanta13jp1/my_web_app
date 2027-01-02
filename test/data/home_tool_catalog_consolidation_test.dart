@@ -49,6 +49,7 @@ void main() {
       'habit-gamification',
       'goal-tracker',
       'ai-summarizer',
+      'election-dashboard',
       'local-election-schedule',
       'mindmap',
       'referral-program',
