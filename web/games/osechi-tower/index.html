@@ -472,7 +472,9 @@ function drawBox(x,y,w,index,showName=true){
   rect(left+4,y-10,2,20,"#ffde8b67");
   rect(left+w-6,y-10,2,20,"#ffde8b67");
  }
- if(w>100){
+ const name=names[index%15];
+ const decorated=w>100&&(!showName||w>=name.length*17+68);
+ if(decorated){
   for(const side of [-1,1]){
    const X=x+side*(w/2-17);
    poly([X,y-6,X+5,y,X,y+6,X-5,y],"#f5d48b");
@@ -480,8 +482,7 @@ function drawBox(x,y,w,index,showName=true){
   }
  }
  if(showName&&w>13){
-  const maxWidth=Math.max(3,w-(w>100?48:10));
-  const name=names[index%15];
+  const maxWidth=Math.max(3,w-(decorated?60:w>28?18:10));
   const size=Math.min(17,Math.max(9,maxWidth/name.length));
   ctx.shadowColor="#300e2166";ctx.shadowOffsetY=1;
   label(name,x,y+.3,size,"#fff9e6",800,"center",font,maxWidth);
@@ -625,7 +626,7 @@ function playfield(){
    outlined(flash,210,fy,perfect?23:26,miss?"#ffe3d5":perfect?"#ffe394":"#fff8e4",miss?"#9c3033":"#563b32",5,font,380);
    ctx.restore();
   }
-  if(phase==="move"&&stacked>0){
+  if(stacked>0){
    round(13,595,130,31,15,"#19394acb");
    label("あと "+(15-stacked)+" 段",78,611,14,"#fff2d6",800);
   }
