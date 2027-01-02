@@ -2592,6 +2592,23 @@ List<HomeToolEntry> buildHomeToolCatalog({
       onOpen: (context) => _pushPage(context, const AeroLabPage()),
     ),
     HomeToolEntry(
+      id: 'games',
+      sectionId: 'growth',
+      title: 'まいにち1本ゲーム',
+      subtitle: '毎日1本ずつ増えるミニゲームの一覧と、各ゲームのランキングをまとめて見られる入口',
+      icon: Icons.sports_esports_outlined,
+      color: const Color(0xFFEF6C00),
+      keywords: const <String>[
+        'ゲーム',
+        'まいにち1本ゲーム',
+        '一日一ゲーム',
+        'ゲーム一覧',
+        'ランキング',
+        'games',
+      ],
+      onOpen: (context) => Navigator.of(context).pushNamed('/games'),
+    ),
+    HomeToolEntry(
       id: 'manekko-light',
       sectionId: 'growth',
       title: 'まねっこライト',
