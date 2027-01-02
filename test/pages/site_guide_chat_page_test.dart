@@ -3,9 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:my_web_app/models/site_guide_catalog_item.dart';
 import 'package:my_web_app/pages/site_guide_chat_page.dart';
 import 'package:my_web_app/services/ai_hub_chat_service.dart';
-import 'package:my_web_app/services/cartesia_voice_client.dart';
-import 'package:my_web_app/services/cartesia_voice_session_service.dart';
 import 'package:my_web_app/services/site_guide_chat_service.dart';
+import 'package:my_web_app/services/voice_stt_recorder.dart';
+import 'package:my_web_app/services/voice_stt_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeSiteGuideChatService extends SiteGuideChatService {
@@ -26,71 +26,53 @@ class _FakeSiteGuideChatService extends SiteGuideChatService {
   }
 }
 
-class _FakeCartesiaVoiceSessionService extends CartesiaVoiceSessionService {
-  _FakeCartesiaVoiceSessionService()
-      : super(invoker: (_, __) async => <String, dynamic>{});
-
-  int finishCalls = 0;
-  List<CartesiaVoiceTranscriptEntry> savedTranscript =
-      <CartesiaVoiceTranscriptEntry>[];
-
-  @override
-  Future<CartesiaVoiceSessionConfig> createSession() async {
-    return const CartesiaVoiceSessionConfig(
-      accessToken: 'token',
-      websocketUrl: 'wss://api.cartesia.ai/tts/websocket',
-      apiVersion: '2026-03-01',
-      modelId: 'sonic-3-2026-01-12',
-      voiceId: 'voice-id',
-      maxSessionSeconds: 300,
-    );
-  }
-
-  @override
-  Future<String?> finishSession({
-    required String sessionId,
-    required Duration duration,
-    required int assistantCharacterCount,
-    required List<CartesiaVoiceTranscriptEntry> transcript,
-  }) async {
-    finishCalls += 1;
-    savedTranscript = List<CartesiaVoiceTranscriptEntry>.from(transcript);
-    return 'ticket-1';
-  }
-}
-
-class _FakeCartesiaVoiceClient implements CartesiaVoiceClient {
-  CartesiaTranscriptCallback? onTranscript;
-  CartesiaStatusCallback? onStatus;
-  int startCalls = 0;
-  int stopCalls = 0;
-  final List<(String, CartesiaVoiceStyle)> spoken =
-      <(String, CartesiaVoiceStyle)>[];
-
+class _NoopVoiceSttRecorder implements VoiceSttRecorder {
   @override
   bool get isSupported => true;
 
   @override
-  Future<void> start({
-    required CartesiaVoiceSessionConfig config,
-    required CartesiaTranscriptCallback onTranscript,
-    required CartesiaStatusCallback onStatus,
-    required CartesiaErrorCallback onError,
-  }) async {
+  Future<void> startRecording() async {}
+
+  @override
+  Future<String> stopRecordingToBase64() async => '';
+
+  @override
+  String get lastWebSpeechTranscript => '';
+
+  @override
+  void cancel() {}
+}
+
+class _FakeVoiceSttService extends VoiceSttService {
+  _FakeVoiceSttService(this._result)
+      : super(
+          recorder: _NoopVoiceSttRecorder(),
+          serverFetch: (_) async => null,
+        );
+
+  final String? _result;
+  int startCalls = 0;
+  int stopCalls = 0;
+
+  @override
+  Future<void> startRecording() async {
     startCalls += 1;
-    this.onTranscript = onTranscript;
-    this.onStatus = onStatus;
-    onStatus('listening');
+    status.value = VoiceSttStatus.recording;
   }
 
   @override
-  Future<void> speak(String text, CartesiaVoiceStyle style) async {
-    spoken.add((text, style));
-  }
-
-  @override
-  Future<void> stop() async {
+  Future<String?> stopAndTranscribe() async {
     stopCalls += 1;
+    status.value = VoiceSttStatus.transcribing;
+    await Future<void>.delayed(Duration.zero);
+    final result = _result;
+    if (result == null) {
+      status.value = VoiceSttStatus.error;
+      return null;
+    }
+    transcript.value = result;
+    status.value = VoiceSttStatus.idle;
+    return result;
   }
 }
 
@@ -208,54 +190,57 @@ void main() {
     expect(find.text('まずは今日の一手から始めましょう。'), findsOneWidget);
   });
 
-  testWidgets('voice call streams a reply and saves a support transcript', (
+  testWidgets('voice input fills the text field without auto-sending', (
     tester,
   ) async {
     final chatService = _FakeSiteGuideChatService(
       SiteGuideChatAnswer(
-        text: 'ご不便をおかけして申し訳ありません。設定画面をご案内します。',
+        text: 'ログイン設定はアカウント画面にあります。',
         source: 'test-source',
-        answeredAt: DateTime(2026, 8, 7),
+        answeredAt: DateTime(2027, 1, 2),
       ),
     );
-    final voiceSessionService = _FakeCartesiaVoiceSessionService();
-    final voiceClient = _FakeCartesiaVoiceClient();
+    final voiceStt = _FakeVoiceSttService('ログイン設定を教えてください');
 
     await tester.pumpWidget(
       MaterialApp(
         home: SiteGuideChatPage(
           service: chatService,
           toolCatalog: const <SiteGuideActionEntry>[],
-          voiceSessionService: voiceSessionService,
-          voiceClient: voiceClient,
+          voiceSttService: voiceStt,
           isAuthenticated: () => true,
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('site_guide_voice_toggle')));
+    expect(find.textContaining('Cartesia'), findsNothing);
+    expect(find.byKey(const Key('site_guide_voice_input')), findsOneWidget);
+    expect(find.byTooltip('音声入力'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('site_guide_voice_input')));
     await tester.pumpAndSettle();
 
-    expect(voiceClient.startCalls, 1);
-    expect(find.text('音声通話を終了'), findsOneWidget);
+    expect(voiceStt.startCalls, 1);
+    expect(voiceStt.status.value, VoiceSttStatus.recording);
+    expect(find.byIcon(Icons.stop_rounded), findsOneWidget);
+    expect(find.byTooltip('録音を停止'), findsOneWidget);
 
-    voiceClient.onTranscript?.call('ログイン設定を教えてください');
+    await tester.tap(find.byKey(const Key('site_guide_voice_input')));
     await tester.pumpAndSettle();
 
-    expect(chatService.lastQuestion, 'ログイン設定を教えてください');
-    expect(voiceClient.spoken, hasLength(1));
-    expect(voiceClient.spoken.single.$2.emotion, 'sympathetic');
-
-    await tester.tap(find.byKey(const Key('site_guide_voice_toggle')));
-    await tester.pumpAndSettle();
-
-    expect(voiceClient.stopCalls, greaterThanOrEqualTo(1));
-    expect(voiceSessionService.finishCalls, 1);
+    expect(voiceStt.stopCalls, 1);
+    expect(voiceStt.status.value, VoiceSttStatus.idle);
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.controller!.text, 'ログイン設定を教えてください');
+    expect(chatService.lastQuestion, isNull);
+    expect(find.text('ログイン設定はアカウント画面にあります。'), findsNothing);
     expect(
-      voiceSessionService.savedTranscript.map((entry) => entry.role),
-      <String>['user', 'assistant'],
+      find.byKey(const Key('site_guide_voice_input_error')),
+      findsNothing,
     );
-    expect(find.byKey(const Key('site_guide_voice_saved')), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    voiceStt.dispose();
   });
 }
