@@ -7,11 +7,8 @@ import 'package:my_web_app/pages/financial_report_page.dart';
 import 'package:my_web_app/pages/monthly_kpi_dashboard_page.dart';
 import 'package:my_web_app/pages/payment_channel_ledger_page.dart';
 
-import '../models/agent_task.dart';
-import '../services/agent_org_service.dart';
 import '../services/department_finance_summary_repository.dart';
 import '../view_models/cfo_asset_summary_view_model.dart';
-import '../widgets/agent_workspace_panel.dart';
 import '../widgets/cfo_asset_summary_card.dart';
 import '../widgets/cfo_cost_summary_card.dart';
 import '../widgets/display_mode_experiment_card.dart';
@@ -27,21 +24,18 @@ class CfoOfficePage extends StatefulWidget {
 }
 
 class _CfoOfficePageState extends State<CfoOfficePage> {
-  final AgentOrgService _agentOrgService = AgentOrgService();
   late final CfoAssetSummaryViewModel _assetSummaryViewModel;
-  AgentWorkspaceSnapshot? _workspace;
-  bool _isLoadingWorkspace = true;
   int _summaryReloadToken = 0;
 
   @override
   void initState() {
     super.initState();
     _assetSummaryViewModel = CfoAssetSummaryViewModel(
-      repository: widget.financeSummaryRepository ??
+      repository:
+          widget.financeSummaryRepository ??
           SupabaseDepartmentFinanceSummaryRepository(),
     );
     unawaited(_assetSummaryViewModel.load());
-    _loadWorkspace();
   }
 
   @override
@@ -50,53 +44,12 @@ class _CfoOfficePageState extends State<CfoOfficePage> {
     super.dispose();
   }
 
-  Future<void> _loadWorkspace() async {
-    try {
-      final workspace = await _agentOrgService.loadWorkspaceBySlug('cfo');
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _workspace = workspace;
-        _isLoadingWorkspace = false;
-      });
-    } catch (_) {
-      if (!mounted) {
-        return;
-      }
-      setState(() => _isLoadingWorkspace = false);
-    }
-  }
-
   Future<void> _refreshAll() async {
-    await Future.wait<void>([
-      _loadWorkspace(),
-      _assetSummaryViewModel.load(),
-    ]);
+    await _assetSummaryViewModel.load();
     if (!mounted) {
       return;
     }
     setState(() => _summaryReloadToken += 1);
-  }
-
-  Future<void> _processTask(AgentTask task, String status) async {
-    try {
-      await _agentOrgService.processTask(task: task, status: status);
-      if (!mounted) {
-        return;
-      }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('CFOタスクを $status に更新しました。')));
-      await _loadWorkspace();
-    } catch (error) {
-      if (!mounted) {
-        return;
-      }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('CFOタスクの更新に失敗しました: $error')));
-    }
   }
 
   Future<void> _openCostLedger() async {
@@ -131,7 +84,7 @@ class _CfoOfficePageState extends State<CfoOfficePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('CFO OFFICE (財務)'),
+        title: const Text('財務ハブ（資産・家計）'),
         backgroundColor: Colors.green[700],
         foregroundColor: Colors.white,
       ),
@@ -140,25 +93,19 @@ class _CfoOfficePageState extends State<CfoOfficePage> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: <Widget>[
-            AgentWorkspacePanel(
-              officeLabel: 'CFO',
-              accentColor: Colors.green,
-              isLoading: _isLoadingWorkspace,
-              workspace: _workspace,
-              onProcessTask: _processTask,
-            ),
+            _buildIntroCard(context),
             const SizedBox(height: 16),
-            const DisplayModeExperimentCard(),
+            CfoAssetSummaryCard(
+              viewModel: _assetSummaryViewModel,
+              onOpenDetails: _openAssetManagement,
+            ),
             const SizedBox(height: 16),
             CfoCostSummaryCard(
               key: ValueKey<int>(_summaryReloadToken),
               onOpenLedger: _openCostLedger,
             ),
             const SizedBox(height: 16),
-            CfoAssetSummaryCard(
-              viewModel: _assetSummaryViewModel,
-              onOpenDetails: _openAssetManagement,
-            ),
+            const DisplayModeExperimentCard(),
             const SizedBox(height: 16),
             _buildMenuCard(
               context,
@@ -186,8 +133,8 @@ class _CfoOfficePageState extends State<CfoOfficePage> {
             ),
             _buildMenuCard(
               context,
-              '資産管理闘争',
-              '資産推移、戦況記録、サブスク管理を統合した前線基地。',
+              '資産・家計管理',
+              '口座・資産・負債・支払予定・月次収支を管理します。',
               Icons.monetization_on,
               const AssetManagementPage(),
               '/asset-management',
@@ -207,6 +154,29 @@ class _CfoOfficePageState extends State<CfoOfficePage> {
               Icons.summarize,
               const FinancialReportPage(),
               '/financial-report',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildIntroCard(BuildContext context) {
+    return Card(
+      elevation: 0,
+      color: Colors.green[50],
+      child: const Padding(
+        padding: EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              '財務の入口をここにまとめています',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            ),
+            SizedBox(height: 8),
+            Text(
+              '資産・家計管理を中心に、月次収支・予算・固定費・決済連携・決算レポートへ進めます。残高の記録や支払いは資産・家計管理で行います。',
             ),
           ],
         ),
@@ -253,8 +223,8 @@ class _CfoOfficePageState extends State<CfoOfficePage> {
                 }
               }
             : () => ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(const SnackBar(content: Text('準備中です'))),
+                context,
+              ).showSnackBar(const SnackBar(content: Text('準備中です'))),
       ),
     );
   }
