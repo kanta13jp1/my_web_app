@@ -57,6 +57,24 @@ def _is_blocked(allows: list[str], disallows: list[str], path: str) -> bool:
     return winner is not None and winner[0] == "Disallow"
 
 
+def _robots_target(url: str) -> str:
+    """Return the robots.txt match target for `url`: path plus `?query` when present."""
+    parts = urlsplit(url)
+    target = parts.path or "/"
+    if parts.query:
+        target += "?" + parts.query
+    return target
+
+
+def _sitemap_targets(sitemap_xml: str) -> list[str]:
+    root = ET.fromstring(sitemap_xml)
+    return [
+        _robots_target(loc.text.strip())
+        for loc in root.iter(f"{SITEMAP_NS}loc")
+        if loc.text
+    ]
+
+
 class RobotsMatcherTest(unittest.TestCase):
     def test_wildcard_disallow_blocks(self) -> None:
         self.assertTrue(_is_blocked([], ["/*/private"], "/blog/private"))
@@ -87,17 +105,50 @@ class RobotsMatcherTest(unittest.TestCase):
     def test_empty_disallow_blocks_nothing(self) -> None:
         self.assertFalse(_is_blocked([], [""], "/anything"))
 
+    def test_query_specific_disallow(self) -> None:
+        target = _robots_target(
+            "https://my-web-app-b67f4.web.app/shop/product?product_id=secret"
+        )
+        other = _robots_target(
+            "https://my-web-app-b67f4.web.app/shop/product?product_id=public"
+        )
+        for pattern in ("/shop/product?product_id=secret", "/*?product_id=secret"):
+            with self.subTest(pattern=pattern):
+                self.assertTrue(_is_blocked(["/shop"], [pattern], target))
+                self.assertFalse(_is_blocked(["/shop"], [pattern], other))
+
+
+class SitemapTargetTest(unittest.TestCase):
+    def test_robots_target_keeps_query(self) -> None:
+        self.assertEqual(
+            _robots_target("https://example.com/shop/product?product_id=a&x=1"),
+            "/shop/product?product_id=a&x=1",
+        )
+        self.assertEqual(_robots_target("https://example.com/blog"), "/blog")
+        self.assertEqual(_robots_target("https://example.com"), "/")
+        self.assertEqual(_robots_target("https://example.com?x=1"), "/?x=1")
+
+    def test_sitemap_targets_keep_query(self) -> None:
+        sitemap = (
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+            "<url><loc>https://example.com/</loc></url>"
+            "<url><loc> https://example.com/shop/product?product_id=secret </loc></url>"
+            "<url><loc>https://example.com/p?a=1&amp;b=2</loc></url>"
+            "</urlset>"
+        )
+        self.assertEqual(
+            _sitemap_targets(sitemap),
+            ["/", "/shop/product?product_id=secret", "/p?a=1&b=2"],
+        )
+
 
 class RobotsSitemapContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.robots = ROBOTS_TXT.read_text(encoding="utf-8")
-        root = ET.parse(SITEMAP_XML).getroot()
-        cls.sitemap_paths = [
-            urlsplit(loc.text.strip()).path or "/"
-            for loc in root.iter(f"{SITEMAP_NS}loc")
-            if loc.text
-        ]
+        cls.sitemap_targets = _sitemap_targets(
+            SITEMAP_XML.read_text(encoding="utf-8")
+        )
 
     def test_legal_pages_allowed_exactly_once(self) -> None:
         allows = _directives(self.robots, "Allow")
@@ -109,17 +160,17 @@ class RobotsSitemapContractTest(unittest.TestCase):
         self.assertEqual(_directives(self.robots, "Sitemap"), [SITEMAP_URL])
 
     def test_sitemap_has_urls(self) -> None:
-        self.assertGreaterEqual(len(self.sitemap_paths), 1)
+        self.assertGreaterEqual(len(self.sitemap_targets), 1)
 
     def test_no_disallow_blocks_sitemap_url(self) -> None:
         allows = _directives(self.robots, "Allow")
         disallows = _directives(self.robots, "Disallow")
-        for path in self.sitemap_paths:
-            with self.subTest(path=path):
-                winner = _winning_rule(allows, disallows, path)
+        for target in self.sitemap_targets:
+            with self.subTest(target=target):
+                winner = _winning_rule(allows, disallows, target)
                 self.assertFalse(
-                    _is_blocked(allows, disallows, path),
-                    f"{winner} blocks sitemap URL path {path}",
+                    _is_blocked(allows, disallows, target),
+                    f"{winner} blocks sitemap URL {target}",
                 )
 
 
