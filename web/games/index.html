@@ -3,9 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="まいにち1本ゲームのハブページ。全ゲームの一覧、各ゲームのランキング、総合ランキングと連続プレイ記録（ストリーク）。">
+<meta name="description" content="サイト内の全ゲームを1ページに集約。まいにち1本ゲーム17本、フォーカス捕獲、日替わり数字当て、コンビニ経営など全ゲームへの入口とランキング。">
 <meta name="theme-color" content="#10142b">
-<title>まいにち1本ゲーム | ゲーム一覧とランキング</title>
+<title>ゲームまとめ | まいにち1本ゲームと全ゲーム一覧</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body {
@@ -68,8 +68,8 @@
 </style>
 </head>
 <body>
-<h1>🎮 まいにち1本ゲーム</h1>
-<div class="sub">毎日1本ずつ増えていくゲームシリーズ。スコアは全ゲーム共通のランキングに登録できます。</div>
+<h1>🎮 ゲームまとめ</h1>
+<div class="sub">サイト内のゲームは全部このページから。まいにち1本ゲーム（毎日1本ずつ増えるシリーズ）と、その他のゲームをまとめました。 <a href="/" style="color:#9fb4ff;">トップページへ戻る</a></div>
 
 <div class="card">
   <div class="row">
@@ -98,6 +98,18 @@
 
 <h2>🕹️ ゲーム一覧</h2>
 <div id="gameList"></div>
+
+<h2>🎲 その他のゲーム</h2>
+<div id="otherGames">
+  <div class="card"><div class="gameTitle">フォーカス捕獲ゲーム</div><div class="desc">低いハードルの習慣化を遊びに変える捕獲ミニゲーム。</div><a class="btn" href="/focus-capture">遊ぶ</a></div>
+  <div class="card"><div class="gameTitle">日替わり数字当て</div><div class="desc">1日1問、重複のない4桁の数字を6回以内に当てる。</div><a class="btn" href="/daily-number-game">遊ぶ</a></div>
+  <div class="card"><div class="gameTitle">ことばのタイピング</div><div class="desc">60秒のローマ字チャレンジで速さと正確さを練習。</div><a class="btn" href="/typing-game">遊ぶ</a></div>
+  <div class="card"><div class="gameTitle">コンビニ経営シミュレーション</div><div class="desc">経営感覚をゲーム形式で鍛える。</div><a class="btn" href="/conveni-store">遊ぶ</a></div>
+  <div class="card"><div class="gameTitle">潮灯のシェルター</div><div class="desc">漂流物を集め、住民と海上拠点を育てるサバイバル試作。</div><a class="btn" href="/sea-shelter">遊ぶ</a></div>
+  <div class="card"><div class="gameTitle">残響ポンプ室</div><div class="desc">電源と音で敵を誘導する短い脱出ホラー。</div><a class="btn" href="/echo-pump">遊ぶ</a></div>
+  <div class="card"><div class="gameTitle">バーチャルペット</div><div class="desc">タスク完了でペットが成長するゲーミフィケーション。</div><a class="btn" href="/virtual-pet">遊ぶ</a></div>
+  <div class="card"><div class="gameTitle">デジタル作品ストア</div><div class="desc">制作したゲーム等の作品を販売するストア。</div><a class="btn ghost" href="/shop">ストアへ</a></div>
+</div>
 
 <div class="note">
   ランキングのルール: 各ゲームのランキングは全期間／今日／今週（ゲーム内のランキングボタンから切替）。<br>
