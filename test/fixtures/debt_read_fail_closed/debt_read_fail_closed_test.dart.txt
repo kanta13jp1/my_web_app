@@ -358,7 +358,7 @@ void main() {
     await _awaitWithPumps<void>(tester, transport.readStarted.future, 'read started');
     transport.result.complete(<Map<String, dynamic>>[
       <String, dynamic>{'user_id': _ownerA, 'pref_key': 'debt_payment_day_overrides',
-        'value': <String, int>{'debt-a': 10, 'debt-b': 5}, 'updated_at': null},
+        'value': <String, int>{'debt-a': 20, 'debt-b': 5}, 'updated_at': '2026-12-01T00:00:00Z'},
     ]);
     await _finish(tester, page, restore);
     expect(page.debugDebtValuesForTest(), <String, int>{'debt-a': 10, 'debt-b': 5});
@@ -371,6 +371,7 @@ void main() {
     for (final payload in transport.writes) {
       expect(payload['debt-b'], 5, reason: 'no incomplete whole-map write');
     }
+    expect(transport.writes, isEmpty, reason: 'never upload the legacy collision');
   });
 
   testWidgets('a different owner before restore is never read or written', (tester) async {
@@ -399,6 +400,8 @@ void main() {
   });
 
   testWidgets('owner changes during local restore save prevent later server write', (tester) async {
+    // Ensure the owner check, not the legacy guard, blocks the pending write.
+    await const AssetSyncTimestampStore().markChanged('debt_payment_day_overrides');
     final auth = _Auth();
     final transport = _Transport();
     final repository = _Repository()..saveRelease = Completer<void>();
@@ -506,6 +509,8 @@ void main() {
   });
 
   testWidgets('switch while local override save is pending stops later mirror', (tester) async {
+    // Ensure the owner check, not the legacy guard, blocks the pending write.
+    await const AssetSyncTimestampStore().markChanged('debt_payment_day_overrides');
     final auth = _Auth();
     final mirror = _Transport();
     final deleted = _DeletedTransport();
