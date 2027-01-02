@@ -1,5 +1,6 @@
 """Contract test: web/robots.txt stays consistent with web/sitemap.xml."""
 
+import re
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -26,6 +27,67 @@ def _directives(robots: str, key: str) -> list[str]:
     return values
 
 
+def _rule_matches(pattern: str, path: str) -> bool:
+    """Match a robots.txt path pattern: `*` is any sequence, trailing `$` anchors."""
+    anchored = pattern.endswith("$")
+    if anchored:
+        pattern = pattern[:-1]
+    regex = ".*".join(re.escape(part) for part in pattern.split("*"))
+    if anchored:
+        regex += "$"
+    return re.match(regex, path) is not None
+
+
+def _winning_rule(
+    allows: list[str], disallows: list[str], path: str
+) -> tuple[str, str] | None:
+    """Return the (directive, pattern) deciding `path`; longest match wins, Allow on tie."""
+    best = None
+    for directive, patterns in (("Allow", allows), ("Disallow", disallows)):
+        for pattern in patterns:
+            if not pattern or not _rule_matches(pattern, path):
+                continue
+            if best is None or len(pattern) > len(best[1]):
+                best = (directive, pattern)
+    return best
+
+
+def _is_blocked(allows: list[str], disallows: list[str], path: str) -> bool:
+    winner = _winning_rule(allows, disallows, path)
+    return winner is not None and winner[0] == "Disallow"
+
+
+class RobotsMatcherTest(unittest.TestCase):
+    def test_wildcard_disallow_blocks(self) -> None:
+        self.assertTrue(_is_blocked([], ["/*/private"], "/blog/private"))
+        self.assertTrue(_is_blocked([], ["/*.json"], "/data/feed.json"))
+        self.assertFalse(_is_blocked([], ["/*/private"], "/private"))
+
+    def test_end_anchor(self) -> None:
+        self.assertTrue(_is_blocked([], ["/blog$"], "/blog"))
+        self.assertFalse(_is_blocked([], ["/blog$"], "/blog/post"))
+        self.assertTrue(_is_blocked([], ["/*.php$"], "/index.php"))
+        self.assertFalse(_is_blocked([], ["/*.php$"], "/index.php?x=1"))
+
+    def test_prefix_match_without_wildcards(self) -> None:
+        self.assertTrue(_is_blocked([], ["/admin"], "/admin-feedback"))
+        self.assertFalse(_is_blocked([], ["/admin"], "/home/admin"))
+
+    def test_longer_allow_overrides_shorter_disallow(self) -> None:
+        self.assertFalse(_is_blocked(["/blog/public"], ["/blog"], "/blog/public/a"))
+        self.assertTrue(_is_blocked(["/blog/public"], ["/blog"], "/blog/private"))
+
+    def test_longer_disallow_overrides_shorter_allow(self) -> None:
+        self.assertTrue(_is_blocked(["/"], ["/home"], "/home"))
+
+    def test_tie_allow_wins(self) -> None:
+        self.assertFalse(_is_blocked(["/page"], ["/page"], "/page"))
+        self.assertFalse(_is_blocked(["/a*"], ["/*b"], "/ab"))
+
+    def test_empty_disallow_blocks_nothing(self) -> None:
+        self.assertFalse(_is_blocked([], [""], "/anything"))
+
+
 class RobotsSitemapContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -50,14 +112,15 @@ class RobotsSitemapContractTest(unittest.TestCase):
         self.assertGreaterEqual(len(self.sitemap_paths), 1)
 
     def test_no_disallow_blocks_sitemap_url(self) -> None:
-        disallows = [d for d in _directives(self.robots, "Disallow") if d]
+        allows = _directives(self.robots, "Allow")
+        disallows = _directives(self.robots, "Disallow")
         for path in self.sitemap_paths:
-            for rule in disallows:
-                with self.subTest(path=path, rule=rule):
-                    self.assertFalse(
-                        path.startswith(rule),
-                        f"Disallow: {rule} blocks sitemap URL path {path}",
-                    )
+            with self.subTest(path=path):
+                winner = _winning_rule(allows, disallows, path)
+                self.assertFalse(
+                    _is_blocked(allows, disallows, path),
+                    f"{winner} blocks sitemap URL path {path}",
+                )
 
 
 if __name__ == "__main__":
