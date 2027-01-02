@@ -66,6 +66,7 @@ void main() {
           '/user-manual': (_) => realManual
               ? const UserManualPage()
               : const Scaffold(body: Text('リアル断捨離マニュアル')),
+          '/digital-danshari': (_) => const Scaffold(body: Text('断捨離クエスト')),
         },
       ),
     );
@@ -87,6 +88,39 @@ void main() {
     expect(find.text('カメラで撮影'), findsOneWidget);
     expect(find.text('写真をアップロード'), findsOneWidget);
     expect(find.text('ここに写真が表示されます'), findsOneWidget);
+    expect(find.textContaining('1. 片付けたい場所を撮影、または写真を選ぶ'), findsOneWidget);
+    expect(find.textContaining('2. AIが写真に写っている範囲で状況を確認する'), findsOneWidget);
+    expect(find.textContaining('3. 優先順位と目安時間つきの行動リストを受け取る'), findsOneWidget);
+    expect(find.text('関連機能との違い'), findsOneWidget);
+    expect(
+      find.text('このページは現実の場所の写真が対象です。保存したメモの整理は断捨離クエストで行います。'),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('photo-action-digital-danshari-link')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('opens the digital danshari quest from the related card',
+      (tester) async {
+    await tester.pumpWidget(
+      buildPage(
+        PhotoActionAdvisorViewModel(
+          imagePicker: _FakePicker(),
+          analyzer: _QueueAnalyzer([_advice]),
+        ),
+      ),
+    );
+
+    final questLink =
+        find.byKey(const Key('photo-action-digital-danshari-link'));
+    await tester.ensureVisible(questLink);
+    await tester.pumpAndSettle();
+    await tester.tap(questLink);
+    await tester.pumpAndSettle();
+
+    expect(find.text('断捨離クエスト'), findsOneWidget);
   });
 
   testWidgets('uploads a photo and renders ordered concrete actions',

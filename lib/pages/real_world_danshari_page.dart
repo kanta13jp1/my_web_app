@@ -115,6 +115,36 @@ class _RealWorldDanshariPageState extends State<RealWorldDanshariPage> {
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 16, height: 1.5),
                 ),
+                SizedBox(height: 12),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Column(
+                    key: Key('photo-action-usage-steps'),
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '使い方:',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          height: 1.5,
+                        ),
+                      ),
+                      Text(
+                        '1. 片付けたい場所を撮影、または写真を選ぶ',
+                        style: TextStyle(fontSize: 14, height: 1.5),
+                      ),
+                      Text(
+                        '2. AIが写真に写っている範囲で状況を確認する',
+                        style: TextStyle(fontSize: 14, height: 1.5),
+                      ),
+                      Text(
+                        '3. 優先順位と目安時間つきの行動リストを受け取る',
+                        style: TextStyle(fontSize: 14, height: 1.5),
+                      ),
+                    ],
+                  ),
+                ),
                 SizedBox(height: 8),
                 Text(
                   '顔、住所、書類などの個人情報が写らないようご注意ください。',
@@ -155,7 +185,49 @@ class _RealWorldDanshariPageState extends State<RealWorldDanshariPage> {
             ),
           ],
         ),
+        const SizedBox(height: 16),
+        _buildRelatedFeatureCard(isDark),
       ],
+    );
+  }
+
+  Widget _buildRelatedFeatureCard(bool isDark) {
+    return Card(
+      key: const Key('photo-action-related-features'),
+      color: isDark ? const Color(0xFF1F2937) : const Color(0xFFF5F5F5),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              '関連機能との違い',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'このページは現実の場所の写真が対象です。保存したメモの整理は断捨離クエストで行います。',
+              style: TextStyle(fontSize: 13, height: 1.5),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              children: [
+                OutlinedButton.icon(
+                  key: const Key('photo-action-digital-danshari-link'),
+                  onPressed: () =>
+                      Navigator.of(context).pushNamed('/digital-danshari'),
+                  icon: const Icon(Icons.inventory_2_outlined),
+                  label: const Text('メモ整理の断捨離クエストへ'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFFFF6B35),
+                    side: const BorderSide(color: Color(0xFFFF6B35)),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 
