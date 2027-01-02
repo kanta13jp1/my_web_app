@@ -5,8 +5,41 @@ import io
 import json
 import unittest
 import zipfile
+from unittest import mock
 
 import ai_review_merge_gate as gate
+
+
+class WaitSecondsTest(unittest.TestCase):
+    def test_default_wait(self):
+        with mock.patch.object(gate.os, 'environ', {}):
+            self.assertEqual(gate.wait_seconds(), 180)
+
+    def test_valid_wait(self):
+        for seconds in (1, 42, 3600):
+            env = {'AI_REVIEW_GATE_WAIT_SECONDS': str(seconds)}
+            with self.subTest(seconds=seconds), mock.patch.object(gate.os, 'environ', env):
+                self.assertEqual(gate.wait_seconds(), seconds)
+
+    def test_invalid_wait_fails_closed(self):
+        for raw in ('', 'abc', '1.5', '0', '-1', '3601'):
+            env = {'AI_REVIEW_GATE_WAIT_SECONDS': raw}
+            with self.subTest(raw=raw), mock.patch.object(gate.os, 'environ', env):
+                with self.assertRaisesRegex(ValueError, 'AI_REVIEW_GATE_WAIT_SECONDS'):
+                    gate.wait_seconds()
+
+    def test_short_wait_stops_before_another_poll(self):
+        env = {'GITHUB_REPOSITORY': 'owner/repo', 'AI_REVIEW_GATE_WAIT_SECONDS': '2'}
+        argv = ['gate', '--pr', '42', '--head', 'a'*40, '--base', 'b'*40]
+        with mock.patch.object(gate.os, 'environ', env), mock.patch('sys.argv', argv), \
+                mock.patch.object(gate, 'time') as clock, \
+                mock.patch.object(gate, 'observe', side_effect=gate.PendingReview('pending')) as poll, \
+                mock.patch('builtins.print'):
+            clock.monotonic.side_effect = [0, 0, 0.5, 2]
+            with self.assertRaisesRegex(ValueError, 'Timed out without verified AI review approval'):
+                gate.main()
+            clock.sleep.assert_called_once_with(1.5)
+            poll.assert_called_once()
 
 
 class ReviewMergeGateTest(unittest.TestCase):
