@@ -11,6 +11,12 @@
 - [Notion との比較](https://my-web-app-b67f4.web.app/vs-notion): メモ・タスク散在からのシンプルな意思決定導線との違いを解説します。
 - [マネーフォワードとの比較](https://my-web-app-b67f4.web.app/vs-moneyforward): 家計・支払い管理と日々の行動優先順位づけの統合アプローチを比較します。
 
+## ゲーム・ショップ・音楽
+
+- [デイリーゲーム](https://my-web-app-b67f4.web.app/games): 毎日遊べるゲームの一覧と、プレイ結果を共有できるランキングを公開しています。
+- [電子書籍ショップ](https://my-web-app-b67f4.web.app/shop): パズル・アクティビティ系の電子書籍を販売しています。
+- [Future Funk](https://my-web-app-b67f4.web.app/music/future-funk): Future Funk の楽曲を視聴できるリスニングページです。
+
 ## プラン・規約・法務
 
 - [料金プラン（Free / Pro / Team / 応援）](https://my-web-app-b67f4.web.app/subscription-billing): 基本機能は無料、Pro は月額 980 円、Team は 1 席あたり月額 2,980 円（1回 100 円の応援あり）。
