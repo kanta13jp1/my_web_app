@@ -656,6 +656,8 @@ class _PendingImage extends ImageProvider<_PendingImage> {
 
   @override
   ImageStreamCompleter loadImage(
-          _PendingImage key, ImageDecoderCallback decode) =>
+    _PendingImage key,
+    ImageDecoderCallback decode,
+  ) =>
       OneFrameImageStreamCompleter(Completer<ImageInfo>().future);
 }

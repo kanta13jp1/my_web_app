@@ -253,7 +253,9 @@ void main() {
       expect('😀'.length, 2);
       expect(blogCoverAltLength('😀' * 300), 300);
       expect(
-          blogCoverAltLength('😀' * 301), greaterThan(blogCoverAltMaxLength));
+        blogCoverAltLength('😀' * 301),
+        greaterThan(blogCoverAltMaxLength),
+      );
       expect(blogCoverAltLength('👨‍👩‍👧'), 5);
     });
   });
