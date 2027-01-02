@@ -81,6 +81,7 @@ import '../pages/mindless_task_page.dart';
 import '../pages/morning_briefing_page.dart';
 import '../pages/my_struggle_page.dart';
 import '../pages/note_editor_page.dart';
+import '../pages/note_hub_page.dart';
 import '../pages/note_list_page.dart';
 import '../pages/payment_reminder_page.dart';
 import '../pages/prison_mode_page.dart';
@@ -953,6 +954,26 @@ List<HomeToolEntry> buildHomeToolCatalog({
       keywords: const <String>['AI秘書', '戦略', '提案', 'secretary'],
       onOpen: (context) => _pushPage(context, const AISecretaryPage()),
       requiresClearDeck: false,
+    ),
+    HomeToolEntry(
+      id: 'note-hub',
+      sectionId: 'knowledge',
+      title: 'ノート統合',
+      subtitle: 'メモ一覧・検索・整理などノート機能の入口を集約',
+      icon: Icons.note_alt_outlined,
+      color: const Color(0xFF3D5AFE),
+      keywords: const <String>[
+        'ノート',
+        'メモ',
+        'ノート機能',
+        'メモ機能',
+        'ノート統合',
+        'ノート一覧',
+        'メモ一覧',
+        'ノートはどこ',
+      ],
+      onOpen: (context) => _pushPage(context, const NoteHubPage()),
+      requiresClearDeck: true,
     ),
     HomeToolEntry(
       id: 'note-list',

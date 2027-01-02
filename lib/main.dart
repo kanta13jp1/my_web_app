@@ -100,6 +100,7 @@ import 'package:my_web_app/pages/note_library_page.dart';
 import 'package:my_web_app/pages/task_gantt_page.dart';
 import 'package:my_web_app/pages/task_kanban_page.dart';
 import 'package:my_web_app/pages/task_sprint_page.dart';
+import 'package:my_web_app/pages/note_hub_page.dart';
 import 'package:my_web_app/pages/note_list_page.dart';
 import 'package:my_web_app/pages/note_navigation_page.dart';
 import 'package:my_web_app/pages/note_collections_page.dart';
@@ -1347,6 +1348,12 @@ Route<dynamic> generateAppRoute(
     case '/ai-provider-status':
       return MaterialPageRoute(
         builder: (_) => const AiProviderStatusPage(),
+      );
+    case '/note-hub':
+    case '/notes-hub':
+      return MaterialPageRoute(
+        builder: (_) => const NoteHubPage(),
+        settings: settings,
       );
     case '/note-list':
     case '/notes':
