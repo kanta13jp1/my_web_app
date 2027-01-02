@@ -6940,6 +6940,39 @@ class _AiUniversityPageState extends State<AiUniversityPage>
     );
   }
 
+  // 初見で階層が分かるよう、会社選択→入口→教材の3手順を先頭に示す。
+  Widget _buildUniversityGuide() {
+    const stepStyle = TextStyle(
+      color: Color(0xFFE5E7EB),
+      fontSize: 12,
+      height: 1.4,
+    );
+    return Container(
+      key: const Key('ai_university_guide'),
+      width: double.infinity,
+      color: const Color(0xFF1A1A1A),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: const Wrap(
+        spacing: 12,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            '学び方',
+            style: TextStyle(
+              color: Color(0xFFFFA07A),
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          Text('1 会社を選ぶ（タブ／検索）', style: stepStyle),
+          Text('2 入口を選ぶ（動画／ジャンル）', style: stepStyle),
+          Text('3 教材で学ぶ', style: stepStyle),
+        ],
+      ),
+    );
+  }
+
   Widget _buildCurrentProviderTab(TabController controller, bool isDark) {
     return AnimatedBuilder(
       animation: controller,
@@ -7101,9 +7134,43 @@ class _AiUniversityPageState extends State<AiUniversityPage>
                 ],
               ),
             ),
+          _buildUniversityGuide(),
           if (isCompact) _buildMobileProviderSelector(tc),
-          _buildPublishedVideoBanner(),
-          _buildGenreShelf(),
+          ExpansionTile(
+            key: const Key('ai_university_entry_expansion'),
+            initiallyExpanded: false,
+            dense: true,
+            tilePadding: const EdgeInsets.symmetric(horizontal: 16),
+            iconColor: const Color(0xFFE5E7EB),
+            collapsedIconColor: const Color(0xFFB0B0B0),
+            title: const Text(
+              '入口を選ぶ（動画・ジャンル）',
+              style: TextStyle(
+                color: Color(0xFFE5E7EB),
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            children: [
+              _buildPublishedVideoBanner(),
+              _buildGenreShelf(),
+            ],
+          ),
+          const Padding(
+            key: Key('ai_university_materials_heading'),
+            padding: EdgeInsets.fromLTRB(16, 4, 16, 2),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                '教材',
+                style: TextStyle(
+                  color: Color(0xFFB0B0B0),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
           Expanded(
             child: isCompact
                 ? _buildCurrentProviderTab(tc, isDark)
