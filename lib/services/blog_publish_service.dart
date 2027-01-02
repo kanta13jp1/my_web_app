@@ -1,6 +1,16 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../utils/blog_post_id.dart';
+
+/// 更新対象の記事行が 1 件も更新されなかった (削除済み・公開済みで編集不可など)。
+class BlogPostNotUpdatedException implements Exception {
+  const BlogPostNotUpdatedException();
+
+  @override
+  String toString() => '記事を保存できませんでした。記事が削除されたか、編集できない状態 (公開済みなど) に'
+      'なっています。変更はまだ保存されていません';
+}
 
 class BlogPublishService {
   static final _supabase = Supabase.instance.client;
@@ -28,6 +38,9 @@ class BlogPublishService {
     String? notes,
     List<String>? targetPlatforms,
     List<String>? tags,
+    String? coverImageUrl,
+    String? coverImageAlt,
+    bool clearCoverImage = false,
   }) async {
     final updates = <String, dynamic>{};
     if (title != null) updates['title'] = title;
@@ -35,8 +48,32 @@ class BlogPublishService {
     if (notes != null) updates['notes'] = notes;
     if (targetPlatforms != null) updates['target_platforms'] = targetPlatforms;
     if (tags != null) updates['tags'] = tags;
+    // 見出し画像: clearCoverImage で URL・代替テキストを明示的に消す。
+    if (clearCoverImage) {
+      updates['cover_image_url'] = null;
+      updates['cover_image_alt'] = null;
+    } else if (coverImageUrl != null) {
+      updates['cover_image_url'] = coverImageUrl;
+      final alt = coverImageAlt?.trim() ?? '';
+      updates['cover_image_alt'] = alt.isEmpty ? null : alt;
+    }
     if (updates.isEmpty) return;
-    await _supabase.from('blog_posts').update(updates).eq('id', id);
+    // RLS (本人の下書きのみ更新可) で対象外になった場合も PostgREST は
+    // エラーを返さず 0 行更新になるため、更新した行を返させて件数で確かめる。
+    final rows = await _supabase
+        .from('blog_posts')
+        .update(updates)
+        .eq('id', id)
+        .select('id');
+    ensureSingleRowUpdated(rows);
+  }
+
+  /// update(...).select('id') の結果がちょうど 1 行でなければ例外。
+  @visibleForTesting
+  static void ensureSingleRowUpdated(Object? rows) {
+    if (rows is! List || rows.length != 1) {
+      throw const BlogPostNotUpdatedException();
+    }
   }
 
   static Future<void> deletePost(String id) async {
@@ -49,8 +86,11 @@ class BlogPublishService {
     String notes = '',
     List<String> targetPlatforms = const ['qiita', 'devto'],
     List<String> tags = const [],
+    String? coverImageUrl,
+    String? coverImageAlt,
   }) async {
     final userId = _supabase.auth.currentUser?.id;
+    final coverAlt = coverImageAlt?.trim() ?? '';
     final result = await _supabase
         .from('blog_posts')
         .insert({
@@ -60,6 +100,9 @@ class BlogPublishService {
           'status': 'draft',
           'target_platforms': targetPlatforms,
           'tags': tags,
+          if (coverImageUrl != null) 'cover_image_url': coverImageUrl,
+          if (coverImageUrl != null && coverAlt.isNotEmpty)
+            'cover_image_alt': coverAlt,
           if (userId != null) 'created_by': userId,
         })
         .select()
@@ -94,7 +137,7 @@ class BlogPublishService {
     final data = await _supabase
         .from('blog_posts')
         .select(
-          'id, title, content, excerpt:content_preview, status, posted_at, published_at:posted_at, url, notes, created_by, created_at, target_platforms, tags',
+          'id, title, content, excerpt:content_preview, status, posted_at, published_at:posted_at, url, notes, created_by, created_at, target_platforms, tags, cover_image_url, cover_image_alt',
         )
         .eq('id', resolvedId)
         .maybeSingle();

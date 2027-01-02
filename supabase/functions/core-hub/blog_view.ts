@@ -37,10 +37,12 @@ export interface BlogPostRow {
   posted_at: string | null;
   url: string | null;
   tags?: unknown;
+  cover_image_url?: string | null;
+  cover_image_alt?: string | null;
 }
 
 export const BLOG_VIEW_COLUMNS =
-  "id, title, content, content_preview, posted_at, url, tags";
+  "id, title, content, content_preview, posted_at, url, tags, cover_image_url, cover_image_alt";
 
 export function buildBlogPostUrl(id: string): string {
   return `${BLOG_APP_BASE_URL}?id=${encodeURIComponent(id)}`;
@@ -75,6 +77,29 @@ function blogExcerpt(row: BlogPostRow): string {
   return raw || buildPublicMemoExcerpt(stripBlogFrontmatter(row.content));
 }
 
+/**
+ * 見出し画像 URL。https:// 以外・空、URL として読めないもの (ホストが空・
+ * ポートが数字でないなど) は「画像なし」として null を返し、本文画像や
+ * 自動生成カードに任せる。
+ */
+export function blogCoverImageUrl(row: BlogPostRow): string | null {
+  const url = (row.cover_image_url ?? "").trim();
+  // URL() normalizes extra slashes and embedded whitespace in malformed URLs.
+  if (!/^https:\/\/[^/?#\\\s]/.test(url) || /\s/.test(url)) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && parsed.hostname !== "" ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 見出し画像の代替テキスト。未設定ならタイトルで代替する。 */
+export function blogCoverImageAlt(row: BlogPostRow): string {
+  const alt = (row.cover_image_alt ?? "").trim();
+  return alt || (row.title ?? "");
+}
+
 export function extractBlogTags(row: BlogPostRow): string[] {
   const raw = row.tags;
   const tags: string[] = [];
@@ -99,6 +124,8 @@ export function blogPostToPayload(row: BlogPostRow): Record<string, unknown> {
     publishedAt: row.posted_at,
     externalUrl: row.url,
     appUrl: buildBlogPostUrl(row.id),
+    coverImageUrl: blogCoverImageUrl(row),
+    coverImageAlt: blogCoverImageUrl(row) ? blogCoverImageAlt(row) : null,
   };
 }
 
@@ -121,6 +148,8 @@ const BLOG_READING_CSS = [
   ".meta{font-size:13px;color:#6b7280;margin:0 0 24px;padding:12px 0;",
   "border-top:1px solid #e5e7eb;border-bottom:1px solid #e5e7eb}",
   ".body{white-space:pre-wrap}",
+  ".cover{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;",
+  "border-radius:12px;margin:0 0 24px}",
   "a{color:#1d4ed8}",
   "ol.posts{list-style:none;padding:0;margin:0}",
   "ol.posts li{padding:22px 0;border-bottom:1px solid #e5e7eb}",
@@ -154,6 +183,8 @@ export function renderBlogArticleJsonLd(row: BlogPostRow): string {
   };
   const tags = extractBlogTags(row);
   if (tags.length > 0) article.keywords = tags.join(", ");
+  const cover = blogCoverImageUrl(row);
+  if (cover) article.image = [cover];
   const published = row.posted_at;
   if (published) {
     article.datePublished = published;
@@ -168,10 +199,22 @@ function blogHtmlDocument(opts: {
   description: string;
   canonicalUrl: string;
   body: string;
+  imageUrl?: string | null;
+  imageAlt?: string;
 }): string {
   const title = escapeHtml(opts.title);
   const description = escapeHtml(opts.description);
   const canonical = escapeHtml(opts.canonicalUrl);
+  // 見出し画像がある記事だけ og:image と大きいカードを出す (無い記事は従来どおり)。
+  const image = opts.imageUrl ? escapeHtml(opts.imageUrl) : "";
+  const imageAlt = escapeHtml(opts.imageAlt ?? "");
+  const imageMeta = image
+    ? `<meta property="og:image" content="${image}">
+<meta property="og:image:alt" content="${imageAlt}">
+<meta name="twitter:image" content="${image}">
+<meta name="twitter:image:alt" content="${imageAlt}">
+`
+    : "";
   return `<!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -185,7 +228,9 @@ function blogHtmlDocument(opts: {
 <meta property="og:url" content="${canonical}">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="${BLOG_SITE_NAME}">
-<meta name="twitter:card" content="summary">
+${imageMeta}<meta name="twitter:card" content="${
+    image ? "summary_large_image" : "summary"
+  }">
 <style>${BLOG_READING_CSS}</style>
 </head>
 <body>
@@ -206,11 +251,20 @@ export function renderBlogHtml(row: BlogPostRow): string {
   if (posted) meta.push(`公開日: ${posted}（JST）`);
   const tags = extractBlogTags(row);
   if (tags.length) meta.push(`タグ: ${tags.join(", ")}`);
+  const cover = blogCoverImageUrl(row);
+  const coverAlt = blogCoverImageAlt(row);
+  // 読み込みに失敗したら要素ごと外し、16:9 の空白と下余白を残さない
+  // (Flutter 版 BlogCoverImage の失敗時と同じ見た目)。
+  const coverHtml = cover
+    ? `<img class="cover" src="${escapeHtml(cover)}" alt="${
+      escapeHtml(coverAlt)
+    }" onerror="this.remove()">\n`
+    : "";
   const body = `${renderBlogArticleJsonLd(row)}
 <article>
 <h1>${escapeHtml(title)}</h1>
 <p class="meta">${escapeHtml(meta.join(" / "))}</p>
-<div class="body">${escapeHtml(cleanContent)}</div>
+${coverHtml}<div class="body">${escapeHtml(cleanContent)}</div>
 </article>
 <footer>
 <p><a href="https://my-web-app-b67f4.web.app/">無料で1件AI体験を試す (${
@@ -224,6 +278,8 @@ export function renderBlogHtml(row: BlogPostRow): string {
     description: blogExcerpt(row),
     canonicalUrl: appUrl,
     body,
+    imageUrl: cover,
+    imageAlt: coverAlt,
   });
 }
 
