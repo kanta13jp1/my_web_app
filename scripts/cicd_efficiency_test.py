@@ -311,6 +311,7 @@ class CicdEfficiencyTest(unittest.TestCase):
         self.assertIn("python3-fonttools", font_seo_step)
         self.assertIn("test_optimize_web_fonts.py", font_seo_step)
         self.assertIn("test_prerender_seo_routes.py", font_seo_step)
+        self.assertIn("test_robots_sitemap_contract.py", font_seo_step)
         self.assertIn("seo_shell_handoff.test.cjs", font_seo_step)
         self.assertIn("generate_ogp_cards.test.mjs", font_seo_step)
 

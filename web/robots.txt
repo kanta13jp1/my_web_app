@@ -23,6 +23,9 @@ Allow: /tech-blog-tracker
 Allow: /real-world-danshari
 Allow: /ai-image-generator
 Allow: /vs-
+Allow: /privacy
+Allow: /terms
+Allow: /tokusho
 
 # Authenticated, admin, and operational surfaces should not be indexed.
 Disallow: /home

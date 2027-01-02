@@ -1,11 +1,12 @@
 import io
+import json
 import unittest
 from unittest.mock import Mock, patch
 
 from PIL import Image
 from server import (
     CORE_HUB, IMAGE_PATH, POST_PATH, SITE, Handler, Post, article_id, article_image,
-    render_card, render_shell, response_for,
+    fetch_post, render_card, render_shell, response_for,
 )
 
 ID = "084f8750-1860-4034-b0d5-11423f6f593a"
@@ -41,6 +42,57 @@ class BlogShareCardTest(unittest.TestCase):
         page = render_shell(SHELL, Post(ID, "画像つき", "", supported))
         self.assertIn(f'property="og:image" content="{supported}"', page)
         self.assertNotIn('property="og:image:width"', page)
+
+    def fetch_with(self, **fields):
+        post = {"id": ID, "title": "見出し画像つき", "excerpt": "", **fields}
+        body = json.dumps({"success": True, "post": post}).encode()
+        with patch("server.urlopen", return_value=io.BytesIO(body)):
+            return fetch_post(ID)
+
+    def test_heading_image_wins_over_article_image_and_generated_card(self):
+        cover = "https://cdn.example.com/cover.png?a=1&b=2"
+        content_image = f"{SITE}/assets/example.png"
+        content = f"![b]({content_image})"
+
+        post = self.fetch_with(coverImageUrl=cover, coverImageAlt='夕焼けと"海"', content=content)
+        self.assertEqual((post.image, post.image_alt), (cover, '夕焼けと"海"'))
+        page = render_shell(SHELL, post)
+        self.assertIn('property="og:image" content="https://cdn.example.com/cover.png?a=1&amp;b=2"', page)
+        self.assertIn('name="twitter:image" content="https://cdn.example.com/cover.png?a=1&amp;b=2"', page)
+        self.assertIn('property="og:image:alt" content="夕焼けと&quot;海&quot;"', page)
+        self.assertIn('name="twitter:image:alt" content="夕焼けと&quot;海&quot;"', page)
+        self.assertNotIn(content_image, page)
+        self.assertNotIn(IMAGE_PATH, page)
+        self.assertNotIn('property="og:image:width"', page)
+
+        # Alt falls back to the title when the editor left it empty.
+        post = self.fetch_with(coverImageUrl=cover, coverImageAlt=None)
+        self.assertIn('property="og:image:alt" content="見出し画像つき"', render_shell(SHELL, post))
+
+    def test_without_heading_image_falls_back_to_article_then_generated(self):
+        content_image = f"{SITE}/assets/example.png"
+        for cover in (
+            None,
+            "",
+            "  ",
+            "http://insecure.example/a.png",
+            "https://bad host/a.png",
+            # Stored values that pass a loose prefix check but have no usable host/port.
+            "https://:443/image.png",
+            "https://@/image.png",
+            "https://example.com:invalid/image.png",
+            "https:///image.png",
+            "https://example.com/a b.png",
+            "https://",
+        ):
+            with self.subTest(cover=cover):
+                post = self.fetch_with(coverImageUrl=cover, content=f"![b]({content_image})")
+                self.assertEqual((post.image, post.image_alt), (content_image, None))
+                post = self.fetch_with(coverImageUrl=cover, content="本文のみ")
+                self.assertIsNone(post.image)
+                page = render_shell(SHELL, post)
+                self.assertIn(f'{SITE}{IMAGE_PATH}?id={ID}&amp;v=', page)
+                self.assertIn('property="og:image:alt" content="見出し画像つき"', page)
 
     def test_only_a_single_uuid_reaches_the_lookup(self):
         self.assertEqual(article_id(f"id={ID.upper()}"), ID)

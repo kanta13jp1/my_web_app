@@ -22,6 +22,15 @@ import {
 } from "../_shared/external_fetch.ts";
 import { buildOwnSiteBlogPostUrl } from "./blog_canonical.ts";
 import {
+  isValidBlogCoverUrl,
+  parseBlogCoverFields,
+} from "./blog_cover_image.ts";
+import {
+  applyPublishStatusUpdate,
+  blogUpdateOutcome,
+  updatedRowCount,
+} from "./blog_post_write.ts";
+import {
   checkDevtoDuplicate,
   devtoDuplicateCheckFailedPayload,
   devtoDuplicatePayload,
@@ -1852,7 +1861,8 @@ export async function handleScheduleHubRequest(
   dependencies = {
     getUserId,
     isServiceRoleRequest,
-    createAdmin: (): SupabaseClient => createClient(SUPABASE_URL, SERVICE_ROLE_KEY),
+    createAdmin: (): SupabaseClient =>
+      createClient(SUPABASE_URL, SERVICE_ROLE_KEY),
   },
 ): Promise<Response> {
   if (req.method === "OPTIONS") {
@@ -2692,10 +2702,13 @@ export async function handleScheduleHubRequest(
 
         const { data: post, error: fetchErr } = await admin
           .from("blog_posts")
-          .select("id, title, content, target_platforms, tags")
+          .select("id, title, content, target_platforms, tags, cover_image_url")
           .eq("id", postId)
           .single();
         if (fetchErr || !post) return json({ error: "Post not found" }, 404);
+        const ppCoverUrl = String(
+          (post as Record<string, unknown>).cover_image_url ?? "",
+        ).trim();
 
         const qiitaToken = Deno.env.get("QIITA_ACCESS_TOKEN") ?? "";
         const devtoKey = Deno.env.get("DEVTO_API_KEY") ?? "";
@@ -2812,6 +2825,10 @@ export async function handleScheduleHubRequest(
                   // canonical_url を自サイトへ向け、dev.to へ流出していた検索 authority を
                   // 自ドメインに集約する。
                   canonical_url: buildOwnSiteBlogPostUrl(postId),
+                  // 見出し画像は dev.to のカバー画像 (Forem API main_image) にも使う。
+                  ...(isValidBlogCoverUrl(ppCoverUrl)
+                    ? { main_image: ppCoverUrl }
+                    : {}),
                 },
               }),
             }, "schedule-hub.blog.publish_post.devto");
@@ -2841,27 +2858,42 @@ export async function handleScheduleHubRequest(
           .map((v) => v.url)
           .filter(Boolean) as string[];
 
+        // status='posted' への更新が実際に 1 行効いたかを返す。取得後に
+        // 記事が削除されていると 0 行になり、公式ブログには公開されない。
+        let ppStatusUpdated = false;
         if (successUrls.length > 0) {
-          await admin
+          const { data: ppUpdatedRows, error: ppUpdateErr } = await admin
             .from("blog_posts")
             .update({
               status: "posted",
               posted_at: new Date().toISOString(),
               url: successUrls[0],
             })
-            .eq("id", postId);
+            .eq("id", postId)
+            .select("id");
+          ppStatusUpdated = !ppUpdateErr &&
+            updatedRowCount(ppUpdatedRows) === 1;
         }
+        const ppFinalResults = applyPublishStatusUpdate(
+          ppResults,
+          ppStatusUpdated,
+        );
 
         // 部分成功は 200 (成功済み platform への再投稿リトライ防止) / 全滅のみ 502
-        if (allPlatformsFailed(ppResults)) {
+        if (allPlatformsFailed(ppFinalResults)) {
           return json({
             success: false,
-            error: summarizePlatformFailures(ppResults),
+            error: summarizePlatformFailures(ppFinalResults),
             error_code: "all_platforms_failed",
-            results: ppResults,
+            results: ppFinalResults,
+            status_updated: ppStatusUpdated,
           }, 502);
         }
-        return json({ success: true, results: ppResults });
+        return json({
+          success: true,
+          results: ppFinalResults,
+          status_updated: ppStatusUpdated,
+        });
       }
 
       // blog.update_post — blog_posts行のフィールドを更新
@@ -2882,15 +2914,20 @@ export async function handleScheduleHubRequest(
           upFields.target_platforms = body.target_platforms;
         }
         if (Array.isArray(body.tags)) upFields.tags = body.tags;
+        const upCover = parseBlogCoverFields(body);
+        if (!upCover.ok) return json({ error: upCover.error }, 400);
+        Object.assign(upFields, upCover.fields);
         if (Object.keys(upFields).length === 0) {
           return json({ error: "No fields to update" }, 400);
         }
-        const { error: upErr } = await admin
+        // 対象 0 行 (削除済みなど) を成功扱いにしないよう、更新した行を返させる。
+        const { data: upRows, error: upErr } = await admin
           .from("blog_posts")
           .update(upFields)
-          .eq("id", upId);
-        if (upErr) return json({ error: upErr.message }, 500);
-        return json({ success: true });
+          .eq("id", upId)
+          .select("id");
+        const upOutcome = blogUpdateOutcome(upRows, upErr);
+        return json(upOutcome.body, upOutcome.status);
       }
 
       // blog.delete_post — blog_postsから削除 (admin SERVICE_ROLE_KEY必要)
@@ -2909,6 +2946,8 @@ export async function handleScheduleHubRequest(
       case "blog.insert_post": {
         const insTitle = String(body.title ?? "");
         if (!insTitle) return json({ error: "title required" }, 400);
+        const insCover = parseBlogCoverFields(body);
+        if (!insCover.ok) return json({ error: insCover.error }, 400);
         const { data: newPost, error: insErr } = await admin
           .from("blog_posts")
           .insert({
@@ -2920,6 +2959,7 @@ export async function handleScheduleHubRequest(
               ? body.target_platforms
               : ["qiita", "devto"],
             tags: Array.isArray(body.tags) ? body.tags : [],
+            ...insCover.fields,
             ...(userId ? { created_by: userId } : {}),
           })
           .select("id, title, status, created_at")
