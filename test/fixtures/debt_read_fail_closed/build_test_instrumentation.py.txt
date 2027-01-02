@@ -154,9 +154,9 @@ part = part.replace(
     'unawaited(_mirrorDebtPaymentDayOverrides(_debtPaymentDayOverrides));',
     'unawaited(_trackDebtBackfill(_mirrorDebtPaymentDayOverrides(_debtPaymentDayOverrides)));')
 part = one(part,
-    "          _saveDebtPaymentDayOverrides(\n            expectedOwner: debugMirror == null ? restoreOwner : null,\n"
+    "          _saveDebtPaymentDayOverrides(\n            allowMirror: !decision.untimestampedLocal,\n            expectedOwner: debugMirror == null ? restoreOwner : null,\n"
     "            expectedToken: debugMirror == null ? restoreToken : null,\n          ),\n",
-    "          _trackDebtSave(_saveDebtPaymentDayOverrides(\n            expectedOwner: debugMirror == null ? restoreOwner : null,\n"
+    "          _trackDebtSave(_saveDebtPaymentDayOverrides(\n            allowMirror: !decision.untimestampedLocal,\n            expectedOwner: debugMirror == null ? restoreOwner : null,\n"
     "            expectedToken: debugMirror == null ? restoreToken : null,\n          )),\n")
 page = page[:start] + part + page[end:]
 start = page.index('  Future<void> _saveDebtPaymentDayOverrides(')

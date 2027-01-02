@@ -21674,6 +21674,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         });
         _persistInBackground(
           _saveDebtPaymentDayOverrides(
+            allowMirror: !decision.untimestampedLocal,
             expectedOwner: debugMirror == null ? restoreOwner : null,
             expectedToken: debugMirror == null ? restoreToken : null,
           ),
@@ -41976,7 +41977,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
         _syncDirtyKeysStore.markDirty('debt_payment_day_overrides', row.id),
       );
     }
-    unawaited(_saveDebtPaymentDayOverrides(userEdit: true));
+    unawaited(_saveDebtPaymentDayOverrides(allowMirror: true));
   }
 
   Future<void> _recordDebtOverrideTombstone(
@@ -42077,7 +42078,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
   }
 
   Future<void> _saveDebtPaymentDayOverrides({
-    bool userEdit = false,
+    bool? allowMirror,
     String? expectedOwner,
     String? expectedToken,
   }) async {
@@ -42097,10 +42098,14 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     }
     // 復元・削除通知の保存からも全量 upsert が走る。未比較の旧値を含む
     // 場合は端末内にのみ保存する。明示的な編集は従来どおり同期する。
-    if (!userEdit &&
-        _mirrorReadsAuthoritative &&
-        await _syncTimestampStore.loadTimestamp('debt_payment_day_overrides') ==
-            null) {
+    // 復元時の判定を固定し、削除通知だけは保存対象の時刻を確認する。
+    final canUpload = allowMirror ??
+        (!_mirrorReadsAuthoritative ||
+            await _syncTimestampStore.loadTimestamp(
+                  'debt_payment_day_overrides',
+                ) !=
+                null);
+    if (!canUpload) {
       return;
     }
     if (expectedOwner != null &&
