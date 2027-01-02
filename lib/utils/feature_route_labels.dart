@@ -52,6 +52,26 @@ const Map<String, String> kCanonicalFeatureRouteAliases = <String, String>{
   '/video-ad-generator': '/viral-ad-generator',
   '/viral-video-generator': '/viral-ad-generator',
   '/wip-limit': '/digest-queue',
+  // まいにち1本ゲームの静的URL (/games/<slug>) は正規ルート (/<slug>) へ集約する。
+  // 静的URLのまま履歴に残ると generateAppRoute に無くランディングへ落ち、
+  // ラベルも slug 英語化するため (Yukidama Mato チップ不具合 2027-01-02)。
+  '/games/manekko-light': '/manekko-light',
+  '/games/pittari-stop': '/pittari-stop',
+  '/games/speed-keisan': '/speed-keisan',
+  '/games/slide-puzzle': '/slide-puzzle',
+  '/games/block-kuzushi': '/block-kuzushi',
+  '/games/kyusu-splash': '/kyusu-splash',
+  '/games/yuki-usagi-run': '/yuki-usagi-run',
+  '/games/christmas-beat': '/christmas-beat',
+  '/games/otoshidama-maze': '/otoshidama-maze',
+  '/games/yukihori-treasure': '/yukihori-treasure',
+  '/games/yukidama-mato': '/yukidama-mato',
+  '/games/chigau-yukidaruma': '/chigau-yukidaruma',
+  '/games/osouji-bunbetsu': '/osouji-bunbetsu',
+  '/games/hatsumode-sugoroku': '/hatsumode-sugoroku',
+  '/games/hatsukaruta': '/hatsukaruta',
+  '/games/osechi-tower': '/osechi-tower',
+  '/games/hosikuzu': '/hosikuzu',
 };
 
 const Map<String, String> _consolidatedFeatureLabels = <String, String>{

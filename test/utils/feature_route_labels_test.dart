@@ -61,6 +61,15 @@ void main() {
     test('ゲーム一覧ハブは slug の英語でなく日本語ラベルになる', () {
       expect(featureLabelForRoute('/games'), 'まいにち1本ゲーム');
     });
+
+    test('静的ゲームURLは正規ルートの日本語ラベルになる', () {
+      expect(featureLabelForRoute('/games/yukidama-mato'), 'ゆきだま的あて');
+      expect(featureLabelForRoute('/games/hatsukaruta'), 'はつかるた');
+      expect(
+        resolveRecentFeatureLabel('/games/yukidama-mato', 'Yukidama Mato'),
+        'ゆきだま的あて',
+      );
+    });
   });
 
   group('canonicalFeatureRoutePath', () {
@@ -82,6 +91,12 @@ void main() {
         '/viral-ad-generator',
       );
       expect(canonicalFeatureRoutePath('/wip-limit'), '/digest-queue');
+      expect(
+        canonicalFeatureRoutePath('/games/yukidama-mato'),
+        '/yukidama-mato',
+      );
+      expect(canonicalFeatureRoutePath('/games/hatsukaruta'), '/hatsukaruta');
+      expect(canonicalFeatureRoutePath('/games/hosikuzu'), '/hosikuzu');
       expect(canonicalFeatureRoutePath('/habit-gamification'), '/daily-habits');
       expect(canonicalFeatureRoutePath('/goal-tracker'), '/life-goals');
       expect(canonicalFeatureRoutePath('/stats'), '/rewards');

@@ -2394,6 +2394,15 @@ Route<dynamic> generateAppRoute(
           settings: settings,
         );
       }
+      // 別名ルート (例: 静的ゲームURL /games/yukidama-mato) は正規ルートへ寄せる。
+      // そのままでは未登録ルートとしてランディングへ落ちるため。
+      final canonicalPath = canonicalFeatureRoutePath(routePath);
+      if (canonicalPath != routePath) {
+        return generateAppRoute(
+          RouteSettings(name: canonicalPath, arguments: settings.arguments),
+          signupCompletionService: signupCompletionService,
+        );
+      }
       return MaterialPageRoute(
         builder: (_) => LandingPage(
           signupCompletionService: signupCompletionService,
