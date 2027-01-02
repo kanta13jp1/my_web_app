@@ -16,6 +16,7 @@ import '../pages/yukidama_mato_page.dart';
 import '../pages/chigau_yukidaruma_page.dart';
 import '../pages/osouji_bunbetsu_page.dart';
 import '../pages/hatsumode_sugoroku_page.dart';
+import '../pages/hatsukaruta_page.dart';
 import '../pages/osechi_tower_page.dart';
 import '../pages/hosikuzu_page.dart';
 import '../pages/neon_showcase_page.dart';
@@ -2846,6 +2847,23 @@ List<HomeToolEntry> buildHomeToolCatalog({
         'Day 16',
       ],
       onOpen: (context) => _pushPage(context, const HatsumodeSugorokuPage()),
+    ),
+    HomeToolEntry(
+      id: 'hatsukaruta',
+      sectionId: 'growth',
+      title: 'はつかるた',
+      subtitle: '読み札に合う絵札をタップするカルタ取り（まいにち1本ゲーム Day 17）',
+      icon: Icons.sports_esports_outlined,
+      color: const Color(0xFFB83232),
+      keywords: const <String>[
+        'はつかるた',
+        'かるた',
+        'ゲーム',
+        'ランキング',
+        'まいにち1本ゲーム',
+        'Day 17',
+      ],
+      onOpen: (context) => _pushPage(context, const HatsukarutaPage()),
     ),
     HomeToolEntry(
       id: 'hosikuzu',
