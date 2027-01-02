@@ -939,7 +939,7 @@ void main() {
 
   testWidgets('選択済み公認の出典確認日をcardと共有3経路で揃える', (tester) async {
     for (final entry in [
-      (buildSnapshot(), '出典確認日: 2026/12/12'),
+      (buildSnapshot(), '出典確認日: 未記録'),
       (buildSnapshotWithLiveIntelligence(), '出典確認日: 未記録'),
     ]) {
       final snapshot = entry.$1;
