@@ -11,6 +11,11 @@
 - [Notion との比較](https://my-web-app-b67f4.web.app/vs-notion): メモ・タスク散在からのシンプルな意思決定導線との違いを解説します。
 - [マネーフォワードとの比較](https://my-web-app-b67f4.web.app/vs-moneyforward): 家計・支払い管理と日々の行動優先順位づけの統合アプローチを比較します。
 
+## 学習
+
+- [AI大学](https://my-web-app-b67f4.web.app/ai-university): 無料でAIツール・AIプロバイダーを学べるAI大学の入口です。
+- [AI大学コンテンツ一覧](https://my-web-app-b67f4.web.app/ai-university-content): AI大学のコンテンツ一覧です。
+
 ## ゲーム・ショップ・音楽
 
 - [デイリーゲーム](https://my-web-app-b67f4.web.app/games): 毎日遊べるゲームの一覧と、プレイ結果を共有できるランキングを公開しています。
