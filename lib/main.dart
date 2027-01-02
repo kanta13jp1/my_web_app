@@ -336,7 +336,6 @@ import 'package:my_web_app/pages/podcast_manager_page.dart';
 import 'package:my_web_app/pages/screen_recorder_page.dart';
 import 'package:my_web_app/pages/sitemap_analytics_page.dart';
 import 'package:my_web_app/pages/access_control_page.dart';
-import 'package:my_web_app/pages/personal_dashboard_page.dart';
 import 'package:my_web_app/pages/my_skills_page.dart';
 import 'package:my_web_app/pages/bookmark_sync_page.dart';
 import 'package:my_web_app/pages/jibun_api_page.dart';
@@ -2003,8 +2002,9 @@ Route<dynamic> generateAppRoute(
     case '/access-control':
       return MaterialPageRoute(builder: (_) => const AccessControlPage());
     case '/personal-dashboard':
+      // 類似機能の重複入口を解消するため、朝会ブリーフィングへ統合して表示する。
       return MaterialPageRoute(
-        builder: (_) => const PersonalDashboardPage(),
+        builder: (_) => const MorningBriefingPage(),
       );
     case '/procrastination-reset':
       return MaterialPageRoute(
