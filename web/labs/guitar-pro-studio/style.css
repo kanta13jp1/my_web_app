@@ -278,3 +278,4 @@ body {
     font-size: 12px;
   }
 }
+.btn:focus-visible, .field-label select:focus-visible, .file-picker-label:focus-within { outline: 3px solid var(--orange); outline-offset: 2px; }
