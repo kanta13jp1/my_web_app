@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 class HomePrimaryActionCard extends StatelessWidget {
@@ -26,8 +28,92 @@ class HomePrimaryActionCard extends StatelessWidget {
     this.pendingStockTaskCount = 0,
   });
 
+  static const List<String> _aiNudgeTextKeys = [
+    'recommendation',
+    'nudge',
+    'text',
+    'message',
+    'detail',
+    'summary',
+  ];
+
+  /// Converts a raw AI nudge into human-readable text.
+  ///
+  /// AI responses (and cached, truncated copies of them) may be JSON such as
+  /// `{"recommendation": "..."}`. Returns the human text inside, or null when
+  /// nothing displayable can be extracted. Plain text is returned trimmed.
+  static String? displayAiNudge(String? raw) {
+    if (raw == null) return null;
+    final text = raw
+        .trim()
+        .replaceFirst(RegExp(r'^```[\w-]*\s*'), '')
+        .replaceFirst(RegExp(r'\s*```$'), '')
+        .trim();
+    if (text.isEmpty) return null;
+    if (!text.startsWith('{') && !text.startsWith('[')) return text;
+
+    try {
+      final decoded = jsonDecode(text);
+      if (decoded is Map) {
+        for (final key in _aiNudgeTextKeys) {
+          final value = decoded[key];
+          if (value is String && value.trim().isNotEmpty) {
+            return value.trim();
+          }
+        }
+      }
+      return null;
+    } on FormatException {
+      // Truncated or invalid JSON: fall back to field extraction below.
+    }
+
+    for (final key in _aiNudgeTextKeys) {
+      final match = RegExp(
+        '"${RegExp.escape(key)}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)',
+      ).firstMatch(text);
+      if (match == null) continue;
+      // Drop a dangling escape cut off by truncation (e.g. `\` or `\u30`).
+      final body = match
+          .group(1)!
+          .replaceFirst(RegExp(r'\\(?:u[0-9a-fA-F]{0,3})?$'), '');
+      final value = _unescapeJsonString(body)
+          .trim()
+          .replaceFirst(RegExp(r'(?:…|\.{3})+$'), '')
+          .trim();
+      if (value.isNotEmpty) return value;
+    }
+    return null;
+  }
+
+  static String _unescapeJsonString(String value) {
+    return value.replaceAllMapped(
+      RegExp(r'\\(u[0-9a-fA-F]{4}|.)'),
+      (m) {
+        final escape = m.group(1)!;
+        if (escape.length == 5) {
+          final code = int.parse(escape.substring(1), radix: 16);
+          return String.fromCharCode(code);
+        }
+        switch (escape) {
+          case 'n':
+            return '\n';
+          case 't':
+            return '\t';
+          case 'r':
+            return '\r';
+          case 'b':
+          case 'f':
+            return '';
+          default:
+            return escape;
+        }
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final aiNudgeText = displayAiNudge(aiNudge);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final baseColor = Color.alphaBlend(
       accentColor.withValues(alpha: isDark ? 0.2 : 0.12),
@@ -121,10 +207,10 @@ class HomePrimaryActionCard extends StatelessWidget {
                     ),
                   ),
                 ],
-                if (aiNudge != null && aiNudge!.isNotEmpty) ...[
+                if (aiNudgeText != null) ...[
                   const SizedBox(height: 4),
                   Text(
-                    aiNudge!,
+                    aiNudgeText,
                     style: TextStyle(
                       fontSize: 12,
                       color: textColor.withValues(alpha: 0.9),
