@@ -57,6 +57,10 @@ void main() {
       expect(featureLabelForRoute('/pricing'), 'サブスクリプション管理');
       expect(featureLabelForRoute('/tokushoho'), '特定商取引法に基づく表記');
     });
+
+    test('ゲーム一覧ハブは slug の英語でなく日本語ラベルになる', () {
+      expect(featureLabelForRoute('/games'), 'まいにち1本ゲーム');
+    });
   });
 
   group('canonicalFeatureRoutePath', () {
@@ -167,6 +171,7 @@ void main() {
         resolveRecentFeatureLabel('/reading-list', 'Reading List'),
         '読書リスト',
       );
+      expect(resolveRecentFeatureLabel('/games', 'Games'), 'まいにち1本ゲーム');
     });
 
     test('未知ルートは保存済みラベルを活かす', () {

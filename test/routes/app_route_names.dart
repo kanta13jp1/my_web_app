@@ -181,6 +181,7 @@ const List<String> kAllAppRoutes = <String>[
   '/focus-timer',
   '/form-builder',
   '/freelance-manager',
+  '/games',
   '/gantt-timeline',
   '/gemini-university',
   '/gift-registry',

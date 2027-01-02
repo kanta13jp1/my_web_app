@@ -7,6 +7,7 @@ import 'package:my_web_app/pages/vibe_sim_lab_page.dart';
 import 'dart:async';
 
 import 'package:my_web_app/pages/aero_lab_page.dart';
+import 'package:my_web_app/pages/games_hub_page.dart';
 import 'package:my_web_app/pages/manekko_light_page.dart';
 import 'package:my_web_app/pages/pittari_stop_page.dart';
 import 'package:my_web_app/pages/speed_keisan_page.dart';
@@ -1652,6 +1653,11 @@ Route<dynamic> generateAppRoute(
     case '/aero-lab':
       return MaterialPageRoute(
         builder: (_) => const AeroLabPage(),
+        settings: settings,
+      );
+    case '/games':
+      return MaterialPageRoute(
+        builder: (_) => const GamesHubPage(),
         settings: settings,
       );
     case '/manekko-light':
