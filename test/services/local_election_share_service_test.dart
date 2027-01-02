@@ -411,7 +411,7 @@ void main() {
       expect(posts.first, contains('国民民主党 地方議員集計'));
       expect(posts.first, contains('公式地方議員数: 333人'));
       expect(posts.first, contains('次回統一地方選(2027/04/11目安)まであと'));
-      expect(posts.first, contains('公認予定候補（公認のみ）: 463件'));
+      expect(posts.first, contains('公認予定候補（公認のみ）: 505件'));
       expect(
         posts.first,
         contains('候補者・予定候補者: 532人(現職198/新人320/元職14)'),
