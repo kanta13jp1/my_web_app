@@ -488,7 +488,7 @@ void main() {
 
       test('truncated JSON content never leaks raw JSON', () {
         final service = EmergencyMeetingBiReportService();
-        final truncated =
+        const truncated =
             '{"messages": [{"speaker_name": "AI CEO", "role": "CEO", '
             '"content": "途中まで着手します。"}, {"speaker_name": "AI CFO", '
             '"role": "CFO", "content": "サブスク';
