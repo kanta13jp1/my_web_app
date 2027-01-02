@@ -12,6 +12,8 @@ REQUIRED_URLS = (
     "https://my-web-app-b67f4.web.app/games",
     "https://my-web-app-b67f4.web.app/shop",
     "https://my-web-app-b67f4.web.app/music/future-funk",
+    "https://my-web-app-b67f4.web.app/ai-university",
+    "https://my-web-app-b67f4.web.app/ai-university-content",
 )
 
 
