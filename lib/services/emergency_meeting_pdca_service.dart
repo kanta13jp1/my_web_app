@@ -290,8 +290,14 @@ class EmergencyMeetingBiReportService {
     );
     final continuationPlan = _extractStringList(rawResult['continuation_plan']);
     final abstinenceRules = _extractStringList(rawResult['abstinence_rules']);
-    final rawConclusion = _readString(rawResult['conclusion']);
-    final rawRiskAlert = _readString(rawResult['risk_alert']);
+    final rawConclusion = _readDisplayText(
+      rawResult['conclusion'],
+      preferredKey: 'conclusion',
+    );
+    final rawRiskAlert = _readDisplayText(
+      rawResult['risk_alert'],
+      preferredKey: 'risk_alert',
+    );
     final rawMetrics = _extractMap(rawResult['next_meeting_metrics']);
 
     final normalizedContinuationPlan = continuationPlan.isNotEmpty
@@ -451,12 +457,18 @@ class EmergencyMeetingBiReportService {
       final item = rawMessages[i];
       if (item is! Map) continue;
       final message = Map<String, dynamic>.from(item);
-      final role = _normalizeRole(_readString(message['role']));
-      final content = _readString(message['content']);
+      final rawRole = _readString(message['role']);
+      final rawSpeakerName = _readString(message['speaker_name']) ??
+          _readString(message['speakerName']);
+      final knownRole = _normalizeKnownRole(rawRole) ??
+          (rawRole == null ? _inferRoleFromSpeakerName(rawSpeakerName) : null);
+      final rawContent = message['content'];
+      final content = _readDisplayText(rawContent, preferredRole: knownRole);
       if (content == null || content.isEmpty) continue;
-      final speakerName = _readString(message['speaker_name']) ??
-          _readString(message['speakerName']) ??
-          'AI $role';
+      // 未知roleは必須4役員を上書きしない。JSON の丸ごと出力は捨て、通常本文のみ必須外として残す。
+      if (knownRole == null && _isStructuredValue(rawContent)) continue;
+      final role = knownRole ?? rawRole ?? 'Advisor';
+      final speakerName = rawSpeakerName ?? 'AI $role';
       messages.add(
         BoardMessage(
           id: 'meeting-message-$i',
@@ -544,7 +556,8 @@ class EmergencyMeetingBiReportService {
     }
     return value
         .whereType<Object>()
-        .map((item) => item.toString().trim())
+        .map((item) => _readDisplayText(item))
+        .whereType<String>()
         .where((item) => item.isNotEmpty)
         .toList();
   }
@@ -567,7 +580,8 @@ class EmergencyMeetingBiReportService {
     return text;
   }
 
-  String _normalizeRole(String? role) {
+  /// 既知roleのみ正規化し、未知roleは null を返す（CEO へは寄せない）。
+  String? _normalizeKnownRole(String? role) {
     final normalized = role?.trim().toUpperCase();
     switch (normalized) {
       case 'CMO':
@@ -581,7 +595,265 @@ class EmergencyMeetingBiReportService {
       case 'CEO':
         return normalized!;
       default:
-        return 'CEO';
+        return null;
+    }
+  }
+
+  static final RegExp _speakerRolePattern =
+      RegExp(r'\b(CFO|CKO|CHRO|CEO|CMO|CSO|CHO)\b');
+
+  String? _inferRoleFromSpeakerName(String? speakerName) {
+    if (speakerName == null) return null;
+    final match = _speakerRolePattern.firstMatch(speakerName.toUpperCase());
+    return _normalizeKnownRole(match?.group(1));
+  }
+
+  static const int _maxStructuredDepth = 4;
+
+  static final RegExp _structuredKeyPattern = RegExp(
+    r'"(messages|conclusion|content|speaker_name|speakerName|role|'
+    r'risk_alert|continuation_plan|abstinence_rules|next_meeting_metrics)"'
+    r'\s*:',
+  );
+
+  /// 表示用文字列を取り出す。通常本文は [_readString] と同じ結果のまま返し、
+  /// JSON（コードフェンス付き含む）の場合は人間向け本文だけを抽出する。
+  /// 抽出できなければ null を返し、既存フォールバックに任せる。
+  String? _readDisplayText(
+    dynamic value, {
+    String? preferredRole,
+    String? preferredKey,
+    int depth = 0,
+  }) {
+    if (value is Map || value is List) {
+      if (depth >= _maxStructuredDepth) return null;
+      return _extractHumanText(
+        value,
+        preferredRole: preferredRole,
+        preferredKey: preferredKey,
+        depth: depth + 1,
+      );
+    }
+    final text = _readString(value);
+    if (text == null || !_looksLikeStructuredPayload(text)) {
+      return text;
+    }
+    if (depth >= _maxStructuredDepth) return null;
+    final candidate = _stripCodeFence(text);
+    final decoded = _tryDecodeJson(candidate);
+    if (decoded is Map || decoded is List) {
+      return _extractHumanText(
+        decoded,
+        preferredRole: preferredRole,
+        preferredKey: preferredKey,
+        depth: depth + 1,
+      );
+    }
+    return _extractHumanTextFromBrokenJson(
+      candidate,
+      preferredRole: preferredRole,
+      preferredKey: preferredKey,
+      depth: depth + 1,
+    );
+  }
+
+  bool _isStructuredValue(dynamic value) {
+    if (value is Map || value is List) return true;
+    final text = _readString(value);
+    return text != null && _looksLikeStructuredPayload(text);
+  }
+
+  bool _looksLikeStructuredPayload(String text) {
+    final candidate = _stripCodeFence(text);
+    if (!candidate.startsWith('{') && !candidate.startsWith('[')) {
+      return false;
+    }
+    final decoded = _tryDecodeJson(candidate);
+    if (decoded is Map || decoded is List) return true;
+    return _structuredKeyPattern.hasMatch(candidate);
+  }
+
+  String _stripCodeFence(String text) {
+    final trimmed = text.trim();
+    if (!trimmed.startsWith('```')) return trimmed;
+    var body = trimmed.substring(3);
+    final newline = body.indexOf('\n');
+    body = newline >= 0
+        ? body.substring(newline + 1)
+        : body.replaceFirst(RegExp(r'^[A-Za-z0-9_-]*'), '');
+    final closing = body.lastIndexOf('```');
+    if (closing >= 0) {
+      body = body.substring(0, closing);
+    }
+    return body.trim();
+  }
+
+  dynamic _tryDecodeJson(String text) {
+    try {
+      return jsonDecode(text);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// conclusion → messages 内の該当role（無ければCEO、無ければ最後）の content
+  /// → content の順で本文を探す。
+  String? _extractHumanText(
+    dynamic node, {
+    String? preferredRole,
+    String? preferredKey,
+    required int depth,
+  }) {
+    if (node is List) {
+      return _pickMessageContent(
+        _collectRoleContents(node),
+        preferredRole: preferredRole,
+        depth: depth,
+      );
+    }
+    if (node is! Map) return null;
+
+    for (final key in <String>{
+      if (preferredKey != null) preferredKey,
+      'conclusion',
+    }) {
+      final value = node[key];
+      if (value == null) continue;
+      final text = _readDisplayText(
+        value,
+        preferredRole: preferredRole,
+        preferredKey: preferredKey,
+        depth: depth,
+      );
+      if (text != null && text.isNotEmpty) return text;
+    }
+
+    final messages = node['messages'];
+    if (messages is List) {
+      final text = _pickMessageContent(
+        _collectRoleContents(messages),
+        preferredRole: preferredRole,
+        depth: depth,
+      );
+      if (text != null && text.isNotEmpty) return text;
+    }
+
+    final content = node['content'];
+    if (content != null) {
+      final text = _readDisplayText(
+        content,
+        preferredRole: preferredRole,
+        depth: depth,
+      );
+      if (text != null && text.isNotEmpty) return text;
+    }
+    return null;
+  }
+
+  List<MapEntry<String?, dynamic>> _collectRoleContents(List<dynamic> items) {
+    final entries = <MapEntry<String?, dynamic>>[];
+    for (final item in items) {
+      if (item is! Map) continue;
+      final content = item['content'];
+      if (content == null || content.toString().trim().isEmpty) continue;
+      final rawRole = _readString(item['role']);
+      final role = _normalizeKnownRole(rawRole) ??
+          (rawRole == null
+              ? _inferRoleFromSpeakerName(
+                  _readString(item['speaker_name']) ??
+                      _readString(item['speakerName']),
+                )
+              : null);
+      entries.add(MapEntry<String?, dynamic>(role, content));
+    }
+    return entries;
+  }
+
+  String? _pickMessageContent(
+    List<MapEntry<String?, dynamic>> entries, {
+    String? preferredRole,
+    required int depth,
+  }) {
+    if (entries.isEmpty) return null;
+    MapEntry<String?, dynamic>? picked;
+    if (preferredRole != null) {
+      for (final entry in entries) {
+        if (entry.key == preferredRole) {
+          picked = entry;
+          break;
+        }
+      }
+    }
+    if (picked == null) {
+      for (final entry in entries) {
+        if (entry.key == 'CEO') {
+          picked = entry;
+          break;
+        }
+      }
+    }
+    picked ??= entries.last;
+    final text = _readDisplayText(
+      picked.value,
+      preferredRole: picked.key,
+      depth: depth,
+    );
+    return (text == null || text.isEmpty) ? null : text;
+  }
+
+  /// jsonDecode できない（途中切れ等の）JSON から、引用符付きフィールドで本文を拾う。
+  String? _extractHumanTextFromBrokenJson(
+    String candidate, {
+    String? preferredRole,
+    String? preferredKey,
+    required int depth,
+  }) {
+    for (final key in <String>{
+      if (preferredKey != null) preferredKey,
+      'conclusion',
+    }) {
+      final text = _readDisplayText(
+        _extractQuotedField(candidate, key),
+        preferredRole: preferredRole,
+        preferredKey: preferredKey,
+        depth: depth,
+      );
+      if (text != null && text.isNotEmpty) return text;
+    }
+
+    final entries = <MapEntry<String?, dynamic>>[];
+    for (final match in RegExp(r'\{[^{}]*\}').allMatches(candidate)) {
+      final objectText = match.group(0)!;
+      final content = _extractQuotedField(objectText, 'content');
+      if (content == null || content.trim().isEmpty) continue;
+      final rawRole = _extractQuotedField(objectText, 'role');
+      final role = _normalizeKnownRole(rawRole) ??
+          (rawRole == null
+              ? _inferRoleFromSpeakerName(
+                  _extractQuotedField(objectText, 'speaker_name') ??
+                      _extractQuotedField(objectText, 'speakerName'),
+                )
+              : null);
+      entries.add(MapEntry<String?, dynamic>(role, content));
+    }
+    return _pickMessageContent(
+      entries,
+      preferredRole: preferredRole,
+      depth: depth,
+    );
+  }
+
+  String? _extractQuotedField(String text, String key) {
+    final match = RegExp(
+      '"${RegExp.escape(key)}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"',
+    ).firstMatch(text);
+    final fragment = match?.group(1);
+    if (fragment == null) return null;
+    try {
+      final decoded = jsonDecode('"$fragment"');
+      return decoded is String ? decoded : fragment;
+    } on FormatException {
+      return fragment;
     }
   }
 

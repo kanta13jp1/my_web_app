@@ -2670,7 +2670,9 @@ class _EmergencyMeetingPageState extends State<EmergencyMeetingPage> {
                       const SizedBox(height: 16),
                       const Text(
                         'なんとなくやりたいことへの逃避を先に塞ぎ、'
-                        'なんとなくやりたくない必須行動へ戻すための48時間プランを提示します。',
+                        'なんとなくやりたくない必須行動へ戻すための48時間プランを提示します。'
+                        '朝会ブリーフィング（朝の優先順位付け）とは異なり、'
+                        '衝動・先送りを止めて48時間の継続/禁欲プランを決める会議です。',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: Color(0xFF9CA3AF),

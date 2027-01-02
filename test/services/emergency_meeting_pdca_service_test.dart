@@ -376,5 +376,298 @@ void main() {
         ],
       );
     });
+
+    group('normalizeReport never shows raw JSON', () {
+      final now = DateTime.parse('2027-01-02T08:13:00.000Z');
+      final nestedMessages = <Map<String, dynamic>>[
+        <String, dynamic>{
+          'speaker_name': 'AI CFO',
+          'role': 'CFO',
+          'content': 'サブスクは4件です。',
+        },
+        <String, dynamic>{
+          'speaker_name': 'AI CKO',
+          'role': 'CKO',
+          'content': 'ノートは12件です。',
+        },
+        <String, dynamic>{
+          'speaker_name': 'AI CHRO',
+          'role': 'CHRO',
+          'content': 'ストリークは5日です。',
+        },
+        <String, dynamic>{
+          'speaker_name': 'AI CEO',
+          'role': 'CEO',
+          'content': '48時間以内に最重要案件へ着手します。',
+        },
+      ];
+
+      Map<String, dynamic> rawWithCeoContent(String ceoContent) {
+        return <String, dynamic>{
+          'messages': <Map<String, dynamic>>[
+            nestedMessages[0],
+            nestedMessages[1],
+            nestedMessages[2],
+            <String, dynamic>{
+              'speaker_name': 'AI CEO',
+              'role': 'CEO',
+              'content': ceoContent,
+            },
+          ],
+          'conclusion': '今日は最重要タスクを1件だけ進める。',
+        };
+      }
+
+      void expectHumanText(String text) {
+        expect(text, isNotEmpty);
+        expect(text, isNot(contains('speaker_name')));
+        expect(text, isNot(contains('messages')));
+        expect(text, isNot(contains('{')));
+        expect(text, isNot(contains('```')));
+      }
+
+      BoardMessage ceoOf(EmergencyMeetingAiReport report) {
+        return report.messages.singleWhere((message) => message.role == 'CEO');
+      }
+
+      test('CEO content with messages array JSON is reduced to CEO text', () {
+        final service = EmergencyMeetingBiReportService();
+
+        final report = service.normalizeReport(
+          rawResult: rawWithCeoContent(
+            jsonEncode(<String, dynamic>{'messages': nestedMessages}),
+          ),
+          context: context,
+          generatedAt: now,
+        );
+
+        final ceo = ceoOf(report);
+        expectHumanText(ceo.content);
+        expect(ceo.content, '48時間以内に最重要案件へ着手します。');
+        expect(report.messages.first.content, 'サブスクは4件です。');
+        for (final message in report.messages) {
+          expectHumanText(message.content);
+        }
+      });
+
+      test('CEO content JSON prefers nested conclusion', () {
+        final service = EmergencyMeetingBiReportService();
+
+        final report = service.normalizeReport(
+          rawResult: rawWithCeoContent(
+            jsonEncode(<String, dynamic>{
+              'messages': nestedMessages,
+              'conclusion': '固定費を1件削り、25分だけ着手する。',
+            }),
+          ),
+          context: context,
+          generatedAt: now,
+        );
+
+        final ceo = ceoOf(report);
+        expectHumanText(ceo.content);
+        expect(ceo.content, '固定費を1件削り、25分だけ着手する。');
+      });
+
+      test('code-fenced JSON content is also reduced to human text', () {
+        final service = EmergencyMeetingBiReportService();
+        final fenced = '```json\n'
+            '${jsonEncode(<String, dynamic>{'messages': nestedMessages})}\n'
+            '```';
+
+        final report = service.normalizeReport(
+          rawResult: rawWithCeoContent(fenced),
+          context: context,
+          generatedAt: now,
+        );
+
+        final ceo = ceoOf(report);
+        expectHumanText(ceo.content);
+        expect(ceo.content, '48時間以内に最重要案件へ着手します。');
+      });
+
+      test('truncated JSON content never leaks raw JSON', () {
+        final service = EmergencyMeetingBiReportService();
+        const truncated =
+            '{"messages": [{"speaker_name": "AI CEO", "role": "CEO", '
+            '"content": "途中まで着手します。"}, {"speaker_name": "AI CFO", '
+            '"role": "CFO", "content": "サブスク';
+
+        final report = service.normalizeReport(
+          rawResult: rawWithCeoContent(truncated),
+          context: context,
+          generatedAt: now,
+        );
+
+        final ceo = ceoOf(report);
+        expectHumanText(ceo.content);
+        expect(ceo.content, '途中まで着手します。');
+      });
+
+      test('CEO content JSON without any text falls back to template', () {
+        final service = EmergencyMeetingBiReportService();
+
+        final report = service.normalizeReport(
+          rawResult: rawWithCeoContent(
+            jsonEncode(<String, dynamic>{'messages': <dynamic>[]}),
+          ),
+          context: context,
+          generatedAt: now,
+        );
+
+        final ceo = ceoOf(report);
+        expectHumanText(ceo.content);
+        expect(ceo.id, 'fallback-ceo');
+        expect(report.decodeNotice, isNotNull);
+      });
+
+      test('JSON conclusion and risk_alert are not shown raw', () {
+        final service = EmergencyMeetingBiReportService();
+
+        final report = service.normalizeReport(
+          rawResult: <String, dynamic>{
+            'messages': nestedMessages,
+            'conclusion': jsonEncode(<String, dynamic>{
+              'messages': nestedMessages,
+              'conclusion': '今日中に最重要タスクへ25分着手する。',
+            }),
+            'risk_alert': '```json\n'
+                '{"risk_alert": "先送りが固定化するリスクがあります。"}\n'
+                '```',
+            'continuation_plan': <dynamic>[
+              '{"content": "カレンダーに固定ブロックを入れる。"}',
+              '進捗ログを1回残す。',
+            ],
+          },
+          context: context,
+          generatedAt: now,
+        );
+
+        expectHumanText(report.conclusion);
+        expect(report.conclusion, '今日中に最重要タスクへ25分着手する。');
+        expectHumanText(report.riskAlert);
+        expect(report.riskAlert, '先送りが固定化するリスクがあります。');
+        expect(
+          report.continuationPlan,
+          <String>['カレンダーに固定ブロックを入れる。', '進捗ログを1回残す。'],
+        );
+      });
+
+      test('JSON conclusion with messages only uses CEO content', () {
+        final service = EmergencyMeetingBiReportService();
+
+        final report = service.normalizeReport(
+          rawResult: <String, dynamic>{
+            'messages': nestedMessages,
+            'conclusion': jsonEncode(<String, dynamic>{
+              'messages': nestedMessages,
+            }),
+          },
+          context: context,
+          generatedAt: now,
+        );
+
+        expectHumanText(report.conclusion);
+        expect(report.conclusion, '48時間以内に最重要案件へ着手します。');
+      });
+
+      test('unknown role JSON message does not overwrite CEO card', () {
+        final service = EmergencyMeetingBiReportService();
+        final rawPayload = jsonEncode(<String, dynamic>{
+          'messages': nestedMessages,
+          'conclusion': '全体JSONの結論',
+        });
+
+        final report = service.normalizeReport(
+          rawResult: <String, dynamic>{
+            'messages': <Map<String, dynamic>>[
+              ...nestedMessages,
+              <String, dynamic>{'role': 'Moderator', 'content': rawPayload},
+              <String, dynamic>{'content': rawPayload},
+            ],
+            'conclusion': '今日は最重要タスクを1件だけ進める。',
+          },
+          context: context,
+          generatedAt: now,
+        );
+
+        final ceo = ceoOf(report);
+        expect(ceo.content, '48時間以内に最重要案件へ着手します。');
+        expect(ceo.speakerName, 'AI CEO');
+        expect(report.messages, hasLength(4));
+        for (final message in report.messages) {
+          expectHumanText(message.content);
+        }
+      });
+
+      test('unknown role plain text is kept outside required roles', () {
+        final service = EmergencyMeetingBiReportService();
+
+        final report = service.normalizeReport(
+          rawResult: <String, dynamic>{
+            'messages': <Map<String, dynamic>>[
+              ...nestedMessages,
+              <String, dynamic>{
+                'role': 'Moderator',
+                'content': '議事進行からの補足です。',
+              },
+            ],
+            'conclusion': '今日は最重要タスクを1件だけ進める。',
+          },
+          context: context,
+          generatedAt: now,
+        );
+
+        expect(ceoOf(report).content, '48時間以内に最重要案件へ着手します。');
+        expect(report.messages, hasLength(5));
+        expect(report.messages.last.role, 'Moderator');
+        expect(report.messages.last.content, '議事進行からの補足です。');
+      });
+
+      test('normal Japanese text stays exactly unchanged', () {
+        final service = EmergencyMeetingBiReportService();
+        const ceoText = '[優先] 48時間以内に {最重要案件} へ着手します。「messages」は見直し済みです。';
+        const conclusion = '【結論】今日は最重要タスクを1件だけ進める。';
+        const riskAlert = '[警告] 先送りが固定化するリスクがあります。';
+        const plan = <String>['[1] 25分だけ着手する。', '進捗ログを残す。', '共有する。'];
+        const rules = <String>['SNSを開かない。', '{夜} は課金しない。', '10分以内に戻る。'];
+
+        final report = service.normalizeReport(
+          rawResult: <String, dynamic>{
+            'messages': <Map<String, dynamic>>[
+              nestedMessages[0],
+              nestedMessages[1],
+              nestedMessages[2],
+              <String, dynamic>{
+                'speaker_name': 'AI CEO',
+                'role': 'CEO',
+                'content': ceoText,
+              },
+            ],
+            'conclusion': conclusion,
+            'risk_alert': riskAlert,
+            'continuation_plan': plan,
+            'abstinence_rules': rules,
+          },
+          context: context,
+          generatedAt: now,
+        );
+
+        expect(
+          report.messages.map((message) => message.content).toList(),
+          <String>[
+            'サブスクは4件です。',
+            'ノートは12件です。',
+            'ストリークは5日です。',
+            ceoText,
+          ],
+        );
+        expect(report.conclusion, conclusion);
+        expect(report.riskAlert, riskAlert);
+        expect(report.continuationPlan, plan);
+        expect(report.abstinenceRules, rules);
+        expect(report.decodeNotice, isNull);
+      });
+    });
   });
 }
