@@ -100,13 +100,13 @@ class SiteGuideChatService {
     final gettingStarted = _looksLikeGettingStartedQuestion(question);
 
     final summary = gettingStarted
-        ? '最初は Home の「AI FEATURE STRATEGY MONITOR」で今日の1手を見て、その次に「モーニングブリーフィング」を開くのがおすすめです。'
+        ? '最初は Home の「今日の1件」で今日やることを1つ確認し、その次に「最近使った機能」か「基本機能」から開くのがおすすめです。'
         : top.isNotEmpty
             ? 'いちばん近い候補は「${top.first.title}」です。'
-            : '近い機能をすぐ絞れなかったので、Home の「AI FEATURE STRATEGY MONITOR」か「ユーザーマニュアル」から入るのがおすすめです。';
+            : '近い機能をすぐ絞れなかったので、Home の「今日の1件」か「基本機能」から入るのがおすすめです。';
 
     final steps = top.isEmpty
-        ? '詳しい全体像は「ユーザーマニュアル」、日々の着手順は「AI FEATURE STRATEGY MONITOR」で確認できます。'
+        ? '機能の全体像は Home の「基本機能」、直近に開いた機能は「最近使った機能」で確認できます。'
         : top
             .map(
               (tool) =>
@@ -146,12 +146,18 @@ class SiteGuideChatService {
 - 無い機能は無いと明言し、近い機能を案内する
 - 不確かなことは断定しない
 - 4〜6文で簡潔に答える
+- 回答に出す画面名・機能名は、候補一覧のタイトルと下記の実在入口だけにする
+- 候補一覧と下記の実在入口に無い画面名・セクション名・機能名を invent しない
+- QUICK ACCESS, AI FEATURE STRATEGY MONITOR, OFFICE KPI SNAPSHOT という名称は現在のホーム画面に表示されていないため使わない
+- 候補一覧のタイトルが「財務・資産管理 (CFO)」のときは、ホームのチップに表示されている名前「資産・家計管理」と呼び、CFO や CHRO などの役員室・オフィスという説明は付け加えない
 
-このサイトの主要入口:
-- Home の「QUICK ACCESS」: 毎日よく使う固定導線
-- Home の「AI FEATURE STRATEGY MONITOR」: 全機能の KGI / CSF / KPI と今日の低ハードル1手
-- Home の「OFFICE KPI SNAPSHOT」: CFO / CHRO など主要オフィスの現状確認
-- 「ユーザーマニュアル」: まとまった説明を読む入口
+このサイトの主要入口（現在のホーム画面に実在するもののみ）:
+- Home (経営コックピット) の「今日の1件」: 今日やることを1つ示すカード
+- Home の「最近使った機能」: 直近に開いた機能へのチップ
+- Home の「人気の機能」: よく使われている機能へのチップ
+- Home の「基本機能」: 機能一覧
+- Home の「使い方に迷ったら」にある「サイト案内AIチャット」: 迷ったときの相談入口
+- 「資産・家計管理」「まいにち1本ゲーム」「ブログ」「AI大学」など候補一覧にある実在機能名
 
 質問に近い機能候補:
 $suggestionLines
