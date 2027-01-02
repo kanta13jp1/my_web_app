@@ -7,6 +7,7 @@ import '../services/blog_engagement_service.dart';
 import '../services/blog_publish_service.dart';
 import '../utils/blog_content_utils.dart';
 import '../utils/blog_referrer.dart';
+import '../widgets/blog_cover_image.dart';
 import '../widgets/blog_engagement_widgets.dart';
 import '../widgets/blog_reading_theme.dart';
 import '../widgets/markdown_preview.dart';
@@ -364,6 +365,7 @@ class _PostBodyState extends State<_PostBody> {
         ? null
         : rawExcerpt;
     final externalUrl = post['url']?.toString();
+    final coverUrl = blogCoverImageUrl(post);
     final postId = post['id']?.toString() ?? '';
     final isPublished = postId.isNotEmpty && post['status'] == 'posted';
     // 本文下・ページ末尾どちらの体験導線も、この記事の成果として数える。
@@ -488,6 +490,15 @@ class _PostBodyState extends State<_PostBody> {
                       onCommentsTap: _scrollToComments,
                     ),
                   ],
+                  // 見出し画像（タイトル・著者行の下に置く note 型）。
+                  // 画像なし・読み込み失敗時は何も描画せず従来の配置のまま。
+                  if (coverUrl != null)
+                    BlogCoverImage(
+                      key: const Key('blog_article_cover_image'),
+                      url: coverUrl,
+                      semanticLabel: blogCoverImageAlt(post),
+                      padding: const EdgeInsets.only(top: 20),
+                    ),
                   if (tocEntries.length >= _minTocEntries && !showSideToc)
                     ValueListenableBuilder<int>(
                       valueListenable: _activeSection,

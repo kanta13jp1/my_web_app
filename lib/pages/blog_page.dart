@@ -5,13 +5,14 @@ import 'package:intl/intl.dart';
 
 import '../services/blog_engagement_service.dart';
 import '../utils/blog_content_utils.dart';
+import '../widgets/blog_cover_image.dart';
 import '../widgets/blog_reading_theme.dart';
 
 class BlogPage extends StatefulWidget {
   static const String blogPostsSelectColumns =
       'id, title, content, excerpt:content_preview, url, '
       'posted_at, published_at:posted_at, created_at, '
-      'target_platforms, tags, notes';
+      'target_platforms, tags, notes, cover_image_url, cover_image_alt';
 
   final SupabaseClient? supabaseClient;
   final BlogEngagementService? engagementService;
@@ -423,7 +424,7 @@ class _BlogPageState extends State<BlogPage> {
           Builder(
             builder: (_) {
               final stats = _combinedStats(posts[i]);
-              return _BlogListItem(
+              return BlogListItem(
                 post: posts[i],
                 compact: compact,
                 // 新着・絞り込みなしの先頭だけ最新記事としてカード化し、
@@ -473,7 +474,9 @@ int _asInt(dynamic value) {
   return int.tryParse(value?.toString() ?? '') ?? 0;
 }
 
-class _BlogListItem extends StatelessWidget {
+/// 一覧の1記事。見出し画像がある記事だけサムネイルを出す
+/// （先頭の最新記事カードは上部に全幅、通常行は右側に固定サイズ）。
+class BlogListItem extends StatelessWidget {
   final Map<String, dynamic> post;
   final bool compact;
 
@@ -482,7 +485,8 @@ class _BlogListItem extends StatelessWidget {
   final int likes;
   final int views;
   final int comments;
-  const _BlogListItem({
+  const BlogListItem({
+    super.key,
     required this.post,
     required this.compact,
     this.featured = false,
@@ -557,7 +561,7 @@ class _BlogListItem extends StatelessWidget {
                   bottom: BorderSide(color: BlogReadingTheme.line),
                 ),
               ),
-        child: Column(
+        child: _withCover(Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (featured) ...[
@@ -654,8 +658,44 @@ class _BlogListItem extends StatelessWidget {
               ),
             ],
           ],
-        ),
+        ),),
       ),
+    );
+  }
+
+  /// 見出し画像がある記事だけサムネイルを添える。無い記事は [content] をそのまま返し、
+  /// 従来と同じレイアウトにする。
+  Widget _withCover(Widget content) {
+    final coverUrl = blogCoverImageUrl(post);
+    if (coverUrl == null) return content;
+    final alt = blogCoverImageAlt(post);
+    if (featured) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          BlogCoverImage(
+            key: const Key('blog_list_cover_image'),
+            url: coverUrl,
+            semanticLabel: alt,
+            padding: const EdgeInsets.only(bottom: 16),
+          ),
+          content,
+        ],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: content),
+        BlogCoverImage(
+          key: const Key('blog_list_cover_image'),
+          url: coverUrl,
+          semanticLabel: alt,
+          width: compact ? 96 : 144,
+          borderRadius: 8,
+          padding: const EdgeInsets.only(left: 16, top: 4),
+        ),
+      ],
     );
   }
 
